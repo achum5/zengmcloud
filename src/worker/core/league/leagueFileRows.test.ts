@@ -33,7 +33,7 @@ const readAll = async (
 };
 
 const league = {
-	version: 110,
+	version: 111,
 	meta: { name: String.raw`My "league" \ of {braces} [and] ünïcödé 🏀` },
 	startingSeason: 2026,
 	players: [
@@ -48,7 +48,7 @@ const league = {
 };
 
 const expected = [
-	["version", 110],
+	["version", 111],
 	["meta", league.meta],
 	["startingSeason", 2026],
 	["players", league.players[0]],

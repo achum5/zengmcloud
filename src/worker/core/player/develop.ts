@@ -5,7 +5,7 @@ import {
 	getRealPlayerDeterminismInfo,
 } from "./developSeason.ts";
 import ovr from "./ovr.ts";
-import { awaitsDraft } from "../../../common/college.ts";
+import { followRatingsTillDrafted } from "../../../common/college.ts";
 import pos from "./pos.ts";
 import skills from "./skills.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -303,15 +303,7 @@ const develop = async (
 
 	// Till a team takes him (at school too), his draft numbers are his
 	// ratings now.
-	if (awaitsDraft(p.tid)) {
-		p.draft.ovr = ratings.ovr;
-
-		if (!skipPot) {
-			p.draft.pot = ratings.pot;
-		}
-
-		p.draft.skills = ratings.skills;
-	}
+	followRatingsTillDrafted(p);
 
 	if (newPlayer) {
 		p.born.year -= years;

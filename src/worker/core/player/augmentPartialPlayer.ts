@@ -379,9 +379,9 @@ const augmentPartialPlayer = async (
 	if (typeof p.draft.ovr !== "number") {
 		p.draft.ovr = 0;
 	}
-	// A college player's draft numbers from a file before version 109: from
+	// A college player's draft numbers from a file before version 111: from
 	// his ratings, as the database upgrade does.
-	if (version === undefined || version < 109) {
+	if (version === undefined || version < 111) {
 		draftRatingsFromRows(p);
 	}
 

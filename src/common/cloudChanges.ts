@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2476,
+		date: "2026-12-29",
+		text: "Draft pick notifications show a player's ratings as of the draft again. For anyone who spent more than a year in college they gave his first college season's. Draft History's At Draft column had the same mistake, and players already drafted are corrected too.",
+	},
+	{
 		n: 2475,
 		date: "2026-12-29",
 		text: "A draft prospect's scouting report is now made of the same tables as the rest of his page: tap a column to sort, use the menu to pick columns or export. Strengths and weaknesses are one table, his latest season is on top, and the pros he plays like show their faces, skills and stats.",

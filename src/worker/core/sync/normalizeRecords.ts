@@ -49,6 +49,8 @@ import {
 } from "../../../common/collegeSchoolRow.ts";
 import {
 	collegeTidOf,
+	draftedOffFirstRow,
+	draftRatingsFromRows,
 	moveLegacyCommittedProspect,
 	isCollegeGid,
 	isSchoolTid,
@@ -275,6 +277,35 @@ const dropLegacySchoolSeasons = (changes: SyncChange[]) =>
 			)
 		: changes;
 
+// A pick out of school whose draft numbers an older build set back to his
+// first season's (before version 111, common/college.ts draftedOffFirstRow):
+// from his ratings as the draft took him, as the database upgrade has them.
+const upgradeDraftNumbers = (changes: SyncChange[]) =>
+	changes.some(
+		(change) =>
+			change.store === "players" &&
+			change.type === "put" &&
+			change.value &&
+			draftedOffFirstRow(change.value as any),
+	)
+		? changes.map((change) => {
+				if (
+					change.store !== "players" ||
+					change.type !== "put" ||
+					!change.value ||
+					!draftedOffFirstRow(change.value as any)
+				) {
+					return change;
+				}
+				// (A copy: made whole from a patch, he shares his fields with this
+				// device's own record of him.)
+				const value = { ...(change.value as any) };
+				value.draft = { ...value.draft };
+				draftRatingsFromRows(value);
+				return { ...change, value } as SyncChange;
+			})
+		: changes;
+
 // Convert the old-shape player records and releasedPlayers rows in a list of
 // synced changes to what this build stores. Returns the same array when there
 // is nothing to convert, so the common case costs one scan.
@@ -302,8 +333,10 @@ const upgradeLegacyCollegeEvents = (changes: SyncChange[]) =>
 export const upgradeLegacyChanges = async (
 	changesIn: SyncChange[],
 ): Promise<SyncChange[]> => {
-	const changes = upgradeLegacyCollegeEvents(
-		dropLegacySchoolSeasons(renameLegacyCollegeGames(changesIn)),
+	const changes = upgradeDraftNumbers(
+		upgradeLegacyCollegeEvents(
+			dropLegacySchoolSeasons(renameLegacyCollegeGames(changesIn)),
+		),
 	);
 	if (!hasLegacyContractRecords(changes)) {
 		return changes;
@@ -627,6 +660,14 @@ export const upgradeLegacySnapshotStores = (
 					moveLegacyCommittedProspect(p, season);
 				}
 			}
+		}
+	}
+
+	// Picks out of school set back to their first season's ratings (before
+	// version 111).
+	for (const p of (stores.players ?? []) as any[]) {
+		if (p && draftedOffFirstRow(p)) {
+			draftRatingsFromRows(p);
 		}
 	}
 

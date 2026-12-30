@@ -13,7 +13,7 @@ const how = {
 
 const file = new Blob([
 	JSON.stringify({
-		version: 110,
+		version: 111,
 		teams: [{ tid: 0 }],
 		players: Array.from({ length: 2000 }, (_, i) => ({
 			firstName: `Player ${i}`,

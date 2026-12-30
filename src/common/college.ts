@@ -453,12 +453,36 @@ export const firstCollegeSeasonOf = ({
 export const awaitsDraft = (tid: number) =>
 	tid === PLAYER.UNDRAFTED || isCollegeTid(tid);
 
+type DraftRatings = { ovr: number; pot: number; skills: string[] };
+
+// Draft numbers from a row of his ratings: his latest, whether he still awaits
+// the draft (followRatingsTillDrafted) or a team is taking him now
+// (draft/selectPlayer.ts). Never his first: a player who went to school first
+// has a row for each year there.
+export const draftRatingsFrom = (row: DraftRatings): DraftRatings => ({
+	ovr: row.ovr,
+	pot: row.pot,
+	skills: [...row.skills],
+});
+
+// Call it after anything that changes his latest row (player/develop.ts does).
+export const followRatingsTillDrafted = (p: {
+	tid: number;
+	draft: DraftRatings;
+	ratings: DraftRatings[];
+}) => {
+	if (awaitsDraft(p.tid)) {
+		Object.assign(p.draft, draftRatingsFrom(p.ratings.at(-1)!));
+	}
+};
+
 // Before version 109 a college player's draft numbers stayed as of the last
 // time he was a prospect (out of high school, or when the league was made),
-// however he grew at school. Who they belong to: anyone awaiting the draft
-// or who left school for it. They come from his ratings as the draft took
-// him: his latest row while he awaits it, else his last row of his draft
-// year (or before). Returns whether they changed.
+// however he grew at school; and before version 111 a pick set them back to
+// his first season's. Who they belong to: anyone awaiting the draft or who
+// left school for it. They come from his ratings as the draft took him: his
+// latest row while he awaits it, else his last row of his draft year (or
+// before). Returns whether they changed.
 export const draftRatingsFromRows = (p: {
 	tid: number;
 	school?: { exit?: string };
@@ -484,10 +508,28 @@ export const draftRatingsFromRows = (p: {
 	) {
 		return false;
 	}
-	p.draft.ovr = row.ovr;
-	p.draft.pot = row.pot;
-	p.draft.skills = [...row.skills];
+	Object.assign(p.draft, draftRatingsFrom(row));
 	return true;
+};
+
+// The mark a build before version 111 leaves on a pick out of school: his
+// first season's ratings as his draft numbers, though he has later ones from
+// before the draft. (How a record from a shared league's room is known to
+// need draftRatingsFromRows: nothing there says which build wrote it.)
+export const draftedOffFirstRow = (p: {
+	school?: { exit?: string };
+	draft?: { year: number; ovr: number; pot: number };
+	ratings?: { season: number; ovr: number; pot: number }[];
+}) => {
+	const first = p.ratings?.[0];
+	return (
+		p.school?.exit === "draft" &&
+		p.draft !== undefined &&
+		first !== undefined &&
+		first.season < p.draft.year &&
+		p.draft.ovr === first.ovr &&
+		p.draft.pot === first.pot
+	);
 };
 
 // A high schooler committed to a school when college arrived (a draft
