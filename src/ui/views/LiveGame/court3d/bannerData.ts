@@ -171,6 +171,7 @@ export type BannerRun = {
 	yaw: number;
 	// Only the titles' hang on it, none of the retired numbers'.
 	titles?: boolean;
+	numbersOnly?: boolean;
 	// It curves, this far round (its radius): in toward what they face.
 	round?: number;
 };
@@ -190,7 +191,7 @@ export const hangBanners = (
 		let width = 0;
 		for (const i of left) {
 			const b = banners[i]!;
-			if (run.titles && b.number) {
+			if ((run.titles && b.number) || (run.numbersOnly && !b.number)) {
 				continue;
 			}
 			const gap = 0.42 * b.w;

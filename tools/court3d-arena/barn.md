@@ -948,3 +948,25 @@ not player numbers. Use the existing 6 by 12 ft tall mesh for the league's
 positions pending wall measurements, so this does not duplicate the end
 wall installation. Do not infer a 2027 layout change from this photograph.
 No new mesh or lightmap required. The previous seating limitations remain.
+
+## Player panel placement, December 30
+
+The October 16 SI image above puts the player panels above the end
+bleachers. The home bench is nearest the camera, with the opposite
+student bank across the length of the floor on the men's ticket chart.
+Use that end for the Barn's number panels in WebGL. Reserve the first
+run for numbers so title cloth cannot push the panels back to the sides.
+Overflow still uses the shared allocator.
+
+In barn.py the end plane is x = 47 + 135 = 182 ft. The top tread
+ends at x = 180 and z = 49.5. Place the run at x = 181, z = 70
+(existing catwalk height plus 10), centered over 96 ft of wall.
+The 12 ft panels end at 58 ft. These are model clearances and a
+layout estimate. Neither the wall setback nor the span is surveyed.
+The photo's flag gap and player portraits are absent. League retirements
+supply the content. Keep the existing Blender bowl and banner mesh.
+
+Verified the seven-number 2026 fixture at 1280 by 720 with an extra
+camera at (83,25,31) aimed at (181,25,57), plus broadcast, baseline,
+roof and wide. All 12 GPU draws succeeded with zero GL errors.
+70 focused tests passed including mixed title and retirement ordering.

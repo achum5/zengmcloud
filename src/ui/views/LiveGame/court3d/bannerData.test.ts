@@ -189,6 +189,18 @@ describe("where the banners hang", () => {
 		}
 	});
 
+	test("a reserved end wall takes numbers even when titles come first", () => {
+		const banners = [
+			{ w: 6, variants: 2 },
+			{ w: 6, variants: 2, number: true },
+			{ w: 6, variants: 2 },
+		];
+		const hung = hangBanners(banners, [{ ...end, numbersOnly: true }, far]);
+		assert.strictEqual(hung[1]!.x, end.x);
+		assert.strictEqual(hung[0]!.y, far.y);
+		assert.strictEqual(hung[2]!.y, far.y);
+	});
+
 	test("round a curve, each facing its middle", () => {
 		const round = 100;
 		const hung = hangBanners(six(9), [{ ...end, length: 200, round }]);

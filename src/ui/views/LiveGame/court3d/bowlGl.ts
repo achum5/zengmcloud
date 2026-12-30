@@ -2323,7 +2323,7 @@ const bannersOn = (c: Works): BannersOn | null | undefined => {
 // (bowl.py's batten) over the far side's upper deck, then over the ends' -
 // or, in a building that hangs them over an end, over that one first
 // (see hangBanners) - each facing the floor.
-const bannerRuns = (a: BowlAnchors): BannerRun[] => {
+const bannerRuns = (a: BowlAnchors, key: Bowl["key"]): BannerRun[] => {
 	const z = a.catwalk + 10;
 	const back = a.bannersBack || a.balcony + 18;
 	const midY = (a.y0 + a.y1) / 2;
@@ -2343,6 +2343,11 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 		};
 	};
 	return [
+		// Williams Arena player panels above the student end. The baked
+		// wall is x=182 and the last tread is at 49.5 ft (barn.py).
+		...(key === "barn"
+			? [{ ...across(181, 70), length: 96, numbersOnly: true }]
+			: []),
 		...(a.bannersEnd
 			? [
 					{
@@ -2436,7 +2441,7 @@ const bannersDraw = (
 			variants: k.model.variants,
 			number: sheet.banners[i]!.number,
 		})),
-		bannerRuns(a),
+		bannerRuns(a, c.bowl.key),
 	);
 	const counts = new Array<number>(b.data.length / (HUNG_MOST * PLACE)).fill(0);
 	let shown = 0;

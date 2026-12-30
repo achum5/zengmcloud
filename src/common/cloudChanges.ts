@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2486,
+		date: "2026-12-30",
+		text: "In 3D, players use their bodies more like real ones on screens and box-outs. They get lower, lean further into each other, and hold a man off or fight past him with their arms out straighter, where everyone used to stand up against each other in nearly the same pose. The shooting arm on layups is a little straighter too. Only how it looks changed, not results.",
+	},
+	{
 		n: 2485,
 		date: "2026-12-30",
 		text: "Everything answers your finger faster on phones. Links and buttons light up the moment you touch them and open as you let go, so one tap is enough. Checkboxes on the Trade page fill in right away, player pages open faster, and going back shows the page you left at once instead of flashing the one you were on.",
