@@ -12,8 +12,9 @@ import { MOVER_WASM } from "./mover.wasm.ts";
 export const FRAMES = 48;
 export const NX = 70;
 export const NC = 102;
+// (And so many more, taught to be up against another man: see mover.ts Contact.)
+export const NC_MEETS = 17;
 const TOKENS = FRAMES / 2;
-const NIN = 2 * (NX + NC);
 
 type Head = {
 	v: number;
@@ -43,6 +44,8 @@ type Head = {
 	leaps?: true;
 	// (Taught to go to the rim: his layups and dunks are his own.)
 	finishes?: true;
+	// (Told whom he is up against: he sets his own screens, gets by one, boxes out.)
+	meets?: true;
 };
 type Sums = {
 	memory: WebAssembly.Memory;
@@ -75,10 +78,14 @@ export type Net = {
 	asMen: boolean;
 	leaps: boolean;
 	finishes: boolean;
+	meets: boolean;
+	// How many numbers a moment he is told.
+	told: number;
 	mu: Float32Array;
 	sd: Float32Array;
 	TM: number;
-	// What goes in (tokens of NIN), what comes out (tokens of NOUT).
+	// What goes in (tokens of two moments, each what he is and is told), what comes
+	// out (tokens of NOUT).
 	into: Float32Array;
 	out: Float32Array;
 	outWide: number;
@@ -111,6 +118,8 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 	const { D, N, FF, H } = head;
 	// (Taught to be told what men are told now, no more and no less: read any
 	// other way he would be moved all wrong, and nothing would say so.)
+	const told = NC + (head.meets === true ? NC_MEETS : 0);
+	const NIN = 2 * (NX + told);
 	if (head.parts[0]![0] !== D * NIN) {
 		throw new Error(`mover: told ${head.parts[0]![0] / D}, not ${NIN}`);
 	}
@@ -153,6 +162,8 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		asMen: head.asMen === true,
 		leaps: head.leaps === true,
 		finishes: head.finishes === true,
+		meets: head.meets === true,
+		told,
 		into: f32(into, TOKENS * NIN),
 		out: f32(e.outAt(), TOKENS * NOUT),
 		outWide: NOUT,

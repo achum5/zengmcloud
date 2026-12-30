@@ -5,6 +5,7 @@ import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, toLength } from "./body.ts";
 import { type Bounced, topAt, WRIST_OVER } from "./bounces.ts";
 import {
+	type Contact,
 	type Floor,
 	FRAME_MS,
 	framesIn,
@@ -34,10 +35,12 @@ import {
 	playsOf,
 	throwsOf,
 } from "./plays.ts";
+import { isUpAgainst, type Like, likeWhom, meetingOf } from "./upAgainst.ts";
 
 // WHO MOVES BY HIMSELF, AND WHEN. A man without the ball, the ball live, with
-// nothing of the game's own to do - no catch coming, no screen to set, nobody to
-// box out - gets where the game wants him in a body that learned how (mover.ts).
+// nothing of the game's own to do gets where the game wants him in a body that
+// learned how (mover.ts) - as far as it was taught (see net.ts): to catch and throw,
+// to dribble, to go to the rim, to be up against another man.
 // He goes into it out of the game's own man and back out into him: the first and
 // the last half second of each stretch are the game's, the network makes what
 // comes between, so there is nothing to see of the one becoming the other.
@@ -521,6 +524,7 @@ const reachOf = (
 	};
 };
 const reaches = new WeakMap<Act, ReturnType<typeof reachOf>>();
+const likes = new WeakMap<Act, Like>();
 const handles = (game: Game): boolean =>
 	net?.handles === true && game.inHand !== undefined;
 const isHis = (s: BallSeg | undefined, pid: number): boolean =>
@@ -791,6 +795,7 @@ const busyIn = (
 			!a.flash &&
 			!a.quiet &&
 			!reachesIn(a) &&
+			!(net?.meets && isUpAgainst(a)) &&
 			!plays?.some((p) => p.act === a)
 		) {
 			put(
@@ -1380,6 +1385,24 @@ const begun = (
 		}
 		return all.sort((a, b) => a.t - b.t);
 	};
+	const meetsTo = (t0: number, t1: number): Contact[] =>
+		c.tr.acts
+			.filter((a) => isUpAgainst(a) && a.t1 >= t0 && a.t0 <= t1)
+			.flatMap((a) => {
+				const m = meetingOf(c.tl, c.tr, a, game.spot);
+				if (!m) {
+					return [];
+				}
+				const at = (t: number) => {
+					const s = game.spot(m.who, t);
+					return [X(s.x), Y(s.y)] as const;
+				};
+				if (!likes.has(a)) {
+					const him = { at: says.spot, faces: says.facing, other: at };
+					likes.set(a, likeWhom(m, him, c.tr.pid));
+				}
+				return { ...m, at, like: likes.get(a)! };
+			});
 	const says: Says = {
 		spot: (t) => {
 			const s = game.spot(c.tr, t);
@@ -1450,6 +1473,7 @@ const begun = (
 		},
 		...(passes ? { plays: reachesTo } : {}),
 		...(passes && net?.leaps ? { leaps: leapsTo } : {}),
+		...(net?.meets ? { meets: meetsTo } : {}),
 		...(handles(game) ? { stands: (t: number) => says.hands!(t) === 2 } : {}),
 		holds: (t) => {
 			const has = says.hands!(t);

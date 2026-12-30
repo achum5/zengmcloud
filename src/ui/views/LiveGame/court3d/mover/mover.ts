@@ -1,6 +1,6 @@
 import { facingOf, feetHeld, N3, pivotHeld, POINTS } from "./body.ts";
 import { carried, type Carriage, easedIn, newCarriage } from "./carriage.ts";
-import { FRAMES, NC, type Net, NX } from "./net.ts";
+import { FRAMES, NC, NC_MEETS, type Net, NX } from "./net.ts";
 
 // A MAN WHO MOVES BY HIMSELF. The game decides where he goes and when; his body
 // gets him there the way real men's do: a network taught on them (net.ts) makes
@@ -72,6 +72,27 @@ export type Floor = {
 	front: 1 | -1;
 	rises: boolean;
 };
+// Up against another man, neither of them shooting (see upAgainst.ts): from when to when,
+// where the other man is, when they are nearest. Set for him to run into (stands 1) or on
+// his way through (-1); his back into him (back 1), or behind him who has it so (-1). And
+// how he has himself then, off his own hips: as the real man he does it `like` has it.
+export type Contact = {
+	from: number;
+	till: number;
+	t: number;
+	at: (t: number) => readonly [number, number];
+	stands: number;
+	back: number;
+	like: { at: readonly number[] };
+};
+// Told from so long before it, eased, till so long after, ms; how far off him the other man
+// is in so many feet; and what each of how he has himself is told in.
+const MET_BEFORE = 500;
+const MET_AFTER = 300;
+const MET_OFF = 3;
+const MET_HAND = 1.5;
+const MET_FEET = 2;
+const MET_HIPS = [3, 0.4] as const;
 export type Says = {
 	spot: (t: number) => readonly [number, number];
 	facing: (t: number) => number;
@@ -103,6 +124,8 @@ export type Says = {
 	plays?: (t0: number, t1: number) => readonly Reach[];
 	// OFF THE FLOOR: every leap of his from `t0` on, before `t1`, in order.
 	leaps?: (t0: number, t1: number) => readonly Leap[];
+	// UP AGAINST ANOTHER MAN: each time he is from `t0` on, before `t1`.
+	meets?: (t0: number, t1: number) => readonly Contact[];
 	// Whether he has it in both hands then, and may not walk with it: going no quicker
 	// than STOOD he turns on the one foot.
 	stands?: (t: number) => boolean;
@@ -237,7 +260,9 @@ const wayThrough = (at: number[], xy: Float64Array, P: Float64Array) => {
 };
 
 const P = new Float64Array(FRAMES * 2);
-const C = new Float32Array(FRAMES * NC);
+// (All there is to be told, whatever a network is told of it.)
+const WIDE = NC + NC_MEETS;
+const C = new Float32Array(FRAMES * WIDE);
 const Z = new Float32Array(FRAMES * NX);
 const X = new Float64Array(FRAMES * N3);
 const DOWN = new Uint8Array(FRAMES * 2);
@@ -354,7 +379,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 		if (!known(t)) {
 			continue;
 		}
-		const c = t * NC;
+		const c = t * WIDE;
 		const o = t * N3;
 		const y = facingOf(X, o) - y0;
 		const [cy, sy] = [Math.cos(y), Math.sin(y)];
@@ -389,7 +414,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 	const hoop = side > 0 ? 1 : -1;
 	const hoopAt = says.hoop?.(hoop);
 	for (let t = 0; t < n; t++) {
-		const c = t * NC + 1 + NX;
+		const c = t * WIDE + 1 + NX;
 		for (let q = 0; q < 2; q++) {
 			const v = (k: number) => slope((i) => P[i * 2 + q]!, k);
 			C[c + q] = (P[t * 2 + q]! - P[q]!) / 20;
@@ -439,7 +464,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 		const dx = far(inX(rx, ry), 0);
 		const dy = far(inY(rx, ry), 1);
 		for (let t = first; t < end; t++) {
-			const c = t * NC + 1 + NX + 24;
+			const c = t * WIDE + 1 + NX + 24;
 			C[c] = 1;
 			C[c + 1] = dx;
 			C[c + 2] = dy;
@@ -495,7 +520,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 	) ?? []) {
 		const half = halfUp(high);
 		for (let t = 0; t < n; t++) {
-			const c = t * NC + 1 + NX + 20;
+			const c = t * WIDE + 1 + NX + 20;
 			const till = top - ms(t);
 			// (Two of them close together: the one he is nearer the top of.)
 			if (
@@ -511,8 +536,49 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			C[c + 2] = Math.max(LEAP_TIME[0], Math.min(LEAP_TIME[1], s));
 		}
 	}
+	if (net.meets) {
+		for (const m of says.meets?.(ms(0) - MET_AFTER, ms(n) + MET_BEFORE) ?? []) {
+			for (let t = 0; t < n; t++) {
+				const now = ms(t);
+				const c = t * WIDE + NC;
+				const on = smooth(
+					Math.max(
+						0,
+						Math.min(
+							1,
+							1 - (m.from - now) / MET_BEFORE,
+							1 - (now - m.till) / MET_AFTER,
+						),
+					),
+				);
+				if (on <= C[c]!) {
+					continue;
+				}
+				const [x, y] = m.at(now);
+				const off = (v: number) => Math.max(-3, Math.min(3, v / MET_OFF));
+				C[c] = on;
+				C[c + 1] = off(inX(x, y) - P[t * 2]!);
+				C[c + 2] = off(inY(x, y) - P[t * 2 + 1]!);
+				C[c + 3] = m.stands;
+				C[c + 4] = m.back;
+				C[c + 5] = Math.max(-1.5, Math.min(1.5, (m.t - now) / 1000));
+				const b = m.like.at;
+				const way = (k: number, j: number, one: number) => {
+					C[c + j] = (b[k]! * cos + b[k + 1]! * sin) / one;
+					C[c + j + 1] = (b[k + 1]! * cos - b[k]! * sin) / one;
+				};
+				way(0, 6, MET_HAND);
+				C[c + 8] = b[2]! / MET_HAND;
+				way(3, 9, MET_HAND);
+				C[c + 11] = b[5]! / MET_HAND;
+				way(6, 12, MET_FEET);
+				C[c + 14] = (b[8]! - MET_HIPS[0]) / MET_HIPS[1];
+				way(9, 15, 1);
+			}
+		}
+	}
 	for (const t of at) {
-		const c = t * NC + 1 + NX;
+		const c = t * WIDE + 1 + NX;
 		C[c + 6] = 1;
 		if (!known(t)) {
 			const f = says.facing(ms(t));
@@ -532,14 +598,15 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 
 // (Two frames a token: his numbers so far, then what he is told, of each.)
 const putIn = (net: Net, n: number) => {
-	const W = 2 * (NX + NC);
+	const { told } = net;
+	const W = 2 * (NX + told);
 	for (let t = 0; t < n; t++) {
-		const o = (t >> 1) * W + (t & 1) * (NX + NC);
+		const o = (t >> 1) * W + (t & 1) * (NX + told);
 		for (let i = 0; i < NX; i++) {
 			net.into[o + i] = Z[t * NX + i]!;
 		}
-		for (let i = 0; i < NC; i++) {
-			net.into[o + NX + i] = C[t * NC + i]!;
+		for (let i = 0; i < told; i++) {
+			net.into[o + NX + i] = C[t * WIDE + i]!;
 		}
 	}
 };
@@ -556,7 +623,7 @@ const looked = (net: Net, { at, n, last }: Doing) => {
 	}
 	for (let c = 0; c < 2; c++) {
 		const left = at.map(
-			(t) => (known(t) ? C[t * NC + 1 + c]! : 0) - O[t * NX + c]!,
+			(t) => (known(t) ? C[t * WIDE + 1 + c]! : 0) - O[t * NX + c]!,
 		);
 		let k = 0;
 		for (let t = 0; t < n; t++) {
@@ -570,7 +637,7 @@ const looked = (net: Net, { at, n, last }: Doing) => {
 	for (let t = 0; t < n; t++) {
 		if (known(t)) {
 			for (let i = 0; i < NX; i++) {
-				O[t * NX + i] = C[t * NC + 1 + i]!;
+				O[t * NX + i] = C[t * WIDE + 1 + i]!;
 			}
 		}
 	}
