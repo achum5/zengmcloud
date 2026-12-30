@@ -939,7 +939,9 @@ how a pick is read:
 - **A first for a first is no first given up.** What a first counts for on top
   (`firstsBuff` 1 to its getter, `firstsKept` 1.5 to its giver) was counted on
   each side alone, so a swap of two like firsts cost half of one. It is counted
-  now on what the deal leaves the team with: up in firsts, or down.
+  now on what the deal leaves the team with: up in firsts, or down. (Since that
+  night, up or down in what is still to come of whatever moves: "A market day
+  where every good deal gets made".)
 - **A pick is a choice** (outlook.ts `classReadsOf`). Each pick was read as the
   one prospect the class board has going there, so the 16th was worth more than
   the 5th to a team it had a readier player for. It is read now as the one the
@@ -3984,3 +3986,175 @@ price, 4 on the margin.
   any other team only after four or five), not in two whatever it is. Atlanta
   then sold Cooper Flagg at 22 for five firsts: it counts on keeping him past
   his rookie deal a third of the time. Worth another look with that.
+
+## A market day where every good deal gets made (2026-12-29)
+
+The owner: "Could we possibly make Smart CPU any better with more trades? that
+actually improve teams?" Nobody trades for the sake of it: the rules a deal is
+made by (both teams better as franchises, past their margin of error, nobody
+sold short of what he would fetch) are as they were. What changed is that the
+deals that pass them are found.
+
+- **What was left on the table.** On four market days of a summer in the
+  owner's league (2028; a pair of teams at a time, a search over what the two
+  could swap, by the engine's own tests), 26 of 220 pairs still had a deal good
+  for both when the day was over.
+- **Who asks whom.** A day has offers to spend (offerBudget), and they went
+  player by player, each put to every team that wanted him: 250 went on 21 to 58
+  of 340 players, most to teams with nothing his own team had a use for. Now
+  every team goes after what it would gain most from, all the teams' first
+  choices, then their second (dealsNow).
+- **What a team has to pay with** (purse.ts). A buyer's gain is in its own
+  titles; what a seller gets is the buyer's players and picks, worth to it what
+  they do for it. Both the order of asking and the auction for what a player
+  would really fetch (realPrices.ts) go by what a team could pay, not by what it
+  would gain, and once it has made an offer, by that (RealPrices.offered). Three
+  of the four days had 1, 15 and 9 players with a deal open to them before, and
+  26, 33 and 37 with this and the order of asking.
+- **What it offers** (worth.ts clearingOffer). As before, what the seller wants
+  most, cut back to what the buyer can clear; then what small pieces still fit
+  (addBack), then the salary first, then paid with what is worth most to the
+  seller for what it costs the buyer, the first of them the seller would take.
+  The players sent to match salaries no longer take the places of what a team
+  pays with.
+- **Something back from the seller** (sweetened). An offer more than enough for
+  the seller and a little too much for the buyer: the seller adds a bench player
+  or a second it can spare. Nearly every deal still missed was one of these.
+- **Nobody is sold short of a team that wasn't asked** (market.ts shopAround). A
+  team spends its asks on what it would gain most from, stars it can't afford
+  among them, so the one that would pay the most for a player may never ask.
+  Before he goes, his team asks everybody who could beat the deal it has for him,
+  and sells to the best of them. Brooklyn's Cedric Coward (26, 67) went to Houston
+  for a first and four seconds; asked, Detroit gives two firsts, a prospect and
+  three seconds.
+- **The race as it stands** (outlook.ts raceAgain, SmartView.raceNow). An
+  outlook lives for a week of games, or for all of free agency, and a team that
+  dealt was the only one that knew it was better. After one summer day MIL, DAL,
+  HOU, TOR and IND gave themselves 268% of the title between them, and paid for
+  it in firsts. The title odds and every team's curves are worked out again
+  after each deal (1.2 s), and what each roster is worth read off them; what each
+  roster would be, season by season, stands (outlook.ts Seasons).
+- **The summer's days go round again** until nobody has a deal left
+  (offseasonRounds), with the teams as the last deals left them. In season the
+  next market is days away.
+- **Swaps that hardly help either side are gone** (marketSettings.minGain
+  0.002 to 0.005): of the trades under it, two in 21 one summer day and two in
+  13 another, all were one bench player for another.
+- **What is still to come of a prospect counts against a first's** (outlook.ts
+  stillToCome, SmartView.upsideOf, smartSettings.upsideGot and upsideKept in
+  place of firstsBuff and firstsKept). Asked which of the trades left a team
+  worse off, 7 of 33 did: Utah gave Cam Christie (24, 57/65, on the minimum to 2030) for Detroit's 2031 and 2032 firsts, its title chances over ten years
+  down 24%, Chicago two 22-year-olds for Atlanta's 2033 first, down 10%,
+  Washington Joan Beringer (23) for two of Atlanta's, down 14%. A first counted
+  for its price once more (2026-11-22, for the role players a building team
+  will have added), and the prospect given up for it, who already is what the
+  first may turn into, did not. Now what a piece is still to become is read of
+  players as well: the share of what he is expected to be at his best that he
+  isn't yet (none past his prime, a quarter of Christie, four fifths of a
+  22-year-old 47/63); of a pick, seconds too, that of the prospect it is
+  expected to land (0.8 to 0.9 of a first). The Lakers sell Killian Hayes (27, 70) for Milwaukee's next five firsts and not for four, and Detroit doesn't
+  sell Luka Doncic for a 60, a 55 and a late first. The owner (2026-12-29): a
+  team that can't win while a man is in his good years should sell him for
+  firsts, "even if the technical % maybe goes down", and it still does.
+- **At the weights firsts had** (upsideGot 1, upsideKept 1.5). At 1.25 and 1.9 a
+  first was dearer to the team giving it and good for more to the one getting
+  it, so stars went for less: over the owner's 2028 summer, 19 trades either
+  way, Tyus Jones (32, 82) went for four firsts, not five and Devin Booker, Tre
+  Mann (27, 65) for one, not three, and Jordan Walsh (25, 73, signed for four
+  more seasons) for two and a role player, which at these his team turns down.
+- **What a player is still to become counts by what he does for the team that
+  gets him** (SmartView.comingGot), of several together what they do together,
+  as they play in the same places. By his use to the team giving him, a prospect
+  behind a contender's ten men counted for next to nothing to the one that would
+  play him, and one about to leave for as little to a team he would stay with.
+  And an offer is searched for with it (offerFrom gains): searched for without,
+  one with prospects or picks in it nearly always fell at the full worth, and in
+  a random-players league no team had a real offer for any of 116 players (ten
+  did before, and again since).
+- **Each team takes the best deal it has open** (market.ts nextDeal). The deals
+  found were made in the order of what their BUYERS gain, so a team that had one
+  open as a seller made it before a better one of its own: Milwaukee got Dallas's
+  25-year-old starter for its next five firsts (0.10 of a title Dallas could be
+  sure of) while Dallas could have bought Scottie Barnes from Memphis (0.14),
+  and with Dallas spoken for Orlando kept the league's best player, 32 and on a
+  team without a chance. Now the next one made is one that neither of its teams
+  has a better one for, by what each can be sure of gaining; where every deal
+  has a team that would rather make another, the first by its buyer's gain. The
+  same day, Dallas buys Barnes, Toronto buys Orlando's star, and the starter
+  stays.
+- **On what the deal leaves it with** (worth.ts `comingCounts`). What is still to
+  come of what a team gets less what is of what it gives: at `upsideGot` if up,
+  `upsideKept` if down, as firsts for firsts already were. Each side alone, a
+  prospect for one just like him cost both teams.
+- **A prospect's stands against the picks', and never past it** (2026-12-30).
+  What counts once more is the picks a deal leaves a team up or down; a prospect
+  given for them takes from that, at `upsideKept`, down to nothing, and one got
+  for them makes up for it. Where no picks change hands he is worth what he does
+  for the team, as every player is. Counted on his own too, a test season's
+  Detroit gave Luka Doncic (30, 74) to Indiana for Liam McNeeley (24, 60/68) and
+  Keegan Murray (57, $32M to 2030), no pick: 0.029 of a title to Detroit by the
+  seasons ahead, under its margin of error, made 0.075 by McNeeley's growth
+  counted twice, and Indiana's 0.169 made 0.077, so that there was nothing left
+  to ask a first of. Not standing against the picks' at all, 7 of 33 trades were
+  prospects for far-off firsts.
+- **A better pick has never less to come** (`pickComingNow`). Read off the one
+  prospect the class has going at each place, the 4th pick had less to come than
+  the 6th, and 70 of the 339 better picks of the owner's 2028 draft were turned
+  down for a team's own. Each place now has the most of its own prospect and any
+  after him, as every pick before his can have him too. None of the 339 is turned
+  down. Trading the 5th back to the 6th, 7th or 8th fetches nothing on top, to
+  the 9th to 17th a second to three (a team there still gains more than it needs
+  to from moving up).
+- **Both rosters settled in the same race** (`settleDeal`). A deal's roster has
+  its let-go decisions looked at again, on the title odds as they stand; the
+  team's own had them from the odds before the day's first trade. What a deal
+  seemed to gain was then only the better plan: Denver and Chicago each "gained"
+  0.03 of a title by trading one 21-year-old at the end of the bench for the
+  other's. The team's own roster is settled again too, once a race.
+
+### The same trades in less than half the time (2026-12-29)
+
+The owner: "we must make it faster and more efficient ... we need to keep that
+same effectiveness". Nothing here is read more roughly: every number a market
+day works out is the same to the last digit, and so is every trade, checked on
+five days (opening night, two in free agency, the preseason, and all of re-signing
+day's log).
+
+A day is a million and a half rosters played out, season by season. In the order
+of what they saved on the summer's longest day (355 s to 139 s, in the cloud
+container):
+
+- **A roster played before has its points remembered** (strength.ts
+  `pointsOfPlayed`), by two hashes of all its points are worked out from: half
+  of the rosters a day plays are one played before, as a deal leaves most seasons
+  alone.
+- **A player's future is worked out once** (outlook.ts `PlayerSeasons`), and the
+  chance he stays, all that changes from one deal to the next, laid over it. His
+  season is one object wherever he plays it (`RosterLine`), so nothing is copied
+  or thrown away for each roster.
+- **What a team's own holdings are is checked once something is written**
+  (SmartView `asItStands`, by the cache's count of writes). Contracts were
+  compared a million times a day.
+- **Let-go decisions laid over the team's own** (`DecisionsOver`), not copied for
+  each deal, and each player's found by where they are, not looked up by key.
+- **What cap room buys kept by the room** (`boughtWith`), **a team's mood read
+  once a roster** (resignForecast.ts `willingnessOn`), and **a roster filled place
+  by place** (strength.ts `fillRest`).
+- Tried and left out: remembering how a roster starts, to go on from there when
+  only its last players differ. Keeping it cost more than it saved.
+
+Seconds a trade day takes in the cloud container (trades it made), on the owner's
+league, before 14c4abc (2026-12-28), before this and with it, the better trades
+above counted in:
+
+| Day                       | 2026-12-27 | 2026-12-29 | Now      |
+| ------------------------- | ---------- | ---------- | -------- |
+| Opening night             | 68 (1)     | 77 (0)     | 45 (0)   |
+| Late November             | 98 (0)     | 118 (0)    | 45 (1)   |
+| Re-signing day            | 64 (1)     | 125 (0)    | 165 (12) |
+| Free agency, 20 days left | 72 (1)     | 137 (5)    | 212 (11) |
+| Preseason                 | 108 (2)    | 130 (2)    | 200 (12) |
+
+The last two of these were timed with three days running at once. About 42 of a
+year's trade days are in season and 4 in summer, where a day goes round again
+after its trades.

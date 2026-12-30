@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2477,
+		date: "2026-12-30",
+		text: "Smart CPU teams now find far more of the trades that make both teams better, especially in the summer. A team goes after what helps it most, offers what the other team really wants, and sees at once when a rival's trade changes the title race. Before a player is traded, his team asks everybody else who could pay more for him. A team trading a young player for draft picks now counts how much better he can still get, and each team makes the best deal it has open first. Swaps that hardly help either team are gone. Trade days during the season also take about half as long to sim.",
+	},
+	{
 		n: 2476,
 		date: "2026-12-29",
 		text: "Draft pick notifications show a player's ratings as of the draft again. For anyone who spent more than a year in college they gave his first college season's. Draft History's At Draft column had the same mistake, and players already drafted are corrected too.",

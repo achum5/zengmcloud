@@ -11,11 +11,14 @@ import {
 import { contractOf } from "../realisticFrontOffice/contractOf.ts";
 import {
 	buildOutlook,
+	ensureRetention,
+	expectedPlace,
 	franchiseValue,
+	stillToCome,
 	teamStrengths,
 } from "../realisticFrontOffice/outlook.ts";
 import isUntradable from "../trade/isUntradable.ts";
-import { SmartView } from "./worth.ts";
+import { comingCounts, SmartView } from "./worth.ts";
 
 // LAYER 1 (docs/smart-cpu.md): what anything is worth to a team. Each rule a
 // GM never breaks, as a test - on a settled league (one season played), every
@@ -205,6 +208,155 @@ test(
 		}
 		assert.deepStrictEqual(bad, []);
 		assert.isAtLeast(cases.piecesApart?.length ?? 0, 5);
+	},
+);
+
+test(
+	"what is still to come of a piece counts in a deal, a prospect's as a first's",
+	{ timeout: 600_000 },
+	async () => {
+		// Only firsts used to: Chicago gave two 22-year-olds for a first four
+		// drafts away, its title chances down a tenth.
+		const age = (p: Player) => g.get("season") - p.born.year;
+		const young: number[] = [];
+		const none = { players: [], picks: [] };
+		let checked = 0;
+		for (const tid of tids) {
+			const partner = other(tid);
+			await view.holdingsOf(tid);
+			await view.holdingsOf(partner);
+			const h = view.heldNow(tid);
+			await ensureRetention(view.outlook, h.players, tid);
+			for (const p of h.players) {
+				const share = stillToCome(p);
+				if (age(p) >= 30) {
+					assert.strictEqual(share, 0, label(p));
+				} else if (age(p) <= 21) {
+					young.push(share);
+				}
+				const use = Math.max(0, view.usesOf(tid, h).get(p.pid)!);
+				assert.approximately(
+					view.upsideOf(p, tid, partner),
+					share * use,
+					1e-9,
+					label(p),
+				);
+			}
+			// A first is nearly all still to come, and never more than its price.
+			const first = h.picks.find((dp) => dp.round === 1);
+			if (first) {
+				const one = { players: [], picks: [first] };
+				await view.dealWorth(tid, partner, one, none);
+				const price = view.priceNow(one, [tid, partner]);
+				const upside = view.upsideOf(first, tid, partner);
+				note("upside", `${first.season} R1 of ${tid}`, upside / price);
+				assert.isAtMost(upside, price + 1e-9);
+				assert.isAbove(upside, 0.25 * price);
+				checked += 1;
+			}
+		}
+		assert.isAbove(
+			young.reduce((sum, x) => sum + x, 0) / Math.max(1, young.length),
+			0.4,
+		);
+		assert.isAtLeast(checked, 20);
+	},
+);
+
+test("a prospect's growth counts against what picks count for, never past it", () => {
+	const of = (players: number, picks: number) => ({ players, picks });
+	const none = of(0, 0);
+	// A star for a prospect: he is worth what he does for the team, no more.
+	assert.strictEqual(comingCounts(of(0.06, 0), none), 0);
+	assert.strictEqual(comingCounts(none, of(0.06, 0)), 0);
+	// Firsts, got and given, with a prospect beside them or not.
+	const got = comingCounts(of(0, 0.1), none);
+	const given = comingCounts(none, of(0, 0.1));
+	assert.isAbove(got, 0);
+	assert.isBelow(given, -got);
+	assert.strictEqual(comingCounts(of(0.06, 0.1), none), got);
+	assert.strictEqual(comingCounts(none, of(0.06, 0.1)), given);
+	// A prospect given for them takes from it, down to nothing; got for them, too.
+	assert.isBelow(comingCounts(of(0, 0.1), of(0.03, 0)), got);
+	assert.isAbove(comingCounts(of(0.03, 0), of(0, 0.1)), given);
+	assert.strictEqual(comingCounts(of(0, 0.1), of(0.5, 0)), 0);
+	assert.strictEqual(comingCounts(of(0.5, 0), of(0, 0.1)), 0);
+	// A first for a first is nothing given up.
+	assert.strictEqual(comingCounts(of(0, 0.1), of(0, 0.1)), 0);
+});
+
+test(
+	"a better pick never has less still to come than a worse one of its draft",
+	{ timeout: 600_000 },
+	async () => {
+		// The 4th pick had less to come than the 6th, read off the one prospect
+		// the class had going at each: 70 better picks of the owner's 2028 draft
+		// were turned down.
+		await view.prime();
+		const picks = tids.flatMap((tid) => view.heldNow(tid).picks);
+		const [a, b] = [tids[0]!, tids[1]!];
+		let checked = 0;
+		for (const season of new Set(picks.map((dp) => dp.season))) {
+			for (const round of [1, 2]) {
+				const same = picks
+					.filter((dp) => dp.season === season && dp.round === round)
+					.map((dp) => ({
+						place: dp.pick > 0 ? dp.pick : expectedPlace(view.outlook, dp),
+						upside: view.upsideOf(dp, a, b),
+					}))
+					.sort((x, y) => x.place - y.place);
+				for (const [k, x] of same.slice(1).entries()) {
+					assert.isAtMost(x.upside, same[k]!.upside + 1e-6);
+					checked += 1;
+				}
+			}
+		}
+		assert.isAtLeast(checked, 100);
+	},
+);
+
+test(
+	"a prospect for his like isn't a gain for both teams",
+	{ timeout: 900_000 },
+	async () => {
+		// Denver and Chicago each gained 0.03 of a title by trading the
+		// 21-year-olds at the end of their benches for each other.
+		const age = (p: Player) => g.get("season") - p.born.year;
+		const now = (p: Player) => p.ratings.at(-1)!;
+		const youngOf = (tid: number) =>
+			view
+				.heldNow(tid)
+				.players.filter((p) => age(p) <= 23 && stillToCome(p) > 0.3);
+		for (const tid of tids) {
+			await view.holdingsOf(tid);
+		}
+		const both: string[] = [];
+		for (const [i, tid] of tids.entries()) {
+			const partner = tids[(i + 1) % tids.length]!;
+			for (const p of youngOf(tid)) {
+				const apart = (q: Player) =>
+					Math.abs(now(q).ovr - now(p).ovr) +
+					Math.abs(now(q).pot - now(p).pot) +
+					Math.abs(age(q) - age(p));
+				const [like] = youngOf(partner).sort((x, y) => apart(x) - apart(y));
+				if (!like || apart(like) > 6) {
+					continue;
+				}
+				const give = { players: [p], picks: [] };
+				const get = { players: [like], picks: [] };
+				await view.dealWorth(tid, partner, give, get);
+				const ours = view.dealPartsNow(tid, partner, give, get).goal;
+				await view.dealWorth(partner, tid, get, give);
+				const theirs = view.dealPartsNow(partner, tid, get, give).goal;
+				const what = `${label(p)} for ${label(like)}: ${ours}, ${theirs}`;
+				note("alike", what, Math.min(ours, theirs));
+				if (Math.min(ours, theirs) > 0.005) {
+					both.push(what);
+				}
+			}
+		}
+		assert.deepStrictEqual(both, []);
+		assert.isAtLeast(cases.alike!.length, 15);
 	},
 );
 
@@ -681,5 +833,52 @@ test(
 			}
 		}
 		assert.deepStrictEqual(bad, []);
+	},
+);
+
+test(
+	"when a rival gets better, every team knows its own chances are worse",
+	{ timeout: 600_000 },
+	async () => {
+		await fresh();
+		await view.prime();
+		const oddsOf = (v: SmartView) =>
+			new Map(tids.map((tid) => [tid, v.titleChancesNow(tid)[0]!]));
+		const before = oddsOf(view);
+		const [first, second, ...rest] = [...tids].sort(
+			(a, b) => before.get(b)! - before.get(a)!,
+		);
+		assert.isFalse(await view.raceNow());
+		// The runner-up gets the best player of a team out of it.
+		const [star] = (await best(rest.at(-1)!)) as [Player];
+		const from = star.tid;
+		const worthNow = () => view.value(first!, view.heldNow(first!));
+		const was = worthNow();
+		const move = async (tid: number) => {
+			star.tid = tid;
+			await idb.cache.players.put(star);
+			await view.prime();
+		};
+		await move(second!);
+		try {
+			// Until the race is run again, only the team that got him knows.
+			assert.strictEqual(worthNow(), was);
+			assert.isTrue(await view.raceNow());
+			const after = oddsOf(view);
+			assert.isAbove(after.get(second!)!, before.get(second!)!);
+			assert.isBelow(after.get(first!)!, before.get(first!)!);
+			assert.isBelow(worthNow(), was);
+			const sum = [...after.values()].reduce((a, x) => a + x, 0);
+			assert.closeTo(sum, 1, 0.1);
+			// As an outlook made from nothing would have it.
+			const anew = new SmartView(await buildOutlook({ iterations: 1000 }), []);
+			await anew.prime();
+			for (const tid of [first!, second!]) {
+				assert.closeTo(after.get(tid)!, oddsOf(anew).get(tid)!, 0.03);
+			}
+		} finally {
+			await move(from);
+			await fresh();
+		}
 	},
 );
