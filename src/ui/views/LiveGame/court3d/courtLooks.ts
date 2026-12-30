@@ -32,6 +32,7 @@ import {
 	LEAGUE_TROPHY,
 	loadBannerFonts,
 	barnBannerLooks,
+	barnWall,
 	styledBanners,
 } from "./bannerStyle.ts";
 import {
@@ -1144,7 +1145,7 @@ export const makeCourtLooks = ({
 		// The same banners' faces, for the cloth ones built in Blender - in
 		// the team's own style, if Team Info gives it one (see
 		// bannerStyle.ts).
-		const banners = bannersOf([gid, bannerLogos, unhung], () => {
+		const banners = bannersOf([gid, bannerLogos, unhung, bowlKey, season], () => {
 			if (unhung) {
 				return undefined;
 			}
@@ -1155,23 +1156,25 @@ export const makeCourtLooks = ({
 				colors: home?.colors,
 			};
 			const building = rafterLooks;
-			return paintBanners(
-				bannersHung(
-					team,
-					building,
-					bannerLogos,
-					building?.bannerStyle
-						? {
-								faces: styledBanners(
-									building,
-									{ ...team, imgURL: home?.imgURL },
-									bannerLogos,
-								),
-								kinds: new Set(bannerOrder(building.bannerStyle)),
-							}
-						: undefined,
-				),
+			const faces = bannersHung(
+				team,
+				building,
+				bannerLogos,
+				building?.bannerStyle
+					? {
+							faces: styledBanners(
+								building,
+								{ ...team, imgURL: home?.imgURL },
+								bannerLogos,
+							),
+							kinds: new Set(bannerOrder(building.bannerStyle)),
+						}
+					: undefined,
 			);
+			const flag = bowlKey === "barn" && season === 2026 &&
+				schoolSid !== undefined && !building?.own && !building?.site &&
+				!of.arena?.bannerStyle;
+			return paintBanners(flag ? barnWall(faces) : faces);
 		});
 		const itsFloor = buildingFloor(bowlKey);
 		if (itsFloor !== ownFloor) {

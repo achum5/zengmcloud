@@ -24,6 +24,7 @@ import { lettersWith, pictureFontsIn } from "./pictureFonts.ts";
 // and the numbers it has retired.
 
 export type BannerFace = {
+	rise?: number;
 	shape: BannerShape;
 	// Its size, of its shape's.
 	scale: number;
@@ -946,4 +947,49 @@ export const barnBannerLooks = (
 			},
 		},
 	};
+};
+
+// Vertical flag between the Barn's player panels. Reuse the tall cloth
+// at 1.75 times panel size, raising its top to keep the bottoms level.
+export const barnWall = (faces: BannerFace[]): BannerFace[] => {
+	const numbers = faces.filter(face => face.number);
+	const mid = Math.floor(numbers.length / 2);
+	const flag: BannerFace = {
+		shape: "tall",
+		scale: 1.75,
+		rise: 9,
+		number: true, // shares the number run, never a league retirement
+		back: "#ffffff",
+		paint(ctx, px) {
+			ctx.scale(px, px);
+			ctx.fillStyle = "#ffffff";
+			ctx.fillRect(0, 0, 100, 200);
+			ctx.fillStyle = "#b31942";
+			for (let i = 0; i < 13; i += 2) {
+				ctx.fillRect((100 * i) / 13, 0, 100 / 13, 200);
+			}
+			ctx.fillStyle = "#0a3161";
+			ctx.fillRect(0, 0, 700 / 13, 80);
+			ctx.fillStyle = "#ffffff";
+			for (let col = 0; col < 9; col++) {
+				for (let row = col % 2; row < 11; row += 2) {
+					const x = ((col + 1) * 70) / 13;
+					const y = ((row + 1) * 80) / 12;
+					ctx.beginPath();
+					for (let k = 0; k < 10; k++) {
+						const r = k % 2 ? 1 : 2.4;
+						const a = k * Math.PI / 5;
+						ctx.lineTo(x + r * Math.sin(a), y - r * Math.cos(a));
+					}
+					ctx.fill();
+				}
+			}
+		},
+	};
+	return [
+		...faces.filter(face => !face.number),
+		...numbers.slice(0, mid),
+		flag,
+		...numbers.slice(mid),
+	];
 };

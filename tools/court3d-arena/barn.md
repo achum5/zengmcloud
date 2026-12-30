@@ -970,3 +970,18 @@ Verified the seven-number 2026 fixture at 1280 by 720 with an extra
 camera at (83,25,31) aimed at (181,25,57), plus broadcast, baseline,
 roof and wide. All 12 GPU draws succeeded with zero GL errors.
 70 focused tests passed including mixed title and retirement ordering.
+
+## 2025–26 vertical flag
+
+In the [October 16 men's exhibition photo](https://images2.minutemediacdn.com/image/upload/c_fill%2Cw_1200%2Car_1%3A1%2Cf_auto%2Cq_auto%2Cg_auto/images/voltaxMediaLibrary/mmsport/all_gophers/01k7qsrrm16srxn52drt.jpg)
+the vertical US flag at x 204–269 reaches roughly 125 px high versus
+about 70 for the adjacent player panel. Their bottoms align. Use the
+existing Blender tall cloth scaled by 1.75 (10.5 × 21 model ft), with
+the pole 9 ft above the panel poles, in the 2026 Barn only. These are
+perspective estimates. Preserve custom styles and league data. Split
+the league's panels around the flag, so an odd count shifts its center.
+The fixture with seven retirements shows three left and four right.
+A league without retirements still gets the flag. There is no new bake.
+
+71 tests passed. Checked 12 WebGL draws including the end, broadcast,
+baseline and wide views. Portraits and seat inventory remain unresolved.

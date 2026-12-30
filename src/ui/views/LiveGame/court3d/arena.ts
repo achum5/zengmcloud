@@ -2600,7 +2600,7 @@ export type BannerSheet = {
 	px: number;
 	// Each banner's shape and size, and if it is a retired number's, in the
 	// order they hang.
-	banners: { shape: BannerShape; scale: number; number: boolean }[];
+	banners: { shape: BannerShape; scale: number; number: boolean; rise: number }[];
 };
 export const BANNER_GUTTER = 2;
 export const BANNER_SWATCH = 6;
@@ -2699,6 +2699,7 @@ export const paintBanners = (faces: BannerFace[]): BannerSheet | undefined => {
 			shape: f.shape,
 			scale: f.scale,
 			number: !!f.number,
+			rise: f.rise ?? 0,
 		})),
 	};
 };

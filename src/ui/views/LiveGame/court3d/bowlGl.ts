@@ -2448,6 +2448,7 @@ const bannersDraw = (
 	hung.forEach((h, i) => {
 		const k = kinds[i]!;
 		const s = h.scale * sheet.banners[i]!.scale;
+		h.z += h.scale * sheet.banners[i]!.rise;
 		const half = s * (k.model.w / 2 + 0.6);
 		const cos = Math.cos(h.yaw);
 		const sin = Math.sin(h.yaw);
