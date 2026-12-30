@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2479,
+		date: "2026-12-30",
+		text: "In 3D, players learned contact away from the ball from real ones: setting a screen, getting past one, boxing out and being boxed out. Each does it like one real player who fits that moment, low and leaning into it, instead of throwing his arms up. Only how it looks changed, not results.",
+	},
+	{
 		n: 2478,
 		date: "2026-12-30",
 		text: "Smart CPU teams now find far more of the trades that make both teams better, especially in the summer. A team goes after what helps it most, offers what the other team really wants, and sees at once when a rival's trade changes the title race. Before a player is traded, his team asks everybody else who could pay more for him. A team trading a young player for draft picks now counts how much better he can still get, and each team makes the best deal it has open first. Swaps that hardly help either team are gone. Trade days during the season also take about half as long to sim.",

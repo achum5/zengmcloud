@@ -27,7 +27,9 @@ import {
 	windowMade,
 } from "./mover.ts";
 import { playsOf } from "./plays.ts";
-import { FRAMES, NC, type Net, NX, readNet } from "./net.ts";
+import { FRAMES, NC, NC_MEETS, type Net, NX, readNet } from "./net.ts";
+import { MEN_AT_IT } from "./meetsFilm.ts";
+import { isUpAgainst, likeWhom, meetingOf } from "./upAgainst.ts";
 
 // MEN MOVING BY THEMSELVES (see men.ts), with a network that has learned
 // nothing but how men stand: all of it round that is here.
@@ -56,11 +58,11 @@ const STOOD = [
 	[0.85, -0.6, 3.2],
 	[0.65, 0, 5.3],
 ];
-const stood = (flags = {}): Net => {
+const stood = (flags: Record<string, true> = {}): Net => {
 	const mu = [0, 0, 0.75, 1, 0, ...STOOD.flat(), 1, 1];
 	const [D, FF, H, N] = [32, 32, 1, 1];
 	const wide = (n: number) => Math.ceil(n / 16) * 16;
-	const nin = 2 * (NX + NC);
+	const nin = 2 * (NX + NC + (flags.meets ? NC_MEETS : 0));
 	const nout = 2 * NX;
 	const parts = [
 		D * nin,
@@ -614,6 +616,120 @@ describe("a man moving by himself", () => {
 		}
 		assert.isAbove(all, 4);
 		assert.isAbove(his / all, 0.6);
+	});
+
+	test("told of the man he is up against: where he is, who is set and whose back is into whom, how long till they are nearest", () => {
+		const net = stood({ meets: true });
+		const st = newStretch(0, framesIn(3000));
+		for (let i = 0; i < PAST; i++) {
+			putFrame(st, i, at(0, 0), true, true);
+			putFrame(st, st.most - PAST + i, at(0, 0), true, true);
+		}
+		windowMade(net, st, {
+			spot: () => [0, 0],
+			facing: () => 0,
+			ball: () => undefined,
+			seed: 7,
+			meets: () => [
+				{
+					from: 1200,
+					till: 1600,
+					t: 1400,
+					at: () => [1.5, -3],
+					stands: 1,
+					back: 0,
+					like: { at: [1.5, -0.75, 1.5, 0.75, 1.5, -0.75, -1, 2, 3.2, 0.5, 0] },
+				},
+			],
+		});
+		const wide = NX + NC + NC_MEETS;
+		const told = Array.from({ length: FRAMES }, (_, i) => {
+			const o = (i >> 1) * 2 * wide + (i & 1) * wide + NX + NC;
+			return Array.from(net.into.subarray(o, o + NC_MEETS));
+		});
+		const nothing = Array.from({ length: NC_MEETS }, () => 0);
+		assert.deepEqual(told[10], nothing);
+		assert.deepEqual(told[21]!.slice(0, 5), [1, 0.5, -1, 1, 0]);
+		assert.closeTo(told[21]![5]!, 0, 1e-6);
+		assert.closeTo(told[18]![5]!, 0.2, 1e-6);
+		assert.isTrue(told[14]![0]! > 0 && told[14]![0]! < told[16]![0]!);
+		assert.deepEqual(told[29], nothing);
+		// (And how he is to have himself: his wrists, his feet, his hips, his chest.)
+		const how = [1, -0.5, 1, 0.5, 1, -0.5, -0.5, 1, 0.5, 0.5, 0];
+		for (const [i, v] of told[21]!.slice(6).entries()) {
+			assert.closeTo(v, how[i]!, 1e-5);
+		}
+	});
+
+	test("the real man he does it like: of his kind, the other way round for one the other way round", () => {
+		const meeting = { stands: 0, back: 1, kind: 2 } as const;
+		const pace = (pid: number) => (pid % 5) * 2 - 2;
+		const like = (turned: 1 | -1, pid: number) =>
+			likeWhom(
+				{ ...meeting, from: 0, till: 600, t: 300, who: undefined! },
+				{
+					at: (t) => [(t / 1000) * pace(pid), turned * (t / 1000) * 2],
+					faces: () => turned * 0.4,
+					other: (t) => [
+						(t / 1000) * pace(pid) - 1.5,
+						turned * ((t / 1000) * 2 - 0.4),
+					],
+				},
+				pid,
+			);
+		const men = new Set<number>();
+		for (let pid = 0; pid < 40; pid++) {
+			const [a, b] = [like(1, pid), like(-1, pid)];
+			men.add(a.man);
+			assert.strictEqual(MEN_AT_IT[a.man * 25], meeting.kind);
+			if (a.man === b.man && a.mirror !== b.mirror) {
+				const [r, l] = [a.at.slice(0, 3), b.at.slice(3, 6)];
+				assert.closeTo(r[0]!, l[0]!, 1e-6);
+				assert.closeTo(r[1]!, -l[1]!, 1e-6);
+				assert.closeTo(r[2]!, l[2]!, 1e-6);
+				assert.closeTo(a.at[6]!, -b.at[6]!, 1e-6);
+				assert.closeTo(a.at[7]!, b.at[7]!, 1e-6);
+			}
+		}
+		// (One going another way at it is like another man.)
+		assert.isAbove(men.size, 3);
+	});
+
+	test("set for a screen, getting by one, boxing out: his own once the network has learned it", () => {
+		const own = (flags = {}) => {
+			const { tl } = compile("mover", 24);
+			setNet(stood(flags));
+			let all = 0;
+			let his = 0;
+			for (const [pid, tr] of tl.tracks) {
+				for (const a of tr.acts.filter(isUpAgainst)) {
+					const met = meetingOf(tl, tr, a, (o, t) => evalPlayer(tl, o.pid, t));
+					if (!met) {
+						continue;
+					}
+					assert.notStrictEqual(met.who.team, tr.team);
+					const mid = (a.t0 + a.t1) / 2;
+					all += 1;
+					for (let t = mid - 1500; t <= mid; t += 50) {
+						for (const bit of selvesAhead(tl, [pid], t, false)) {
+							bit();
+						}
+					}
+					inOnePicture(() => {
+						his += (evalPlayer(tl, pid, mid).moved?.w ?? 0) > 0.99 ? 1 : 0;
+					});
+				}
+			}
+			assert.isAbove(all, 5);
+			return his / all;
+		};
+		try {
+			// (But one over so quick he is still on his way out into the game's own man.)
+			assert.isBelow(own(), 0.1);
+			assert.isAbove(own({ meets: true }), 0.5);
+		} finally {
+			setNet(undefined);
+		}
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {

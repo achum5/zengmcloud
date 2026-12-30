@@ -2,7 +2,8 @@
 
 Needs the project's teaching files (small.py, f2.py) in the folder it is run
 from. What comes out is what mover/net.ts reads: see README.md. The flags say
-what it has learned besides: guards, reaches, handles.
+what it has learned besides: guards, reaches, handles, passes, asMen, leaps,
+finishes, meets.
 """
 
 import json
@@ -14,7 +15,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.getcwd())
-from f2 import NC, NX  # noqa: E402
+from f2 import NX  # noqa: E402
 from small import SNet  # noqa: E402
 
 ACROSS = 16
@@ -22,7 +23,9 @@ ACROSS = 16
 
 def load(path):
     k = torch.load(path, weights_only=True)
-    net = SNet(NX, NC, k["D"], k["N"], h=k["D"] // 32, ff=k["FF"])
+    # (How many numbers a moment it is told: taught of other men, more of them.)
+    told = k["net"]["inp.weight"].shape[1] // 2 - NX
+    net = SNet(NX, told, k["D"], k["N"], h=k["D"] // 32, ff=k["FF"])
     net.load_state_dict(k["net"])
     return net.eval(), k
 

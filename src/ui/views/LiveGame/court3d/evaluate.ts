@@ -433,6 +433,7 @@ import {
 	shareOf,
 } from "./mover/men.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
+import { isUpAgainst } from "./mover/upAgainst.ts";
 import {
 	type Film,
 	BLOCK,
@@ -26698,6 +26699,12 @@ const pressStep = (
 	}
 	return r;
 };
+// (Moving by himself he is only stood there, or on his way, as he is posed: what he is at
+// is what the game has him do.)
+const atHim = (tr: Track, st: PlayerState, t: number): number | undefined => {
+	const a = st.moved ? tr.acts[lastT0(tr.acts, t)] : undefined;
+	return PUSH[a && a.t1 > t && isUpAgainst(a) ? a.anim : st.anim];
+};
 const pressNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Press> => {
 	const men = stoodAtStep(tl, h).filter((m) => m.tr.pid >= 0);
 	let out: Map<number, [number, number, number, number]> | undefined;
@@ -26761,8 +26768,8 @@ const pressNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Press> => {
 			) {
 				continue;
 			}
-			const ka = PUSH[A.st.anim];
-			const kb = PUSH[B.st.anim];
+			const ka = atHim(a.tr, A.st, h);
+			const kb = atHim(b.tr, B.st, h);
 			// How much they are up against each other at all.
 			let w = 0;
 			if (ka !== undefined || kb !== undefined) {

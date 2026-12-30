@@ -18,6 +18,14 @@ rest of it nothing. The ball goes wherever his two hands are (`holdsHimself`, `p
 stride is made there and then.
 `court3d/mover/` runs it; who moves by himself and when is `men.ts`.
 
+UP AGAINST ANOTHER MAN (set for a screen, getting by one, boxing out, the man boxed out:
+`upAgainst.ts`) he is told seventeen numbers more a frame: that he is, where the other man
+is from him, which of the four he is, how long till they are nearest, and how the real man
+he does it like has himself then: his wrists, his feet, his hips, his chest (`mover.ts`
+Contact). The game picks that man out of 199 (`meetsFilm.ts`) by the way he goes, how he
+turns and where the other man is; not told which, a network learns the mean of them all.
+Only a network with `meets` in its head is told any of it.
+
 What is in here is what the game is built from:
 
 - `mover.c`, `build.sh`: its sums, as WebAssembly, written into
@@ -26,11 +34,11 @@ What is in here is what the game is built from:
 - `export.py`: a taught network (`.pt`) as `mover.bin`, ungzipped: a four-byte
   length, the head as JSON (its size, what its numbers are measured in, how long
   each part is), then the parts, a byte a number times the part's `one`, or four
-  bytes where that is 0. The head's `guards`, `reaches`, `handles`, `passes`, `leaps`
-  and `finishes` say it has learned the man on the ball, the hand up at a shot, the
-  man with the ball, catching, holding and throwing it, leaving the floor, and laying
-  it in and throwing it down
-  (`export.py NET.pt OUT.bin guards reaches handles passes asMen leaps finishes`):
+  bytes where that is 0. The head's `guards`, `reaches`, `handles`, `passes`, `leaps`,
+  `finishes` and `meets` say it has learned the man on the ball, the hand up at a shot,
+  the man with the ball, catching, holding and throwing it, leaving the floor, laying
+  it in and throwing it down, and being up against another man (screens, box-outs)
+  (`export.py NET.pt OUT.bin guards reaches handles passes asMen leaps finishes meets`):
   without them the game keeps its own men there. `leaps`: he is told each leap (`Says.leaps`) in numbers
   91-93 of what he is told, a field's hands' - how high gravity has him now, how high at
   the top, how long till then. `asMen` says that its lessons were men as they are, not as the reader
