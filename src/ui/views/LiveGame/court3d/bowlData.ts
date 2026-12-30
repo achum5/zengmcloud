@@ -1,4 +1,4 @@
-import { previewBarn } from "./here.ts";
+import { raisedBarn } from "./here.ts";
 import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
@@ -3306,7 +3306,7 @@ export const oldFronts = (key: string): OldFronts | undefined =>
 // Read once per page. The mesh, lightmap and furniture must never
 // switch independently while a game or a cached bowl is loaded.
 export const barnDeckFor = (key: string | undefined) =>
-	previewBarn && key === "barn" ? { side: 7.5, end: 7.5, drop: 2 } : undefined;
+	raisedBarn && key === "barn" ? { side: 7.5, end: 7.5, drop: 2 } : undefined;
 
 export const builtAs = (key: string): string => {
 	const building = key.split("|")[0]!;

@@ -1,16 +1,17 @@
 import { assert, test, vi } from "vitest";
 
-test("only the court worker inherits the Barn preview switch", async () => {
+test("only the court worker inherits the Barn flat-floor override", async () => {
 	try {
-		for (const enabled of [true, false]) {
+		for (const search of ["", "?barnDeck=1&other=ignored", "?barnDeck=0"]) {
+			const enabled = search !== "?barnDeck=0";
 			vi.resetModules();
 			vi.stubGlobal("bbgmVersion", "test");
 			vi.stubGlobal("location", {
-				search: enabled ? "?barnDeck=1&other=ignored" : "?barnDeck=0",
+				search,
 			});
 			const { workerScript } = await import("./here.ts");
 			const url = new URL(workerScript("court"), "https://example.org");
-			assert.equal(url.search, enabled ? "?barnDeck=1" : "");
+			assert.equal(url.search, enabled ? "" : "?barnDeck=0");
 			assert.equal(new URL(workerScript("heads"), url).search, "");
 
 			// The worker imports its own modules with its own location.

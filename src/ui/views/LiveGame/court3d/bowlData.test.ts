@@ -160,13 +160,11 @@ describe("The Barn", () => {
 		try {
 			const picker = await loadBowlSeats(key);
 			const game = await loadBowl(key);
-			const version = COLLEGE_BOWLS.barn!.v;
-			assert.isAbove(version, 2);
-			const bin = `/img/arena/bowl-barn.bin?v=${version}`;
+			const bin = "/img/arena/bowl-barn-deck.bin?v=1";
 			assert.deepEqual(asked, [bin, bin]);
 			assert.strictEqual(
 				game?.light,
-				`/img/arena/bowl-barn-light.webp?v=${version}`,
+				"/img/arena/bowl-barn-deck-light.webp?v=1",
 			);
 			assert.strictEqual(game?.seats, picker.seats);
 			// The game groups seats into draw chunks. Compare locations

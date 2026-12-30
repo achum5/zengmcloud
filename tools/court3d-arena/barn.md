@@ -4,6 +4,25 @@ December 28, 2026. This is an integrated home build for review. The
 2026–27 identity, floor and elevations still need visual acceptance.
 The old Williams Arena name remains useful when looking up seating.
 
+## December 29, 2026 — raised floor enabled
+
+The raised bake is now the default for the exact barn key. Earlier preview
+instructions below are historical. Reload with ?barnDeck=0 for the flat
+v5 comparison. Only the court worker inherits this override. The picker
+and game use the same mesh. The [venue description](https://www.lorenzbus.com/places-we-go/minnesota/minneapolis/williams-arena/)
+corroborates approximately two feet above the benches. The 7.5 ft apron
+is still a model estimate. No new geometry or rebake.
+
+Blender 4.3.2 mesh preflight passed, as did all three furniture pack
+checks and 21 focused tests, including the bench traversal and worker
+override. Chromium with no query loaded the deck and matching lightmap.
+Ten frames returned true with zero GL errors including broadcast,
+baseline and reverse wide. This isolated simulation uses the previous
+seven example retirements, fallback faces and MIN lettering. Live
+substitutions and shadows through a complete game still need review.
+Both December video links remained inaccessible. Section dimensions,
+artwork and full app acceptance are unresolved.
+
 ## Rebuild
 
 From the repository root with Blender 4.3.2 and NumPy, run

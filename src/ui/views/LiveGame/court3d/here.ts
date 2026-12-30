@@ -73,9 +73,9 @@ export const buildHere = (): string =>
 	told?.build ?? (globalThis as { bbgmVersion?: string }).bbgmVersion ?? "?";
 
 // A module worker sees its script's URL, not the game's. Capture the
-// same preview selection as the page before either loads a cached bowl.
-export const previewBarn = typeof location !== "undefined" &&
-	new URLSearchParams(location.search).get("barnDeck") === "1";
+// same deck selection as the page before either loads a cached bowl.
+export const raisedBarn = typeof location === "undefined" ||
+	new URLSearchParams(location.search).get("barnDeck") !== "0";
 
 // One of the app's own workers' scripts, as this build has it (see
 // tools/lib/rolldownConfig.ts).
@@ -83,5 +83,5 @@ export const workerScript = (name: string): string => {
 	const script = __NODE_ENV === "production"
 		? `/gen/${name}-${buildHere()}.js`
 		: `/gen/${name}.js`;
-	return name === "court" && previewBarn ? `${script}?barnDeck=1` : script;
+	return name === "court" && !raisedBarn ? `${script}?barnDeck=0` : script;
 };
