@@ -27,6 +27,14 @@ test("The Barn respects venue overrides, eras and empty rafters", () => {
 		expect(barnBannerLooks(arena, "barn", 0, 2027)).toBe(arena);
 	}
 	expect(barnBannerLooks(night, "barn", undefined, 2027)).toBe(night);
-	expect(barnBannerLooks(night, "barn", 0, 2026)).toBe(night);
+	expect(barnBannerLooks(night, "barn", 0, 2025)).toBe(night);
 	expect(barnBannerLooks(night, "other", 0, 2027)).toBe(night);
+});
+
+test("2025–26 Minnesota separates player panels from gold tournament banners", () => {
+	const looks = barnBannerLooks(night, "barn", 24, 2026)!;
+	expect(realBannersSchema.safeParse(looks.bannerStyle).success).toBe(true);
+	expect(looks.bannerStyle?.retired?.shape).toBe("tall");
+	expect(looks.retired).toBe(night.retired);
+	expect(looks.titles).toBe(night.titles);
 });

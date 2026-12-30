@@ -67,18 +67,19 @@ export const getNoteTeammates = async (
 	// One indexed read per franchise, covering everyone who ever suited up for
 	// it - active or retired.
 	const candidates = new Map<number, Player>();
-	for (const tid of tids) {
-		let squad: Player[];
-		try {
-			squad = await idb.merged.players.getAll({ statsTid: tid });
-		} catch {
-			// A link is a nicety; never break the page over one.
-			continue;
-		}
-		for (const other of squad) {
-			if (other.pid !== p.pid) {
-				candidates.set(other.pid, other);
+	const squads = await Promise.all(
+		Array.from(tids, async (tid) => {
+			try {
+				return await idb.merged.players.getAll({ statsTid: tid });
+			} catch {
+				// A link is a nicety; never break the page over one.
+				return [];
 			}
+		}),
+	);
+	for (const other of squads.flat()) {
+		if (other.pid !== p.pid) {
+			candidates.set(other.pid, other);
 		}
 	}
 

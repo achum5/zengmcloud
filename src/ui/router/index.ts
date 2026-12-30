@@ -15,6 +15,9 @@ export interface Context {
 	state: {
 		[key: string]: any;
 	};
+
+	// Going back or forward to a page of the history, rather than to a new one
+	fromHistory?: boolean;
 }
 
 export class RouteNotFoundError extends Error {
@@ -162,12 +165,18 @@ const getHistoryIndex = (state: unknown) => {
 
 const clickEvent = document.ontouchstart ? "touchstart" : "click";
 
+// A page should be there this soon after its link was clicked. If not, clicking it again tries again.
+const CLICKED_MS = 10_000;
+
 class Router {
 	private routeMatched: RouteMatched | undefined;
 	private navigationEnd: NavigationEnd | undefined;
 	private routes: Route[];
 	private lastNavigatedPath: string | undefined;
 	private historyIndex = 0;
+
+	// Where the last link clicked goes, until its page is there or something else is on its way
+	private clicked: { path: string; at: number } | undefined;
 	public shouldBlock:
 		| ((refresh: boolean) => boolean | Promise<boolean>)
 		| undefined;
@@ -195,21 +204,32 @@ class Router {
 		return new URL(this.lastNavigatedPath, window.location.origin);
 	}
 
+	// Which entry of the history the page currently being shown is
+	public get entry() {
+		return this.historyIndex;
+	}
+
 	// If return false, then no navigation happened and navigationEnd was not called
 	public async navigate(
 		path: string,
 		{
+			fromHistory = false,
 			refresh = false,
 			replace = false,
 			scrollToTop,
 			state = {},
 		}: {
+			fromHistory?: boolean;
 			refresh?: boolean;
 			replace?: boolean;
 			scrollToTop?: boolean;
 			state?: { [key: string]: unknown };
 		} = {},
 	) {
+		if (!refresh) {
+			this.clicked = undefined;
+		}
+
 		// Repair a stale cross-league link. Content saved with an absolute
 		// /l/{lid}/... URL (game recaps like "X made a basket…", event/news
 		// links, feats) bakes in the lid from WHEN IT WAS WRITTEN. After an
@@ -235,6 +255,9 @@ class Router {
 			scrollToTop,
 			state,
 		};
+		if (fromHistory) {
+			context.fromHistory = true;
+		}
 		let error: Error | null = null;
 
 		let pathname = path;
@@ -427,9 +450,24 @@ class Router {
 
 		e.preventDefault();
 
-		void this.navigate(path, {
+		// Clicked again before its page is there: it's already on its way. (Started over, it would take twice as long, and be in the history twice.)
+		if (
+			this.clicked?.path === path &&
+			performance.now() - this.clicked.at < CLICKED_MS
+		) {
+			return;
+		}
+		const clicked = { path, at: performance.now() };
+
+		const navigated = this.navigate(path, {
 			// Clicking a link scrolls to the top, even if it's a link to the same type of page (like from one player to another). Links that are more like controls within a page (like tabs) can opt out.
 			scrollToTop: !anchor.hasAttribute("data-no-scroll-reset"),
+		});
+		this.clicked = clicked;
+		void navigated.finally(() => {
+			if (this.clicked === clicked) {
+				this.clicked = undefined;
+			}
 		});
 	}
 
@@ -466,6 +504,7 @@ class Router {
 		}
 
 		const navigated = await this.navigate(path, {
+			fromHistory: true,
 			replace: true,
 
 			// Leave the scroll position to the browser for back/forward navigation

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2485,
+		date: "2026-12-30",
+		text: "Everything answers your finger faster on phones. Links and buttons light up the moment you touch them and open as you let go, so one tap is enough. Checkboxes on the Trade page fill in right away, player pages open faster, and going back shows the page you left at once instead of flashing the one you were on.",
+	},
+	{
 		n: 2484,
 		date: "2026-12-30",
 		text: "The Players traded away popup on the trade screens has a season dropdown. Pick next season or the one after to see how many points, and how much of a mood penalty, your team will still have then, with the trade you're working on counted in.",

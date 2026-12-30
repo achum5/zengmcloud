@@ -144,41 +144,52 @@ export async function* rowsInKeyRange<MyStore extends Store>(
 	}
 }
 
-// AN INDEX'S ROWS, THE CACHE'S OWN WHERE IT HOLDS THEM: the index's primary
-// keys read first (keys only, nothing deserialized), then only the rows the
-// cache doesn't hold read from IndexedDB; in the index's order, each row the
-// cache holds as the cache has it (which is what forEach makes of a row read
-// from IndexedDB that the cache holds anyway). For a query whose rows the
-// cache mostly holds - a college season's players, nearly all at their
-// schools now - instead of every one of them read off disk and thrown away.
+// ROWS THE CACHE HOLDS ARE TAKEN FROM IT, in the order of `keys`: only the
+// rest are read from IndexedDB, some at a time, each lot a short read of its
+// own (nothing the cache holds anyway is read off disk and thrown away).
+export async function* rowsCacheFirst<MyStore extends Store>(
+	storeName: MyStore,
+	keys: readonly number[],
+) {
+	const db = idb.league;
+	const store = cacheStore(storeName);
+	// (The cache's own object, up to date as it changes.)
+	const cached = await store.getAllByKey();
+	for (let start = 0; start < keys.length; start += ROWS_AT_ONCE) {
+		const lot = keys.slice(start, start + ROWS_AT_ONCE);
+		const { store: dbStore } = db.transaction(storeName);
+		const rows = await Promise.all(
+			lot.map((key) =>
+				Object.hasOwn(cached, key)
+					? cached[key]
+					: store.hasPendingDelete(key)
+						? undefined
+						: dbStore.get(key as any),
+			),
+		);
+		for (const value of rows) {
+			if (value !== undefined) {
+				yield { value: value as Row<MyStore> };
+			}
+		}
+	}
+}
+
+// An index's rows, the cache's own where it holds them: the index's primary
+// keys read first (keys only, nothing deserialized), then rowsCacheFirst. For
+// a query whose rows the cache mostly holds: a college season's players,
+// nearly all at their schools now, or this season's in the pros.
 export async function* indexRowsCacheFirst<MyStore extends Store>(
 	storeName: MyStore,
 	indexName: string,
-	range?: IDBKeyRange,
+	range?: IDBKeyRange | number,
 ) {
 	const keys = (await idb.league.getAllKeysFromIndex(
 		storeName,
 		indexName as any,
-		range,
+		range as any,
 	)) as number[];
-	const store = cacheStore(storeName);
-	const cached = await store.getAllByKey();
-	const fromDb = new Map<number, Row<MyStore>>();
-	const pk = storeInfos[storeName].pk;
-	const keysForDb = keys.filter(
-		(key) => !Object.hasOwn(cached, key) && !store.hasPendingDelete(key),
-	);
-	await readAgainHere(async () => {
-		for await (const { value } of rowsByKeysFromDb(storeName, keysForDb)) {
-			fromDb.set((value as any)[pk], value);
-		}
-	});
-	for (const key of keys) {
-		const value = Object.hasOwn(cached, key) ? cached[key] : fromDb.get(key);
-		if (value !== undefined) {
-			yield { value: value as Row<MyStore> };
-		}
-	}
+	yield* rowsCacheFirst(storeName, keys);
 }
 
 // Rows with these primary keys, in this order

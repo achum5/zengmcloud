@@ -1,6 +1,13 @@
 // Williams Arena, 2025–26. Approximate lettering and dimensions in barn.md.
 export const BarnFloor = ({ apron }: { apron: number }) => (
 	<g textAnchor="middle" fill="#ffcc33" fontWeight="bold">
+		{[-apron / 2, 50 + apron / 2].map(y => (
+			<g key={y} transform={`translate(47 ${y}) rotate(${y < 0 ? 180 : 0})`}>
+				{[-49, 49].map(x => (
+					<text key={x} x={x} y={0.8} fill="white" fontFamily="sans-serif" textLength={5} lengthAdjust="spacingAndGlyphs" fontSize={2.2} fontWeight="900">Cub</text>
+				))}
+			</g>
+		))}
 		{[16, 78].map(x => (
 			<g key={x} transform={`translate(${x} 25) rotate(${x === 16 ? -90 : 90})`}>
 				<path

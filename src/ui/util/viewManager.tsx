@@ -6,6 +6,8 @@ import { realtimeUpdate } from "./realtimeUpdate.ts";
 import { toWorker } from "./toWorker.ts";
 import { loadLogBegin, loadLogFinish, loadLogStep } from "./loadLog.ts";
 import { create } from "zustand";
+import { flushSync } from "react-dom";
+import { createPagesLeft, type PageLeft } from "./pagesLeft.ts";
 
 /**
  * Things that might be nice, to improve this:
@@ -111,6 +113,9 @@ class ViewManager {
 
 	// Callers of refreshes that are waiting for a load that handles their updateEvents
 	refreshResolves: (() => void)[];
+
+	// The last pages shown, for going back to one: see showPageLeft
+	private pagesLeft = createPagesLeft();
 
 	constructor() {
 		this.viewData = {};
@@ -254,12 +259,34 @@ class ViewManager {
 		}
 	}
 
+	// Going back (or forward again) to a page shown not long ago: it's put up as it was left, right now, and then loaded like always, so anything that changed since shows a moment later. It can't wait for the load: swiping back, iOS slides in a picture of the page and takes it down as soon as the swipe is done, so whatever was still on screen flashed by again.
+	private showPageLeft(
+		page: PageLeft,
+		inLeague: boolean,
+		navigationId: number,
+	) {
+		flushSync(() => {
+			actions.reset({
+				Component: page.Component,
+				data: page.data,
+				loading: false,
+				idLoaded: page.id,
+				idLoading: undefined,
+				inLeague,
+				navigationId,
+				scrollToTopCount: useViewData.getState().scrollToTopCount,
+			});
+		});
+		this.idLoaded = page.id;
+		this.viewData = page.data;
+		this.viewInputs = page.inputs;
+		this.viewKeepPrevOutputKeys = page.keepPrevOutputKeys;
+	}
+
 	async processUpdate(
 		{ Component, context, id, inLeague }: ViewInfo,
 		navigationId: number,
 	) {
-		actions.startLoading(id);
-
 		const updateEvents = context.state.updateEvents ?? [];
 
 		let lidUrl: number | undefined;
@@ -269,6 +296,23 @@ class ViewManager {
 				lidUrl = newLidInt;
 			}
 		}
+
+		const lidCurrent = local.getState().lid;
+
+		// (No awaits before this, all the way from the popstate event: the browser looks at the page as soon as the event is handled, to put its scroll position back.)
+		if (context.fromHistory && lidCurrent === (inLeague ? lidUrl : undefined)) {
+			const page = this.pagesLeft.get(router.entry, {
+				id,
+				lid: lidCurrent,
+				path: context.path,
+			});
+			if (page) {
+				this.showPageLeft(page, inLeague, navigationId);
+				updateEvents.push("firstRun");
+			}
+		}
+
+		actions.startLoading(id);
 
 		let prevData: Record<string, unknown>;
 		let prevInputs;
@@ -305,8 +349,6 @@ class ViewManager {
 		const updateEventsToSend = new Set(
 			this.unhandledUpdateEvents!.updateEvents,
 		);
-
-		const lidCurrent = local.getState().lid;
 
 		// Opening a league: recorded step by step (loadLog.ts).
 		const opening = inLeague && lidUrl !== undefined && lidUrl !== lidCurrent;
@@ -430,6 +472,17 @@ class ViewManager {
 		this.viewData = vars.data;
 		this.viewInputs = resultsAndInputs.inputs;
 		this.viewKeepPrevOutputKeys = resultsAndInputs.keepPrevOutputKeys;
+		if (NewComponent === Component) {
+			this.pagesLeft.set(router.entry, {
+				Component,
+				data: vars.data,
+				id,
+				inputs: resultsAndInputs.inputs,
+				keepPrevOutputKeys: resultsAndInputs.keepPrevOutputKeys,
+				lid: inLeague ? lidUrl : undefined,
+				path: `${router.location.pathname}${router.location.search}`,
+			});
+		}
 		if (this.unhandledUpdateEvents?.id === id) {
 			for (const updateEvent of updateEventsToSend) {
 				this.unhandledUpdateEvents.updateEvents.delete(updateEvent);

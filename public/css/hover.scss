@@ -212,7 +212,8 @@ a:where(:hover):where(:has(> :is(div, img, svg, picture))) {
 }
 
 // TAPPED, ON A TOUCH SCREEN: the same line under every link, with a picture
-// or not, so a phone shows what was tapped until its page opens. League mates
+// or not, so a phone shows what was tapped until its page opens (:hover for a
+// tap the browser sent, data-pressed for one of ours: util/taps.ts). League mates
 // have missed it twice (11-25 and 12-24, 2026): a new class's own
 // text-decoration: none can't take it off (!important), only a place on one of
 // these two lists can. (tools/build/tapLine.test.ts holds this.)
@@ -255,14 +256,29 @@ $tap-cards: (
 @media (hover: none), (pointer: coarse) {
 	a:not(#{$tap-buttons}, #{map.keys($tap-cards)}) {
 		&:hover,
-		&:active {
+		&:active,
+		&[data-pressed] {
 			@include tap-line;
 		}
 	}
 	@each $card, $name in $tap-cards {
 		#{$card}:hover #{$name},
-		#{$card}:active #{$name} {
+		#{$card}:active #{$name},
+		#{$card}[data-pressed] #{$name} {
 			@include tap-line;
 		}
 	}
+
+	// (Whatever a finger is on, a button too, the moment it's down: util/taps.ts.
+	// No fade in: it's an answer.)
+	[data-pressed] {
+		opacity: 0.55 !important;
+		transition: none !important;
+	}
+}
+
+// (A quick second tap is a second tap, not a zoom, so Safari doesn't hold the
+// first one back to see. Two fingers still zoom.)
+html {
+	touch-action: manipulation;
 }

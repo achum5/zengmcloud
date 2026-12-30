@@ -928,3 +928,23 @@ floor to men is an assumption pending accessible men's video.
 Use simplified type without the sponsor crest. No changes to 2027,
 the fictional team, custom courts or the Blender exports. No measured
 seat inventory was available to resolve the capacity discrepancy.
+
+## Men's game confirmation, October 16, 2025
+
+[University recap](https://gophersports.com/news/2025/10/16/mens-basketball-tyson-scores-28-in-exhibition-win-over-ndsu)
+and [SI exhibition view](https://www.si.com/college/minnesota/gophers-basketball/5-takeaways-from-minnesota-s-exhibition-win-over-north-dakota-state)
+resolve the shared-floor question for the North Dakota State game.
+The 1000 px square photo shows Cambria Court near (496,783), outlined B
+in the lane, Williams Arena across from the benches and Cub at the
+corners, consistent with the four corner positions on the 2025–26
+ticket chart. Rotate the two far marks for the bench-side audience.
+The game's 2.5 ft apron constrains the type. The wordmark is approximate.
+
+The Burton 34 panel near (121,273) measures roughly 41 by 72 px.
+The end-wall panels have white names above portraits and outlined
+maroon numbers below. Gold sideline pennants include postseason results,
+not player numbers. Use the existing 6 by 12 ft tall mesh for the league's
+2026 retirements, without invented portraits. Retain the existing hanging
+positions pending wall measurements, so this does not duplicate the end
+wall installation. Do not infer a 2027 layout change from this photograph.
+No new mesh or lightmap required. The previous seating limitations remain.
