@@ -1,3 +1,4 @@
+import { barnCourt, barnMark } from "./court3d/barnCourt.ts";
 import {
 	useEffect,
 	useId,
@@ -1848,9 +1849,11 @@ const LiveCourt = ({
 	const floorTrophy = finals && !!trophyURL;
 	// (A floor picture has its own center court: outside the finals the team
 	// logo goes on it only if asked for.)
+	const barn = barnCourt(home, schoolSideSid(home), season);
 	const centerLogoURL =
 		court?.logoURL ||
-		(floorImageURL && !floorTrophy ? undefined : home?.imgURL);
+		(floorImageURL && !floorTrophy ? undefined : home?.imgURL) ||
+		(barn && !floorImageURL && !floorTrophy ? barnMark : undefined);
 	const secondaryLogoURL = court?.secondaryLogoURL || undefined;
 	const sidelineImageURL = court?.sidelineImageURL || undefined;
 	const baselineImageURL = court?.baselineImageURL || undefined;
@@ -2629,6 +2632,11 @@ const LiveCourt = ({
 				{railImage(false)}
 				{railText(true)}
 				{railText(false)}
+				{barn && !home?.court ? (
+					<g transform={`translate(${COURT_W / 2} ${-APRON / 2})`}>
+						{written("MINNESOTA", SIDE_HIGH, 21, homeText)}
+					</g>
+				) : null}
 				{court?.sideText && !floorImageURL ? (
 					<g
 						transform={`translate(${COURT_W / 2} ${COURT_H + (APRON + (court.border ? BORDER : 0)) / 2})`}
@@ -2867,6 +2875,8 @@ const LiveCourt = ({
 			centerTextColor,
 			benchText,
 			benchTextColor,
+			barn,
+			home?.court,
 			centerLogoURL,
 			trophyURL,
 			floorTrophy,

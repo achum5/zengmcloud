@@ -621,3 +621,28 @@ gold run partly occluded by the center board. Still an isolated game
 with fallback faces and fonts, MIN floor text and preview deck.
 No fresh Blender bake needed for the existing cloth. Video frames and
 measured section layout remain outstanding.
+
+## December 29 — Minnesota default center mark
+
+The [2026–27 ticket chart](https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/gophersports.com/images/2026/3/2/MBB-SeasonTicketPriceMap-2026.jpg)
+includes an illustration inside the seats. At 1500 px chart width,
+crop x=880, y=315, w=260, h=160. At 3× enlargement the playing
+rectangle spans approximately 596 × 317 px, the block M about
+170 × 100 px, and MINNESOTA on the bench side about 132 px across.
+Using 94 × 50 ft gives roughly 27 × 16 ft and 21 ft respectively.
+This is scale from a diagram, not a measurement of the installed floor.
+The illustration may predate the June naming change. The December 16
+highlights page loaded without usable video frames. Do not infer
+sponsor placements or typefaces from the diagram.
+
+Use a simplified vector M in the standard center logo slot only for
+the 2027 MIN school in Minnesota when both school imagery and floor
+art are absent, outside trophy presentations. Keep custom floors and
+team logos ahead of this fallback. Bench-side lettering uses the game
+font only on a default court. No mesh or lightmap changes.
+
+23 focused checks passed with two workers and 30 s timeout after
+the worker test hit 5 s under concurrent rendering. All ten frames
+in the isolated production GPU simulation returned true with no GL
+errors. Reviewed baseline, broadcast and wide with the same test
+retirements and fallback faces. Full app verification still pending.
