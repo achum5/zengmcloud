@@ -739,3 +739,22 @@ home override and recaptured maroon seats, broadcast, baseline and wide
 in the isolated game renderer. Missing head detail assets and full
 application checkout remain limitations. The December videos still did
 not yield frames for checking the season's installation and signage.
+
+## Minnesota default lettering check, December 30, 2026
+
+On the 1000 × 518 men's ticket chart linked above, the court spans
+approximately 132 × 70 pixels. Both baseline inscriptions occupy 29–30
+pixels and MINNESOTA spans 30 pixels. Scale by 50/70 to get about
+21 feet each (roughly 0.7 ft per source pixel). This is a diagram
+estimate. Limit the stock Minnesota 2027 end text to that width and
+fit the bench text to 2 ft inside the game's 2.5 ft apron. That height
+is a rendering compromise. Keep custom art and Minneapolis unchanged.
+
+Verified with Minnesota / Golden Gophers, sid 24, no team image or
+court overrides, in the isolated WebGL game. Broadcast and baseline
+show the fallback M and gold lettering. Wide shows the existing board
+and rafters. 27 focused tests passed and the Blender panel check again
+cleared 13,028 anchors. Reused the unchanged raised v2 bake. Neither
+December video returned frames on retry. The chart's conference and
+sponsor art remains unverified for installation. The test roster and
+ads are simulated and some head assets were unavailable.

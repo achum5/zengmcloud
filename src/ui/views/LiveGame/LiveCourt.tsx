@@ -1850,6 +1850,9 @@ const LiveCourt = ({
 	// (A floor picture has its own center court: outside the finals the team
 	// logo goes on it only if asked for.)
 	const barn = barnCourt(home, schoolSideSid(home), season);
+	// The 2026–27 ticket plan shows both wordmarks about 30 px long
+	// beside a 70 px baseline. Keep the editor's full range on custom art.
+	const barnLettering = barn && !home?.court;
 	const centerLogoURL =
 		court?.logoURL ||
 		(floorImageURL && !floorTrophy ? undefined : home?.imgURL) ||
@@ -2251,7 +2254,7 @@ const LiveCourt = ({
 			<g
 				transform={`translate(${left ? -RAIL_W / 2 : COURT_W + RAIL_W / 2} 25) rotate(${turn})`}
 			>
-				{written(label, 3.2 * CAPITAL, COURT_H - 6, homeText)}
+				{written(label, 3.2 * CAPITAL, barnLettering ? 21 : COURT_H - 6, homeText)}
 			</g>
 		);
 	};
@@ -2632,9 +2635,9 @@ const LiveCourt = ({
 				{railImage(false)}
 				{railText(true)}
 				{railText(false)}
-				{barn && !home?.court ? (
+				{barnLettering ? (
 					<g transform={`translate(${COURT_W / 2} ${-APRON / 2})`}>
-						{written("MINNESOTA", SIDE_HIGH, 21, homeText)}
+						{written("MINNESOTA", APRON * 0.8, 21, homeText)}
 					</g>
 				) : null}
 				{court?.sideText && !floorImageURL ? (
@@ -2875,7 +2878,7 @@ const LiveCourt = ({
 			centerTextColor,
 			benchText,
 			benchTextColor,
-			barn,
+			barnLettering,
 			home?.court,
 			centerLogoURL,
 			trophyURL,
