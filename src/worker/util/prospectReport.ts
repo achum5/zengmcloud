@@ -39,6 +39,11 @@ import { collegeLinesOf } from "../core/collegeLevel/stats.ts";
 import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
 import { careerOutlook } from "../core/player/careerOutlook.ts";
+import {
+	shownInjuries,
+	type ShownInjury,
+} from "../core/player/shownInjuries.ts";
+import addFirstNameShort from "./addFirstNameShort.ts";
 import { getLiveGate } from "./liveGameGate.ts";
 import { getLiveShown } from "./liveGameShown.ts";
 import { coarseRules } from "./proCollege.ts";
@@ -87,7 +92,11 @@ export type ReportZone = {
 // A pro he plays like, as he is now.
 export type ReportComp = {
 	pid: number;
-	name: string;
+	firstName: string;
+	firstNameShort: string;
+	lastName: string;
+	skills: string[];
+	injury: Player["injury"];
 	tid: number;
 	abbrev: string;
 	age: number;
@@ -137,7 +146,7 @@ export type ProspectReport = {
 	classLabel?: string;
 	proj?: { pick: number; lastPick: number };
 	recruit?: { stars?: number; rank?: number };
-	injuries: { type: string; season: number; games: number }[];
+	injuries: ShownInjury[];
 	strengths: ReportTrait[];
 	weaknesses: ReportTrait[];
 	others: ReportTrait[];
@@ -433,7 +442,7 @@ const compsOf = (
 	};
 	const his = shapeOf(p, view);
 	const season = g.get("season");
-	return pros
+	const nearest = pros
 		.map((pro) => {
 			const x = shapeOf(pro, scoutViewOf(pro, rules));
 			let d =
@@ -445,12 +454,16 @@ const compsOf = (
 			return { pro, d };
 		})
 		.sort((a, b) => a.d - b.d || a.pro.pid - b.pro.pid)
-		.slice(0, NUM_COMPS)
-		.map(({ pro }) => {
+		.slice(0, NUM_COMPS);
+	return addFirstNameShort(
+		nearest.map(({ pro }) => {
 			const line = proLineOf(pro);
 			return {
 				pid: pro.pid,
-				name: `${pro.firstName} ${pro.lastName}`,
+				firstName: pro.firstName,
+				lastName: pro.lastName,
+				skills: last(pro.ratings).skills,
+				injury: pro.injury,
 				tid: pro.tid,
 				abbrev: g.get("teamInfoCache")[pro.tid]?.abbrev ?? "",
 				age: season - pro.born.year,
@@ -466,7 +479,8 @@ const compsOf = (
 						}
 					: {}),
 			};
-		});
+		}),
+	);
 };
 
 // A pro's latest regular season, per game.
@@ -640,11 +654,7 @@ export const prospectReport = async (
 		...(stars === undefined && recruited?.rank === undefined
 			? {}
 			: { recruit: { stars, rank: recruited?.rank } }),
-		injuries: p.injuries.map(({ type, season, games }) => ({
-			type,
-			season,
-			games,
-		})),
+		injuries: shownInjuries(p),
 		outlook: await outlookOf(p, view, draftYear, pros),
 		comps: view.noRatings ? [] : compsOf(p, view, pros, rules),
 		seasons,

@@ -1,52 +1,7 @@
-// A draft prospect's scouting report (components/ProspectReport.tsx): plain
-// tables, his strengths and weaknesses beside the rest, one under the other on
-// a phone.
-.pr {
-	display: grid;
-	gap: 0.75rem 1.5rem;
-	grid-template-columns: minmax(0, 1fr);
-	max-width: 1100px;
-	th:not(:first-child),
-	td:not(:first-child) {
-		text-align: right;
-		white-space: nowrap;
-	}
-}
-.pr-facts {
-	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: 1rem;
-	.btn {
-		flex-shrink: 0;
-	}
-}
-.pr-reads,
-.pr-side {
-	display: grid;
-	gap: 0.75rem;
-	align-content: start;
-}
+// The film of a draft prospect's scouting report (components/ProspectReport.tsx).
 .pr-film {
+	max-width: 720px;
 	scroll-margin-top: 60px;
-}
-@include media-breakpoint-up(lg) {
-	.pr {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		grid-template-rows: auto auto auto 1fr;
-	}
-	.pr-facts,
-	.pr-seasons {
-		grid-column: 1 / -1;
-	}
-	.pr-reads {
-		grid-column: 1;
-		grid-row: 3 / span 2;
-	}
-	.pr-film,
-	.pr-side {
-		grid-column: 2;
-	}
 }
 
 // What a play shows, on the picture full size.
@@ -59,23 +14,6 @@
 	pointer-events: none;
 }
 
-.pr-traits th:last-child {
-	width: 4rem;
-}
-.pr-ratings {
-	margin-left: 0.5rem;
-	font-size: 0.875em;
-	> span {
-		display: inline-block;
-		margin-right: 0.4rem;
-	}
-}
-.pr .pr-seasons > table {
-	width: 100%;
-}
-.pr .pr-seasons tr > :first-child {
-	padding-left: 0.25rem;
-}
 .pr-wait {
 	height: 20rem;
 }

@@ -27,11 +27,17 @@ import {
 	ClipCourt,
 	prestageClip,
 } from "../views/LiveGame/gamecast/HighlightClip.tsx";
-import { ResponsiveTableWrapper } from "./ResponsiveTableWrapper.tsx";
+import Injuries from "../views/Player/Injuries.tsx";
+import { SeasonLink } from "../views/Player/common.tsx";
+import type { FooterRow } from "./DataTable/Footer.tsx";
+import { DataTable, type DataTableRow } from "./DataTable/index.tsx";
 import HideableSection from "./HideableSection.tsx";
 import { HelpPopover } from "./HelpPopover.tsx";
 import { spanOf } from "./NightlyRecap/feeds.ts";
 import { PictureSpace } from "./pictureControls.tsx";
+import { wrappedPlayerNameLabels } from "./PlayerNameLabels.tsx";
+import { seasonWithIconsCol } from "./SeasonIcons.tsx";
+import { wrappedTeamAbbrevLink } from "./TeamAbbrevLink.tsx";
 
 // A DRAFT PROSPECT'S SCOUTING REPORT (worker/util/prospectReport.ts), on his
 // page and under his row on Draft Scouting, in plain tables: his strengths and
@@ -282,191 +288,292 @@ const Film = ({
 	);
 };
 
-const colOf = (key: string) => getCols([key])[0]!;
-
-const tableClass = "table table-sm table-striped table-borderless mb-0";
-
-const Traits = ({
-	title,
-	traits,
-	film,
-	help,
+// One table, his strengths first, then his weaknesses, then what's neither.
+const Skills = ({
+	report,
+	clips,
 	current,
 	onPlay,
+	onClose,
 }: {
-	title: string;
-	film: boolean;
-	help: boolean;
-	traits: ReportTrait[];
+	report: Report;
+	clips: Clip[];
+	// (The one on the film.)
 	current: ReportTrait | undefined;
 	onPlay: (play: ReportPlay) => void;
-}) => (
-	<table className={clsx(tableClass, "pr-traits")}>
-		<thead>
-			<tr>
-				<th>{title}</th>
-				<th>
-					At his size
-					{help ? (
-						<HelpPopover title="At his size" className="ms-1">
-							Where he ranks among the draft prospects closest to his height.
-						</HelpPopover>
+	onClose: () => void;
+}) => {
+	const rows = [
+		...report.strengths.map((trait) => ({ trait, type: "Strength" })),
+		...report.weaknesses.map((trait) => ({ trait, type: "Weakness" })),
+		...report.others.map((trait) => ({ trait, type: undefined })),
+	];
+	// (Neither, for a prospect from overseas.)
+	const film = clips.length > 0;
+	const stats = rows.some(({ trait }) => trait.stat !== undefined);
+	const cols = getCols(
+		[
+			"Type",
+			{ title: "Skill" },
+			{
+				title: "At His Size",
+				desc: "Rank among the draft prospects closest to his height",
+				sortSequence: ["asc", "desc"],
+				sortType: "number",
+			},
+			...(film ? [{ title: "Film", noSearch: true, sortSequence: [] }] : []),
+			{ title: "Ratings", sortSequence: [] },
+			...(stats ? [{ title: "Stats", sortSequence: [] }] : []),
+		],
+		{ Type: { desc: undefined } },
+	);
+	return (
+		<DataTable
+			classNameWrapper="mb-3"
+			cols={cols}
+			controls="menu"
+			defaultSort={[0, "asc"]}
+			defaultStickyCols={2}
+			name={`ProspectReport:Skills${film ? ":Film" : ""}${stats ? ":Stats" : ""}`}
+			rows={rows.map(({ trait, type }, i) => ({
+				key: trait.trait,
+				data: [
+					{
+						value: type,
+						searchValue: type,
+						sortValue: i,
+						classNames:
+							type === "Strength"
+								? "text-success"
+								: type === "Weakness"
+									? "text-danger"
+									: undefined,
+					},
+					trait.label,
+					{
+						value: `${helpers.ordinal(trait.rank)} of ${trait.of}`,
+						sortValue: trait.rank,
+					},
+					...(film
+						? [
+								{
+									value:
+										trait.plays.length > 0 ? (
+											<button
+												type="button"
+												className={clsx(
+													"btn btn-xs",
+													current === trait
+														? "btn-primary"
+														: "btn-light-bordered",
+												)}
+												title="Play film"
+												aria-label={`Play film: ${trait.label}`}
+												onClick={() => onPlay(trait.plays[0]!)}
+											>
+												<span className="glyphicon glyphicon-play" />{" "}
+												{trait.plays.length}
+											</button>
+										) : null,
+									searchValue: undefined,
+									sortValue: undefined,
+								},
+							]
+						: []),
+					trait.ratings
+						.map(
+							({ key, value }) =>
+								`${getCols([`rating:${key}`])[0]!.title} ${value}`,
+						)
+						.join(", "),
+					...(stats ? [trait.stat] : []),
+				],
+			}))}
+			title={
+				<>
+					<h3 className="mb-0">Strengths and Weaknesses</h3>
+					{film ? (
+						<button
+							type="button"
+							className="btn btn-light-bordered btn-xs ms-2"
+							onClick={() => {
+								if (current) {
+									onClose();
+								} else {
+									onPlay(clips[0]!.play);
+								}
+							}}
+						>
+							{current ? "Close film" : "Play film"}
+						</button>
 					) : null}
-				</th>
-				<th>{film ? "Film" : null}</th>
-			</tr>
-		</thead>
-		<tbody>
-			{traits.map((trait) => (
-				<tr key={trait.trait}>
-					<td>
-						{trait.label}
-						<span className="pr-ratings">
-							{trait.ratings.map(({ key, value }) => {
-								const col = colOf(`rating:${key}`);
-								return (
-									<span key={key} title={col.desc}>
-										{col.title} {value}
-									</span>
-								);
-							})}
-						</span>
-						{trait.stat ? (
-							<div className="small text-body-secondary">{trait.stat}</div>
-						) : null}
-					</td>
-					<td>
-						{helpers.ordinal(trait.rank)} of {trait.of}
-					</td>
-					<td>
-						{trait.plays.length > 0 ? (
-							<button
-								type="button"
-								className={clsx(
-									"btn btn-xs",
-									current === trait ? "btn-primary" : "btn-light-bordered",
-								)}
-								title="Play film"
-								aria-label={`Play film: ${trait.label}`}
-								onClick={() => onPlay(trait.plays[0]!)}
-							>
-								<span className="glyphicon glyphicon-play" />{" "}
-								{trait.plays.length}
-							</button>
-						) : null}
-					</td>
-				</tr>
-			))}
-		</tbody>
-	</table>
-);
+				</>
+			}
+		/>
+	);
+};
+
+const outlookCols = getCols([
+	{ title: "Level" },
+	{
+		title: "Rookie Year",
+		sortSequence: ["desc", "asc"],
+		sortType: "number",
+	},
+	{
+		title: "At His Best",
+		sortSequence: ["desc", "asc"],
+		sortType: "number",
+	},
+]);
 
 const Outlook = ({ report }: { report: Report }) =>
 	report.outlook.length > 0 ? (
-		<table className={tableClass}>
-			<thead>
-				<tr>
-					<th>
-						Could become
-						<HelpPopover title="Could become" className="ms-1">
-							<p>
-								How often he gets this good when his career is played out from
-								the ratings your scouts have.
-							</p>
-							{report.outlook.map((level) => (
-								<div key={level.label}>
-									{level.label}: {level.desc}
-								</div>
-							))}
-						</HelpPopover>
-					</th>
-					<th>Rookie year</th>
-					<th>At his best</th>
-				</tr>
-			</thead>
-			<tbody>
-				{report.outlook.map((level) => (
-					<tr key={level.label}>
-						<td>{level.label}</td>
-						<td>{draftPct(level.rookie)}%</td>
-						<td>{draftPct(level.best)}%</td>
-					</tr>
-				))}
-			</tbody>
-		</table>
-	) : null;
-
-const Comps = ({ report }: { report: Report }) =>
-	report.comps.length > 0 ? (
-		<table className={tableClass}>
-			<thead>
-				<tr>
-					<th title="Pros his size with the same strengths, about as good as his pot">
-						Plays like
-					</th>
-					<th>Age</th>
-					<th>Ovr</th>
-					<th>PTS</th>
-					<th>TRB</th>
-					<th>AST</th>
-					<th className="d-none d-sm-table-cell">Drafted</th>
-				</tr>
-			</thead>
-			<tbody>
-				{report.comps.map((comp) => (
-					<tr key={comp.pid}>
-						<td>
-							<a href={helpers.leagueUrl(["player", comp.pid])}>{comp.name}</a>{" "}
-							{comp.abbrev}
-						</td>
-						<td>{comp.age}</td>
-						<td>{comp.ovr}</td>
-						{(["pts", "trb", "ast"] as const).map((stat) => (
-							<td key={stat}>
-								{comp.stats ? helpers.roundStat(comp.stats[stat], stat) : null}
-							</td>
+		<DataTable
+			classNameWrapper="mb-3"
+			cols={outlookCols}
+			controls="menu"
+			defaultSort={[0, "asc"]}
+			name="ProspectReport:Outlook"
+			rows={report.outlook.map((level, i) => ({
+				key: level.label,
+				data: [
+					{ value: level.label, sortValue: i },
+					{ value: `${draftPct(level.rookie)}%`, sortValue: level.rookie },
+					{ value: `${draftPct(level.best)}%`, sortValue: level.best },
+				],
+			}))}
+			title={
+				<h3 className="mb-0">
+					Could Become
+					<HelpPopover title="Could Become" className="ms-1">
+						<p>
+							How often he gets this good when his career is played out from the
+							ratings your scouts have.
+						</p>
+						{report.outlook.map((level) => (
+							<div key={level.label}>
+								{level.label}: {level.desc}
+							</div>
 						))}
-						<td className="d-none d-sm-table-cell">
-							{comp.draft
-								? `${comp.draft.year} (${comp.draft.round}-${comp.draft.pick})`
-								: "Undrafted"}
-						</td>
-					</tr>
-				))}
-			</tbody>
-		</table>
+					</HelpPopover>
+				</h3>
+			}
+		/>
 	) : null;
 
-const percent = (x: number) => `${(100 * x).toFixed(1)}%`;
+const COMP_STATS = ["pts", "trb", "ast"] as const;
+const compCols = getCols([
+	"Name",
+	"Team",
+	"Age",
+	"Ovr",
+	...COMP_STATS.map((stat) => `stat:${stat}`),
+	"Drafted",
+	"Pick",
+]);
+
+const Comps = ({ report }: { report: Report }) => {
+	const { userTid } = useLocal(["userTid"]);
+	if (report.comps.length === 0) {
+		return null;
+	}
+	const rows: DataTableRow<"player">[] = report.comps.map((comp, i) => ({
+		key: comp.pid,
+		metadata: {
+			type: "player",
+			pid: comp.pid,
+			season: report.season,
+			playoffs: "regularSeason",
+		},
+		data: [
+			{
+				...wrappedPlayerNameLabels({
+					pid: comp.pid,
+					firstName: comp.firstName,
+					firstNameShort: comp.firstNameShort,
+					lastName: comp.lastName,
+					skills: comp.skills,
+					injury: comp.injury,
+				}),
+				// (The closest first.)
+				sortValue: i,
+			},
+			wrappedTeamAbbrevLink({ tid: comp.tid, abbrev: comp.abbrev }),
+			comp.age,
+			comp.ovr,
+			...COMP_STATS.map((stat) =>
+				comp.stats ? helpers.roundStat(comp.stats[stat], stat) : null,
+			),
+			comp.draft?.year,
+			comp.draft ? `${comp.draft.round}-${comp.draft.pick}` : null,
+		],
+		classNames: { "table-info": comp.tid === userTid },
+	}));
+	return (
+		<DataTable
+			classNameWrapper="mb-3"
+			cols={compCols}
+			controls="menu"
+			defaultSort={[0, "asc"]}
+			defaultStickyCols={1}
+			name="ProspectReport:Comps"
+			rows={rows}
+			title={
+				<h3
+					className="mb-0"
+					title="Pros his size with the same strengths, about as good as his pot"
+				>
+					Plays Like
+				</h3>
+			}
+		/>
+	);
+};
+
+const zoneCols = getCols([
+	{ title: "Shot" },
+	"M",
+	"A",
+	"%",
+	{
+		title: "Share",
+		desc: "Share of his shots",
+		sortSequence: ["desc", "asc"],
+		sortType: "number",
+	},
+	{
+		title: "Class Avg",
+		desc: "What the draft's other prospects shoot from there",
+		sortSequence: ["desc", "asc"],
+		sortType: "number",
+	},
+]);
+
+const percent = (share: number | undefined) =>
+	share === undefined ? null : helpers.roundStat(100 * share, "fgp");
 
 const Zones = ({ report }: { report: Report }) =>
 	report.zones.length > 0 ? (
-		<table className={tableClass}>
-			<thead>
-				<tr>
-					<th>{report.statsSeason} shooting</th>
-					<th>M-A</th>
-					<th>Pct</th>
-					<th title="Share of his shots">Share</th>
-					<th title="What the draft's other prospects shoot from there">
-						Class avg
-					</th>
-				</tr>
-			</thead>
-			<tbody>
-				{report.zones.map((zone) => (
-					<tr key={zone.label}>
-						<td>{zone.label}</td>
-						<td>
-							{zone.made}-{zone.att}
-						</td>
-						<td>{zone.att > 0 ? percent(zone.made / zone.att) : null}</td>
-						<td>{zone.share === undefined ? null : percent(zone.share)}</td>
-						<td>{zone.others === undefined ? null : percent(zone.others)}</td>
-					</tr>
-				))}
-			</tbody>
-		</table>
+		<DataTable
+			classNameWrapper="mb-3"
+			cols={zoneCols}
+			controls="menu"
+			defaultSort={[0, "asc"]}
+			name="ProspectReport:Zones"
+			rows={report.zones.map((zone, i) => ({
+				key: zone.label,
+				data: [
+					{ value: zone.label, sortValue: i },
+					zone.made,
+					zone.att,
+					percent(zone.att > 0 ? zone.made / zone.att : undefined),
+					percent(zone.share),
+					percent(zone.others),
+				],
+			}))}
+			title={<h3 className="mb-0">{report.statsSeason} Shot Locations</h3>}
+		/>
 	) : null;
 
 const STATS = [
@@ -486,101 +593,12 @@ const STATS = [
 ] as const satisfies (keyof ReportStats)[];
 
 const statCells = (stats: ReportStats) =>
-	STATS.map((stat) => (
-		<td key={stat}>
-			{stats[stat] === undefined ? null : helpers.roundStat(stats[stat], stat)}
-		</td>
-	));
-
-const Seasons = ({ report }: { report: Report }) => {
-	const { ranked, ranks, recent, seasons } = report;
-	if (seasons.length === 0) {
-		return null;
-	}
-	const ratings = seasons.some((row) => row.ovr !== undefined);
-	const labelSpan = ratings ? 5 : 3;
-	return (
-		<ResponsiveTableWrapper className="pr-seasons">
-			<table className={tableClass}>
-				<thead>
-					<tr>
-						<th>Season</th>
-						<th className="text-start">School</th>
-						<th className="text-start">Class</th>
-						{ratings ? (
-							<>
-								<th>Ovr</th>
-								<th>Pot</th>
-							</>
-						) : null}
-						{STATS.map((stat) => {
-							const col = colOf(`stat:${stat}`);
-							return (
-								<th key={stat} title={col.desc}>
-									{col.title}
-								</th>
-							);
-						})}
-					</tr>
-				</thead>
-				<tbody>
-					{seasons.map((row) => (
-						<tr key={`${row.season}-${row.tid}`}>
-							<td>{row.season}</td>
-							<td className="text-start">
-								<a
-									href={helpers.leagueUrl([
-										"roster",
-										`${row.abbrev}_${row.tid}`,
-										row.season,
-									])}
-								>
-									{row.abbrev}
-								</a>
-							</td>
-							<td className="text-start">{row.classLabel}</td>
-							{ratings ? (
-								<>
-									<td>{row.ovr}</td>
-									<td>{row.pot}</td>
-								</>
-							) : null}
-							{statCells(row.stats)}
-						</tr>
-					))}
-					{recent ? (
-						<tr>
-							<td colSpan={labelSpan}>Last {recent.gp} games</td>
-							{statCells(recent)}
-						</tr>
-					) : null}
-					{ranked ? (
-						<tr>
-							<td colSpan={labelSpan}>vs. Top 25</td>
-							{statCells(ranked)}
-						</tr>
-					) : null}
-					{ranks ? (
-						<tr>
-							<td colSpan={labelSpan}>Rank among {ranks.of} prospects</td>
-							{STATS.map((stat) => (
-								<td key={stat}>
-									{ranks.stats[stat] === undefined
-										? null
-										: helpers.ordinal(ranks.stats[stat])}
-								</td>
-							))}
-						</tr>
-					) : null}
-				</tbody>
-			</table>
-		</ResponsiveTableWrapper>
+	STATS.map((stat) =>
+		stats[stat] === undefined ? null : helpers.roundStat(stats[stat], stat),
 	);
-};
 
-const factsOf = ({ classLabel, injuries, proj, recruit }: Report) => {
-	const worst = [...injuries].sort((a, b) => b.games - a.games).slice(0, 2);
-	return [
+const factsOf = ({ classLabel, proj, recruit }: Report) =>
+	[
 		proj
 			? proj.pick > proj.lastPick
 				? "Projected undrafted"
@@ -599,85 +617,160 @@ const factsOf = ({ classLabel, injuries, proj, recruit }: Report) => {
 					.filter((x) => x !== undefined)
 					.join(", ")}`
 			: undefined,
-		injuries.length === 0
-			? "No injuries"
-			: `${injuries.length} ${helpers.plural("injury", injuries.length, "injuries")}: ${worst
-					.map(
-						(x) =>
-							`${x.type} (${x.season}, ${x.games} ${helpers.plural("game", x.games)})`,
-					)
-					.join(", ")}`,
 	].filter((x) => x !== undefined);
+
+// His college seasons as his page's stats tables have them, the latest on
+// top, with what only a scout asks for where a career line would be.
+const Seasons = ({ report }: { report: Report }) => {
+	const { ranked, ranks, recent, seasons } = report;
+	const facts = factsOf(report).join(" · ");
+	if (seasons.length === 0) {
+		return facts ? <p>{facts}</p> : null;
+	}
+	const ratings = seasons.some((row) => row.ovr !== undefined);
+	const blank = ratings ? [null, null, null] : [null];
+	const cols = getCols(
+		[
+			"Year",
+			"Team",
+			"Class",
+			...(ratings ? ["Ovr", "Pot"] : []),
+			...STATS.map((stat) => `stat:${stat}`),
+		],
+		{ Year: seasonWithIconsCol, Team: { title: "School" } },
+	);
+	const footer: FooterRow[] = [];
+	if (recent) {
+		footer.push({
+			data: [
+				{ value: `Last ${recent.gp} games`, colspan: 2 },
+				null,
+				...blank,
+				...statCells(recent),
+			],
+		});
+	}
+	if (ranked) {
+		footer.push({
+			data: [
+				{ value: "vs. Top 25", colspan: 2 },
+				null,
+				...blank,
+				...statCells(ranked),
+			],
+		});
+	}
+	if (ranks) {
+		footer.push({
+			data: [
+				{
+					value: (
+						<span title={`Among the draft's ${ranks.of} prospects`}>
+							Rank in draft
+						</span>
+					),
+					colspan: 2,
+				},
+				null,
+				...blank,
+				...STATS.map((stat) =>
+					ranks.stats[stat] === undefined
+						? null
+						: helpers.ordinal(ranks.stats[stat]),
+				),
+			],
+		});
+	}
+	return (
+		<DataTable
+			classNameWrapper="mb-3"
+			cols={cols}
+			controls="menu"
+			defaultSort={[0, "desc"]}
+			defaultStickyCols={2}
+			footer={footer}
+			name={`ProspectReport:Seasons${ratings ? "" : ":NoRatings"}`}
+			rows={seasons.map((row, i) => ({
+				key: `${row.season}-${row.tid}`,
+				data: [
+					{
+						value: <SeasonLink college pid={report.pid} season={row.season} />,
+						searchValue: row.season,
+						sortValue: i,
+					},
+					wrappedTeamAbbrevLink({
+						abbrev: row.abbrev,
+						season: row.season,
+						tid: row.tid,
+					}),
+					{ value: row.classLabel, sortValue: i },
+					...(ratings ? [row.ovr, row.pot] : []),
+					...statCells(row.stats),
+				],
+			}))}
+			title={facts}
+		/>
+	);
 };
 
-export const ProspectReportBody = ({ report }: { report: Report }) => {
+const ProspectReportBody = ({
+	noInjuries,
+	report,
+}: {
+	noInjuries?: boolean;
+	report: Report;
+}) => {
+	const { challengeNoRatings } = useLocal(["challengeNoRatings"]);
 	const clips = useMemo(() => clipsOf(report), [report]);
 	const [at, setAt] = useState<number>();
 	const now = at === undefined ? undefined : clips[at];
 	const film = useRef<HTMLDivElement | null>(null);
 	const playing = now !== undefined;
-	// (On a phone, up the page from the button that plays it.)
+	// (It's up the page from the button that plays it.)
 	useEffect(() => {
 		if (playing) {
 			film.current?.scrollIntoView({ block: "nearest" });
 		}
 	}, [playing]);
 	return (
-		<div className="pr">
-			<div className="pr-facts">
-				<div>{factsOf(report).join(" · ")}</div>
-				{clips.length > 0 ? (
-					<button
-						type="button"
-						className="btn btn-light-bordered btn-xs"
-						onClick={() => setAt(playing ? undefined : 0)}
-					>
-						{playing ? (
-							"Close film"
-						) : (
-							<>
-								<span className="glyphicon glyphicon-play" /> Play film
-							</>
-						)}
-					</button>
-				) : null}
-			</div>
+		<>
 			<Seasons report={report} />
 			{playing ? (
-				<div ref={film} className="pr-film">
+				<div ref={film} className="pr-film mb-3">
 					<Film pid={report.pid} clips={clips} at={at} setAt={setAt} />
 				</div>
 			) : null}
-			<div className="pr-reads">
-				{(
-					[
-						["Strengths", report.strengths],
-						["Weaknesses", report.weaknesses],
-						["Other skills", report.others],
-					] as const
-				).map(([title, traits], i) =>
-					traits.length === 0 ? null : (
-						<Traits
-							key={title}
-							film={title !== "Other skills"}
-							help={i === 0}
-							title={title}
-							traits={traits}
-							current={now?.trait}
-							onPlay={(play) => {
-								setAt(clips.findIndex((x) => keyOf(x.play) === keyOf(play)));
-								film.current?.scrollIntoView({ block: "nearest" });
-							}}
+			<Skills
+				report={report}
+				clips={clips}
+				current={now?.trait}
+				onPlay={(play) => {
+					setAt(clips.findIndex((x) => keyOf(x.play) === keyOf(play)));
+					film.current?.scrollIntoView({ block: "nearest" });
+				}}
+				onClose={() => setAt(undefined)}
+			/>
+			<div className="row">
+				<div className="col-md-6">
+					<Outlook report={report} />
+				</div>
+				<div className="col-md-6">
+					<Zones report={report} />
+				</div>
+				<div className="col-md-6">
+					<Comps report={report} />
+				</div>
+				{report.injuries.length > 0 && !noInjuries ? (
+					<div className="col-md-6">
+						<Injuries
+							injuries={report.injuries}
+							showRatings={!challengeNoRatings}
+							title={<h3 className="mb-0">Injuries</h3>}
 						/>
-					),
-				)}
+					</div>
+				) : null}
 			</div>
-			<div className="pr-side">
-				<Outlook report={report} />
-				<Comps report={report} />
-				<Zones report={report} />
-			</div>
-		</div>
+		</>
 	);
 };
 
@@ -707,16 +800,19 @@ const useProspectReport = (pid: number, mark?: unknown) => {
 
 // On his own page.
 export const ProspectReportSection = ({
+	noInjuries,
 	pid,
 	mark,
 }: {
+	// (They're further down his page already.)
+	noInjuries: boolean;
 	pid: number;
 	mark?: unknown;
 }) => {
 	const report = useProspectReport(pid, mark);
 	return report ? (
 		<HideableSection title="Scouting Report">
-			<ProspectReportBody key={pid} report={report} />
+			<ProspectReportBody key={pid} noInjuries={noInjuries} report={report} />
 		</HideableSection>
 	) : null;
 };

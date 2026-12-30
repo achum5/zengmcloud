@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2475,
+		date: "2026-12-29",
+		text: "A draft prospect's scouting report is now made of the same tables as the rest of his page: tap a column to sort, use the menu to pick columns or export. Strengths and weaknesses are one table, his latest season is on top, and the pros he plays like show their faces, skills and stats.",
+	},
+	{
 		n: 2474,
 		date: "2026-12-29",
 		text: "3D shooters now take a bump like real ones and still get the shot off, on jumpers, floaters and layups, foul or not. Taught by NBA shooters getting hit on film: the chest gives, one leg swings out toward the man who hit him while the other folds up under him, the free arm goes out for balance and he lands with his feet wide, all while the shooting arm stays up and squared to the rim. Before, they stayed stiff as a board. Makes and misses are the same as ever.",
