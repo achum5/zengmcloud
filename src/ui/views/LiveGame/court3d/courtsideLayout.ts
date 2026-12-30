@@ -69,7 +69,7 @@ export type CourtsideRows = {
 	deck?: { side: number; end: number; drop: number };
 };
 const reach = 1.2 + 0.24;
-const benchLine = (cs: CourtsideRows) => cs.deck ? -cs.deck.side - reach - 1 : BENCH_Y;
+const benchLine = (cs: Pick<CourtsideRows, "deck">) => cs.deck ? -cs.deck.side - reach - 1 : BENCH_Y;
 const besideLine = (cs: CourtsideRows) => cs.deck ? benchLine(cs) + 0.6 : BESIDE_Y;
 
 // Apply only to bench personnel, before sprite preparation. Preserve
@@ -87,6 +87,30 @@ export const atBenchHeight = <T extends { y: number; z: number }>(
 	// Reach wood height at its edge. This models clearance, not steps.
 	const lower = Math.min(1, Math.max(0, (-deck.side - y) / (-deck.side - seated - shift)));
 	return { ...st, y, z: st.z - deck.drop * lower };
+};
+
+// Huddle choreography uses the chair center, 0.1 ft ahead of its
+// occupant (benchRing.ts). Keep the same drop through pickup and return.
+// Canvas uses world height. GPU copies start on the lowered bench floor.
+export const huddleChair = <T extends {
+	y: number;
+	z: number;
+	from?: { x: number; y: number };
+}>(
+	chair: T,
+	deck: CourtsideRows["deck"],
+	relativeToBench: boolean,
+): T => {
+	if (!deck) return chair;
+	const ahead = 0.1;
+	const at = atBenchHeight({ y: chair.y - ahead, z: chair.z }, deck);
+	const from = chair.from;
+	return {
+		...chair,
+		y: at.y + ahead,
+		z: at.z + (relativeToBench ? deck.drop : 0),
+		...(from ? { from: { ...from, y: from.y + benchLine({ deck }) - BENCH_Y } } : {}),
+	};
 };
 
 // Same translation as the scorer's rail and chairs in props.py.

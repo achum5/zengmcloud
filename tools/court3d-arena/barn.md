@@ -787,3 +787,26 @@ Both retain all 13,028 seat records unchanged. No blocked panel rays
 (rails and people excluded). 27 focused tests passed. Isolated WebGL
 loaded raised v3 and its lightmap for entry, wide, broadcast and
 baseline captures. The full league client remains untested.
+
+## Timeout chair handoff, December 30, 2026
+
+The [Wisconsin road report](https://uwbadgers.com/news/2022/2/24/mens-basketball-lucas-jordans-turn)
+supports the nominal 2 ft drop used by the current bake. The
+[school venue page](https://gophersports.com/sports/2026/6/12/facilities-the-barn-blue-cross-blue-shield)
+and ticket plan establish the venue and bench side. Neither December
+highlights link yielded usable frames. The paths follow the game's
+existing huddle choreography and are not observations of Minnesota's
+staff or measurements of a particular timeout.
+
+The default carried-chair origin y=-7.60 missed the baked chair
+y=-8.94140625 by more than the 0.5 ft lookup radius. The GPU also
+added court-relative lift to a base at z=-2. Translate the source to
+the actual row. Keep lift relative to the moving floor through pickup
+and return, then compensate for the baked origin only for GPU copies.
+Canvas uses world heights. No mesh or lightmap edits.
+
+All 30 sources matched individually in the packed sideline test and
+each chair set on the wood decoded at z=0. Blender furniture preflight
+passed and 28 focused tests passed after integrating master 9eaa87a.
+Checked a simulated 2027 Minnesota timeout in isolated WebGL. The full
+client and exact real-world chair routes remain unverified.

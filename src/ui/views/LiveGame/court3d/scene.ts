@@ -1,4 +1,4 @@
-import { atBenchHeight } from "./courtsideLayout.ts";
+import { atBenchHeight, huddleChair } from "./courtsideLayout.ts";
 import type { CourtInk } from "../../../../common/courtInks.ts";
 import type { Among, Person } from "./courtsidePeople.ts";
 import type { TitleStage } from "./titleTimes.ts";
@@ -3333,7 +3333,9 @@ export const tableLookOf = (
 				rings: [STILL_RING, STILL_RING],
 				out: false,
 				...(f.arena.benchColors ? { teams: byEnd(f.arena.benchColors) } : {}),
-				carried: chairsOut(f),
+				carried: f.arena.courtside?.deck
+					? chairsOut(f)?.map(c => huddleChair(c, f.arena.courtside?.deck, true))
+					: chairsOut(f),
 				light: downOf(f),
 				...(secondRowOf(f) ? {} : { without: NO_SECOND_ROW }),
 			}
@@ -4050,9 +4052,10 @@ export const drawFrame = (f: Frame) => {
 			under,
 		);
 	}
-	const carried = chairsOut(f) ?? [];
+	const out = chairsOut(f) ?? [];
+	const carried = deckFit ? out.map(c => huddleChair(c, deckFit, false)) : out;
 	for (const c of carried) {
-		drawShadow(ctx, cam, c.x, c.y, 0.95, 0.7);
+		drawShadow(ctx, cam, c.x, c.y, 0.95, 0.7, deckFit && c.y < -deckFit.side ? -deckFit.drop : 0);
 	}
 	const balls = [ball, ...(f.moment.balls ?? [])];
 	for (const b of balls) {

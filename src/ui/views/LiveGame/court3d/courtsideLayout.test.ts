@@ -1,5 +1,5 @@
 import { assert, test } from "vitest";
-import { atBenchHeight, courtsideProps, courtsideSeats, reporterChair, tableSeat } from "./courtsideLayout.ts";
+import { huddleChair, atBenchHeight, courtsideProps, courtsideSeats, reporterChair, tableSeat } from "./courtsideLayout.ts";
 import { seatSpot, standSpot, COURT_H, COURT_W, STANCHION_BACK, STANCHION_HALF, withEnds } from "./geometry.ts";
 
 const rows = { endRows: 2, cornerRows: 2, nearRows: 2 };
@@ -69,4 +69,28 @@ test("bench roots clear the lip in either direction without changing the replay"
 		}
 		assert.equal(seat.z, 0);
 	}
+});
+
+test("The Barn clears the source chair and raises its copy onto the huddle floor", async () => {
+	const { carriedOut, goneFrom, parseProps } = await import("./gpu/props.ts");
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const props = parseProps(Uint8Array.from(fs.readFileSync("public/img/arena/barn-sideline.bin")).buffer);
+	const deck = { side: 7.5, end: 7.5, drop: 2 };
+	withEnds(true, false, () => {
+		for (const team of [0, 1] as const) {
+			for (let i = 0; i < 15; i++) {
+				const seat = seatSpot(team, i);
+				const from = { x: seat.x, y: seat.y + 0.1 };
+				const chair = { team, from, x: seat.x, y: 2, z: 0, yaw: 0 };
+				assert.equal(huddleChair(chair, undefined, true), chair);
+				const gpu = huddleChair(chair, deck, true);
+				assert.lengthOf(goneFrom(props, [gpu]), 1);
+				const copy = carriedOut(props, [gpu])!;
+				assert.equal(new DataView(copy.copies.buffer).getInt16(4, true), 0);
+				const pickup = huddleChair({ ...chair, ...from, z: 0.5 }, deck, false);
+				assert.closeTo(pickup.y, gpu.from.y, 1e-6);
+				assert.closeTo(pickup.z, -1.5, 1e-6);
+			}
+		}
+	});
 });
