@@ -406,14 +406,16 @@ describe("buildNotifications", () => {
 	});
 
 	test("what a game being watched made happen says so to Discord", async () => {
-		const row = (gamePut(7, { tid: 0, pts: 9 }, { tid: 1, pts: 5 }) as any)
+		// (Its own number: marks are kept between test files.)
+		const gid = 9907;
+		const row = (gamePut(gid, { tid: 0, pts: 9 }, { tid: 1, pts: 5 }) as any)
 			.value;
 		await idb.cache.games.put(row);
 		setLiveSpoilerProvider(() => ({
-			watching: new Set([7]),
+			watching: new Set([gid]),
 			room: new Set(),
 		}));
-		noteLiveEventMark(7, 100);
+		noteLiveEventMark(gid, 100);
 		try {
 			const posts = await eventPosts(
 				[
@@ -451,7 +453,7 @@ describe("buildNotifications", () => {
 			);
 			assert.deepEqual(
 				posts.map(({ gids }) => gids),
-				[undefined, [7], undefined, [8]],
+				[undefined, [gid], undefined, [8]],
 			);
 		} finally {
 			setLiveSpoilerProvider(undefined);
