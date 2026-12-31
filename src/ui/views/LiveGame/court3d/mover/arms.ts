@@ -59,8 +59,9 @@ const POSE = 8;
 // man with it; whoever is by him, round from him and how far.)
 const DOING = 7;
 // (His hips over a foot he stands on, his feet apart, in legs of his; how far ahead he
-// leans, degrees; his left foot ahead of his right, legs; how far he leans to his left
-// but for what the turn he is in asks of him, degrees. One of each, and from where.)
+// leans, degrees; his left foot ahead of his right, legs; how far he leans to his left,
+// degrees: both but for what his way asks of him, see `pulled`. One of each, and from
+// where.)
 const LOWS = 5;
 const LOW_ONE = [1 / 400, 1 / 100, 1, 1 / 100, 1 / 4] as const;
 const LOW_FROM = [0.85, 0, 0, 0, 0] as const;
@@ -164,15 +165,16 @@ const COUNTS = {
 } as const;
 // (So much of a leg lower or higher than he is, wider or narrower, so many degrees
 // further over, a foot so much further ahead, is as much as an arm the other way.)
-const OFF_LOW = [4, 1.5, 0.025, 0.8, 0.05] as const;
+const OFF_LOW = [4, 1.5, 0.035, 0.8, 0.05] as const;
 // (Whoever is nearest to how he has them is likelier near the mean of them all, and men
 // would drift to it one after the other: so much of how far off that a man is, is
 // taken off again.)
 const MEAN = 0.7;
 // (Off by so much, he does something else.)
 const ELSE = 5;
-// (From one into the next, ms.)
+// (From one into the next, ms: his arms, and slower how low he is and how far over.)
 const OVER = 520;
+const OVER_LOW = 1000;
 
 type Piece = {
 	from: number;
@@ -181,6 +183,8 @@ type Piece = {
 	k: number;
 	at: number;
 	mirror: boolean;
+	// On the man with the ball in it.
+	on: boolean;
 };
 export type Arms = {
 	says: Says;
@@ -242,36 +246,44 @@ const lowOf = (X: ArrayLike<number>, at: number, out: Float64Array): void => {
 	out[4] = (Math.atan2(up(1) * c - up(0) * s, up(2)) * 180) / Math.PI;
 };
 
-// INTO HIS TURN: a man going round leans that way, so much of what would have his weight
-// over his feet in it, by how fast he goes (ft/s; off men with markers on them).
-const TURN = [
-	[1, 0],
-	[3, 0.3],
-	[7, 0.45],
-	[12, 0.35],
+// OVER WHERE HE IS GOING: a man speeding up leans ahead, one stopping leans back, one
+// going round leans in: so much of what would have his weight over his feet in it, by how
+// fast he goes (ft/s; ahead, then to a side; off men with markers on them and NBA film).
+// A real man leans ahead and back for little else, so it is his own way that says it and
+// not that of whoever he is told of: that one's is out of the book.
+const PULL = [
+	[1, 0.42, 0],
+	[3, 0.42, 0.3],
+	[7, 0.48, 0.45],
+	[12, 0.53, 0.35],
 ] as const;
-const TURN_MOST = 20;
-const TURN_MS = 300;
-const intoTurn = (says: Says, t: number): number => {
-	const a = says.spot(t - TURN_MS);
+const PULL_MOST = 20;
+const PULL_MS = 400;
+const pulled = (says: Says, t: number): readonly [number, number] => {
+	const a = says.spot(t - PULL_MS);
 	const b = says.spot(t);
-	const d = says.spot(t + TURN_MS);
-	const s = TURN_MS / 1000;
+	const d = says.spot(t + PULL_MS);
+	const s = PULL_MS / 1000;
 	const v = Math.hypot(d[0] - a[0], d[1] - a[1]) / (2 * s);
 	let k = 0;
-	while (k < TURN.length - 2 && v > TURN[k + 1]![0]) {
+	while (k < PULL.length - 2 && v > PULL[k + 1]![0]) {
 		k++;
 	}
-	const [v0, y0] = TURN[k]!;
-	const [v1, y1] = TURN[k + 1]!;
-	const much = y0 + (y1 - y0) * Math.max(0, Math.min(1, (v - v0) / (v1 - v0)));
+	const p = PULL[k]!;
+	const q = PULL[k + 1]!;
+	const u = Math.max(0, Math.min(1, (v - p[0]) / (q[0] - p[0])));
 	const f = says.facing(t);
-	const left =
-		((d[1] - 2 * b[1] + a[1]) * Math.cos(f) -
-			(d[0] - 2 * b[0] + a[0]) * Math.sin(f)) /
-		(s * s);
-	const pull = (Math.atan2(left, 32.2) * 180) / Math.PI;
-	return much * Math.max(-TURN_MOST, Math.min(TURN_MOST, pull));
+	const [cos, sin] = [Math.cos(f), Math.sin(f)];
+	const ax = (d[0] - 2 * b[0] + a[0]) / (s * s);
+	const ay = (d[1] - 2 * b[1] + a[1]) / (s * s);
+	const lean = (pull: number, i: 1 | 2) => {
+		const deg = (Math.atan2(pull, 32.2) * 180) / Math.PI;
+		return (
+			(p[i] + (q[i] - p[i]) * u) *
+			Math.max(-PULL_MOST, Math.min(PULL_MOST, deg))
+		);
+	};
+	return [lean(ax * cos + ay * sin, 1), lean(ay * cos - ax * sin, 2)];
 };
 
 const wayOf = (is: Int8Array, o: number, out: Float64Array, k: number) => {
@@ -462,8 +474,12 @@ const next = (
 	} else {
 		waysOf(X, X0, B);
 	}
+	// (Coming onto the man with the ball he gets down for it, however he stood till then,
+	// and up again as he lets him go: how he has his arms he goes on from all the same.)
+	const on = L[5] === 1;
+	const keeps = last && last.on !== on ? 0 : 1;
 	const { is, head, at, doing, mids, within } = book;
-	const mid = mids[L[5] === 1 ? 1 : 0];
+	const mid = mids[on ? 1 : 0];
 	let far = 0;
 	for (let c = 0; c < 12; c++) {
 		far += (B[c]! - mid[c % 6]!) ** 2;
@@ -475,7 +491,7 @@ const next = (
 			lowOf(X, X0, LB);
 		}
 		for (let c = 0; c < LOWS; c++) {
-			far += ((LB[c]! - mid[6 + c]!) * OFF_LOW[c]!) ** 2;
+			far += keeps * ((LB[c]! - mid[6 + c]!) * OFF_LOW[c]!) ** 2;
 		}
 	}
 	const seed = pid * 131 + Math.round(from / 50);
@@ -514,6 +530,7 @@ const next = (
 						lowIn(book, k, d * 2, m < 0, LP);
 						for (let c = 0; c < LOWS; c++) {
 							off +=
+								keeps *
 								((LP[c]! - LB[c]!) ** 2 - MEAN * (LP[c]! - mid[6 + c]!) ** 2) *
 								OFF_LOW[c]! ** 2;
 						}
@@ -541,8 +558,9 @@ const next = (
 		}
 		long++;
 	}
-	return { from, till: from + long * DOES_MS, k, at: d * 2, mirror };
+	return { from, till: from + long * DOES_MS, k, at: d * 2, mirror, on };
 };
+const smooth = (x: number): number => x * x * (3 - 2 * x);
 const poseAt = (p: Piece, t: number): number => p.at + (t - p.from) / POSE_MS;
 
 const TOLD = new Float64Array(ARMS_TOLD + LOW_TOLD);
@@ -564,9 +582,11 @@ export const armsAt = (
 	const swings = (p: Piece, s: 0 | 1) =>
 		book.head.swings[p.k * 2 + (p.mirror ? 1 - s : s)]! / 100;
 	poseIn(book, p.k, poseAt(p, t), p.mirror, TOLD);
-	const over = Math.min(OVER, p.till - p.from);
-	const x = Math.max(0, Math.min(1, (t - p.from) / over));
-	const u = was ? x * x * (3 - 2 * x) : 1;
+	const into = (ms: number) => {
+		const x = (t - p.from) / Math.min(ms, p.till - p.from);
+		return was && x < 1 ? smooth(Math.max(0, x)) : 1;
+	};
+	const u = into(OVER);
 	if (was && u < 1) {
 		poseIn(book, was.k, poseAt(was, t), was.mirror, B);
 		for (let c = 0; c < 12; c++) {
@@ -588,13 +608,16 @@ export const armsAt = (
 	}
 	if (book.head.lows) {
 		lowIn(book, p.k, poseAt(p, t), p.mirror, TOLD, ARMS_TOLD);
-		if (was && u < 1) {
+		const w = into(was?.on === p.on ? OVER_LOW : OVER);
+		if (was && w < 1) {
 			lowIn(book, was.k, poseAt(was, t), was.mirror, LB);
 			for (let c = 0; c < LOWS; c++) {
-				TOLD[ARMS_TOLD + c] = TOLD[ARMS_TOLD + c]! * u + LB[c]! * (1 - u);
+				TOLD[ARMS_TOLD + c] = TOLD[ARMS_TOLD + c]! * w + LB[c]! * (1 - w);
 			}
 		}
-		TOLD[ARMS_TOLD + 4] = TOLD[ARMS_TOLD + 4]! + intoTurn(arms.says, t);
+		const [ahead, left] = pulled(arms.says, t);
+		TOLD[ARMS_TOLD + 2] = TOLD[ARMS_TOLD + 2]! + ahead;
+		TOLD[ARMS_TOLD + 4] = TOLD[ARMS_TOLD + 4]! + left;
 	}
 	return TOLD;
 };
