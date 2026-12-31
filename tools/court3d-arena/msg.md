@@ -76,7 +76,7 @@ right, nine white Knicks cloths are on the left and six red interlocks
 on the right. Compare [Knicks retired numbers](https://www.nba.com/team/1610612752)
 including the two 15s and coach 613. Do not treat house numbers as
 school retirements. The Garden mounts are independent of saved honors.
-The darker central group and the small captions below the interlocks
+The small captions below the interlocks
 are not readable and have been left out. The groups use the production
 Blender rect cloth (6 × 9 ft) and fan banner height (73.5 ft). The 110 ft
 radius and 7 ft pitch are estimates within the 104–115 ft roof annulus.
@@ -106,3 +106,23 @@ Reuse the cloth interlock when no crest was supplied. This is a graphic
 fallback. The sheet verifies the code, not the house video typography.
 The [ACC highlight listing](https://www.youtube.com/watch?v=cRlS8bdDe6c)
 could not be played here. Do not use it as evidence of screen timing.
+
+## Knicks end, 2026–27
+
+The [court-facing row](https://www.flickr.com/photo.gne?id=54908018179)
+shows surnames above the retired numbers and KNICKS below, then the blue
+championship banners. Read from Frazier toward Holzman. Compare the
+[reverse close-up](https://www.si.com/nba/new-york-knicks-championship-wins-nba-finals-history-01jtrdp4m5e2)
+for the first two world titles and [NBA opening night video listing](https://www.nba.com/watch/video/knicks-watch-the-banner-raise-to-the-rafters)
+and Getty Philadelphia at New York, October 20 2026, for the third.
+Use November 15 Syracuse for the college configuration. The historic
+photo alone cannot establish the 2026 layout. Grouping the third title
+beside the first two is an estimate. Leave one interval open after
+1971–72 for the flag seen in the row photo. Stop the transcription
+where the board obscures the rest. Opposite end, exact modern order,
+flag dimensions and small college captions remain unverified.
+The orange ball and type simplify the different era marks.
+
+Reuse the baked cloth and existing radius, with 28 positions at 7 ft
+pitch (189 ft along the arc between outer centers). These are model
+dimensions. No change to the shared Knicks bowl or lightmap.

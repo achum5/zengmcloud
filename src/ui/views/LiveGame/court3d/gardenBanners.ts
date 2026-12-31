@@ -1,13 +1,28 @@
 import type { BannerFace } from "./bannerStyle.ts";
 import { gardenLetters } from "./gardenCourt.ts";
 
-// Nov 15 Syracuse baseline view. Keep the dark central bay clear.
-// Distances estimated from the existing fan roof and six-foot cloth.
-const numbers = ["10", "12", "15", "15", "19", "22", "24", "33", "613"];
+// Read from the court. Leave a gap for the flag after 1971-72.
+const retired = [
+	["FRAZIER", "10"], ["BARNETT", "12"], ["MONROE", "15"],
+	["McGUIRE", "15"], ["REED", "19"], ["DEBUSSCHERE", "22"],
+	["BRADLEY", "24"], ["EWING", "33"], ["HOLZMAN", "613"],
+] as const;
+const titles = [
+	["1969-70", "WORLD"], ["1972-73", "WORLD"], ["2025-26", "WORLD"],
+	["1950-51", "EASTERN DIVISION"], ["1951-52", "EASTERN DIVISION"],
+	["1952-53", "EASTERN DIVISION"], ["1970-71", "ATLANTIC DIVISION"],
+	["1971-72", "EASTERN CONFERENCE"], ["1988-89", "ATLANTIC DIVISION"],
+	["1992-93", "ATLANTIC DIVISION"], ["1993-94", "ATLANTIC DIVISION"],
+	["1993-94", "EASTERN CONFERENCE"],
+] as const;
+
 export const gardenBanners = (): BannerFace[] =>
-	[...numbers, ...Array<string>(6).fill("")].map((number, i) => {
-		const angle = ((number ? -12 + i : 6 + i - numbers.length) * 7) / 110;
-		const back = number ? "#faf8ee" : "#ba0c2f";
+	Array.from({ length: retired.length + titles.length + 6 }, (_, i) => {
+		const jersey = retired[i];
+		const title = titles[i - retired.length];
+		const slot = i + (i >= retired.length + 8 ? 1 : 0);
+		const angle = ((slot - 15) * 7) / 110;
+		const back = jersey ? "#faf8ee" : title ? "#153778" : "#ba0c2f";
 		return {
 			shape: "rect",
 			scale: 1,
@@ -22,16 +37,41 @@ export const gardenBanners = (): BannerFace[] =>
 				ctx.scale(px, px);
 				ctx.fillStyle = back;
 				ctx.fillRect(0, 0, 100, 150);
-				if (number) {
-					ctx.strokeStyle = "#1d428a";
-					ctx.lineWidth = 4;
-					ctx.strokeRect(3, 3, 94, 144);
-					ctx.fillStyle = "#1d428a";
-					ctx.font = "bold 19px sans-serif";
-					ctx.fillText("KNICKS", 50, 23, 86);
+				if (jersey) {
+					ctx.fillStyle = "#162b56";
+					ctx.font = "bold 18px serif";
+					ctx.fillText(jersey[0], 50, 21, 89);
 					ctx.fillStyle = "#ed6828";
-					ctx.font = "bold 68px sans-serif";
-					ctx.fillText(number, 50, 78, 88);
+					ctx.strokeStyle = "#162b56";
+					ctx.lineWidth = 2;
+					ctx.font = "bold 68px serif";
+					ctx.strokeText(jersey[1], 50, 74, 88);
+					ctx.fillText(jersey[1], 50, 74, 88);
+					ctx.font = "bold 24px serif";
+					ctx.strokeText("KNICKS", 50, 127, 89);
+					ctx.fillText("KNICKS", 50, 127, 89);
+				} else if (title) {
+					// Simplified ball and lettering at cloth texture resolution.
+					ctx.fillStyle = "#ed6828";
+					ctx.strokeStyle = "#101c36";
+					ctx.lineWidth = 2;
+					ctx.beginPath();
+					ctx.arc(50, 42, 17, 0, Math.PI * 2);
+					ctx.fill();
+					ctx.moveTo(33, 42);
+					ctx.lineTo(67, 42);
+					ctx.moveTo(50, 25);
+					ctx.lineTo(50, 59);
+					ctx.stroke();
+					ctx.font = "bold 18px sans-serif";
+					ctx.fillText("KNICKS", 50, 16, 83);
+					ctx.fillStyle = "#fff";
+					ctx.font = "bold 23px sans-serif";
+					ctx.fillText(title[0], 50, 77, 90);
+					ctx.font = "bold 15px sans-serif";
+					const lines = title[1].split(" ");
+					lines.forEach((line, n) => ctx.fillText(line, 50, 98 + 17 * n, 90));
+					ctx.fillText("CHAMPIONS", 50, 98 + 17 * lines.length, 92);
 				} else {
 					ctx.translate(50, 55);
 					ctx.scale(0.88, 0.88);

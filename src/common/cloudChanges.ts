@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2495,
+		date: "2026-12-31",
+		text: "In 3D, runners use their legs like real players. The back leg gets nearly straight as they push off, they rise and dip with every step, the foot comes up behind them and swings through instead of dragging along the floor, and the shin reaches forward before they land.",
+	},
+	{
 		n: 2494,
 		date: "2026-12-31",
 		text: "In 3D, players who stand still no longer drift forward and back for no reason: they lean because they speed up or stop, like real players. Runners' arms now swing in across the body and their hands come up at the end of each swing, and their shoulders turn a little more. A defender gets down as he picks up the man with the ball. Only how it looks changed, not results.",

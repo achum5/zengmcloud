@@ -397,18 +397,21 @@ const eased = (gap: number): number =>
 // markers) goes about an inch over it with his heel at 2, at 12 an inch and a
 // half with his heel at 5. One flat on the floor and going is a man on skates.
 // `goes`, ft a frame. (Turned up about his toes; toes up instead, his heel may
-// be down.) `lands`: down in the next frame - a real man's comes down nearly flat
-// then, his heel no higher than his toes (film, 7 to 24 ft/s: both about two inches
-// up a frame before): not on his toes with his heel up.
+// be down.) `till`: how many frames till he comes down on it. His heel is up behind
+// him, and comes down again as his foot reaches out ahead: all but flat a frame before
+// it lands, and near the floor for two before that (film and markers, 7 to 24 ft/s).
+// (Held up till it landed, his shin hung back under a bent knee.)
 const LOW = 0.05;
+const COMES_DOWN = 4;
 export const clearOf = (
 	Q: Float64Array,
 	at: number,
 	goes: number,
-	lands = false,
+	till = COMES_DOWN,
 ): void => {
-	const low = LOW + Math.min(0.15, 0.13 * goes);
-	const high = low + (lands ? 0 : Math.min(0.3, 0.75 * goes));
+	const up = Math.max(0, Math.min(1, (till - 1) / (COMES_DOWN - 1)));
+	const low = LOW + Math.min(0.15, 0.13 * goes) * Math.min(1, 0.35 + up);
+	const high = low + Math.min(0.3, 0.75 * goes) * up * up;
 	const [toe, heel] = [Q[at + 5]!, Q[at + 8]!];
 	const x = Q[at + 3]! - Q[at + 6]!;
 	const y = Q[at + 4]! - Q[at + 7]!;
@@ -442,8 +445,19 @@ export const feetHeld = (
 	past: number,
 	last = n,
 ): void => {
+	// (The network's man is a hand shorter in the leg than the one drawn: his bones as
+	// long as they are, his feet are as high over the floor as he had them.)
+	const low = (t: number, toe: number, heel: number) =>
+		Math.min(X[t * N3 + toe * 3 + 2]!, X[t * N3 + heel * 3 + 2]!);
 	for (let t = past; t < last; t++) {
+		const was = SIDES.map(([, , , toe, heel]) => low(t, toe, heel));
 		toLength(X, t * N3);
+		for (const [s, [, , ank, toe, heel]] of SIDES.entries()) {
+			const up = was[s]! - low(t, toe, heel);
+			for (const p of [ank, toe, heel]) {
+				X[t * N3 + p * 3 + 2] = X[t * N3 + p * 3 + 2]! + up;
+			}
+		}
 	}
 	const goes = SIDES.map(([, , ank, toe, heel], s) => {
 		const pts = [ank, toe, heel];
@@ -596,7 +610,11 @@ export const feetHeld = (
 				((mid(j, 0) - mid(i, 0)) / (j - i)) ** 2 +
 					((mid(j, 1) - mid(i, 1)) / (j - i)) ** 2,
 			);
-			clearOf(Q, t * 9, goes, held[t + 1] === 1);
+			let till = 1;
+			while (till < COMES_DOWN && t + till < n && !held[t + till]) {
+				till++;
+			}
+			clearOf(Q, t * 9, goes, till);
 		}
 		return Q;
 	});

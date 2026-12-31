@@ -515,8 +515,9 @@ describe("a man moving by himself", () => {
 				);
 			}
 		}
-		// (Still going a frame before it is down, his heel is no longer up for it.)
-		assert.isBelow(z(11, 15), z(9, 15) - 0.1);
+		// (Still going the last frames before it is down, his heel comes down with them.)
+		assert.isBelow(z(10, 15), z(8, 15) - 0.08);
+		assert.isBelow(z(11, 15), z(8, 15) - 0.08);
 	});
 
 	test("a foot going is off the floor, his heel up; stood, it is down", () => {
