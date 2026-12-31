@@ -105,12 +105,18 @@ const WHAT_IS_BOUND: Record<number, number> = {
 // still be written in again: numbers.)
 const ROOM = 1 << 16;
 const ROOM_MOST = 1 << 18;
-// WHAT A FRAME'S WORDS GO OUT IN: kept, one for every so many (`BOX`), and
-// written over by the next frame that fits - sent as they are, for whoever hears
-// them to have a copy of, and never handed over. New memory for each frame, 100
-// to 300 KB of it, goes into what Safari counts till it next stops this thread
-// to clear up, handed over or not: about one stop in six was for that alone
-// (its engine on a computer, 2026-12-31).
+// WHAT A FRAME'S WORDS GO OUT IN: in Safari kept, one for every so many (`BOX`),
+// and written over by the next frame that fits - sent as they are, for whoever
+// hears them to have a copy of. New memory for each frame, 100 to 300 KB of it,
+// goes into what Safari counts till it next stops this thread to clear up, handed
+// over or not - and it was that had most of the long stops, through all of the
+// thread's memory (tried alone in its engine on a computer: 12 of those in 1800
+// frames, 2 so; 2026-12-31). Chrome counts none of it, and has a list handed over
+// in less time than a copy takes: new ones there, each its hearer's own
+// (`WORDS_GIVEN`).
+export const WORDS_GIVEN = /Chrome\//.test(
+	globalThis.navigator?.userAgent ?? "",
+);
 const BOX = 1 << 14;
 
 export type FarCard = {
@@ -1009,7 +1015,9 @@ export const makeFarCard = (
 		any: () => n > 0,
 		take: () => {
 			const frame: CardTold = {
-				words: boxed(),
+				words: WORDS_GIVEN
+					? (I.buffer.slice(0, n * 4) as ArrayBuffer)
+					: boxed(),
 				n,
 				big,
 			};
