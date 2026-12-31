@@ -540,7 +540,7 @@ const Words = ({ season, words }: Pick<Props, "season" | "words">) => {
 };
 
 const SeasonSoFar = (props: Props) => {
-	const { awardsGiven, over, races, season, teams, timeline } = props;
+	const { awardsGiven, over, season, teams, timeline } = props;
 	useTitleBar({
 		title: over ? "Season in Review" : "Season So Far",
 		dropdown: {
@@ -564,14 +564,12 @@ const SeasonSoFar = (props: Props) => {
 			) : (
 				<>
 					<div className="row">
-						<Half>
+						<div className="col-12 col-lg-5">
 							<Words {...props} />
-						</Half>
-						{races.length > 0 ? (
-							<Half>
-								<Races {...props} />
-							</Half>
-						) : null}
+						</div>
+						<div className="col-12 col-lg-7">
+							<Races {...props} />
+						</div>
 					</div>
 					<TopStories {...props} />
 					<Changed
