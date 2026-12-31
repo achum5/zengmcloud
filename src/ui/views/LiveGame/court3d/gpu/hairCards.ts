@@ -74,6 +74,9 @@ void main() {
 		1.0
 	);
 }`;
+// (So many strands across a picture of hair: see its use.)
+const STRANDS = 420;
+const ROOTS = 0.3;
 const FRAG = `#version 300 es
 precision highp float;
 in vec3 vUv;
@@ -116,14 +119,34 @@ void main() {
 	// share out among its neighbors on many a graphics card - and a grid of
 	// dots over his hair, 2026-12-22.)
 	float a = clamp((t.a - (uShare == 1 ? 0.4 : 0.5)) / max(fwidth(t.a), 1e-4) + 0.5, 0.0, 1.0);
-	// (Fewer of its hairs where less of it grows - down a fade: only so
-	// much of each pixel; or so many of the pixels, if each is looked at
-	// once.)
-	float most = mix(1.0, smoothstep(0.06, 0.95, vDens), uThin) * mix(1.0, smoothstep(0.04, 0.35, vDens), uCombed);
-	if (uShare == 1) {
-		a *= most;
-	} else if (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > most) {
-		discard;
+	// FEWER OF ITS HAIRS WHERE LESS OF IT GROWS - down a fade, toward his
+	// hairline: hair by hair, each of its strands (so many across its picture)
+	// there or not all of the way it runs, so his hairline is the ends of
+	// hairs, some further out than others, his skin between them - not an edge
+	// cut through them all, nor dots of them. Where a strand is smaller than a
+	// pixel, only so much of each pixel; or so many of the pixels, if each is
+	// looked at once.
+	float most = mix(1.0, smoothstep(0.06, 0.95, vDens), uThin) * mix(1.0, smoothstep(0.2, 0.6, vDens), uCombed);
+	// (And a combed lock's hairs start one here, one there along its root, over
+	// so much of it, as they do out of a head: laid over the locks before it,
+	// its root a straight edge, his hair was planks. Not where it grows right
+	// out of his skin, along his hairline.)
+	float root = uCombed > 0.5
+		? smoothstep(${(1 - ROOTS).toFixed(3)}, 1.0, vUv.y) * smoothstep(0.1, 0.4, vUv.z)
+		: 0.0;
+	if (most < 0.999 || root > 0.0) {
+		float s = vUv.x * ${STRANDS.toFixed(1)};
+		float fine = clamp(fwidth(s) * 1.6 - 0.6, 0.0, 1.0);
+		float hair = fract(sin(floor(s) * 78.233) * 43758.5453);
+		// (Next to none of them: none - not a dust of them on his brow.)
+		float some = most * (1.0 - root);
+		some *= step(0.15, some);
+		float there = clamp((some - hair) * 8.0 + 0.5, 0.0, 1.0);
+		a *= uShare == 1
+			? mix(there, some, fine)
+			: some > mix(hair, fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453), fine)
+				? 1.0
+				: 0.0;
 	}
 	if (uShare == 0 ? a < 0.5 : a < 0.02) {
 		discard;

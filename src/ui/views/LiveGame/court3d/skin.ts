@@ -18,6 +18,13 @@
 // blue run up to white one after the other (light skin bleached, the old
 // way). Only a glint of the lights off it goes white.
 //
+// NO SKIN IS WHITE (asSkin): the palest of the faces' tones are paler than
+// any man's skin in any photo - paper with a little pink in it, all but none
+// of skin's own color left. Lit, such a face was bleached where the lights
+// were and grey where they weren't, his neck another color again. So a tone
+// too light to be a man's is brought to the palest men's own skin, paler men
+// still paler than the rest.
+//
 // WHERE HIS SKIN IS ITS OWN (SKIN_REGIONS), one map for all of him: skin is
 // the pale color of skin with none of its own dark in it (SKIN_BASE), so
 // much of that dark in it - melanin - and the blood under it (the more of
@@ -136,11 +143,53 @@ export const BLOOD = [0.96, 0.72, 0.78] as const;
 export const BLOOD_HID = 0.35;
 // How much melanin his skin has, off how dark it is beside SKIN_BASE (in
 // units of MELANIN).
+const lum3 = [0.2126, 0.7152, 0.0722] as const;
 const lum = (c: readonly number[]) =>
-	0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+	lum3[0] * c[0]! + lum3[1] * c[1]! + lum3[2] * c[2]!;
 const MEL_LUM = Math.log(1 / lum(MELANIN));
 export const melaninOf = (lin3: readonly number[]) =>
 	Math.max(0, Math.log(lum(SKIN_BASE) / Math.max(lum(lin3), 1e-4)) / MEL_LUM);
+
+// HIS TONE AS A MAN'S SKIN HAS IT: how light a tone (a linear light's share)
+// is a man's as it is - most of them are - and how near the lightest there is
+// the palest come (his face square on to the lights: 86 - 87 of CIE's 100 of
+// lightness). And the palest men's skin itself: measured, Caucasian faces
+// are L* 59 (5 a standard deviation), a* 12 (3), b* 15 (2.5) - the paler, the
+// less red (Xiao et al. 2017, 187 of them) - so L* 72.5, a* 8.5, b* 14 two
+// and a half of those up: a linear light's red, green and blue. The further
+// a tone is over the lightest that is a man's as it is, the nearer it is
+// brought to that color, over so much.
+const PALEST = {
+	from: 0.45,
+	most: 0.7,
+	skin: [0.598, 0.411, 0.317],
+	over: 0.2,
+} as const;
+export const asSkin = (rgb: readonly number[]): [number, number, number] => {
+	const t = [lin(rgb[0]!), lin(rgb[1]!), lin(rgb[2]!)];
+	const l = lum(t);
+	const { from, most, skin, over } = PALEST;
+	if (l <= from) {
+		return [rgb[0]!, rgb[1]!, rgb[2]!];
+	}
+	const to = from + (most - from) * (1 - Math.exp(-(l - from) / (most - from)));
+	const near = 1 - Math.exp(-(l - from) / over);
+	const c = t.map((v, i) => v ** (1 - near) * skin[i]! ** near);
+	const k = to / lum(c);
+	return c.map((v) => srgb(v * k)) as [number, number, number];
+};
+// (The same of a drawing's color, "#rrggbb" - any other left as it is.)
+export const asSkinHex = (hex: string): string => {
+	const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex);
+	if (!m) {
+		return hex;
+	}
+	const was = [m[1]!, m[2]!, m[3]!].map((x) => Number.parseInt(x, 16));
+	const now = asSkin(was).map(Math.round);
+	return now.every((v, c) => v === was[c])
+		? hex
+		: `#${now.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+};
 
 // WHERE ON HIM, AND WHAT IS DIFFERENT THERE: more blood (or less), more of
 // his own dark (as a share of what he has: -1 none of it - his skin as far
@@ -373,6 +422,16 @@ vec3 skinAlbedo(vec3 c) {
 		? (${f(K)} - ${f(1 - K)} * log(max(1.0 - (m - ${f(K)}) / ${f(1 - K)}, 0.02))) / m
 		: 1.0;
 	return t * k / SKIN_PHOTO;
+}
+// THE LIGHT IN HIS SKIN'S OWN FOLDS (\`s\` of it left there, 0 - 1): what gets
+// in there goes from skin to skin before it is out again, his skin's color
+// more each time - so a light man's creases are redder than the rest of him,
+// not grey, and not as dark; a dark man's as dark as they are (Jimenez et al.
+// 2016, "Practical Real-Time Strategies for Accurate Indirect Occlusion").
+vec3 skinFold(vec3 a, float s) {
+	a = min(a, vec3(0.8));
+	vec3 f = ((s * (2.0404 * a - 0.3324) + (0.6417 - 4.7951 * a)) * s + (2.7552 * a + 0.6903)) * s;
+	return max(vec3(s), f);
 }
 // (See skin.ts skinCurve.)
 vec3 skinCurve(vec3 c) {
