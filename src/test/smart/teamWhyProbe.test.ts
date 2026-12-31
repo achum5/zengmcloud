@@ -91,7 +91,7 @@ test.skipIf(!env.WT_LEAGUE)(
 		const bids: string[] = [];
 		const sales: string[] = [];
 		market.smartTraceWatchers.push((t) => {
-			const line = `${t.stage}: ${name(t.p)} of ${abbrev.get(t.seller)}${t.buyer !== undefined ? `, to ${abbrev.get(t.buyer)}` : ""}${t.buyers ? `, bidders ${t.buyers.map((b) => abbrev.get(b)).join(" ")}` : ""}${t.sellerGain !== undefined ? `, seller ${t.sellerGain.toFixed(4)}` : ""}${t.buyerGain !== undefined ? `, buyer ${t.buyerGain.toFixed(4)}` : ""}${t.why ? ` (${t.why})` : ""}`;
+			const line = `${t.stage}: ${name(t.x)} of ${abbrev.get(t.seller)}${t.buyer !== undefined ? `, to ${abbrev.get(t.buyer)}` : ""}${t.buyers ? `, bidders ${t.buyers.map((b) => abbrev.get(b)).join(" ")}` : ""}${t.sellerGain !== undefined ? `, seller ${t.sellerGain.toFixed(4)}` : ""}${t.buyerGain !== undefined ? `, buyer ${t.buyerGain.toFixed(4)}` : ""}${t.why ? ` (${t.why})` : ""}`;
 			if (t.seller === tid) {
 				sales.push(line);
 			} else if (t.buyer === tid || t.buyers?.includes(tid)) {

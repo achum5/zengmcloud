@@ -31,7 +31,9 @@ import { isCollegeAwardsRow } from "../../../common/college.ts";
 // skipped, and a player who already has the award is left as he is.
 
 import { idb } from "../../db/index.ts";
+import { everyRow, putChanged } from "../../db/changeRows.ts";
 import { normalizeAwardsRow } from "../../db/normalizeAwardsRow.ts";
+import { helpers } from "../../util/index.ts";
 import addAward from "../player/addAward.ts";
 import { getAwardCandidates } from "./getAwardCandidates.ts";
 import {
@@ -132,40 +134,16 @@ const fullKey = (award: Award) =>
 
 export const backfillVotingRanks =
 	async (): Promise<BackfillVotingRanksResult> => {
-		// Straight to the database from here on, because this walks every season
-		// and most of the players it writes are retired - none of them are in the
-		// cache, and pulling a league's whole history through it would be worse
-		// than pointless. Flush what is pending first so the rows read here are
-		// current, and refill at the end so the in-memory copies of this season's
-		// players carry the awards just written.
-		await idb.cache.flush();
-
 		const result: BackfillVotingRanksResult = { seasons: 0, ranks: 0 };
 
-		try {
-			return await backfill(result);
-		} finally {
-			// Whatever happened, the cache has to be put back: everything reads
-			// through it, and leaving it holding rows this just rewrote (or,
-			// worse, stuck mid-fill) breaks the rest of the session.
-			await idb.cache.fill();
-		}
-	};
-
-const backfill = async (
-	result: BackfillVotingRanksResult,
-): Promise<BackfillVotingRanksResult> => {
-	{
-		const allAwards = await idb.league.getAll("awards");
-
-		for (const raw of allAwards) {
+		for await (const raw of everyRow("awards")) {
 			// (The college level's have no voting.)
 			if (isCollegeAwardsRow(raw)) {
 				continue;
 			}
 			// A season synced from an older build is still in the pre-upgrade
 			// shape.
-			const awards = normalizeAwardsRow(raw);
+			const awards = helpers.deepCopy(normalizeAwardsRow(raw));
 			const needsFill = (award: Award) =>
 				award.numTeams === undefined &&
 				!isPlayoffSeriesAward(award) &&
@@ -243,22 +221,22 @@ const backfill = async (
 				continue;
 			}
 
-			await idb.league.put("awards", awards);
+			await putChanged("awards", raw, awards);
 
 			for (const [pid, rows] of Map.groupBy(toSave, (row) => row.pid)) {
-				const p = await idb.league.get("players", pid);
-				if (!p) {
+				const before = await idb.merged.players.get(pid);
+				if (!before) {
 					continue;
 				}
+				const p = { ...before, awards: [...before.awards] };
 				for (const { award } of rows) {
 					addAward(p, award);
 				}
-				await idb.league.put("players", p);
+				await putChanged("players", before, p);
 			}
 
 			result.seasons += 1;
 		}
 
 		return result;
-	}
-};
+	};

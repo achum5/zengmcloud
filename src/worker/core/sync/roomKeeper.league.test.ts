@@ -82,13 +82,13 @@ beforeAll(async () => {
 	Math.random = makeSeededRandom(31);
 	(idb as any).league = undefined;
 	(idb as any).meta = await connectMeta();
-	await createArenaLeague(9951);
+	await createArenaLeague(9861);
 	await idb.league.put("gameAttributes", {
 		key: APPLIED_VERSION_KEY,
 		value: 50,
 	} as any);
 	await idb.cache.flush();
-	await idb.meta.put("leagues", { lid: 9951, name: "Friends" } as any);
+	await idb.meta.put("leagues", { lid: 9861, name: "Friends" } as any);
 	vi.spyOn(backend, "loadSyncBackend").mockImplementation(
 		async () => ({ openRoom: async () => room }) as any,
 	);

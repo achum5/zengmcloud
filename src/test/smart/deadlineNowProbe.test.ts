@@ -47,7 +47,7 @@ test.skipIf(!env.DN_LEAGUE)(
 		const sayNo: { gain: number; line: string }[] = [];
 		market.smartTraceWatchers.push((t) => {
 			stages.set(t.stage, (stages.get(t.stage) ?? 0) + 1);
-			const line = `${abbrev.get(t.buyer!)} for ${name(t.p)} of ${abbrev.get(t.seller)}, seller ${t.sellerGain?.toFixed(4)}, buyer ${t.buyerGain?.toFixed(4)}${t.why ? ` (${t.why})` : ""}`;
+			const line = `${abbrev.get(t.buyer!)} for ${name(t.x)} of ${abbrev.get(t.seller)}, seller ${t.sellerGain?.toFixed(4)}, buyer ${t.buyerGain?.toFixed(4)}${t.why ? ` (${t.why})` : ""}`;
 			if (t.stage === "seller says no" && t.sellerGain !== undefined) {
 				sayNo.push({ gain: t.sellerGain, line });
 			} else if (
