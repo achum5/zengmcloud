@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2504,
+		n: 2505,
 		date: "2026-12-31",
 		text: "The Trading Block now comes back exactly as you left it. Going to a player's page and back used to check players you had unchecked or picked on an earlier visit. Your players, picks, what you're looking for and the offers are all saved as you change them, and every other page you go back to now updates itself fully if something changed while you were away.",
+	},
+	{
+		n: 2504,
+		date: "2026-12-31",
+		text: "In 3D, players now push off hard when they take off: the back foot stays down until the leg is nearly straight, like a real player's first steps. Players running upright also stand a little taller, and feet slide less when players stand still. Only how it looks changed, not results.",
 	},
 	{
 		n: 2503,

@@ -177,6 +177,18 @@ const NO_STEP = 0.3;
 const NO_TURN = 0.94;
 // (How far past what his leg reaches it may stand on, feet.)
 const STRETCH = 0.03;
+// HE GOES FASTER BY PUSHING. Speeding up, real men stay on a foot till it is this much of a
+// leg behind them, over on its toes, the leg all but straight (film and markers: 44 to 61
+// hundredths, the knee at 150 to 167 degrees). Not sure of just when, a network lets go of
+// it a frame or two before: he is pulled along. So he stays on it that much longer, as far
+// as his leg goes, and swings it through in what is left. (From so hard on, ft/s2, and all
+// of it from there; no more frames than that, and so many left to swing it in.)
+const PUSH_BEHIND = 0.56;
+const PUSH_HARD = [2, 5] as const;
+const PUSH_MOST = 3;
+const PUSH_SWING = 4;
+const TOES = new Float64Array(9);
+const PUSHED = new Float64Array(9);
 export const quickSteps = (
 	X: Float64Array,
 	down: Uint8Array,
@@ -190,6 +202,53 @@ export const quickSteps = (
 	up: (t: number) => boolean,
 ): void => {
 	const reach = (THIGH + SHIN) * 0.985;
+	// (The foot `at` he let go of at `b`, down again at `c`: so many frames longer he stays
+	// on it. How it stands as he leaves it: PUSHED.)
+	const pushes = (
+		s: number,
+		b: number,
+		c: number,
+		hip: number,
+		at: (t: number, i: number) => number,
+	): number => {
+		const [i, j] = [Math.max(0, b - 2), Math.min(n - 1, b + 2)];
+		const gains = ((pace(j) - pace(i)) / (j - i)) * hz;
+		const hard = Math.min(
+			1,
+			(gains - PUSH_HARD[0]) / (PUSH_HARD[1] - PUSH_HARD[0]),
+		);
+		if (b < past - 1 || b < 1 || hard <= 0) {
+			return 0;
+		}
+		const h = (t: number, k: number) => X[t * N3 + hip * 3 + k]!;
+		const x = h(b + 1, 0) - h(b - 1, 0);
+		const y = h(b + 1, 1) - h(b - 1, 1);
+		const goes = Math.max(1e-6, Math.sqrt(x * x + y * y));
+		const till = PUSH_BEHIND * (0.5 + 0.5 * hard) * (THIGH + SHIN);
+		let e = 0;
+		while (
+			e < PUSH_MOST &&
+			c - b - e - 2 >= PUSH_SWING &&
+			b + e + 1 < last &&
+			// (Not on once he stands on the other: a frame of both, as real men.)
+			!(e > 0 && down[(b + e) * 2 + 1 - s] && down[(b + e - 1) * 2 + 1 - s]) &&
+			((h(b + e, 0) - at(b, 0)) * x + (h(b + e, 1) - at(b, 1)) * y) / goes <
+				till - 0.1
+		) {
+			for (let i = 0; i < 9; i++) {
+				TOES[i] = at(b, i);
+			}
+			const H = (b + e + 1) * N3 + hip * 3;
+			upOnToes(TOES, 0, X, H, reach * reach, 1);
+			const [dx, dy, dz] = [0, 1, 2].map((k) => X[H + k]! - TOES[k]!);
+			if (Math.sqrt(dx! * dx! + dy! * dy! + dz! * dz!) - reach > STRETCH) {
+				break;
+			}
+			PUSHED.set(TOES);
+			e++;
+		}
+		return e;
+	};
 	for (const [s, [hip, , ank, toe, heel]] of SIDES.entries()) {
 		const pts = [ank, toe, heel];
 		const at = (t: number, i: number) =>
@@ -270,15 +329,16 @@ export const quickSteps = (
 			const much =
 				(1 - STEP_OWN) * Math.max(0, Math.min(1, (runs - v) / (runs - walks)));
 			const is = c - b - 2 * STAYS;
+			const push = pushes(s, b, c, hip, at);
 			let less = Math.round((is - stepTime(far, v) * hz) * much);
 			// (Two frames of it off the floor, at the least.)
-			less = Math.min(less, c - b - 3);
+			less = Math.max(push, Math.min(less, c - b - 3));
 			if (less > 0) {
 				let best = Infinity;
 				let off = 0;
 				let on = 0;
-				for (; less > 0 && best === Infinity; less--) {
-					for (let e = 0; e <= less; e++) {
+				for (; less > 0 && less >= push && best === Infinity; less--) {
+					for (let e = push; e <= less; e++) {
 						const l = less - e;
 						// (What he has done already he has done.)
 						if ((e > 0 && b < past - 1) || c - l < past || c > last) {
@@ -286,7 +346,7 @@ export const quickSteps = (
 						}
 						let cost = 0.02 * Math.abs(e - l);
 						let far = -Infinity;
-						for (let k = 1; k <= e; k++) {
+						for (let k = push + 1; k <= e; k++) {
 							const o = past3(b + k, b);
 							far = Math.max(far, o);
 							cost += Math.max(0, o + 0.3) ** 2;
@@ -327,6 +387,16 @@ export const quickSteps = (
 								v + (was[(j + 1) * 9 + i]! - v) * (f - j);
 						}
 						down[k * 2 + s] = (k <= b1 && b >= past - 1) || k >= c1 ? 1 : 0;
+						// (Over on his toes at the last of it, and on from there.)
+						if (push > 0 && off === push && k >= b1) {
+							const u = Math.min(1, (k - b1) / Math.max(1, c1 - b1));
+							const w = 1 - u * u * (3 - 2 * u);
+							for (let i = 0; i < 9; i++) {
+								X[k * N3 + pts[(i / 3) | 0]! * 3 + (i % 3)] =
+									X[k * N3 + pts[(i / 3) | 0]! * 3 + (i % 3)]! +
+									(PUSHED[i]! - was[i]!) * w;
+							}
+						}
 					}
 				}
 			}
@@ -389,6 +459,40 @@ const rolled = (Q: Float64Array, f: number, slope: number): void => {
 		Q[f + p] = Q[f + p]! + (x / flat) * by;
 		Q[f + p + 1] = Q[f + p + 1]! + (y / flat) * by;
 		Q[f + p + 2] = Q[f + 5]! + back * sin + up * cos;
+	}
+};
+// (That foot over on its toes, as far as men are as they leave the floor at the most and
+// `much` of it, till the hip at `h` is no further from its ankle than `full`, squared.
+// Only one he has gone on past, the way it points.)
+const TOES_MOST = 0.8;
+const PAST_IT = 0.3;
+const upOnToes = (
+	Q: Float64Array,
+	f: number,
+	X: Float64Array,
+	h: number,
+	full: number,
+	much: number,
+): void => {
+	const far = () =>
+		(X[h]! - Q[f]!) ** 2 +
+		(X[h + 1]! - Q[f + 1]!) ** 2 +
+		(X[h + 2]! - Q[f + 2]!) ** 2;
+	if (far() <= full) {
+		return;
+	}
+	const x = Q[f + 3]! - Q[f]!;
+	const y = Q[f + 4]! - Q[f + 1]!;
+	const past =
+		((X[h]! - Q[f]!) * x + (X[h + 1]! - Q[f + 1]!) * y) /
+		Math.max(0.05, Math.sqrt(x * x + y * y));
+	if (past <= 0) {
+		return;
+	}
+	const is = slopeOf(Q, f);
+	const most = is + (TOES_MOST - is) * Math.min(1, past / PAST_IT) * much;
+	for (let to = is + 0.04; to < most + 0.04 && far() > full; to += 0.04) {
+		rolled(Q, f, Math.min(to, most));
 	}
 };
 const eased = (gap: number): number =>
@@ -623,11 +727,22 @@ export const feetHeld = (
 		}
 		return Q;
 	});
+	// (HE GOES ON OVER IT: a foot behind him his leg is too short for is up on its toes as
+	// far as that takes, as anybody's is who pushes off it. His hips held down to it
+	// instead, nobody ever stood as tall as he was told to.)
+	const full = ((THIGH + SHIN) * 0.993) ** 2;
+	for (const [s, [hip]] of SIDES.entries()) {
+		const Q = goes[s]!;
+		for (let t = past; t < last; t++) {
+			if (bears[t * 2 + s]! > 0) {
+				upOnToes(Q, t * 9, X, t * N3 + hip * 3, full, bears[t * 2 + s]!);
+			}
+		}
+	}
 	// (His hips down as far as the longer reach asks, to a foot he stands on: one in the
 	// air comes along with him instead. Else the leg swinging behind a runner, and both
-	// feet of a man up for a ball, pull him down.)
+	// feet of a man up for a ball, pull him down. One just let go hardly holds him.)
 	const need = new Float64Array(n);
-	const full = ((THIGH + SHIN) * 0.993) ** 2;
 	for (const [s, [hip]] of SIDES.entries()) {
 		const Q = goes[s]!;
 		for (let t = past; t < last; t++) {
@@ -636,10 +751,10 @@ export const feetHeld = (
 			const y = X[h + 1]! - Q[t * 9 + 1]!;
 			const z = X[h + 2]! - Q[t * 9 + 2]!;
 			if (z > 0) {
+				const on = bears[t * 2 + s]!;
 				need[t] = Math.max(
 					need[t]!,
-					(z - Math.sqrt(Math.max(full - x * x - y * y, 0.01))) *
-						bears[t * 2 + s]!,
+					(z - Math.sqrt(Math.max(full - x * x - y * y, 0.01))) * on * on * on,
 				);
 			}
 		}
