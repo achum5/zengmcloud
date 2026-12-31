@@ -262,14 +262,16 @@ const PULL_MS = 400;
 // HOW TALL HE RUNS: straight and steady a man is nearly straight up over the leg he is
 // on; speeding up he is down for it, stopping and bending his way too, by so much of a
 // leg a degree of that same lean (his hips over his foot by how fast he goes; ahead,
-// back, to a side; off film and men with markers, who agree). Out of the book as well:
-// what is left in there is how much lower or taller than others that man is.
+// back, to a side; off film and men with markers, who agree). Down for the one he is down
+// for the other as well: they go together as the two sides of a square do, not one on top
+// of the other. Out of the book as well: what is left in there is how much lower or taller
+// than others that man is.
 const TALL = [
-	[2, 0.96, 0.005, 0.005, 0.0035],
-	[6.5, 0.973, 0.0072, 0.0042, 0.0046],
-	[10, 0.97, 0.0078, 0.0036, 0.0044],
-	[14, 0.965, 0.0078, 0.0032, 0.0044],
-	[18, 0.952, 0.0078, 0.003, 0.0044],
+	[2, 0.96, 0.0065, 0.005, 0.0038],
+	[6.5, 0.973, 0.0098, 0.0044, 0.005],
+	[10, 0.97, 0.0104, 0.0038, 0.005],
+	[14, 0.965, 0.0098, 0.0034, 0.005],
+	[18, 0.952, 0.0095, 0.0032, 0.005],
 ] as const;
 const TALL_BOOK = 0.9;
 // (None of it stood or walking, from the one pace to the other, ft/s; nor going back or
@@ -311,18 +313,11 @@ const asked = (says: Says, t: number): readonly [number, number, number] => {
 	const left = lean(ay * cos - ax * sin);
 	const pull = onto(PULL, v);
 	const tall = onto(TALL, v);
+	const down = Math.hypot(tall(ahead > 0 ? 2 : 3) * ahead, tall(4) * left);
 	const runs =
 		into01(v, TALL_FROM) *
 		into01((vx * cos + vy * sin) / Math.max(v, 0.5), TALL_AHEAD);
-	return [
-		pull(1) * ahead,
-		pull(2) * left,
-		runs *
-			(tall(1) -
-				(ahead > 0 ? tall(2) * ahead : -tall(3) * ahead) -
-				tall(4) * Math.abs(left) -
-				TALL_BOOK),
-	];
+	return [pull(1) * ahead, pull(2) * left, runs * (tall(1) - down - TALL_BOOK)];
 };
 
 const wayOf = (is: Int8Array, o: number, out: Float64Array, k: number) => {
