@@ -191,3 +191,27 @@ describe("the arena's banners in the team's own style (Team Info)", () => {
 		assert.lengthOf(looks.retired, 1);
 	});
 });
+
+test("Queens preserves its split home schedule in the game snapshot", async () => {
+	changeTracker.disable();
+	changeTracker.reset();
+	await setup();
+	const { schoolTid } = await import("../../../common/college.ts");
+	const base = (await idb.cache.teams.get(0))!;
+	for (const [sid, cid] of [[75, 1], [76, 1], [77, 2]] as const) {
+		await idb.cache.schools.put({
+			...base,
+			sid,
+			tid: schoolTid(sid),
+			cid,
+			abbrev: sid === 75 ? "QNS" : "VIS",
+			state: "NY",
+			prestige: 50,
+			facilities: 50,
+		});
+	}
+	const snapshot = (sid: number) =>
+		takeArenaLooks(schoolTid(75), 2027, undefined, {}, schoolTid(sid));
+	assert.isTrue((await snapshot(76))?.conferenceHome);
+	assert.isUndefined((await snapshot(77))?.conferenceHome);
+});

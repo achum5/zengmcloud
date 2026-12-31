@@ -879,6 +879,7 @@ export const loadLiveGame = async ({
 			replay && __SPORT === "basketball"
 				? await replayBuilding(boxScore.teams[0].tid, boxScore.season)
 				: {},
+			boxScore.teams[1].tid,
 		));
 
 	// A neutral floor with the two teams' logos on it (see

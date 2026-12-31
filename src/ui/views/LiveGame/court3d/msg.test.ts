@@ -1,0 +1,95 @@
+import { msgStudents } from "./msgStudents.ts";
+import { expect, test } from "vitest";
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
+import { gameBowlKey, gameVenueName } from "./neutralSite.ts";
+import { buildingBoard, homeBenchLeft, parseBowl } from "./bowlData.ts";
+import { barnStudents } from "./barnStudents.ts";
+import { houseSections } from "./seatMap.ts";
+import { sectionPlaces } from "./seatSections.ts";
+import { realRows } from "./seatRows.ts";
+import { seatStand } from "./cameraView.ts";
+import { sitsUp } from "./sightLine.ts";
+
+const conference = { titles: [], retired: [], conferenceHome: true };
+const sid = BUILT_IN_ABBREVS.indexOf("QNS");
+const home = { sid, abbrev: "QNS", region: "Queens" };
+test("Queens uses the shared building for conference home games", () => {
+	expect(sid).toBeGreaterThanOrEqual(0);
+	expect(gameBowlKey(home, 2027, undefined)).not.toBe("newyork");
+	expect(gameBowlKey({ ...home, region: "St. John’s" }, 2027, conference)).toBe(
+		"newyork",
+	);
+
+	expect(gameBowlKey(home, 2027, conference)).toBe("newyork");
+	expect(gameVenueName(home, 2027, conference)?.name).toBe(
+		"Madison Square Garden",
+	);
+	expect(gameBowlKey({ ...home, sid: sid + 1 }, 2027, conference)).not.toBe(
+		"newyork",
+	);
+	expect(gameBowlKey(home, 2026, conference)).not.toBe("newyork");
+	expect(
+		gameBowlKey(home, 2027, {
+			titles: [],
+			retired: [],
+			conferenceHome: true,
+			own: { building: "knight" },
+		}),
+	).toBe("knight");
+	expect(
+		gameVenueName({ abbrev: "QNS", region: "Queens" }, 2027, conference),
+	).toBeUndefined();
+	expect(homeBenchLeft("newyork")).toBe(true);
+	expect(buildingBoard("newyork")).toBe("drum");
+});
+
+test("the shared bake supplies the college end banks, board and seat cameras", async () => {
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const { parseBoard } = await import("./gpu/scoreboard.ts");
+	const read = (name: string) =>
+		Uint8Array.from(fs.readFileSync("public/img/arena/" + name)).buffer;
+	const bowl = parseBowl(
+		process.env.MSG_BOWL
+			? Uint8Array.from(fs.readFileSync(process.env.MSG_BOWL)).buffer
+			: read("bowl-newyork.bin"),
+	);
+	expect(parseBoard(read("board-drum.bin")).points).toBeGreaterThan(0);
+	const groups = houseSections(
+		bowl,
+		sectionPlaces("newyork"),
+		realRows("newyork"),
+	);
+	const mask = msgStudents(bowl);
+	expect(mask.some(Boolean)).toBe(true);
+	expect(mask.length).toBe(bowl.seats);
+	const changed = bowl.seat.slice();
+	changed[0] = changed[0]! + 1;
+	expect(msgStudents({ ...bowl, seat: changed }).some(Boolean)).toBe(false);
+	const choose = barnStudents(
+		bowl,
+		[
+			{ homeFan: false, kid: false },
+			{ homeFan: true, kid: false },
+		],
+		false,
+		mask,
+	);
+	const sections = ["1", "2", "3"];
+	const ids = groups
+		.filter((b) => sections.includes(b.name))
+		.flatMap((b) => b.rows.flatMap((r) => r.seats))
+		.sort((a, b) => a - b);
+	const selected = Array.from(mask.keys()).filter(
+		(i) => choose(0, 0, 0, 0, i) === 1,
+	);
+	// Ticket rows can share a rendered crowd anchor.
+	expect(selected).toEqual([...new Set(ids)]);
+	for (const name of ["1", "2", "3", "112"]) {
+		const rows = groups.find((b) => b.name === name)!.rows;
+		const row = rows[Math.floor(rows.length / 2)]!;
+		const i = row.seats[Math.floor(row.seats.length / 2)]!;
+		expect(
+			sitsUp(bowl, (h) => seatStand(bowl, i, 1, h).seat!.seat.eye),
+		).toBeDefined();
+	}
+});

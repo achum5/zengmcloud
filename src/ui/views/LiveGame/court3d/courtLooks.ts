@@ -1,3 +1,4 @@
+import { msgStudents } from "./msgStudents.ts";
 import { capitalStudents } from "./capitalStudents.ts";
 import { fedexStudents } from "./fedexStudents.ts";
 import { fiservStudents } from "./fiservStudents.ts";
@@ -1308,6 +1309,8 @@ export const makeCourtLooks = ({
 					!host,
 				h.sid === undefined || h.own || host
 					? undefined
+					: bowlKey === "newyork" && h.abbrev === "QNS"
+						? msgStudents(bowlData)
 					: bowlKey === "washington" && h.abbrev === "WAS"
 						? capitalStudents(bowlData)
 						: bowlKey === "memphis" && h.abbrev === "MEM"

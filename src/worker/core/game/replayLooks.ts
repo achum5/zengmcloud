@@ -217,6 +217,7 @@ export const takeArenaLooks = async (
 		bannerStyle,
 		venue,
 	}: { bannerStyle?: BannerSet | null; venue?: VenueName | null } = {},
+	opponentTid?: number,
 ): Promise<ArenaLooks | undefined> => {
 	if (tid < 0) {
 		return undefined;
@@ -244,6 +245,15 @@ export const takeArenaLooks = async (
 			const school = await idb.cache.schools.get(sidOfTid(tid));
 			if (school?.arena) {
 				looks.own = school.arena;
+			}
+			// St. John's moved its entire 2026-27 conference home slate to MSG.
+			if (
+				season === 2027 && school?.abbrev === "QNS" && !school.arena &&
+				opponentTid !== undefined && isSchoolTid(opponentTid) &&
+				school.cid !== undefined &&
+				(await idb.cache.schools.get(sidOfTid(opponentTid)))?.cid === school.cid
+			) {
+				looks.conferenceHome = true;
 			}
 			named = school?.venue;
 			barnPhotos = season === 2026 && school?.abbrev === "MIN" && !school.arena;
@@ -427,7 +437,7 @@ export const takeReplayLooks = async (
 	}
 	// The first team is at home.
 	if (tids[0] !== undefined) {
-		looks.arena = await takeArenaLooks(tids[0], g.get("season"), site);
+		looks.arena = await takeArenaLooks(tids[0], g.get("season"), site, {}, tids[1]);
 	}
 	return looks;
 };

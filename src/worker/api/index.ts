@@ -9090,6 +9090,7 @@ const playbackOf = async (gid: number, playByPlay: any[]) => {
 			__SPORT === "basketball"
 				? await replayBuilding(boxScore.teams[0].tid, boxScore.season)
 				: {},
+			boxScore.teams[1].tid,
 		));
 	// A college game's: one of the college networks', what kind of game it
 	// is over it, and a tournament game's seeds (as on the live game page -

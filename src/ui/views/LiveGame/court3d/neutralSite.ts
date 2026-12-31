@@ -1,3 +1,4 @@
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import type {
 	ArenaLooks,
 	CourtStyle,
@@ -111,6 +112,14 @@ export const gameBowlKey = (
 ): string => {
 	const site = siteOf(arena);
 	const sid = schoolSideSid(home);
+	if (
+		!site && !arena?.own && arena?.conferenceHome && season === 2027 &&
+		sid !== undefined && BUILT_IN_ABBREVS[sid] === "QNS" &&
+		home?.abbrev === "QNS" &&
+		(home.region === "Queens" || home.region === "St. John's" || home.region === "St. John’s")
+	) {
+		return "newyork";
+	}
 	return site
 		? neutralBowlKey(site)
 		: arenaBowlKey(
@@ -148,6 +157,10 @@ export const gameVenueName = (
 ): ArenaLooks["named"] => {
 	if (arena?.site || arena?.named || arena?.own) {
 		return arena?.named;
+	}
+	if (home?.abbrev === "QNS" && schoolSideSid(home) !== undefined &&
+		gameBowlKey(home, season, arena) === "newyork") {
+		return { name: "Madison Square Garden", city: "New York", state: "NY" };
 	}
 	if (season === 2027 && schoolSideSid(home) !== undefined &&
 		home?.abbrev === "WAS" && gameBowlKey(home, season, arena) === "washington") {
