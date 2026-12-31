@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2515,
+		date: "2026-12-31",
+		text: "After a play-in, the first games of the playoffs' first round always count in their series. In leagues with numbered days (no real calendar), closing the league right after the play-in could leave them out. A trade also always shows in a player's transactions, and new draft prospects' values are always saved.",
+	},
+	{
+		n: 2514,
+		date: "2026-12-31",
+		text: "In online leagues, when whoever is simming closes the game for good in the middle of a sim, everybody else can go on after about a minute. It used to take up to ten.",
+	},
+	{
 		n: 2513,
 		date: "2026-12-31",
 		text: "In online leagues, when two devices play the All-Star Game at the same moment, the first one counts for everybody, like any other game.",
