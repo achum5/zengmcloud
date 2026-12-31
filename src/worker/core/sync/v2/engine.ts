@@ -69,6 +69,7 @@ import {
 	type VersionRun,
 	readAppliedVersion,
 	readReplayThrough,
+	layWaiting,
 	reapplyOwnChangesLocally,
 } from "./applyVersion.ts";
 import {
@@ -743,6 +744,12 @@ export class SyncEngineV2 {
 				for (const waiter of this.authorityLoadedWaiters.splice(0)) {
 					waiter();
 				}
+				if (
+					authority?.holderId === this.clientId &&
+					(authority.busyUntil ?? 0) > roomNow()
+				) {
+					void this.clearMarkLeftBehind();
+				}
 				this.onAuthorityChange?.(authority);
 			},
 			(error) => {
@@ -1396,6 +1403,33 @@ export class SyncEngineV2 {
 		}
 		this.busyUntilUploaded = true;
 		syncDebugLog("v2:busy-held-until-uploaded", { waiting });
+	}
+
+	// This device's own mark, and not this run's: the app was closed, or loaded
+	// again, in the middle of an advance. It said the league was being simmed
+	// until its time was up - ten minutes with the smart CPU on - and league
+	// mates could do nothing meanwhile. What that run had ready to go up still
+	// goes first.
+	private async clearMarkLeftBehind() {
+		const underWay = () => this.busyMarked || this.advances > 0;
+		if (underWay() || this.busyUntilUploaded) {
+			return;
+		}
+		let waiting = 0;
+		try {
+			waiting = await this.pendingUploadCount();
+		} catch {
+			// Can't tell.
+		}
+		if (this.stopped || underWay()) {
+			return;
+		}
+		syncDebugLog("v2:busy-left-behind", { waiting });
+		if (waiting > 0) {
+			this.busyUntilUploaded = true;
+		} else {
+			this.clearRoomBusy();
+		}
 	}
 
 	// Before a step of an advance under way: the busy mark renewed once half
@@ -3330,7 +3364,7 @@ export class SyncEngineV2 {
 		// room took meanwhile comes back from there.
 		this.takenUnsaved = 0;
 		for (const entry of await this.pendingEntries()) {
-			await reapplyOwnChangesLocally(entry.changeset.changes);
+			await layWaiting(entry);
 		}
 		await league.loadGameAttributes();
 		this.appliedMirror = await readAppliedVersion();
@@ -3391,7 +3425,7 @@ export class SyncEngineV2 {
 	// been in that copy's memory only, too - its save comes after its upload -
 	// so its records are put in this league before it goes up: a version
 	// published over a database that never had it is a device that never
-	// gets it.
+	// gets it. Under whatever this start has queued by now.
 	private async settleEarlierRuns(): Promise<void> {
 		const run = syncRunId();
 		const hold = currentStepHold(this.code ?? "");
@@ -3402,6 +3436,12 @@ export class SyncEngineV2 {
 			this.code === undefined
 				? [...this.memoryQueue]
 				: await outbox.pending(this.code);
+		const since = waiting.filter(
+			(entry) =>
+				entry.queuedBy === run &&
+				entry.takenBackAt === undefined &&
+				(entry.heldFor === undefined || entry.heldFor === hold?.id),
+		);
 		for (const entry of waiting) {
 			// A move taken back as the app was closed: over, if the version it
 			// lost to was written, and still waiting if it wasn't.
@@ -3431,7 +3471,10 @@ export class SyncEngineV2 {
 				dropped += 1;
 				continue;
 			}
-			await reapplyOwnChangesLocally(entry.changeset.changes);
+			await layWaiting(entry, {
+				entries: since,
+				save: (other) => this.updatePending(other),
+			});
 			entry.queuedBy = run;
 			await this.updatePending(entry);
 			restored += 1;
@@ -4001,6 +4044,22 @@ export class SyncEngineV2 {
 		return true;
 	}
 
+	private async earlierRunsAreSettled(): Promise<boolean> {
+		if (!this.earlierRunsSettled) {
+			this.earlierRunsSettled = true;
+			this.draining = true;
+			try {
+				await landBetweenEdits(() => this.settleEarlierRuns());
+			} catch (error) {
+				this.earlierRunsSettled = false;
+				syncDebugLog("v2:settle-failed", { error: String(error) });
+			} finally {
+				this.draining = false;
+			}
+		}
+		return this.earlierRunsSettled;
+	}
+
 	private async doDrain(): Promise<boolean> {
 		if (this.stopped) {
 			return false;
@@ -4013,6 +4072,11 @@ export class SyncEngineV2 {
 		}
 		if (await this.leftToServer()) {
 			return true;
+		}
+		// (Whether or not anything may go up yet: a sim can hold that back for
+		// minutes, and this device is without its own changes till then.)
+		if (!(await this.earlierRunsAreSettled())) {
+			return false;
 		}
 		// A follower does not publish into the middle of a sim (see
 		// publishGuards.ts). The change is already made locally and durably
@@ -4052,15 +4116,6 @@ export class SyncEngineV2 {
 
 		this.draining = true;
 		try {
-			if (!this.earlierRunsSettled) {
-				this.earlierRunsSettled = true;
-				try {
-					await landBetweenEdits(() => this.settleEarlierRuns());
-				} catch (error) {
-					this.earlierRunsSettled = false;
-					throw error;
-				}
-			}
 			const pending = await this.pendingIds();
 			if (pending.length === 0) {
 				if (this.busyUntilUploaded && this.advances === 0) {
@@ -4650,7 +4705,7 @@ export class SyncEngineV2 {
 				}
 			}
 			try {
-				await reapplyOwnChangesLocally(entry.changeset.changes);
+				await layWaiting(entry);
 			} catch (error) {
 				syncDebugLog("v2:reapply-after-restore-failed", {
 					action: entry.action,
