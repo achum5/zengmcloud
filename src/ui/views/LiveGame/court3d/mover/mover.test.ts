@@ -334,7 +334,7 @@ describe("a man moving by himself", () => {
 		const free = made(20, 0.6).wrists - 2.2;
 		const less = made(free - 0.4, 0.6);
 		// (Made as long as ours are after it: so much higher, wherever it is.)
-		assert.approximately(less.wrists, free - 0.4, 0.2);
+		assert.approximately(less.wrists, free - 0.4, 0.25);
 		assert.approximately(made(free, 0.6).wrists - less.wrists, 0.4, 0.02);
 		assert.approximately(made(1, 0.6).sole, 0.05, 0.06);
 	});
@@ -572,6 +572,34 @@ describe("a man moving by himself", () => {
 		assert.closeTo(hips(32), was, 0.02);
 	});
 
+	test("gone on past the foot he stands on he is up on its toes, as tall as he was", () => {
+		const n = 40;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2);
+		for (let i = 0; i < n; i++) {
+			// (6 ft/s; his left foot down from under him till he is well past it, flat.)
+			X.set(at(i * 0.4, 0), i * N3);
+			for (let p = 0; p < N3 / 3; p++) {
+				if (p < 10 || p > 15) {
+					X[i * N3 + p * 3 + 2] = X[i * N3 + p * 3 + 2]! + 0.1;
+				}
+			}
+			const is = i >= 16 && i < 21;
+			down[i * 2 + 1] = is ? 1 : 0;
+			if (is) {
+				for (const p of [10, 12, 14]) {
+					X[i * N3 + p * 3] = X[i * N3 + p * 3]! + (17 - i) * 0.4;
+				}
+			}
+		}
+		const z = (i: number, p: number) => X[i * N3 + p * 3 + 2]!;
+		const was = z(20, 6);
+		feetHeld(X, down, n, 8);
+		assert.isAbove(z(20, 6), was - 0.09);
+		assert.isAbove(z(20, 14), z(17, 14) + 0.08);
+		assert.closeTo(z(20, 12), z(17, 12), 0.02);
+	});
+
 	describe("steps as quick as real men's", () => {
 		// (Stood at frame 10, his left foot is down again `far` ahead at frame `lands`.)
 		const n = 40;
@@ -627,6 +655,51 @@ describe("a man moving by himself", () => {
 			]) {
 				assert.deepEqual(X, own);
 			}
+		});
+
+		test("speeding up he stays on it till his leg is all but straight, at one pace no longer", () => {
+			// (Up to 10 ft/s from frame 4, or at 10 all along; his left foot let go of a quarter
+			// of a leg behind him, down again as far ahead ten frames on.)
+			const goes = (hard: boolean) => {
+				const pace = (t: number) =>
+					hard ? Math.max(0, Math.min(10, (t - 4) * 0.5)) : 10;
+				const X = new Float64Array(n * N3);
+				const down = new Uint8Array(n * 2).fill(1);
+				const hips: number[] = [];
+				for (let i = 0; i < n; i++) {
+					hips.push(i === 0 ? 0 : hips[i - 1]! + pace(i - 0.5) / 15);
+				}
+				const b = hips.findIndex((x, i) => i > 9 && x - hips[9]! > 0.9);
+				const c = b + 10;
+				for (let i = 0; i < n; i++) {
+					X.set(at(hips[i]!, 0), i * N3);
+					// (His hips where a man going hard has them.)
+					X[i * N3 + 20] = X[i * N3 + 20]! - 0.4;
+					const u = Math.max(0, Math.min(1, (i - b) / (c - b)));
+					down[i * 2] = i < b - 4 || i > b + 5 ? 1 : 0;
+					down[i * 2 + 1] = u > 0 && u < 1 ? 0 : 1;
+					const foot = hips[b]! - 0.8 + (hips[c]! + 0.8 - hips[b]!) * u;
+					for (const p of [10, 12, 14]) {
+						X[i * N3 + p * 3] = foot + STOOD[p]![0]!;
+					}
+				}
+				quickSteps(X, down, n, 8, n, 15, pace, () => false);
+				let e = b;
+				while (down[(e + 1) * 2 + 1]) {
+					e++;
+				}
+				const long = (i: number) =>
+					Math.hypot(
+						...[0, 1, 2].map((k) => X[i * N3 + 18 + k]! - X[i * N3 + 30 + k]!),
+					) / 3.05;
+				return { more: e - b, was: long(b), long: long(e) };
+			};
+			const hard = goes(true);
+			assert.isAtLeast(hard.more, 1);
+			assert.isAbove(hard.long, 0.955);
+			assert.isBelow(hard.long, 0.999);
+			assert.isAbove(hard.long, hard.was);
+			assert.strictEqual(goes(false).more, 0);
 		});
 
 		test("a foot with nowhere to go stays where it is", () => {

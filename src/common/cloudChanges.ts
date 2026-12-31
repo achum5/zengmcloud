@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2504,
+		date: "2026-12-31",
+		text: "In 3D, players now push off hard when they take off: the back foot stays down until the leg is nearly straight, like a real player's first steps. Players running upright also stand a little taller, and feet slide less when players stand still. Only how it looks changed, not results.",
+	},
+	{
 		n: 2503,
 		date: "2026-12-31",
 		text: "Players look more like real people in 3D games. Light skin is no longer chalky white or gray, and combed hair now thins out at the hairline strand by strand, with no hard edge or bare gaps between the locks.",
