@@ -125,6 +125,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// Generates AI trade offers and saves your personal shopping list
 	// (savedTradingBlock) - local-only, not something to sync live.
 	"getTradingBlockOffers",
+	"saveTradingBlock",
 	// Live-sim broadcast control. These only write the cloud broadcast docs - they
 	// never mutate league state, so they must not run afterAction. Critically, the
 	// broadcaster heartbeats updateLiveBroadcast every ~400ms; without this, one

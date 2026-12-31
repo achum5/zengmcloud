@@ -9,9 +9,10 @@ import { formatWhen } from "../AutoPlayScheduleTable.tsx";
 import { SaveTrade } from "../SaveTrade.tsx";
 import { TradeMoodLine } from "../TradeMood.tsx";
 
-export type OfferType = Awaited<
-	ReturnType<(typeof api)["main"]["getTradingBlockOffers"]>
->[0] & {
+export type OfferType = Omit<
+	Awaited<ReturnType<(typeof api)["main"]["getTradingBlockOffers"]>>[0],
+	"missing" | "missingUser" | "willing"
+> & {
 	missing?: MissingAsset[];
 	missingUser?: MissingAsset[];
 	willing?: boolean;

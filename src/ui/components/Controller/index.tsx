@@ -166,6 +166,7 @@ export const Controller = () => {
 		inLeague,
 		loading: updating,
 		scrollToTopCount,
+		startOverCount,
 	} = state;
 
 	// Optimistically use idLoading before it renders, for UI responsiveness in the sidebar
@@ -211,7 +212,7 @@ export const Controller = () => {
 									<ErrorBoundary key={idLoaded}>
 										{Component ? (
 											<KeepPreviousRenderWhileUpdating updating={updating}>
-												<Component {...data} />
+												<Component key={startOverCount} {...data} />
 											</KeepPreviousRenderWhileUpdating>
 										) : null}
 										{inLeague ? <MultiTeamMenu /> : null}
