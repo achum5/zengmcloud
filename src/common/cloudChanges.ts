@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2509,
+		date: "2026-12-31",
+		text: "In 3D, the Bullets' home games from 1973 to 1997 are now played in the Capital Centre in Landover, built to its real size: the blue seats below and red ones above, the dipping roof, the Sky Suites, the row of signs behind the basket, and the Telscreen, the first arena scoreboard with a video screen.",
+	},
+	{
 		n: 2508,
 		date: "2026-12-31",
 		text: "In online leagues, everybody now always has the same All-Stars. When the All-Star Game was moved up, or a league mate's own game was the last one before the break, the All-Star teams, awards and news were only on the device in charge of simming.",

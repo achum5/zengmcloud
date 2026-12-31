@@ -116,7 +116,20 @@ const paintScore = (
 	ctx.fillStyle = LIT;
 	ctx.fillRect(a, b, aw, ah);
 	if (ad) {
-		paintAd(ctx, a, b, aw, ah, ad);
+		// (The name on its color, what it says beside it, dark on lit white.)
+		const { sub, ...name } = ad;
+		const cut = sub ? 0.35 * aw : aw;
+		paintAd(ctx, a, b, cut, ah, name);
+		if (sub) {
+			paintAd(ctx, a + cut, b, aw - cut, ah, {
+				text: sub,
+				bg: LIT,
+				bg2: LIT,
+				fg: BLACK,
+				accent: BLACK,
+				mark: "none",
+			});
+		}
 	}
 	paintClock(CLOCK, live)(ctx, w, h);
 };
