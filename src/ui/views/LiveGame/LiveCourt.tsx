@@ -999,6 +999,7 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 
 const LiveCourt = ({
 	barnVenue,
+	fedexVenue,
 	fiservVenue,
 	scene,
 	teams,
@@ -1007,6 +1008,7 @@ const LiveCourt = ({
 	sceneMs,
 }: {
 	barnVenue?: boolean;
+	fedexVenue?: boolean;
 	fiservVenue?: boolean;
 	scene: CourtScene | undefined;
 	// Display order: [away (left rim), home (right rim)].
@@ -1855,6 +1857,7 @@ const LiveCourt = ({
 	const floorTrophy = finals && !!trophyURL;
 	// (A floor picture has its own center court: outside the finals the team
 	// logo goes on it only if asked for.)
+	const fedex = !!fedexVenue && schoolSideSid(home) !== undefined && !home?.court;
 	const fiserv = !!fiservVenue && schoolSideSid(home) !== undefined && !home?.court;
 	const marquette = fiserv && home?.region === "Marquette";
 	const barn = barnVenue !== false && barnCourt(home, schoolSideSid(home), season);
@@ -2217,7 +2220,7 @@ const LiveCourt = ({
 	const railText = (left: boolean) => {
 		const label = railLabels[left ? 0 : 1];
 		// An image on the rail takes it over; the name would print on top of it.
-		if (fiserv || !label || railImageURL || floorImageURL || court?.hideRailText) {
+		if (fedex || fiserv || !label || railImageURL || floorImageURL || court?.hideRailText) {
 			return null;
 		}
 		const turn = left ? -90 : 90;
@@ -2634,6 +2637,22 @@ const LiveCourt = ({
 				{/* Painted key (drawn under the lines) */}
 				{paintFor(false, "fill")}
 				{paintFor(true, "fill")}
+				{fedex ? (
+					<g textAnchor="middle" fontFamily="sans-serif" fontWeight="900">
+						{[0, 180].map(angle => (
+							<g key={angle} transform={`rotate(${angle} 47 25)`}>
+								<rect x={-5} y={-2.5} width={5} height={55} fill="#003087" />
+								<rect x={0} y={-2.5} width={94} height={2.5} fill="#003087" />
+								<text transform="translate(-1.15 25) rotate(-90)" fill="white" fontSize={4.5} textLength={angle ? 26 : 31} lengthAdjust="spacingAndGlyphs">
+									{angle ? home?.name?.toUpperCase() : "MEMPHIS"}
+								</text>
+								<text x={47} y={5} fontSize={2.1} fill="#003087">
+									Fed<tspan fill="#ff6600">Ex</tspan>Forum
+								</text>
+							</g>
+						))}
+					</g>
+				) : null}
 				{fiserv ? <FiservFloor real={marquette} team={home?.name ?? ""} word={home?.region ?? ""} center={marquette && !centerLogoURL && !floorTrophy} /> : null}
 				{barnFloor ? <BarnFloor apron={APRON} /> : null}
 				{centerCircle ? (
@@ -2890,6 +2909,7 @@ const LiveCourt = ({
 			centerTextColor,
 			benchText,
 			benchTextColor,
+			fedex,
 			fiserv,
 			marquette,
 			barnFloor,

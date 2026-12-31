@@ -1305,6 +1305,8 @@ export const makeCourtLooks = ({
 					!host,
 				bowlKey === "milwaukee" && h.sid !== undefined &&
 					h.abbrev === "MIL" && !h.own && !host,
+				bowlKey === "memphis" && h.sid !== undefined &&
+					h.abbrev === "MEM" && !h.own && !host,
 			);
 			return {
 				data: bowlData,

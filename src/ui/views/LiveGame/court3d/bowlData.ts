@@ -3379,6 +3379,13 @@ export const arenaBowlKey = (
 	school?: { seats: number | undefined; sid?: number; own?: SchoolArena },
 ): string => {
 	if (school) {
+		if (
+			!school.own && season === 2026 && home?.region === "Memphis" &&
+			home.abbrev === "MEM" && school.sid !== undefined &&
+			BUILT_IN_ABBREVS[school.sid] === "MEM"
+		) {
+			return "memphis";
+		}
 		// Marquette shares the Bucks' measured bowl and centerhung.
 		// Keep the school out of the capacity lottery and the pro home list.
 		if (

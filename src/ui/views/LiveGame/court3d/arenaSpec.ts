@@ -1010,14 +1010,16 @@ export const arenaSpecFor = (
 		const own = home.own;
 		// The built-in Minnesota home uses the second chair color for
 		// the midcourt blocks. School Info and neutral sites keep their paint.
+		const forum = !own && building === "memphis" && home.abbrev === "MEM";
+		if (forum) spec.jumbotron = { style: "cube", board: "cushion" };
 		const fiserv = !own && building === "milwaukee" && home.abbrev === "MIL";
 		const barn = !own && building === "barn" && home.abbrev === "MIN";
 		if (fiserv) spec.jumbotron = { style: "cube", board: "flare" };
 		spec.courtside.chair = SCHOOL_NEUTRAL.chair;
 		spec.stands = {
 			...spec.stands,
-			seat: own?.seat ?? (fiserv ? "#17181b" : barn ? "#7a0019" : SCHOOL_NEUTRAL.seat),
-			seatDark: own?.seatDark ?? (fiserv ? "#17181b" : barn ? "#ffcc33" : SCHOOL_NEUTRAL.seatDark),
+			seat: own?.seat ?? (forum ? "#23262f" : fiserv ? "#17181b" : barn ? "#7a0019" : SCHOOL_NEUTRAL.seat),
+			seatDark: own?.seatDark ?? (forum ? "#23262f" : fiserv ? "#17181b" : barn ? "#ffcc33" : SCHOOL_NEUTRAL.seatDark),
 			...(own?.seatThird ? { seatThird: own.seatThird } : {}),
 			...(own?.bench ? { bench: own.bench } : {}),
 			// (Its own building's: the file's, or the school's color.)

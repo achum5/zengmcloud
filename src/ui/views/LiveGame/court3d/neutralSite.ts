@@ -150,6 +150,10 @@ export const gameVenueName = (
 		return arena?.named;
 	}
 	if (season === 2026 && schoolSideSid(home) !== undefined &&
+		home?.abbrev === "MEM" && gameBowlKey(home, season, arena) === "memphis") {
+		return { name: "FedExForum", city: "Memphis", state: "TN" };
+	}
+	if (season === 2026 && schoolSideSid(home) !== undefined &&
 		home?.abbrev === "MIL" && gameBowlKey(home, season, arena) === "milwaukee") {
 		return { name: "Fiserv Forum", city: "Milwaukee", state: "WI" };
 	}
