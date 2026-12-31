@@ -30,3 +30,18 @@ produced 58,609 bowl and 2,284 board triangles. Current bowl.py emitted
 pro asset. Broadcast, baseline and wide checks used the shipped assets in
 the game renderer with a simulated Marquette–Iowa fixture. The built-in
 Milwaukee identity retains its own lettering. Custom team art takes priority.
+
+## Rechecking a Blender export
+
+Run the same fiserv.test.ts with the bowl read pointed at the candidate
+binary in a temporary test copy. Keep the production board. Check equality
+against the seven section IDs before accepting any new ranges. Fingerprint
+the entire signed seat array in storage order, including facing, using the
+rolling checksum in fiservStudents.ts.
+
+The current 13,054-seat export has 1,862 student anchors. Replaying the
+shipped index list there selects 661 wrong seats and misses 577. Comparing
+packed XYZ sets, 1,388 shipped positions disappear and 1,290 appear, so
+truncating the list cannot work. Both layouts pass the same section and
+camera checks. Unknown layouts retain regular crowd assignments. The cause
+of the geometry drift remains open. Keep the shared production asset.

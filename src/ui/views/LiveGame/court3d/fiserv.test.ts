@@ -49,8 +49,11 @@ test("the shared bake supplies the college end banks, board and seat cameras", a
 		sectionPlaces("milwaukee"),
 		realRows("milwaukee"),
 	);
-	const mask = fiservStudents();
+	const mask = fiservStudents(bowl);
 	expect(mask.length).toBe(bowl.seats);
+	const changed = bowl.seat.slice();
+	changed[0] = changed[0]! + 1;
+	expect(fiservStudents({ ...bowl, seat: changed }).some(Boolean)).toBe(false);
 	const choose = barnStudents(
 		bowl,
 		[

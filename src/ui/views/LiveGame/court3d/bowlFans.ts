@@ -489,7 +489,7 @@ export const seatCrowd = (
 	const u = bowl.unit;
 	const half = Math.floor(pool.n / 2);
 	const students = (barnHome || fiservHome) && !split
-		? barnStudents(bowl, looks, playoffs, fiservHome ? fiservStudents() : undefined)
+		? barnStudents(bowl, looks, playoffs, fiservHome ? fiservStudents(bowl) : undefined)
 		: undefined;
 	const press = barnHome && students
 		? looks.flatMap((look, i) =>
