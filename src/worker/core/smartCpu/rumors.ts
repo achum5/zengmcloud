@@ -89,6 +89,9 @@ export const endTalks = () => {
 	talks = undefined;
 };
 
+// How many teams wanted him at the moment under way, if he was shopped.
+export const biddersNow = (pid: number) => talks?.get(pid)?.bidders.length;
+
 export const noteTalk = (t: MarketTrace) => {
 	if (!talks) {
 		return;

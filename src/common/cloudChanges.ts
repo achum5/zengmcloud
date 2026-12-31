@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2502,
+		date: "2026-12-31",
+		text: "What teams say about their trades (on each trade's page) has been rebuilt. Every team now has its own way of talking, and says what really drove that deal: who it got and what he did last season, why he fits, the contract, the price, how many teams were interested, the players it's thanking, and its other moves that year. Teams no longer repeat each other's lines.",
+	},
+	{
 		n: 2500,
 		date: "2026-12-31",
 		text: "Daily Schedule games are redesigned to be team against team: each team's logo, colors and name lead the card with its record or score, and the time, network, spread and over/under are in the middle. Each team's top player is now in a small row underneath instead of a big face.",

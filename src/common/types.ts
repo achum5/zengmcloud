@@ -614,6 +614,27 @@ export type TradeReasonsPlayer = {
 	stay?: number;
 	// The seasons he played for it before it traded him.
 	seasons?: number;
+	pos?: string;
+	// His per-game line that season, or the last one if this one has hardly
+	// begun: points, rebounds, assists.
+	line?: { season: number; pts: number; reb: number; ast: number };
+	// His skills (as shown beside his name), and the one the rest of its
+	// rotation is short of, that its lineups play better with.
+	skills?: string[];
+	fills?: string;
+	// All-Star selections and MVPs, in all.
+	stars?: number;
+	mvps?: number;
+	// Seasons out of its own past with him: titles won, for a player it
+	// gives; seasons played before, for one it gets back.
+	rings?: number[];
+	before?: number;
+	// How the team giving him got him.
+	came?: { how: "draft" | "trade" | "signed"; season: number; pick?: number };
+	// Games he still has to miss, when that is long.
+	hurt?: number;
+	// In it because the salaries wouldn't work without his.
+	match?: true;
 };
 
 export type TradeReasons = {
@@ -639,6 +660,20 @@ export type TradeReasons = {
 	// Made to clear cap room, or a place on the roster, rather than for what
 	// came back.
 	why?: "room" | "place";
+	// Other teams that wanted the best player it gave, at that market moment.
+	wanted?: number;
+	// First-round picks it holds once the deal is done, and the last season
+	// of them.
+	firsts?: { n: number; through: number };
+	// How its last season ended: playoff rounds won (-1 missed them) of so
+	// many.
+	last?: { season: number; rounds: number; of: number };
+	// Its last ten games, this season.
+	ten?: { won: number; lost: number };
+	// Its best player hurt for long, not in the deal.
+	hurt?: { name: string; games: number };
+	// Days to the trade deadline, when it is near.
+	deadline?: number;
 };
 
 export type EventBBGM = EventBBGMWithoutKey & {
