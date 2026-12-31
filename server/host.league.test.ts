@@ -11,6 +11,11 @@ import { newRule } from "../src/common/scheduleTime.ts";
 import { game, league, player, season } from "../src/worker/core/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import { idb } from "../src/worker/db/index.ts";
+import { rowsAsKept } from "../src/worker/db/packedStores.ts";
+import {
+	isStoredPacked,
+	packStored,
+} from "../src/common/packedRow/storedRow.ts";
 import { serializeChangeset } from "../src/worker/core/sync/serialize.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { packLeague } from "../src/worker/core/sync/leagueCopy.ts";
@@ -20,7 +25,9 @@ import {
 	applyVersion,
 	DEVICES_COPY,
 	openCopy,
+	openDevicesCopy,
 	packCopy,
+	packDevicesCopy,
 	play,
 	sharedRows,
 } from "./league.ts";
@@ -136,6 +143,59 @@ test("a copy from an older version of the game is upgraded as a device's is", as
 	);
 	assert.match(why, /newer version/);
 });
+
+test("old box scores devices have packed are the same league here", async () => {
+	await openCopy(first);
+	const box = {
+		gid: 900_001,
+		season: g.get("season") - 5,
+		day: 3,
+		won: { tid: 0, pts: 101 },
+		lost: { tid: 1, pts: 99 },
+		teams: [0, 1].map((tid) => ({
+			tid,
+			players: Array.from({ length: 12 }, (_, pid) => ({ pid, min: pid / 7 })),
+		})),
+	};
+	const kept: any = rowsAsKept(idb.league);
+	const stored = packStored(box, ["gid", "season", "day", "won", "lost"]);
+	assert(isStoredPacked(stored));
+	await kept.put("games", stored);
+	const before = await sharedRows();
+	assert.deepEqual(JSON.parse(before.get("games 900001")!), box);
+
+	const copy = await packCopy(5);
+	const { pieces } = await packDevicesCopy(5);
+	for (const open of [
+		() => openCopy(copy),
+		() =>
+			openDevicesCopy({
+				version: 5,
+				pieces: (async function* () {
+					yield* pieces;
+				})(),
+				room: "room",
+			}),
+	]) {
+		await openCopy(first);
+		assert(!(await sharedRows()).has("games 900001"));
+		await open();
+		assert.deepEqual(await sharedRows(), before);
+		assert(
+			isStoredPacked(
+				await (rowsAsKept(idb.league) as any).get("games", 900_001),
+			),
+		);
+	}
+
+	// (What is saved here is left as it is.)
+	await idb.league.put("games", { ...box, gid: 900_002 } as any);
+	assert(
+		!isStoredPacked(
+			await (rowsAsKept(idb.league) as any).get("games", 900_002),
+		),
+	);
+}, 30_000);
 
 test("brought down before or after any save, everything is in once", async () => {
 	const room = new MemoryRoom();
