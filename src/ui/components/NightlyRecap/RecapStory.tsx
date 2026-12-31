@@ -19,8 +19,14 @@ import { RankTag } from "../LeagueHub/GameCard.tsx";
 import { spreadLine } from "../LeagueHub/spreadLine.ts";
 import { recordOf, type UpcomingCardGame } from "../LeagueHub/UpcomingCard.tsx";
 import { shortStory } from "../LeagueHub/storyParts.ts";
+import {
+	Match,
+	MatchMen,
+	MatchTeam,
+	type MatchMan,
+} from "../LeagueHub/Match.tsx";
 import { useHubTeam } from "../LeagueHub/hubTeams.ts";
-import { boxUrl, PicLogo, Picture, teamVars } from "../LeagueHub/FrontPage.tsx";
+import { bigNumbers, boxUrl } from "../LeagueHub/FrontPage.tsx";
 import { formatTip } from "../../../common/tipTimes.ts";
 import { NationalTag } from "../NationalTag.tsx";
 import {
@@ -270,52 +276,67 @@ const Logo = ({ url }: { url: string | undefined }) => {
 	);
 };
 
-// THE DAILY SCHEDULE'S PICTURE OF A GAME (HubGame.tsx): its two men on their
-// colors, their scores by them.
-const Band = ({ game, season }: { game: RecapNightGame; season: number }) => {
+// Each side's best man in it, the side that won's the one it's remembered by.
+const Men = ({ game, season }: { game: RecapNightGame; season: number }) => {
 	const [home, away] = game.teams;
-	const man = manOf(game);
+	const best = manOf(game);
+	const manFor = (t: RecapCardTeam): MatchMan | undefined => {
+		const p = t === best.t ? best.p : t.leaders[0];
+		return (
+			p && {
+				pid: p.pid,
+				name: p.name,
+				cols: bigNumbers({ ...p, reb: p.trb }).slice(0, 3),
+			}
+		);
+	};
 	return (
-		<div className="hub-game-band rs-band">
-			{[away, home].map((t) => {
-				const p = t === man.t ? man.p : t.leaders[0];
-				const name = sideName(game.gid, t);
-				// (A number before it takes its room too.)
-				const long = name.length + ((t.rank ?? t.seed) === undefined ? 0 : 2);
-				return (
-					<div
-						key={t.tid}
-						className={clsx("hub-game-half", {
-							"hub-game-home": t === home,
-							"hub-game-lost": t !== man.t,
-						})}
-						style={teamVars(t.colors)}
-					>
-						<PicLogo url={t.imgURL} />
-						{p ? (
-							<span className="hub-pic-man">
-								<Picture pid={p.pid} season={season} tid={t.tid} />
-							</span>
-						) : null}
-						<span className="hub-game-words">
-							<span
-								className={clsx("hub-game-name", {
-									"hub-game-name-long": long >= 8,
-									"hub-game-name-xlong": long >= 11,
-								})}
-							>
-								<RankTag rank={t.rank} seed={t.seed} />
-								{name}
-							</span>
-							<span className="hub-game-pts">{t.pts}</span>
-							<span className="hub-game-record">{t.after}</span>
-						</span>
-					</div>
-				);
-			})}
-			<span className="hub-game-mid hub-game-over">
-				{finalText(game.overtimes)}
-			</span>
+		<MatchMen
+			men={[manFor(home), manFor(away)]}
+			season={season}
+			tids={[home.tid, away.tid]}
+		/>
+	);
+};
+
+// THE NIGHT'S BIGGEST GAME, as the Daily Schedule's card has it (HubGame.tsx).
+const BigGame = ({
+	game,
+	season,
+}: {
+	game: RecapNightGame;
+	season: number;
+}) => {
+	const [home, away] = game.teams;
+	const winner = winnerOf(game);
+	const end = (t: RecapCardTeam) => (
+		<MatchTeam
+			colors={t.colors}
+			home={t === home}
+			logo={t.imgURL}
+			lost={t !== winner}
+			name={t.name}
+			pts={t.pts}
+			rank={t.rank}
+			region={t.region}
+			seed={t.seed}
+		>
+			<b>{t.after}</b>
+		</MatchTeam>
+	);
+	return (
+		<div className="hub-game rs-big">
+			<Match
+				mid={
+					<>
+						{game.playoffs ? <small>{seriesGame(home.after)}</small> : null}
+						<span className="hub-match-tag">{finalText(game.overtimes)}</span>
+						{game.national ? <NationalTag tag={game.national} /> : null}
+					</>
+				}
+				teams={[end(away), end(home)]}
+			/>
+			<Men game={game} season={season} />
 		</div>
 	);
 };
@@ -332,7 +353,7 @@ type MatchSide = {
 	pts?: number;
 	lost?: boolean;
 };
-const Match = ({
+const MatchRow = ({
 	sides: [away, home],
 	children,
 }: {
@@ -386,11 +407,11 @@ const FinalMatch = ({ game }: { game: RecapNightGame }) => {
 		lost: t !== winner,
 	});
 	return (
-		<Match sides={[side(away), side(home)]}>
+		<MatchRow sides={[side(away), side(home)]}>
 			<b>{finalText(game.overtimes)}</b>
 			{game.playoffs ? <span>{seriesGame(home.after)}</span> : null}
 			{game.national ? <NationalTag tag={game.national} /> : null}
-		</Match>
+		</MatchRow>
 	);
 };
 
@@ -682,7 +703,11 @@ const GameSlide = ({
 						feeds={feeds}
 						game={game}
 						// (No plays to show: its men instead.)
-						none={<Band game={game} season={season} />}
+						none={
+							<div className="hub-game">
+								<Men game={game} season={season} />
+							</div>
+						}
 					/>
 				</>
 			}
@@ -744,7 +769,7 @@ const Cover = ({
 			lead={
 				<>
 					<button type="button" className="rs-lead" onClick={open(first!)}>
-						<Band game={first!} season={season} />
+						<BigGame game={first!} season={season} />
 						<span className="rs-lead-words">
 							<Story game={first!} />
 						</span>
@@ -851,13 +876,13 @@ const ToCome = ({ games }: { games: UpcomingCardGame[] }) => {
 					};
 					return (
 						<div key={game.gid} className="rs-row">
-							<Match sides={[side(away), side(home)]}>
+							<MatchRow sides={[side(away), side(home)]}>
 								{game.tip !== undefined ? (
 									<span className="rs-match-tip">{formatTip(game.tip)}</span>
 								) : null}
 								{line ? <span>{line}</span> : null}
 								{game.national ? <NationalTag tag={game.national} /> : null}
-							</Match>
+							</MatchRow>
 						</div>
 					);
 				})}
@@ -1060,7 +1085,7 @@ export const StoryCover = ({
 	}
 	const more = n - COVER_GAMES;
 	return (
-		<div className="rs-cover">
+		<div className="rs-cover" data-bs-theme="dark">
 			<button
 				type="button"
 				className="rs-cover-open"
@@ -1068,7 +1093,7 @@ export const StoryCover = ({
 				aria-label={`Nightly Recap, ${night.when}`}
 				onClick={onOpen}
 			/>
-			<Band game={night.games[0]!} season={season} />
+			<BigGame game={night.games[0]!} season={season} />
 			<div className="rs-cover-words">
 				{stack}
 				<span>

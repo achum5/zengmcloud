@@ -42,7 +42,7 @@ test("every link gets the line when tapped, whatever its own class says", () => 
 
 test("a card's name gets the line when the card is tapped", () => {
 	for (const selector of [
-		"a.hub-game-words:hover .hub-game-name",
+		"a.hub-match-team:hover .hub-match-name",
 		"a.lh-gc-team:hover .lh-gc-name",
 		"a.ps-team:hover .ps-team-name",
 		"a.recap-day-game:hover .recap-day-abbrev",

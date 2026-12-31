@@ -443,7 +443,15 @@ export type LiveBoard = GamePropsBoard & {
 		date: string | undefined;
 		tip: number | undefined;
 		records: string[];
-		men: ({ pid: number; name: string } | undefined)[];
+		men: (
+			| {
+					pid: number;
+					name: string;
+					// His season. (A live game's man has the game's line instead.)
+					averages?: { pts: number; reb: number; ast: number };
+			  }
+			| undefined
+		)[];
 		schools: SportsbookTeamInfo | undefined;
 	};
 };

@@ -2226,7 +2226,8 @@ td.fp-ladder-who {
 	}
 }
 // ONE OF THE NIGHT'S GAMES (components/LeagueHub/HubGame.tsx): its two teams
-// (.hub-match), a man of each side's, its headline.
+// and a man of each side's (Match.tsx: the sportsbook's and the recap's story's
+// too), its headline.
 .hub .lh-game:has(.hub-game) {
 	padding: 0;
 	@include hover-lift-time;
@@ -2517,7 +2518,7 @@ td.fp-ladder-who {
 	border-width: 1px 0;
 	font-size: clamp(0.72rem, 3.5cqi, 0.85rem);
 	line-height: 1.15;
-	a {
+	> div > * {
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
@@ -2526,7 +2527,7 @@ td.fp-ladder-who {
 		color: var(--bs-body-color);
 		text-decoration: none;
 	}
-	> :last-child a {
+	> :last-child > * {
 		flex-direction: row-reverse;
 		text-align: right;
 	}
@@ -2562,7 +2563,7 @@ td.fp-ladder-who {
 		line-height: 1.1;
 		color: var(--bs-secondary-color);
 	}
-	:last-child > a > & > span {
+	:last-child > * > & > span {
 		justify-content: flex-end;
 	}
 }
@@ -2571,196 +2572,6 @@ td.fp-ladder-who {
 	.hub-match-men .hub-pic-man {
 		display: none;
 	}
-}
-// A GAME'S PICTURE elsewhere (the recap's story, the sportsbook): its two men
-// on their colors.
-.hub-game-band {
-	container-type: inline-size;
-	position: relative;
-	display: flex;
-	height: 7.5rem;
-	overflow: hidden;
-	border-radius: 0.7rem 0.7rem 0 0;
-}
-.hub-game-half {
-	position: relative;
-	display: flex;
-	flex: 1 1 0;
-	align-items: flex-end;
-	gap: 0.3rem;
-	min-width: 0;
-	padding: 0 0.35rem;
-	overflow: hidden;
-	color: var(--fp-fg);
-	background-color: var(--fp-bg);
-	transition: background-color $hover-time ease;
-	// (Its words or its man: his whole side lights.)
-	@media (hover: hover) {
-		&:has(> a:hover) {
-			@include hover-tint(var(--fp-bg), var(--fp-fg));
-		}
-	}
-	&:has(> a:focus-visible) {
-		@include hover-tint(var(--fp-bg), var(--fp-fg));
-	}
-	a.hub-pic-man {
-		@include hover-out;
-	}
-	.fp-pic-logo {
-		inset: -12% -4%;
-		opacity: 0.18;
-	}
-	.hub-pic-man {
-		flex: 0 0 auto;
-		height: 90%;
-	}
-}
-// (The colors meet on a slant.)
-.hub-game-home {
-	flex-direction: row-reverse;
-	margin-left: -1.2rem;
-	padding-left: 1.2rem;
-	clip-path: polygon(1.2rem 0, 100% 0, 100% 100%, 0 100%);
-	text-align: right;
-}
-.hub-game-logo {
-	position: relative;
-	z-index: 1;
-	align-self: center;
-	padding: 0 0.25rem;
-}
-.hub-game-words {
-	position: relative;
-	z-index: 1;
-	display: flex;
-	flex: 1 1 0;
-	flex-direction: column;
-	min-width: 0;
-	padding-bottom: 0.6rem;
-	color: inherit;
-	line-height: 1.15;
-	text-decoration: none;
-	--out-from: 0 50%;
-	@include hover-out;
-	.hub-game-home & {
-		--out-from: 100% 50%;
-	}
-	&:hover {
-		color: inherit;
-	}
-}
-.hub-game-region {
-	overflow: hidden;
-	font-size: 0.65rem;
-	font-weight: 600;
-	letter-spacing: 0.04em;
-	text-overflow: ellipsis;
-	text-transform: uppercase;
-	white-space: nowrap;
-	opacity: 0.85;
-}
-.hub-game-name {
-	font-size: 1.15rem;
-	font-weight: 800;
-	white-space: nowrap;
-}
-.hub-game-name-long {
-	font-size: 0.95rem;
-}
-.hub-game-name-xlong {
-	font-size: 0.75rem;
-}
-.hub-game-pts {
-	font-size: 2.1rem;
-	font-weight: 800;
-	line-height: 1;
-	letter-spacing: -0.02em;
-	font-variant-numeric: tabular-nums;
-}
-.hub-game-record {
-	font-size: 0.72rem;
-	opacity: 0.9;
-	font-variant-numeric: tabular-nums;
-	> span {
-		margin-left: 0.4rem;
-	}
-	b {
-		font-size: 0.95rem;
-	}
-}
-.hub-game-pts + .hub-game-record b {
-	font-size: 0.75rem;
-	font-weight: 600;
-}
-.hub-game-lost .hub-game-words {
-	opacity: 0.6;
-}
-// (On a card narrower than a phone's: all of it smaller by as much, so a side
-// keeps to its own half.)
-@container (max-width: 344px) {
-	.hub-game-half .hub-pic-man {
-		height: 31cqi;
-	}
-	.hub-game-name {
-		font-size: 5.3cqi;
-	}
-	.hub-game-name-long {
-		font-size: 4.2cqi;
-	}
-	.hub-game-name-xlong {
-		font-size: 3.3cqi;
-	}
-	.hub-game-pts {
-		font-size: 9.6cqi;
-	}
-	.hub-game-record {
-		white-space: nowrap;
-		> span {
-			display: none;
-		}
-	}
-}
-// (When it tips, or that it's over, on the seam: as the live game's clock.)
-.hub-game-mid {
-	position: absolute;
-	z-index: 2;
-	top: 0;
-	left: 50%;
-	display: flex;
-	align-items: center;
-	gap: 0.35rem;
-	width: max-content;
-	padding: 0.2rem 0.55rem 0.25rem;
-	transform: translateX(-50%);
-	border-radius: 0 0 0.45rem 0.45rem;
-	--tab-bg: var(--bs-body-bg);
-	--tab-color: var(--bs-body-color);
-	background: var(--tab-bg);
-	color: var(--tab-color);
-	font-size: 0.78rem;
-	font-weight: 700;
-	line-height: 1.2;
-	text-decoration: none;
-	white-space: nowrap;
-	small {
-		font-size: 0.72rem;
-		font-weight: 600;
-		color: var(--bs-secondary-color);
-	}
-}
-// (Over: the page's own colors turned round. Live is red, LiveCard and
-// LiveNow. To come is plain.)
-.hub-game-over {
-	--tab-bg: var(--bs-body-color);
-	--tab-color: var(--bs-body-bg);
-	small {
-		color: inherit;
-		opacity: 0.75;
-	}
-}
-.hub-game-tip {
-	flex-direction: column;
-	gap: 0.05rem;
 }
 .hub-game-body {
 	display: flex;

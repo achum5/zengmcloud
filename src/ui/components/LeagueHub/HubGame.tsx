@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { schoolConfRecord } from "../../../common/collegeTypes.ts";
 import getWinner from "../../../common/getWinner.ts";
 import { statusLines } from "../../../common/liveGameStatus.ts";
@@ -17,20 +17,10 @@ import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { NationalTag } from "../NationalTag.tsx";
 import { BetLink } from "../Sportsbook/BetLink.tsx";
-import { bannerColors } from "../TeamBanner.tsx";
-import {
-	bigNumbers,
-	boxUrl,
-	lastName,
-	Picture,
-	teamVars,
-	useColorsOf,
-} from "./FrontPage.tsx";
+import { bigNumbers, boxUrl, useColorsOf } from "./FrontPage.tsx";
 import {
 	allStarTeamsUrl,
 	isAllStarCard,
-	Logo,
-	RankTag,
 	seriesUrl,
 	StoryIcon,
 	topGameScore,
@@ -45,6 +35,13 @@ import {
 	leaderCols,
 	LiveLine,
 } from "./LiveCard.tsx";
+import {
+	averageCols,
+	Match,
+	MatchMen,
+	MatchTeam,
+	type MatchMan,
+} from "./Match.tsx";
 import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
 import { parseStory, shortStory } from "./storyParts.ts";
@@ -197,35 +194,15 @@ const Foot = ({
 
 // --- The card ----------------------------------------------------------------
 
-type CardMan = { pid: number; name: string; cols: [string, string][] };
+const playerUrl = (pid: number) => helpers.leagueUrl(["player", pid]);
 
-// How wide a word is in this page's bold type, in ems, near enough.
-const emsOf = (text: string) => {
-	let ems = 0;
-	for (const letter of text) {
-		ems += /[MWmw]/.test(letter)
-			? 0.92
-			: /[ '.Iijl|]/.test(letter)
-				? 0.32
-				: /[frt-]/.test(letter)
-					? 0.43
-					: /[\d&A-Z]/.test(letter)
-						? 0.72
-						: 0.62;
-	}
-	return Math.max(ems, 0.5);
-};
+const tidsOf = ({
+	teams: [home, away],
+}: {
+	teams: [Team, Team];
+}): [number, number] => [home.tid, away.tid];
 
-// As big as the side has room for: whole on one line, or on two where that
-// would be too small to read (see .hub-match-name).
-const fitVars = (text: string) =>
-	({
-		"--line": emsOf(text),
-		"--word": Math.max(...text.split(" ").map(emsOf)),
-	}) as CSSProperties;
-
-// A team at its end of the card: its logo on its colors, then its name with
-// its points, or with its record going in.
+// A team at its end of the card.
 const TeamEnd = ({
 	allStars,
 	colors: ownColors,
@@ -252,90 +229,32 @@ const TeamEnd = ({
 	const conf = t.playoffs ? undefined : schoolConfRecord(t);
 	const played = t.pts !== undefined;
 	return (
-		<a
-			className={clsx("hub-match-team", {
-				"hub-match-home": home,
-				"hub-match-lost": lost,
-			})}
-			style={teamVars(colors)}
+		<MatchTeam
+			colors={colors}
+			home={home}
 			href={
 				allStars
 					? allStarTeamsUrl(season)
 					: helpers.leagueUrl(["roster", `${brand.abbrev}_${t.tid}`, season])
 			}
+			logo={brand.logo}
+			lost={lost}
+			name={brand.name}
+			pts={t.pts}
+			rank={t.rank}
+			region={brand.region}
+			seed={t.seed}
 		>
-			<span className="hub-match-end">
-				<Logo url={brand.logo} size={44} on={bannerColors(colors).bg} />
-			</span>
-			<span className="hub-match-words">
-				<span
-					className="hub-match-region"
-					style={fitVars(
-						`${t.seed ?? t.rank ?? ""} ${brand.region.toUpperCase()}`,
-					)}
-				>
-					<RankTag rank={t.rank} seed={t.seed} />
-					{brand.region}
-				</span>
-				<span className="hub-match-name" style={fitVars(brand.name)}>
-					{brand.name}
-				</span>
-				{played ? <span className="hub-match-pts">{t.pts}</span> : null}
-				<span className="hub-match-record">
-					<b>{recordOf(t)}</b>
-					{!played && conf !== undefined ? <span>{conf}</span> : null}
-					{!played &&
-					t.ovr !== undefined &&
-					showTeamOvr({ challengeNoRatings, hideTeamRatings }) ? (
-						<span>{t.ovr} ovr</span>
-					) : null}
-				</span>
-			</span>
-		</a>
+			<b>{recordOf(t)}</b>
+			{!played && conf !== undefined ? <span>{conf}</span> : null}
+			{!played &&
+			t.ovr !== undefined &&
+			showTeamOvr({ challengeNoRatings, hideTeamRatings }) ? (
+				<span>{t.ovr} ovr</span>
+			) : null}
+		</MatchTeam>
 	);
 };
-
-// Under the teams, small: a man of each side's, at its end.
-const Men = ({
-	men: [homeMan, awayMan],
-	season,
-	teams: [home, away],
-}: {
-	men: [CardMan | undefined, CardMan | undefined];
-	season: number;
-	teams: [Team, Team];
-}) =>
-	homeMan || awayMan ? (
-		<div className="hub-match-men">
-			{(
-				[
-					[awayMan, away],
-					[homeMan, home],
-				] as const
-			).map(([man, t], i) => (
-				<div key={i}>
-					{man ? (
-						<a href={helpers.leagueUrl(["player", man.pid])} title={man.name}>
-							<span className="hub-pic-man">
-								<Picture lazy pid={man.pid} season={season} tid={t.tid} />
-							</span>
-							<span className="hub-match-man">
-								<b>{lastName(man.name)}</b>
-								<span>
-									{man.cols.map(([value, label]) => (
-										<span key={label}>
-											{value}
-											<small>{label}</small>
-										</span>
-									))}
-								</span>
-							</span>
-						</a>
-					) : null}
-				</div>
-			))}
-		</div>
-	) : null;
 
 const Card = ({
 	children,
@@ -343,7 +262,7 @@ const Card = ({
 	foot,
 	men,
 	mid,
-	teams: [awayEnd, homeEnd],
+	teams,
 }: {
 	// What's told of it.
 	children: ReactNode;
@@ -352,18 +271,12 @@ const Card = ({
 	cover?: ReactNode;
 	foot: ReactNode;
 	men: ReactNode;
-	// Between the teams: when it is, how it stands or that it's over, its line,
-	// its story.
 	mid: ReactNode;
 	teams: [ReactNode, ReactNode];
 }) => (
 	<article className={clsx("hub-game", { "hub-game-linked": cover })}>
 		{cover}
-		<div className="hub-match">
-			{awayEnd}
-			<div className="hub-match-mid">{mid}</div>
-			{homeEnd}
-		</div>
+		<Match mid={mid} teams={teams} />
 		{men}
 		{children || foot ? (
 			<div className="hub-game-body">
@@ -412,18 +325,10 @@ const pickMan = (
 	tid: number,
 	said: (HubPreview["man"] | undefined)[],
 	best: any,
-): CardMan | undefined => {
+): MatchMan | undefined => {
 	const p = said.find((p) => p?.tid === tid);
 	if (p) {
-		return {
-			pid: p.pid,
-			name: p.name,
-			cols: [
-				[p.pts.toFixed(1), "PTS"],
-				[p.reb.toFixed(1), "REB"],
-				[p.ast.toFixed(1), "AST"],
-			],
-		};
+		return { pid: p.pid, name: p.name, cols: averageCols(p) };
 	}
 	const line = toWatchLine(best);
 	return line
@@ -455,13 +360,14 @@ export const HubUpcomingGame = ({
 		<Card
 			foot={<Foot actions={actions} series={series} />}
 			men={
-				<Men
+				<MatchMen
+					hrefOf={playerUrl}
 					men={[
 						pickMan(home.tid, said, players?.[0]),
 						pickMan(away.tid, said, players?.[1]),
 					]}
 					season={season}
-					teams={game.teams}
+					tids={tidsOf(game)}
 				/>
 			}
 			mid={
@@ -523,7 +429,7 @@ export const HubLiveGame = ({
 		{ ...home, pts: pts?.[0] },
 		{ ...away, pts: pts?.[1] },
 	];
-	const manOf = (i: 0 | 1): CardMan | undefined => {
+	const manOf = (i: 0 | 1): MatchMan | undefined => {
 		const man = leaders?.[i][0];
 		return man
 			? { pid: man.pid, name: man.name, cols: leaderCols(man).slice(0, 3) }
@@ -559,7 +465,12 @@ export const HubLiveGame = ({
 				</Foot>
 			}
 			men={
-				<Men men={[manOf(0), manOf(1)]} season={season} teams={game.teams} />
+				<MatchMen
+					hrefOf={playerUrl}
+					men={[manOf(0), manOf(1)]}
+					season={season}
+					tids={tidsOf(game)}
+				/>
 			}
 			mid={
 				<>
@@ -604,7 +515,7 @@ export const HubFinalGame = ({
 	const ot = helpers.overtimeText(game.overtimes, game.numPeriods);
 	const short = useMemo(() => shortStory(note ?? ""), [note]);
 	const headline = story?.headline ?? parseStory(note ?? "")?.headline;
-	const manOf = (t: (typeof game.teams)[number]): CardMan | undefined => {
+	const manOf = (t: (typeof game.teams)[number]): MatchMan | undefined => {
 		if (story?.man?.tid === t.tid) {
 			const p = story.man;
 			return {
@@ -634,10 +545,11 @@ export const HubFinalGame = ({
 			}
 			foot={series?.text ? <Foot series={series} /> : null}
 			men={
-				<Men
+				<MatchMen
+					hrefOf={playerUrl}
 					men={[manOf(home), manOf(away)]}
 					season={season}
-					teams={game.teams}
+					tids={tidsOf(game)}
 				/>
 			}
 			mid={
