@@ -149,6 +149,10 @@ export const gameVenueName = (
 	if (arena?.site || arena?.named || arena?.own) {
 		return arena?.named;
 	}
+	if (season === 2026 && schoolSideSid(home) !== undefined &&
+		home?.abbrev === "MIL" && gameBowlKey(home, season, arena) === "milwaukee") {
+		return { name: "Fiserv Forum", city: "Milwaukee", state: "WI" };
+	}
 	if (
 		(season === 2026 || season === 2027) &&
 		home?.abbrev === "MIN" &&

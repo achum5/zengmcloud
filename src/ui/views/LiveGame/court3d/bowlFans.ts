@@ -1,3 +1,4 @@
+import { fiservStudents } from "./fiservStudents.ts";
 import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
 import { makeCourtRng } from "../courtRng.ts";
@@ -475,6 +476,7 @@ export const seatCrowd = (
 	// neutrals between and among them.
 	split?: [number, number],
 	barnHome = false,
+	fiservHome = false,
 ): SeatedCrowd => {
 	const rng = makeCourtRng(`bowl-seats|${seed}`);
 	// (How loud the home team's hype has it, and who of those who clap
@@ -486,8 +488,10 @@ export const seatCrowd = (
 	const seat = new Uint16Array(n * 4);
 	const u = bowl.unit;
 	const half = Math.floor(pool.n / 2);
-	const students = barnHome && !split ? barnStudents(bowl, looks, playoffs) : undefined;
-	const press = students
+	const students = (barnHome || fiservHome) && !split
+		? barnStudents(bowl, looks, playoffs, fiservHome ? fiservStudents() : undefined)
+		: undefined;
+	const press = barnHome && students
 		? looks.flatMap((look, i) =>
 				look.homeFan || look.roadFan || look.kid ? [] : [i],
 			)
@@ -507,7 +511,7 @@ export const seatCrowd = (
 			: playoffs
 				? (((section % 2) + 2) % 2) * half + Math.floor(rng() * half)
 				: Math.floor(rng() * pool.n);
-		const who = students ? students(drawn, x, z, Math.cos(a)) : drawn;
+		const who = students ? students(drawn, x, z, Math.cos(a), j) : drawn;
 		const look = looks[who]!;
 		// The best seats taken first - low and near half court - and the
 		// rest scattered up the upper deck. (With the hype known, the empty

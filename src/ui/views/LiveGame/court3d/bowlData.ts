@@ -3379,6 +3379,18 @@ export const arenaBowlKey = (
 	school?: { seats: number | undefined; sid?: number; own?: SchoolArena },
 ): string => {
 	if (school) {
+		// Marquette shares the Bucks' measured bowl and centerhung.
+		// Keep the school out of the capacity lottery and the pro home list.
+		if (
+			!school.own &&
+			season === 2026 &&
+			home?.abbrev === "MIL" &&
+			(home.region === "Marquette" ||
+				(home.region === "Milwaukee" && school.sid !== undefined &&
+					BUILT_IN_ABBREVS[school.sid] === "MIL"))
+		) {
+			return "milwaukee";
+		}
 		return (
 			(school.own ? ownBowlKey(school.own) : undefined) ??
 			(home?.abbrev === "MIN" &&

@@ -1,3 +1,4 @@
+import { FiservFloor } from "./court3d/FiservFloor.tsx";
 import { BarnFloor } from "./court3d/BarnFloor.tsx";
 import { barnCourt, barnFloorArt, barnMark } from "./court3d/barnCourt.ts";
 import {
@@ -998,6 +999,7 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 
 const LiveCourt = ({
 	barnVenue,
+	fiservVenue,
 	scene,
 	teams,
 	finals,
@@ -1005,6 +1007,7 @@ const LiveCourt = ({
 	sceneMs,
 }: {
 	barnVenue?: boolean;
+	fiservVenue?: boolean;
 	scene: CourtScene | undefined;
 	// Display order: [away (left rim), home (right rim)].
 	teams: [CourtTeam | undefined, CourtTeam | undefined];
@@ -1852,6 +1855,8 @@ const LiveCourt = ({
 	const floorTrophy = finals && !!trophyURL;
 	// (A floor picture has its own center court: outside the finals the team
 	// logo goes on it only if asked for.)
+	const fiserv = !!fiservVenue && schoolSideSid(home) !== undefined && !home?.court;
+	const marquette = fiserv && home?.region === "Marquette";
 	const barn = barnVenue !== false && barnCourt(home, schoolSideSid(home), season);
 	// The built-in Minneapolis team keeps its own logo and team name.
 	const barnFloor = barnFloorArt(barnVenue, barn, season, !!home?.court);
@@ -2212,7 +2217,7 @@ const LiveCourt = ({
 	const railText = (left: boolean) => {
 		const label = railLabels[left ? 0 : 1];
 		// An image on the rail takes it over; the name would print on top of it.
-		if (!label || railImageURL || floorImageURL || court?.hideRailText) {
+		if (fiserv || !label || railImageURL || floorImageURL || court?.hideRailText) {
 			return null;
 		}
 		const turn = left ? -90 : 90;
@@ -2629,6 +2634,7 @@ const LiveCourt = ({
 				{/* Painted key (drawn under the lines) */}
 				{paintFor(false, "fill")}
 				{paintFor(true, "fill")}
+				{fiserv ? <FiservFloor real={marquette} team={home?.name ?? ""} word={home?.region ?? ""} center={marquette && !centerLogoURL && !floorTrophy} /> : null}
 				{barnFloor ? <BarnFloor apron={APRON} /> : null}
 				{centerCircle ? (
 					<circle cx={COURT_W / 2} cy={25} r={6} fill={centerCircle} />
@@ -2712,7 +2718,7 @@ const LiveCourt = ({
 									opacity: 0.97,
 								}))}
 					/>
-				) : !floorTrophy && !floorImageURL ? (
+				) : !marquette && !floorTrophy && !floorImageURL ? (
 					<text
 						x={COURT_W / 2}
 						y={28}
@@ -2884,6 +2890,8 @@ const LiveCourt = ({
 			centerTextColor,
 			benchText,
 			benchTextColor,
+			fiserv,
+			marquette,
 			barnFloor,
 			barnLettering,
 			season,

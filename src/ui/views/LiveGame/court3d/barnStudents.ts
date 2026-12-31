@@ -6,6 +6,7 @@ export const barnStudents = (
 	bowl: Bowl,
 	looks: readonly { homeFan: boolean; kid: boolean }[],
 	playoffs: boolean,
+	mask?: Uint8Array,
 ) => {
 	// Reuse the existing draw so moving students doesn't reroll other
 	// seats. Keep the two shirt groups separate on color-out nights.
@@ -21,8 +22,8 @@ export const barnStudents = (
 		const adults = group.filter(i => !looks[i]!.kid);
 		if (adults.length) group.splice(0, group.length, ...adults);
 	}
-	return (who: number, x: number, z: number, facing: number) => {
-		if (x <= 94 || z >= bowl.anchors.upperFront || facing >= -0.99) {
+	return (who: number, x: number, z: number, facing: number, index = 0) => {
+		if (mask ? !mask[index] : x <= 94 || z >= bowl.anchors.upperFront || facing >= -0.99) {
 			return who;
 		}
 		const second = playoffs && who >= half;

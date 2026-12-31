@@ -17,6 +17,8 @@ export const NC = 102;
 export const NC_MEETS = 17;
 // (And whose arms he has, his hands free: see arms.ts.)
 export const NC_ARMS = 15;
+// (And how low he is, how wide he stands.)
+export const NC_LOW = 3;
 const TOKENS = FRAMES / 2;
 
 type Head = {
@@ -127,7 +129,7 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 	const told =
 		NC +
 		(head.meets === true ? NC_MEETS : 0) +
-		(head.arms === undefined ? 0 : NC_ARMS);
+		(head.arms === undefined ? 0 : NC_ARMS + (head.arms.lows ? NC_LOW : 0));
 	const NIN = 2 * (NX + told);
 	if (head.parts[0]![0] !== D * NIN) {
 		throw new Error(`mover: told ${head.parts[0]![0] / D}, not ${NIN}`);

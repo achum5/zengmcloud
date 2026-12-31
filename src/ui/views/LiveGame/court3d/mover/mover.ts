@@ -8,7 +8,7 @@ import {
 } from "./body.ts";
 import { carried, type Carriage, easedIn, newCarriage } from "./carriage.ts";
 import { ARMS_TOLD } from "./arms.ts";
-import { FRAMES, NC, NC_ARMS, NC_MEETS, type Net, NX } from "./net.ts";
+import { FRAMES, NC, NC_ARMS, NC_LOW, NC_MEETS, type Net, NX } from "./net.ts";
 
 // A MAN WHO MOVES BY HIMSELF. The game decides where he goes and when; his body
 // gets him there the way real men's do: a network taught on them (net.ts) makes
@@ -56,6 +56,10 @@ const TOLD_IN = 650;
 const TOLD_OUT = 420;
 // (And free again, so many frames either side of a ball in them.)
 const ARMS_EASE = 5;
+// (How low he is and how wide he stands, in legs: from here, and what one of each is told
+// in.)
+const LOW_FROM = [0.88, 0.5] as const;
+const LOW_ONE = [0.08, 0.25] as const;
 
 // What the game says of him: feet of his own body's size from the middle of the
 // floor (see body.ts), at a moment (ms).
@@ -143,7 +147,8 @@ export type Says = {
 	leaps?: (t0: number, t1: number) => readonly Leap[];
 	// UP AGAINST ANOTHER MAN: each time he is from `t0` on, before `t1`.
 	meets?: (t0: number, t1: number) => readonly Contact[];
-	// NOTHING IN HIS HANDS: whose arms he has then, and how they are (see arms.ts).
+	// NOTHING IN HIS HANDS: whose arms he has then, and how they are; how low that man is
+	// and how wide he stands (see arms.ts).
 	arms?: (t: number) => ArrayLike<number>;
 	// Whether he has it in both hands then, and may not walk with it: going no quicker
 	// than STOOD he turns on the one foot.
@@ -280,8 +285,9 @@ const wayThrough = (at: number[], xy: Float64Array, P: Float64Array) => {
 
 const P = new Float64Array(FRAMES * 2);
 // (All there is to be told, whatever a network is told of it.)
-const WIDE = NC + NC_MEETS + NC_ARMS;
+const WIDE = NC + NC_MEETS + NC_ARMS + NC_LOW;
 const ARMS_AT = NC + NC_MEETS;
+const LOW_AT = ARMS_AT + NC_ARMS;
 const C = new Float32Array(FRAMES * WIDE);
 const Z = new Float32Array(FRAMES * NX);
 const X = new Float64Array(FRAMES * N3);
@@ -621,6 +627,15 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 					free = Math.min(free, Math.abs(k) / (ARMS_EASE + 1));
 				}
 			}
+			const c = t * WIDE;
+			const top = C[c + 1 + NX + 21]!;
+			if (top > 0) {
+				const till = Math.abs(C[c + 1 + NX + 22]! * 1000) - halfUp(top);
+				free = Math.min(free, Math.max(0, till / LEAP_AFTER - 1));
+			}
+			const alone = 1 - C[c + NC]!;
+			// (How low he is a ball on its way to him has no say in.)
+			const low = net.arms.head.lows ? smooth(Math.max(0, free)) * alone : 0;
 			for (const r of past) {
 				const off = r.t - now;
 				free = Math.min(
@@ -628,20 +643,23 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 					Math.max(0, 2 * (off > 0 ? off / TOLD_IN : -off / TOLD_OUT) - 1),
 				);
 			}
-			const c = t * WIDE;
-			const top = C[c + 1 + NX + 21]!;
-			if (top > 0) {
-				const till = Math.abs(C[c + 1 + NX + 22]! * 1000) - halfUp(top);
-				free = Math.min(free, Math.max(0, till / LEAP_AFTER - 1));
-			}
-			const on = smooth(Math.max(0, free)) * (1 - C[c + NC]!);
-			if (on <= 0.01) {
+			const on = smooth(Math.max(0, free)) * alone;
+			if (Math.max(on, low) <= 0.01) {
 				continue;
 			}
-			C[c + ARMS_AT] = on;
 			const arms = says.arms(now);
-			for (let k = 0; k < ARMS_TOLD; k++) {
-				C[c + ARMS_AT + 1 + k] = arms[k]!;
+			if (on > 0.01) {
+				C[c + ARMS_AT] = on;
+				for (let k = 0; k < ARMS_TOLD; k++) {
+					C[c + ARMS_AT + 1 + k] = arms[k]!;
+				}
+			}
+			if (low > 0.01) {
+				C[c + LOW_AT] = low;
+				for (const k of [0, 1] as const) {
+					C[c + LOW_AT + 1 + k] =
+						(arms[ARMS_TOLD + k]! - LOW_FROM[k]) / LOW_ONE[k];
+				}
 			}
 		}
 	}

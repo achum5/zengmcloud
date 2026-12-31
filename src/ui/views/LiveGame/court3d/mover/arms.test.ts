@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { assert, describe, test } from "vitest";
-import { ARMS_TOLD, armsAt, newArms, poseIn } from "./arms.ts";
+import { ARMS_TOLD, armsAt, LOW_TOLD, newArms, poseIn } from "./arms.ts";
 import { N3 } from "./body.ts";
 import type { Says } from "./mover.ts";
 import { readNet } from "./net.ts";
@@ -34,6 +34,10 @@ for (const [k, x, y, z] of [
 	[5, 0, -0.55, 2.95],
 	[6, 0, 0.28, 3.2],
 	[7, 0, -0.28, 3.2],
+	[8, 0, 0.28, 1.75],
+	[9, 0, -0.28, 1.75],
+	[10, 0, 0.28, 0.25],
+	[11, 0, -0.28, 0.25],
 ] as const) {
 	hang.set([x, y, z], k * 3);
 }
@@ -81,7 +85,7 @@ describe("whose arms a man has", () => {
 							`${pace} ft/s, man ${pid}, frame ${i}`,
 						);
 					}
-					assert.strictEqual(all[i]!.length, ARMS_TOLD);
+					assert.strictEqual(all[i]!.length, ARMS_TOLD + LOW_TOLD);
 				}
 				for (let i = 0; i + 15 < all.length; i++) {
 					moved.push(
@@ -128,6 +132,62 @@ describe("whose arms a man has", () => {
 		assert.isAtMost(high, 2);
 	});
 
+	test("now and then he is low, more often the harder he goes, and gets there in time", () => {
+		// (Under .82 of a leg, off NBA film: 8% of the time at a stand, 15% at a walk, 21%
+		// at a jog, 29% on the run; on the man with the ball half of it. Each of these men
+		// goes his own way, to his own side of the ball.)
+		const his = (pace: number, guards: boolean, pid: number): Says => {
+			const says = going(pace * (0.8 + (pid % 5) * 0.1), guards);
+			const round = (pid * 2.4) % (2 * Math.PI);
+			const turned = guards ? round : ((pid % 7) - 3) * 0.3;
+			return {
+				...says,
+				facing: () => turned,
+				ball: (t: number) => {
+					const [x, y] = says.spot(t);
+					const far = guards ? 4 : 8 + (pid % 6) * 5;
+					const at = guards ? turned : round;
+					return [x + far * Math.cos(at), y + far * Math.sin(at), 4];
+				},
+			};
+		};
+		const shares: number[] = [];
+		for (const [pace, guards] of [
+			[0, false],
+			[4, false],
+			[12, false],
+			[4, true],
+		] as const) {
+			let low = 0;
+			let n = 0;
+			for (let pid = 1; pid <= 40; pid++) {
+				const all = seen(pid, his(pace, guards, pid)).map((p) => p[ARMS_TOLD]!);
+				for (const [i, h] of all.entries()) {
+					low += h < 0.82 ? 1 : 0;
+					n++;
+					assert.isAbove(h, 0.5);
+					assert.isBelow(h, 1.05);
+					if (i > 0) {
+						// (Nobody drops half a foot in a frame of these.)
+						assert.isBelow(Math.abs(h - all[i - 1]!), 0.09);
+					}
+				}
+			}
+			shares.push(low / n);
+		}
+		const [stood, walks, runs, guarding] = shares as [
+			number,
+			number,
+			number,
+			number,
+		];
+		assert.isBelow(stood, 0.16);
+		assert.isAbove(walks, 0.015);
+		assert.isAbove(runs, walks);
+		assert.isAbove(runs, 0.2);
+		assert.isAbove(guarding, 0.3);
+	});
+
 	test("those arms are a man's who did what he does", () => {
 		for (const [pace, guards] of [
 			[0, false],
@@ -146,7 +206,8 @@ describe("whose arms a man has", () => {
 				}
 				for (const { k, at } of arms.pieces) {
 					// (What that man did as the stretch of him begins: see arms.ts.)
-					const o = book.at[k]! + book.head.long[k]! * 8 + (at / 2) * 5;
+					const o =
+						book.at[k]! + book.head.long[k]! * 8 + (at / 2) * book.doing;
 					const off = Math.hypot(book.is[o]! / 4 - pace, book.is[o + 1]! / 4);
 					like += off < 2.5 + pace / 4 && book.is[o + 4] === +guards ? 1 : 0;
 					n++;
