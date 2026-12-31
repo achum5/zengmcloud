@@ -22,7 +22,8 @@ import { isCollegeAwardsRow } from "../../../common/college.ts";
 // label back.
 
 import fastDeepEqual from "fast-deep-equal";
-import { idb } from "../../db/index.ts";
+import { changeRows } from "../../db/changeRows.ts";
+import { helpers } from "../../util/index.ts";
 import { normalizeAwardsRow } from "../../db/normalizeAwardsRow.ts";
 import type { AwardSettings, PlayerAward } from "../../../common/types.ts";
 
@@ -244,38 +245,18 @@ export const applyAwardRenames = async (
 		return result;
 	}
 
-	// Straight to the database, like every other sweep over a league's whole
-	// history: most of the players holding these awards are retired and none of
-	// them are in the cache. Flush first so what is read here is current, and
-	// refill at the end so this season's in-memory copies carry the new labels.
-	await idb.cache.flush();
-
-	try {
-		return await rename(renames, result);
-	} finally {
-		// Whatever happened, the cache has to be put back: everything reads
-		// through it, and leaving it holding rows this just rewrote (or, worse,
-		// stuck mid-fill) breaks the rest of the session.
-		await idb.cache.fill();
-	}
-};
-
-const rename = async (
-	renames: AwardRename[],
-	result: RenameAwardsResult,
-): Promise<RenameAwardsResult> => {
 	const byFromShortName = new Map(
 		renames.map((rename) => [rename.fromShortName, rename]),
 	);
 
-	for (const raw of await idb.league.getAll("awards")) {
+	result.seasons = await changeRows("awards", (raw) => {
 		// (Pro seasons only: the college level's awards are its own, whatever
 		// a pro award is called.)
 		if (isCollegeAwardsRow(raw)) {
-			continue;
+			return;
 		}
 		// A season synced from an older build is still in the pre-upgrade shape.
-		const awards = normalizeAwardsRow(raw);
+		const awards = helpers.deepCopy(normalizeAwardsRow(raw));
 		let changed = false;
 
 		for (const award of awards.awards) {
@@ -304,11 +285,8 @@ const rename = async (
 			}
 		}
 
-		if (changed) {
-			await idb.league.put("awards", awards);
-			result.seasons += 1;
-		}
-	}
+		return changed ? awards : undefined;
+	});
 
 	// EVERY PLAYER, NOT EVERY WINNER NAMED IN A SEASON'S ROW.
 	//
@@ -318,9 +296,11 @@ const rename = async (
 	// looking for winners had nothing to walk and repaired nothing, on every
 	// league load, forever. The abbrev identifies the award wherever it is
 	// stored, so the players are read directly.
-	for await (const cursor of idb.league.transaction("players", "readwrite")
-		.store) {
-		const p = cursor.value;
+	result.players = await changeRows("players", (before) => {
+		if (before.awards.length === 0) {
+			return;
+		}
+		const p = { ...before, awards: helpers.deepCopy(before.awards) };
 
 		let changed = false;
 		for (const award of p.awards) {
@@ -358,23 +338,24 @@ const rename = async (
 			changed = true;
 		}
 
-		if (changed) {
-			// A relabel can land one award on top of another the player already
-			// held - two awards he won the same season, one renamed into the
-			// other's old name. Keep the first of each.
-			const seen: PlayerAward[] = [];
-			p.awards = p.awards.filter((award) => {
-				if (seen.some((other) => fastDeepEqual(other, award))) {
-					return false;
-				}
-				seen.push(award);
-				return true;
-			});
-
-			await cursor.update(p);
-			result.players += 1;
+		if (!changed) {
+			return;
 		}
-	}
+
+		// A relabel can land one award on top of another the player already
+		// held - two awards he won the same season, one renamed into the
+		// other's old name. Keep the first of each.
+		const seen: PlayerAward[] = [];
+		p.awards = p.awards.filter((award) => {
+			if (seen.some((other) => fastDeepEqual(other, award))) {
+				return false;
+			}
+			seen.push(award);
+			return true;
+		});
+
+		return p;
+	});
 
 	return result;
 };

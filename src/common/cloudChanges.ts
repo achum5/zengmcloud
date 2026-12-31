@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2506,
+		date: "2026-12-31",
+		text: "In online leagues, renaming an award, filling in old award voting and clearing the filed recaps now reach everybody's device. They used to change only the device where the button was pressed.",
+	},
+	{
 		n: 2505,
 		date: "2026-12-31",
 		text: "The Trading Block now comes back exactly as you left it. Going to a player's page and back used to check players you had unchecked or picked on an earlier visit. Your players, picks, what you're looking for and the offers are all saved as you change them, and every other page you go back to now updates itself fully if something changed while you were away.",
