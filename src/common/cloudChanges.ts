@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2509,
+		date: "2026-12-31",
+		text: "In online leagues, players you marked as untouchable stay marked when the league changes something about them. And in a league with its own server, a photo changed or a face reset in the Face Converter now reaches everybody (it's the commissioner's to do).",
+	},
+	{
+		n: 2508,
+		date: "2026-12-31",
+		text: "In online leagues, everybody now always has the same All-Stars. When the All-Star Game was moved up, or a league mate's own game was the last one before the break, the All-Star teams, awards and news were only on the device in charge of simming.",
+	},
+	{
+		n: 2507,
+		date: "2026-12-31",
+		text: "3D players move more cleanly. The last few days' updates had brought in some glitches: bodies hopping slightly with each step, legs crossing through each other, players gliding a step or two without putting a foot down, and turning all the way around in an instant. Those are fixed in every 3D game, pro and college. Only how it looks changed, not results.",
+	},
+	{
+		n: 2506,
+		date: "2026-12-31",
+		text: "In online leagues, renaming an award, filling in old award voting and clearing the filed recaps now reach everybody's device. They used to change only the device where the button was pressed.",
+	},
+	{
 		n: 2505,
 		date: "2026-12-31",
 		text: "The Trading Block now comes back exactly as you left it. Going to a player's page and back used to check players you had unchecked or picked on an earlier visit. Your players, picks, what you're looking for and the offers are all saved as you change them, and every other page you go back to now updates itself fully if something changed while you were away.",

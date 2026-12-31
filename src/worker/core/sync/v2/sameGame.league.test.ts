@@ -31,9 +31,9 @@ const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;
 const conditions = {} as any;
 const PER_DEVICE = [APPLIED_VERSION_KEY];
-const START = 9941;
-const LEAGUE = 9942;
-const PHONE = 9943;
+const START = 9871;
+const LEAGUE = 9872;
+const PHONE = 9873;
 
 // Which version both devices have.
 const START_VERSION = 0;
