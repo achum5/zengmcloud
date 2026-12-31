@@ -1130,44 +1130,82 @@ const passing = (
 };
 // Each arm at a step: the furthest of it and those either side - out of the
 // others, and out of himself.
+const mostWorked = (
+	tl: CourtTimeline,
+	pid: number,
+	h: number,
+	bodyFor: (pid: number) => Body,
+): readonly number[] => {
+	const was = backsAtStep(tl, h - ROOM_STEP, bodyFor).get(pid);
+	const now = backsAtStep(tl, h, bodyFor).get(pid);
+	const next = backsAtStep(tl, h + ROOM_STEP, bodyFor).get(pid);
+	const by = furthest(
+		furthest(undefined, was?.off, now?.off, next?.off, 1),
+		passing(was, now, bodyFor),
+		passing(now, next, bodyFor),
+		undefined,
+		1 / AHEAD_MORE,
+	);
+	return by ?? NO_BACK;
+};
+// (Each arm's furthest of those three, so much of it, onto `by`.)
+const furthest = (
+	by: number[] | undefined,
+	a: readonly number[] | undefined,
+	b: readonly number[] | undefined,
+	c: readonly number[] | undefined,
+	k0: number,
+): number[] | undefined => {
+	let out = by;
+	for (let arm = 0; arm < 12; arm += 6) {
+		let far = a ? offLen(a, arm) : 0;
+		let most = far > 0 ? a : undefined;
+		const nb = b ? offLen(b, arm) : 0;
+		if (nb > far) {
+			far = nb;
+			most = b;
+		}
+		if (c && offLen(c, arm) > far) {
+			most = c;
+		}
+		if (most) {
+			out ??= [...NO_BACK];
+			for (let k = arm; k < arm + 6; k++) {
+				out[k]! += most[k]! * k0;
+			}
+		}
+	}
+	return out;
+};
+// (Kept a few steps: the look at a step asks for it and for those either side, so
+// each was worked out three times over.)
+const MOSTS_KEPT = 8;
+const mosts = new WeakMap<
+	CourtTimeline,
+	Map<number, Map<number, readonly number[]>>
+>();
 const mostAtStep = (
 	tl: CourtTimeline,
 	pid: number,
 	h: number,
 	bodyFor: (pid: number) => Body,
 ): readonly number[] => {
-	const near = [h - ROOM_STEP, h, h + ROOM_STEP].map((x) =>
-		backsAtStep(tl, x, bodyFor).get(pid),
-	);
-	let by: number[] | undefined;
-	const add = (all: readonly (readonly number[] | undefined)[], k0: number) => {
-		for (const arm of [0, 6]) {
-			let far = 0;
-			let most: readonly number[] | undefined;
-			for (const b of all) {
-				const n = b ? offLen(b, arm) : 0;
-				if (n > far) {
-					far = n;
-					most = b;
-				}
-			}
-			if (most) {
-				by ??= [...NO_BACK];
-				for (let k = arm; k < arm + 6; k++) {
-					by[k]! += most[k]! * k0;
-				}
-			}
-		}
-	};
-	add(
-		near.map((b) => b?.off),
-		1,
-	);
-	add(
-		[passing(near[0], near[1], bodyFor), passing(near[1], near[2], bodyFor)],
-		1 / AHEAD_MORE,
-	);
-	return by ?? NO_BACK;
+	let all = mosts.get(tl);
+	if (!all) {
+		all = new Map();
+		mosts.set(tl, all);
+	}
+	let mine = all.get(pid);
+	if (!mine) {
+		mine = new Map();
+		all.set(pid, mine);
+	}
+	let by = mine.get(h);
+	if (!by) {
+		by = mostWorked(tl, pid, h, bodyFor);
+		keepIn(mine, h, by, MOSTS_KEPT);
+	}
+	return by;
 };
 // THAT, AND CLEAR OF HIM. The mean of a step and those either side is not
 // where any of them had his arm: in the man still, where he swings it past
@@ -1256,15 +1294,19 @@ const clearAtStep = (
 	h: number,
 	bodyFor: (pid: number) => Body,
 ): readonly number[] => {
-	const near = [h, h - ROOM_STEP, h + ROOM_STEP].map((x) =>
-		lookAtStep(tl, pid, x, bodyFor),
-	);
-	const { mean } = near[0]!;
-	if (mean === NO_BACK && near.every((x) => x.still === NO_BACK)) {
+	const { mean, still: now } = lookAtStep(tl, pid, h, bodyFor);
+	const { still: was } = lookAtStep(tl, pid, h - ROOM_STEP, bodyFor);
+	const { still: next } = lookAtStep(tl, pid, h + ROOM_STEP, bodyFor);
+	if (
+		mean === NO_BACK &&
+		now === NO_BACK &&
+		was === NO_BACK &&
+		next === NO_BACK
+	) {
 		return mean;
 	}
 	const by = [...mean];
-	for (const arm of [0, 6]) {
+	for (let arm = 0; arm < 12; arm += 6) {
 		// (On the ball at a step or the one either side, his hand stays with it:
 		// it is not feet off to the side the moment the ball leaves it.)
 		let free = 1;
@@ -1273,10 +1315,14 @@ const clearAtStep = (
 			free = Math.min(free, at ? at.free[arm ? 1 : 0] : 1);
 		}
 		let most = NO_BACK;
-		for (const { still } of near) {
-			if (offLen(still, arm) > offLen(most, arm)) {
-				most = still;
-			}
+		if (offLen(now, arm) > offLen(most, arm)) {
+			most = now;
+		}
+		if (offLen(was, arm) > offLen(most, arm)) {
+			most = was;
+		}
+		if (offLen(next, arm) > offLen(most, arm)) {
+			most = next;
 		}
 		for (let k = arm; k < arm + 6; k++) {
 			by[k] = (by[k]! + most[k]!) * (k < arm + 3 ? 1 : free);

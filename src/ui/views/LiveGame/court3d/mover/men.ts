@@ -1953,6 +1953,16 @@ const SHORT = 1000;
 const STEP_MS = 80;
 const BITS_MOST = 16;
 const SOON = 160;
+// (Once begun, made as far on as anybody is asked after - the front of evaluate.ts
+// frontAhead, everybody at a step REACH on from the picture: not there by then, the
+// game's own man is worked out in his place, at three times what it takes to look him
+// up, for the men round him to keep their heads and hands off a man who is never seen.
+// It is the same work, only sooner: what is short of it made up over REACH_STEPS, no
+// more than REACH_BITS a step. How far on at the most, past LEAD, FURTHER.)
+const REACH = 1760;
+const REACH_STEPS = 3;
+const REACH_BITS = 10;
+const FURTHER = 600;
 // How many bits till all of him that is wanted by `t` is made.
 const bitsTill = (c: Chain, t: number): number => {
 	const { st } = c;
@@ -2074,8 +2084,9 @@ export const moverAhead = (
 			}
 		}
 	}
-	const list = alive(tl, pids, t, lead);
+	const list = alive(tl, pids, t, lead + FURTHER);
 	const till = t + lead;
+	const most = till + FURTHER;
 	let all = list.reduce((n, c) => n + bitsTill(c, till), 0);
 	for (const pid of pids) {
 		const c = wanted(game, tl, pid, t, all, cut);
@@ -2102,7 +2113,11 @@ export const moverAhead = (
 			const steps = Math.max(1, (doneAt(c) - needs(c) - t) / STEP_MS - 1);
 			bits = Math.max(bits, Math.ceil(n / steps));
 		}
-		bits = Math.min(BITS_MOST, bits);
+		const short = list.reduce((n, c) => n + bitsTill(c, t + REACH), 0);
+		bits = Math.min(
+			BITS_MOST,
+			Math.max(bits, Math.min(REACH_BITS, Math.ceil(short / REACH_STEPS))),
+		);
 	}
 	return Array.from({ length: bits }, () => () => {
 		if (!net) {
@@ -2110,7 +2125,7 @@ export const moverAhead = (
 		}
 		const c =
 			under ??
-			list.find((x) => doneAt(x) < till && chainsOf(tl, x.tr.pid).includes(x));
+			list.find((x) => doneAt(x) < most && chainsOf(tl, x.tr.pid).includes(x));
 		if (c) {
 			bit(game, c);
 		}

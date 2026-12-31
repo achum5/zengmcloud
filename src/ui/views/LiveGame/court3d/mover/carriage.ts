@@ -105,6 +105,25 @@ const UPPER_ARM = 1.0056;
 const FOREARM = 0.9272;
 const HAND = 0.288;
 
+// (An arm of his as it is worked out - its two bones, the way each goes: ahead, out to
+// its side, down -, his wrists as he came. Written over: nothing made for a frame.)
+const UPPER_WAY = new Float64Array(3);
+const FORE_WAY = new Float64Array(3);
+const WRISTS = new Float64Array(6);
+// (So far, `w`, of the way to `a` ahead and `o` out, degrees.)
+const mixWay = (v: Float64Array, w: number, a: number, o: number): void => {
+	const to0 = Math.sin(a * RAD) * Math.cos(o * RAD);
+	const to1 = Math.sin(o * RAD);
+	const to2 = Math.cos(a * RAD) * Math.cos(o * RAD);
+	v[0] = v[0]! * (1 - w) + to0 * w;
+	v[1] = v[1]! * (1 - w) + to1 * w;
+	v[2] = v[2]! * (1 - w) + to2 * w;
+	const n = Math.max(1e-6, Math.hypot(v[0], v[1], v[2]));
+	v[0] = v[0] / n;
+	v[1] = v[1] / n;
+	v[2] = v[2] / n;
+};
+
 // One frame of him, `X` at `at`: put right in place, `is` what he was in the one before
 // and is after it. `down`: his left foot and his right.
 export const carried = (
@@ -129,9 +148,9 @@ export const carried = (
 		is.off[c] = to(is.off[c]!, off[c]! * all, REACHES);
 	}
 	const on = is.on * read;
-	const wrists = [4, 5].map((k, s) =>
-		[0, 1, 2].map((c) => p(k, c) + is.off[s * 3 + c]!),
-	);
+	for (let c = 0; c < 6; c++) {
+		WRISTS[c] = X[at + 12 + c]! + is.off[c]!;
+	}
 
 	// Up off his knees: his legs, the one he stands on, as long as they are.
 	let up = Infinity;
@@ -141,16 +160,17 @@ export const carried = (
 			(1 - step((pace - 1.5) / 3)) *
 			Math.min(free[0], free[1]) *
 			read;
-	for (const [s, [hip, knee, ank]] of LEGS.entries()) {
+	const leg = (a: number, b: number) =>
+		Math.sqrt(
+			(p(a, 0) - p(b, 0)) ** 2 +
+				(p(a, 1) - p(b, 1)) ** 2 +
+				(p(a, 2) - p(b, 2)) ** 2,
+		);
+	for (let s = 0; s < 2; s++) {
 		if (!down[s]) {
 			continue;
 		}
-		const leg = (a: number, b: number) =>
-			Math.sqrt(
-				(p(a, 0) - p(b, 0)) ** 2 +
-					(p(a, 1) - p(b, 1)) ** 2 +
-					(p(a, 2) - p(b, 2)) ** 2,
-			);
+		const [hip, knee, ank] = LEGS[s]!;
 		const long = leg(hip, knee) + leg(knee, ank);
 		const flat = Math.sqrt(
 			(p(hip, 0) - p(ank, 0)) ** 2 + (p(hip, 1) - p(ank, 1)) ** 2,
@@ -172,7 +192,8 @@ export const carried = (
 	if (on > 0) {
 		const wx = vx / pace;
 		const wy = vy / pace;
-		for (const [s, [, knee, ank, toe, heel]] of LEGS.entries()) {
+		for (let s = 0; s < 2; s++) {
+			const [, knee, ank, toe, heel] = LEGS[s]!;
 			const side = s === 0 ? 1 : -1;
 			const off = (p(ank, 0) - hx) * -wy + (p(ank, 1) - hy) * wx;
 			const more = -off * NARROWER * on;
@@ -250,101 +271,83 @@ export const carried = (
 	const tl = Math.max(1e-6, Math.sqrt(tx * tx + ty * ty));
 	const [lx, ly] = [tx / tl, ty / tl];
 	const [fx, fy] = [ly, -lx];
-	for (const [s, [sho, elb, wri, hand]] of ARMS.entries()) {
+	// (The way from `b` to `a`, ahead, out to that side and down, into `v`.)
+	const unit = (
+		v: Float64Array,
+		a: number,
+		b: number,
+		side: 1 | -1,
+	): Float64Array => {
+		const x = p(a, 0) - p(b, 0);
+		const y = p(a, 1) - p(b, 1);
+		const z = p(a, 2) - p(b, 2);
+		const n = Math.max(1e-6, Math.hypot(x, y, z));
+		v[0] = (x * fx + y * fy) / n;
+		v[1] = (side * (x * lx + y * ly)) / n;
+		v[2] = -z / n;
+		return v;
+	};
+	const put = (
+		k: number,
+		off: number,
+		v: Float64Array,
+		l: number,
+		side: 1 | -1,
+	): void => {
+		X[at + k * 3] = p(off, 0) + (v[0]! * fx + side * v[1]! * lx) * l;
+		X[at + k * 3 + 1] = p(off, 1) + (v[0]! * fy + side * v[1]! * ly) * l;
+		X[at + k * 3 + 2] = p(off, 2) - v[2]! * l;
+	};
+	for (let s = 0; s < 2; s++) {
+		const [sho, elb, wri, hand] = ARMS[s]!;
 		const side = s === 0 ? 1 : -1;
 		is.free[s] = to(is.free[s]!, free[s]!, TURNS);
-		const own = wrists[s]!;
-		const unit = (a: number, b: number) => {
-			const v = [0, 1, 2].map((c) => p(a, c) - p(b, c)) as [
-				number,
-				number,
-				number,
-			];
-			const n = Math.max(1e-6, Math.hypot(...v));
-			return [
-				(v[0] * fx + v[1] * fy) / n,
-				(side * (v[0] * lx + v[1] * ly)) / n,
-				-v[2] / n,
-			] as [number, number, number];
-		};
-		const upper = unit(elb, sho);
-		const fore = unit(wri, elb);
-		const hangs = step((upper[2] - 0.3) / 0.4) * (1 - is.kept);
+		const upper = unit(UPPER_WAY, elb, sho, side);
+		const fore = unit(FORE_WAY, wri, elb, side);
+		const hangs = step((upper[2]! - 0.3) / 0.4) * (1 - is.kept);
 		// (His elbow in to him, wherever he goes.)
 		if (!guards) {
-			const out = Math.atan2(upper[1], upper[2]);
+			const out = Math.atan2(upper[1]!, upper[2]!);
 			const less = -readOut(out / RAD) * RAD * hangs * read;
-			const [c, z] = [Math.cos(less), Math.sin(less)];
-			for (const v of [upper, fore]) {
-				const o = v[1];
-				v[1] = o * c + v[2] * z;
-				v[2] = v[2] * c - o * z;
-			}
+			const c = Math.cos(less);
+			const z = Math.sin(less);
+			const u = upper[1]!;
+			upper[1] = u * c + upper[2]! * z;
+			upper[2] = upper[2]! * c - u * z;
+			const o = fore[1]!;
+			fore[1] = o * c + fore[2]! * z;
+			fore[2] = fore[2]! * c - o * z;
 		}
-		// (So far of the way to his arm so far ahead, bent and out, degrees, and his
-		// forearm out.)
-		const held = (w: number, a: number, b: number, o: number, i: number) => {
-			const mix = (v: [number, number, number], a: number, o: number) => {
-				const q = [
-					Math.sin(a * RAD) * Math.cos(o * RAD),
-					Math.sin(o * RAD),
-					Math.cos(a * RAD) * Math.cos(o * RAD),
-				];
-				for (let c = 0; c < 3; c++) {
-					v[c] = v[c]! * (1 - w) + q[c]! * w;
-				}
-				const n = Math.max(1e-6, Math.hypot(...v));
-				for (let c = 0; c < 3; c++) {
-					v[c] = v[c]! / n;
-				}
-			};
-			mix(upper, a, o);
-			mix(fore, a + b, i);
-		};
+		// (Below: so far of the way to his arm so far ahead, bent and out, degrees, and
+		// his forearm out.)
 		if (!guards) {
 			// (Not a hand he has up.)
 			const [ahead, bent, out] = HANGING;
-			held(
+			const w =
 				HANGS *
-					(1 - is.on) *
-					read *
-					is.free[s]! *
-					hangs *
-					step((fore[2] + 0.1) / 0.5),
-				ahead,
-				bent,
-				out,
-				out,
-			);
+				(1 - is.on) *
+				read *
+				is.free[s]! *
+				hangs *
+				step((fore[2]! + 0.1) / 0.5);
+			mixWay(upper, w, ahead, out);
+			mixWay(fore, w, ahead + bent, out);
 		}
-		const w = on * is.free[s]! * (1 - HIS_OWN) * step((upper[2] + 0.2) / 0.6);
+		const w = on * is.free[s]! * (1 - HIS_OWN) * step((upper[2]! + 0.2) / 0.6);
 		if (w > 0) {
 			const goes = apart * side;
-			held(
-				w,
-				swungAhead(pace, goes),
-				swungBent(pace, goes),
-				ABDUCTED,
-				byPace(OUT, pace),
-			);
+			const ahead = swungAhead(pace, goes);
+			mixWay(upper, w, ahead, ABDUCTED);
+			mixWay(fore, w, ahead + swungBent(pace, goes), byPace(OUT, pace));
 		}
-		const put = (
-			k: number,
-			off: number,
-			v: readonly [number, number, number],
-			l: number,
-		) => {
-			X[at + k * 3] = p(off, 0) + (v[0] * fx + side * v[1] * lx) * l;
-			X[at + k * 3 + 1] = p(off, 1) + (v[0] * fy + side * v[1] * ly) * l;
-			X[at + k * 3 + 2] = p(off, 2) - v[2] * l;
-		};
-		put(elb, sho, upper, UPPER_ARM);
-		put(wri, elb, fore, FOREARM);
-		put(hand, wri, fore, HAND);
+		put(elb, sho, upper, UPPER_ARM, side);
+		put(wri, elb, fore, FOREARM, side);
+		put(hand, wri, fore, HAND, side);
 		if (is.kept > 0) {
 			// (Where his wrist was, his elbow the side it is on.)
 			const d = [0, 1, 2].map(
-				(c) => p(wri, c) + (own[c]! - p(wri, c)) * is.kept - p(sho, c),
+				(c) =>
+					p(wri, c) + (WRISTS[s * 3 + c]! - p(wri, c)) * is.kept - p(sho, c),
 			) as [number, number, number];
 			const far = Math.max(1e-6, Math.hypot(...d));
 			const go = Math.min(far, 0.985 * (UPPER_ARM + FOREARM));
