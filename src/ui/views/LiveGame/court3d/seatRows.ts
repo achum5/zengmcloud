@@ -167,7 +167,7 @@ const ROWS: Record<string, string> = {
 	knight:
 		"r;101=D-H J-N P-Y;102,103,109=AA-FF A-H J-L P-Y;104=AA-FF A-H J-N P-Y;105=BB-DD B-H J-L P-Y;106=B-H J-L P-Y;107,108=AA-FF A-H J-L U-Y;110=DD-FF A-H J-L P-Y;111,113=1-6 A-H J-N P-Y;112=1-6 A-H J-L P-Y;114=1-6 D-H J-N P-Y;203,204,212=A-H J;201,202,205,206,207,208,209,210,211,213,214,215,216,220,221,Upper end 1,Upper end 2=A-H J-K",
 	hinkle:
-		"r;101,111,112,113,123,124=A 1-7;105,106,107=1-17;117,118,119=C/1-17",
+		"r;111,112,123,124=A 1-7;105,106,107=1-17;117,118,119=C/1-17",
 };
 // (The same stands under its last board, in a file of their own.)
 ROWS.omni85 = ROWS.omni!;

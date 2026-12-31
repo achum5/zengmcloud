@@ -30133,10 +30133,11 @@ def _hk_decks():
     e = edge(74.0, 36.0, 95.0)
     out.append({**deck(A, 17), **low, "span": ("side", ("S", 74.0), "near"), "edge": {"lines": [e, e]}, "aisles": ais})
     out.append({**deck(A, 17), **low, "span": ("side", ("S", 74.0), "far"), "edge": {"lines": [e, edge(50.2, 36.0, 95.0)]}, "pad": (0.6, 0.0), "aisles": ais})
-    out.append({**deck(A, 3), **low, "span": ("from", "fr", ("S", 50.2), "fr", ("S", 74.0)), "edge": None, "aisles": []})
+    tables = {"lines": [edge(50.2, 36.0, 95.0), e]}
+    out.append({**deck(A, 3), **low, "span": ("corner", ("S", 50.2), ("S", 74.0), "fr"), "edge": tables, "aisles": []})
     for i in range(5):
         r = 3 + 3 * i
-        out.append({**low, "front": A["d"] + A["rd"] * r - 25.0, "rows": 1, "rd": A["rd"] * (3 if i < 4 else 2), "z0": _hk_z(A, r + 1), "rise": (0.5, 0.0), "wall": "boxFront", "span": ("from", "fr", ("S", 50.2), "fr", ("S", 74.0)), "kind": "third", "sit": 3.4 if i < 4 else 1.4, "seatW": 2.2, "rail": None, "aisles": []})
+        out.append({**low, "front": A["d"] + A["rd"] * r - 25.0, "rows": 1, "rd": A["rd"] * (3 if i < 4 else 2), "z0": _hk_z(A, r + 1), "rise": (0.5, 0.0), "wall": "boxFront", "span": ("corner", ("S", 50.2), ("S", 74.0), "fr"), "edge": tables, "kind": "third", "sit": 3.4 if i < 4 else 1.4, "seatW": 2.2, "rail": None, "aisles": []})
     # ---- Ten over a rail; at their middle fewer, a floor for wheelchairs behind them.
     mid = {"kind": "lower", "wall": "concreteL", "foot": 11.0, "ends": [(0.0, "concreteL", 0.4)], "on": _HK_WALK, "plan": _hk_side(B["d"]), **_HK_STEPS}
     f, n = _HK_FA, _HK_NA
@@ -30278,6 +30279,12 @@ def _hk_panels():
         U("steel", (sx * 78.2, -40.0), (sx * 78.2, 40.0), 11.0, 11.25, (-sx, 0))
         for i in range(17):
             U("steel", (sx * 78.2, -40.0 + 5.0 * i - 0.1), (sx * 78.2, -40.0 + 5.0 * i + 0.1), 6.0, 11.2, (-sx, 0))
+    # ---- The far right corner's tables, pale tops on dark fronts; the cloths on its rail.
+    for i in range(5):
+        d, z = _HK_LOW["d"] + _HK_LOW["rd"] * (3 + 3 * i) + (1.3 if i < 4 else 0.3), _hk_z(_HK_LOW, 4 + 3 * i)
+        F("panel", [(51.4, -d), (73.4, -d), (73.4, -d - 1.9), (51.4, -d - 1.9)], z + 2.45)
+        U("black", (51.4, -d), (73.4, -d), z, z + 2.45, (0, 1))
+    U("boxFront", (52.6, -40.7), (71.6, -40.7), 1.2, 3.7, (0, 1))
     # (Its way out by the near right corner, lit; the cloth over the left one's.)
     U("panel", (87.8, 41.0), (87.8, 56.0), 0.0, 12.4, (-1, 0))
     U("boxFront", (-87.8, 41.0), (-87.8, 56.0), 0.0, 11.0, (1, 0))
@@ -30319,7 +30326,7 @@ def _hk_cables():
             pipe_("steel", 0.55, (s * 90.8, y, 24.0), (s * 90.8, y, 43.4), n=4)
         # ---- The air's round ducts: along each side, up over the gables' windows.
         for t in (-1.0, 1.0):
-            pipe_("alum", 1.9, (s * 81.0, 0.0, 45.6), (s * 81.0, t * 150.0, 45.6), (s * 76.0, t * 157.5, 49.4), (s * 61.0, t * 157.5, 60.2), (s * 41.0, t * 157.5, 70.6), (s * 27.0, t * 157.5, 75.6), (s * 10.0, t * 157.5, 78.4), n=8)
+            pipe_("slab", 1.9, (s * 81.0, 0.0, 45.6), (s * 81.0, t * 150.0, 45.6), (s * 76.0, t * 157.5, 49.4), (s * 61.0, t * 157.5, 60.2), (s * 41.0, t * 157.5, 70.6), (s * 27.0, t * 157.5, 75.6), (s * 10.0, t * 157.5, 78.4), n=8)
         # The gables' columns, a bar across between them.
         for t in (-1.0, 1.0):
             for x, z in ((10.4, 76.0), (31.0, 73.2), (52.0, 67.4), (71.5, 54.0)):
@@ -30345,7 +30352,7 @@ def _hinkle():
         "TREAD": "#8a8883",
         "RISER_L": "#7f7d78",
         "STEPS": "#a09d96",
-        "SLAB": "#6c6a68",
+        "SLAB": "#5c5d60",
         "CREAM": "#45423a",
         "PANEL": "#b9b2a4",
         "BRICK": "#54402f",
@@ -30371,7 +30378,10 @@ def _hinkle():
             "lamps": [(x, y, z) for x, z in ((9.0, 71.0), (36.0, 65.2), (47.0, 61.4)) for y in (14.9, 44.7)],
         },
         "SPEAKERS": [(47.0 + sx * 24.0, 25.0 + sy * 24.0, sx * 0.4, sy * 0.9, 62.0, 5) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)],
-        "WASHES": [],
+        # (What the lamps and the lit floor throw back up: on the cloth over the balconies, the
+        # deck and the arches over the middle.)
+        "WASHES": [((47.0 + sx * 79.0, 25.0 + y, 38.5), (47.0 + sx * 79.0, 25.0 + y, 50.0), (26.0, 50.0), 2400.0, (1.0, 0.97, 0.92)) for sx in (-1.0, 1.0) for y in (-120.0, -60.0, 0.0, 60.0, 120.0)]
+        + [((47.0 + x, 25.0 + y, 58.0), (47.0 + x, 25.0 + y, 80.0), (40.0, 60.0), 1700.0, (1.0, 0.97, 0.92)) for x in (-34.0, 34.0) for y in (-105.0, -35.0, 35.0, 105.0)],
         "BANNERS_END": 47.0 + 72.0,
         "BANNERS_END_Z": 45.4,
         "BANNERS_NEXT": 47.0 - 72.0,
