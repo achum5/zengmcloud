@@ -224,7 +224,6 @@ $tap-buttons: ".btn, .nav-link, .navbar-brand, .dropdown-item, .list-group-item,
 // Whole cards, which hold more than a name (a score, a record, stats): the
 // line goes under the name alone.
 $tap-cards: (
-	"a.hub-game-words": ".hub-game-name",
 	"a.hub-match-team": ".hub-match-name",
 	".hub-match-men a": "b",
 	"a.hub-series": ".hub-series-name",
