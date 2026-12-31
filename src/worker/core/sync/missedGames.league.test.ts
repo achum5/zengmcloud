@@ -35,8 +35,8 @@ import { APPLIED_VERSION_KEY, LOOKED_KEY } from "./v2/protocol.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;
-const LEAGUE = 9971;
-const PHONE = 9972;
+const LEAGUE = 9821;
+const PHONE = 9822;
 
 // The room: its versions, from 1.
 const room: { serialized: string; authorId: string; action: string }[] = [];

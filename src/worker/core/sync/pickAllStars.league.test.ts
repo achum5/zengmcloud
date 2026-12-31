@@ -48,7 +48,7 @@ beforeAll(async () => {
 	await importNode("fake-indexeddb/auto");
 	Math.random = makeSeededRandom(12);
 	(idb as any).league = undefined;
-	await createArenaLeague(9961);
+	await createArenaLeague(9801);
 	await phase.newPhase(PHASE.REGULAR_SEASON, conditions);
 	await idb.cache.flush();
 	changeTracker.enable();
