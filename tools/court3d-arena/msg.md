@@ -118,13 +118,12 @@ and Getty Philadelphia at New York, October 20 2026, for the third.
 Use November 15 Syracuse for the college configuration. The historic
 photo alone cannot establish the 2026 layout. Grouping the third title
 beside the first two is an estimate. Leave one interval open after
-1971–72 for the flag seen in the row photo. Stop the transcription
-where the board obscures the rest. Exact modern order,
+1971–72 for the flag seen in the row photo. The end of the row is documented below. Exact modern order,
 flag dimensions and small college captions remain unverified.
 The orange ball and type simplify the different era marks.
 
-Reuse the baked cloth and existing radius, with 28 positions at 7 ft
-pitch (189 ft along the arc between outer centers). These are model
+Reuse the baked cloth and existing radius, with 33 positions at 7 ft
+pitch (224 ft along the arc between outer centers). These are model
 dimensions. No change to the shared Knicks bowl or lightmap.
 
 ## Opposite baseline, Rangers end
@@ -145,3 +144,18 @@ of the display for individual games remain unverified. The shield is
 simplified. The 29 mounts span 196 model feet at the same 110 ft radius
 and 73.5 ft pole elevation as the opposite bank. Reuse the Blender cloth
 and the shipped New York bowl. These are model fits, not survey values.
+
+## End of the Knicks row
+
+[December 17 2025 reporting](https://sports.yahoo.com/articles/sources-knicks-not-raise-2025-163005510.html)
+identifies the 1998–99 Eastern Conference and 2012–13 Atlantic Division
+banners in sequence. It also rules out adding a 2025 Cup banner.
+Compare Getty Images, Syracuse v St. John's, November 15 2026, Amarri
+Monroe dunk. At a reference width of 1300 pixels, the last discernible
+blue panel centers project near x=775, 805 and 835, with the first
+red interlock near x=955 (approximate, glare on the boundary).
+Use four pitches from the last modeled title to the first interlock
+as a projected fit. The intervening space is unresolved. This is
+a screen-space comparison, not a measurement of suspension points.
+The photo verifies the color groups, not the fine print. Neither the
+Syracuse nor DePaul video player returned inspectable footage on retry.

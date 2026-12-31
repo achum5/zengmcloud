@@ -14,6 +14,7 @@ const titles = [
 	["1971-72", "EASTERN CONFERENCE"], ["1988-89", "ATLANTIC DIVISION"],
 	["1992-93", "ATLANTIC DIVISION"], ["1993-94", "ATLANTIC DIVISION"],
 	["1993-94", "EASTERN CONFERENCE"],
+	["1998-99", "EASTERN CONFERENCE"], ["2012-13", "ATLANTIC DIVISION"],
 ] as const;
 
 // Opposite baseline, from the St. John's anthem photograph.
@@ -96,8 +97,10 @@ export const gardenBanners = (): BannerFace[] =>
 	Array.from({ length: retired.length + titles.length + 6 }, (_, i): BannerFace => {
 		const jersey = retired[i];
 		const title = titles[i - retired.length];
-		const slot = i + (i >= retired.length + 8 ? 1 : 0);
-		const angle = ((slot - 15) * 7) / 110;
+		// In the Nov 15 end view the first red cloth is about four
+		// pitches beyond the last blue one. Keep the intervening bay open.
+		const slot = i + (i >= retired.length + 8 ? 1 : 0) + (jersey || title ? 0 : 3);
+		const angle = ((slot - 16) * 7) / 110;
 		const back = jersey ? "#faf8ee" : title ? "#153778" : "#ba0c2f";
 		return {
 			shape: "rect",
