@@ -15,8 +15,8 @@ import {
 import type { Staged } from "../parts.ts";
 import { bodyOf, skeleton } from "../poses.ts";
 import { compile } from "../testGame.ts";
-import { feetHeld, N3, pivotHeld, quickSteps } from "./body.ts";
-import { setNet } from "./men.ts";
+import { feetHeld, LEG, N3, pivotHeld, quickSteps } from "./body.ts";
+import { jointsOf, setNet } from "./men.ts";
 import {
 	framesIn,
 	newStretch,
@@ -1022,48 +1022,101 @@ describe("a man moving by himself", () => {
 		const net = readNet(
 			new Uint8Array(gunzipSync(readFileSync("public/img/moves/mover.bin"))),
 		);
-		const hangs: number[] = [];
-		for (const seed of [3, 11, 19]) {
-			const n = framesIn(6000);
-			const st = newStretch(0, n);
-			const way = (t: number) => [t * 0.012, 0] as const;
-			for (let i = 0; i < PAST; i++) {
-				putFrame(st, i, at(...way((i * 1000) / 15)), true, true);
-				const k = n - PAST + i;
-				putFrame(st, k, at(...way((k * 1000) / 15)), true, true);
-			}
-			const says = {
-				spot: way,
-				facing: () => 0,
-				ball: (t: number) => [t * 0.012 + 20, 6, 4] as const,
-				hoop: (side: number) => (side > 0 ? 90 : -10),
-				seed,
-			} as unknown as Says;
-			while (st.n < st.most) {
-				windowMade(net, st, says);
-			}
-			for (const [ank, toe] of [
-				[10, 12],
-				[11, 13],
-			] as const) {
-				const down: number[] = [];
-				for (let i = PAST + 15; i < n - PAST - 15; i++) {
-					const c = (q: number, k: number) => st.X[i * N3 + q * 3 + k]!;
-					down.push(
-						(Math.atan2(c(ank, 2) - c(toe, 2), c(toe, 0) - c(ank, 0)) * 180) /
-							Math.PI,
-					);
+		// (The faster he runs, the further: 82 to 101 at a sprint.)
+		for (const [pace, least] of [
+			[0.012, 55],
+			[0.017, 80],
+		] as const) {
+			const hangs: number[] = [];
+			for (const seed of [3, 11, 19]) {
+				const n = framesIn(6000);
+				const st = newStretch(0, n);
+				const way = (t: number) => [t * pace, 0] as const;
+				for (let i = 0; i < PAST; i++) {
+					putFrame(st, i, at(...way((i * 1000) / 15)), true, true);
+					const k = n - PAST + i;
+					putFrame(st, k, at(...way((k * 1000) / 15)), true, true);
 				}
-				const stands = [...down].sort((a, b) => a - b)[down.length >> 1]!;
-				assert.isBelow(Math.min(...down), stands - 5);
-				// (The most of every second or so.)
-				for (let i = 0; i + 15 <= down.length; i += 15) {
-					hangs.push(Math.max(...down.slice(i, i + 15)));
+				const says = {
+					spot: way,
+					facing: () => 0,
+					ball: (t: number) => [t * pace + 20, 6, 4] as const,
+					hoop: (side: number) => (side > 0 ? 90 : -10),
+					seed,
+				} as unknown as Says;
+				while (st.n < st.most) {
+					windowMade(net, st, says);
+				}
+				for (const [ank, toe] of [
+					[10, 12],
+					[11, 13],
+				] as const) {
+					const down: number[] = [];
+					for (let i = PAST + 15; i < n - PAST - 15; i++) {
+						const c = (q: number, k: number) => st.X[i * N3 + q * 3 + k]!;
+						down.push(
+							(Math.atan2(c(ank, 2) - c(toe, 2), c(toe, 0) - c(ank, 0)) * 180) /
+								Math.PI,
+						);
+					}
+					const stands = [...down].sort((a, b) => a - b)[down.length >> 1]!;
+					assert.isBelow(Math.min(...down), stands - 5);
+					// (The most of every second or so.)
+					for (let i = 0; i + 15 <= down.length; i += 15) {
+						hangs.push(Math.max(...down.slice(i, i + 15)));
+					}
 				}
 			}
+			hangs.sort((a, b) => a - b);
+			assert.isAbove(hangs[hangs.length >> 1]!, 18 + least);
 		}
-		hangs.sort((a, b) => a - b);
-		assert.isAbove(hangs[hangs.length >> 1]!, 18 + 55);
+	});
+
+	test("a foot hung in the air has its toes, the shoe's, as far off the floor as he has them, on as long a leg; one on the floor is let be", () => {
+		// (His left foot hung down at 60 degrees, his toes so far up.)
+		const man = (off: number) => {
+			const X = new Float64Array(N3);
+			const put = (p: number, x: number, y: number, z: number) => {
+				X.set([x, y, z], p * 3);
+			};
+			const back = Math.cos((78 * Math.PI) / 180) * 0.633;
+			const hung = 0.125 + off + Math.sin((78 * Math.PI) / 180) * 0.633;
+			for (const [s, y] of [
+				[0, 0.3],
+				[1, -0.3],
+			] as const) {
+				put(s, 0, y * 2, 4.7);
+				put(6 + s, 0, y, 3.1);
+				put(8 + s, 0.55, y, 1.75);
+				put(10 + s, s ? 0 : -1, y, s ? 0.325 : hung);
+				put(12 + s, s ? 0.6 : back - 1, y, 0.125 + (s ? 0 : off));
+				put(14 + s, s ? -0.2 : -1.2, y, s ? 0.1 : hung);
+			}
+			const long = (k: number) =>
+				Math.hypot(
+					...[0, 1, 2].map((c) => X[k * 3 + c]! - X[(k - 2) * 3 + c]!),
+				);
+			const were = [long(8), long(10)];
+			const j = jointsOf(X, 0, 0, 0);
+			return { j, bones: [long(8) / were[0]!, long(10) / were[1]!] };
+		};
+		// (The shoe's toes over where they are stood, as he is drawn.)
+		const toes = (j: Float32Array) => {
+			const d = [0, 1, 2].map((c) => j[18 + c]! - j[12 + c]!);
+			return j[13]! * LEG + (0.735 * d[1]!) / Math.hypot(...d) + 0.031;
+		};
+		for (const off of [0.12, 0.18, 0.25]) {
+			const { j, bones } = man(off);
+			assert.isAbove(toes(j), off * 0.75);
+			assert.isBelow(toes(j), off + 0.02);
+			assert.closeTo(bones[0]!, 1, 1e-6);
+			assert.closeTo(bones[1]!, 1, 1e-6);
+		}
+		assert.closeTo(
+			man(0).j[13]! * LEG,
+			0.633 * Math.sin((78 * Math.PI) / 180) - 0.2,
+			0.001,
+		);
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {

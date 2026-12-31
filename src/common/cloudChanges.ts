@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2498,
+		date: "2026-12-31",
+		text: "In 3D, sprinting players' feet now swing through like real sprinters': the toes hang further down behind them. Players speeding up push off with a straighter leg, and joggers' feet slide along the floor about half as much. Only how it looks changed, not results.",
+	},
+	{
 		n: 2497,
 		date: "2026-12-31",
 		text: "In 3D, a running player's feet now move like a real runner's: the toes point down behind him as his heel comes up, he pushes off over them, and he lands on his heel. Before, his feet stayed nearly flat in the air. Players also get a bit lower when they speed up. Only how it looks changed, not results.",
