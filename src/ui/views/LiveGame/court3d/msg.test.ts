@@ -148,6 +148,8 @@ test("Garden lower screen leaves custom signs and Knicks games alone", async () 
 		"drum",
 	);
 	const lower = () => boardPicture(j, "lower", "name", false, undefined).key;
+	expect(boardPicture(j, "lower", "defense", true, undefined).key).toBe("garden-lower-name");
+	expect(boardPicture(j, "mainLong", "defense", true, undefined).key).not.toBe("garden-lower-name");
 	expect(lower()).toBe("garden-lower-name");
 	j.teams.home = { ...home, region: "St. John’s", abbrev: "SJU", arena: "Madison Square Garden" };
 	expect(lower()).toBe("garden-lower-name");

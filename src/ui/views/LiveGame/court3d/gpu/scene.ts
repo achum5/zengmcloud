@@ -56,7 +56,7 @@ import {
 	headWithDepth,
 	type Look,
 } from "../figure.ts";
-import { boardAlt, type BoardMan, boardPicture } from "../jumbotron.ts";
+import { boardAlt, type BoardMan, boardPicture, gardenScreens } from "../jumbotron.ts";
 import { floorQuadVertices } from "../floorQuad.ts";
 import { floorShade, type FloorRect } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
@@ -2462,7 +2462,7 @@ export const prepGpu = (
 		// floor (laid down flat over all else), before the men (who go in
 		// front of it from under it).
 		if (board && boardSeen) {
-			boardDraw(gl, board, m, cam);
+			boardDraw(gl, board, m, cam, !!jb && gardenScreens(jb));
 			if (sc.on.men) {
 				menUnknown(sc.on.men, true);
 			}

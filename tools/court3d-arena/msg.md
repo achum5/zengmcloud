@@ -83,9 +83,16 @@ radius and 7 ft pitch are estimates within the 104–115 ft roof annulus.
 The image does not survey placement or establish a matching opposite bank.
 
 The blue lower nameplate reads Madison Square Garden above the venue
-slogan. Use it during name rotations. The production drum shares a lower
-texture around all four sides, so simultaneous video on the flanks differs
-from the photograph. Retain the existing 15.7 × 28 ft main screens and
+slogan. The November 15 Moesch photo shows simultaneous flank pictures.
+The shared Blender drum (scoreboard.py build_drum) has four repeated
+runs of one 1242 × 79 lower atlas region. Its lower skirt rises from
+33.2 to 35.6 ft, with 4.385 ft active slant in the shipped asset.
+For Garden college games the GPU now samples the 569 × 312 mainLong
+picture on the sideline-facing panels and keeps the end signs fixed.
+This mirrors the game's changing main display, including ads. It cannot
+show a separate live camera stream. Corner seams follow the original
+mesh normals. The exact rotation schedule remains unknown.
+Retain the existing 15.7 × 28 ft main screens and
 6 × 29 ft upper band (scoreboard.py). The court-side angle also shows
 the pad sponsor across the floor. These stills do not verify every ad
 rotation or the text on each cloth. The DePaul video remained inaccessible.

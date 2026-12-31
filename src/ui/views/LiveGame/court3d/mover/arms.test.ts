@@ -217,6 +217,50 @@ describe("whose arms a man has", () => {
 		assert.isBelow(on.left, 0.8);
 	});
 
+	test("he leans because he speeds up or stops, and not for no reason", () => {
+		// (From a stand to 15 ft/s in two seconds, that for a second, and to a stand in
+		// two; and men who stand all the while.)
+		const spot = (t: number): number => {
+			const s = Math.max(0, Math.min(5, t / 1000 - 3));
+			const [up, on, down] = [
+				Math.min(2, s),
+				Math.max(0, Math.min(1, s - 2)),
+				Math.max(0, s - 3),
+			];
+			return 3.75 * up * up + 15 * on + 15 * down - 3.75 * down * down;
+		};
+		const runs = {
+			...going(0),
+			spot: (t: number) => [spot(t), 0],
+			ball: (t: number) => [spot(t) + 12, 6, 4],
+		} as unknown as Says;
+		const lean = (says: Says, pid: number) =>
+			seen(pid, says, 9).map((p) => p[ARMS_TOLD + 2]!);
+		let up = 0;
+		let down = 0;
+		const drift: number[] = [];
+		const men = 40;
+		for (let pid = 1; pid <= men; pid++) {
+			const all = lean(runs, pid);
+			const mid = (a: number, b: number) => {
+				const part = all.slice(a * 15, b * 15);
+				return part.reduce((x, y) => x + y, 0) / part.length;
+			};
+			up += mid(3.5, 4.7) - mid(5.4, 5.6);
+			down += mid(6.3, 7.5) - mid(5.4, 5.6);
+			const still = lean(going(0), pid);
+			for (let i = 0; i + 3 < still.length; i++) {
+				drift.push(Math.abs(still[i + 3]! - still[i]!));
+			}
+		}
+		assert.isAbove(up / men, 2.5);
+		assert.isBelow(down / men, -2.5);
+		// (Off NBA film a man who stands is some 1.7 degrees further over a fifth of a
+		// second later, as a rule.)
+		const mean = drift.reduce((a, b) => a + b, 0) / drift.length;
+		assert.isBelow(mean, 1.7);
+	});
+
 	test("he has another man's from when he comes onto the ball", () => {
 		// (One real man for both was one who did neither, and stood up on the ball.)
 		let on = 0;

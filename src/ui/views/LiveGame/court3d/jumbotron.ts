@@ -1931,6 +1931,12 @@ const teamsSay = (teams: JumboTeams) =>
 		(x?.region ?? (i === 0 ? "HOME" : "GUEST")).toUpperCase(),
 	) as [string, string];
 export const boardAlt = (t: number) => Math.floor(t / 8000) % 8 >= 4;
+export const gardenScreens = (j: Jumbotron) =>
+	j.board === "drum" &&
+	!j.own && !j.teams.host && !j.teams.sign &&
+	j.teams.home?.sid !== undefined && (j.teams.home.abbrev === "QNS" || j.teams.home.abbrev === "SJU") &&
+	j.teams.home.arena === "Madison Square Garden";
+
 export const boardPicture = (
 	j: Jumbotron,
 	name: string,
@@ -2630,14 +2636,8 @@ export const boardPicture = (
 		case "doorWide":
 		case "lower":
 		case "top":
-			// The Garden lower ring shares a texture on its four sides.
-			// Keep live and ad phases. Only the house ident gets this sign.
-			if (
-				name === "lower" && round === "name" && j.board === "drum" &&
-				!j.own && !j.teams.host && !j.teams.sign &&
-				j.teams.home?.sid !== undefined && (j.teams.home.abbrev === "QNS" || j.teams.home.abbrev === "SJU") &&
-				j.teams.home.arena === "Madison Square Garden"
-			) {
+			// The long faces sample the main feed directly in boardDraw.
+			if (name === "lower" && gardenScreens(j)) {
 				return {
 					key: "garden-lower-name",
 					paint: (ctx, w, h) => {

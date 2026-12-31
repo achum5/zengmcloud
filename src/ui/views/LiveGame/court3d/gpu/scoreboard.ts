@@ -725,6 +725,8 @@ in vec2 aLm;
 in vec4 aMat;
 uniform mat4 uM;
 uniform float uUnit;
+uniform vec4 uLower;
+uniform vec4 uFeed;
 out vec2 vUv;
 out vec2 vLm;
 out vec3 vN;
@@ -738,6 +740,14 @@ void main() {
 	vW = w;
 	vN = aMat.yzw / 127.5 - 1.0;
 	vMat = int(aMat.x + 0.5);
+	// The four runs of the Blender drum share UVs. Route the two
+	// sideline-facing runs to the existing live atlas, without a second upload.
+	if (uLower.z > 0.0 && vMat == ${SCREEN} && abs(vN.y) > abs(vN.x)) {
+		vec2 p = (aUv - uLower.xy) / uLower.zw;
+		if (all(greaterThanEqual(p, vec2(-0.001))) && all(lessThanEqual(p, vec2(1.001)))) {
+			vUv = uFeed.xy + clamp(p, 0.0, 1.0) * uFeed.zw;
+		}
+	}
 }`;
 const FRAG = `#version 300 es
 precision highp float;
@@ -1251,6 +1261,7 @@ export const boardDraw = (
 	b: BoardGl,
 	m: Float32Array,
 	cam: Camera,
+	splitLower = false,
 ) => {
 	const { data, prog } = b;
 	const screens = screensOf(gl, b);
@@ -1265,6 +1276,15 @@ export const boardDraw = (
 	gl.useProgram(prog.p);
 	gl.uniformMatrix4fv(prog.u("uM"), false, m);
 	gl.uniform1f(prog.u("uUnit"), data.unit);
+	const { lower, mainLong } = data.regions;
+	if (splitLower && lower && mainLong) {
+		const [w, h] = data.atlas;
+		gl.uniform4f(prog.u("uLower"), lower.x / w, lower.y / h, lower.w / w, lower.h / h);
+		gl.uniform4f(prog.u("uFeed"), (mainLong.x + 0.5) / w, (mainLong.y + 0.5) / h,
+			(mainLong.w - 1) / w, (mainLong.h - 1) / h);
+	} else {
+		gl.uniform4f(prog.u("uLower"), 0, 0, 0, 0);
+	}
 	gl.uniform1f(prog.u("uBright"), data.brightest);
 	gl.uniform1f(prog.u("uHalf"), 0.5 / data.lmSize);
 	gl.uniform3f(prog.u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
