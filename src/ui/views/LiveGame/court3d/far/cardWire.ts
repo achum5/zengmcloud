@@ -194,8 +194,8 @@ export const KINDS = [
 ] as const;
 export type Numbers = InstanceType<(typeof KINDS)[number]>;
 export const kindOf = (v: ArrayBufferView): number => {
-	for (const [k, K] of KINDS.entries()) {
-		if (v instanceof K) {
+	for (let k = 0; k < KINDS.length; k++) {
+		if (v instanceof KINDS[k]!) {
 			return k;
 		}
 	}

@@ -467,6 +467,11 @@ const isRunAt = (moves: readonly Move[], h: number, t: number): boolean =>
 	h < moves.length &&
 	moves[h]!.t0 <= t &&
 	(h + 1 === moves.length || moves[h + 1]!.t0 > t);
+const isPieceAt = (p: RunPiece, i: number, t: number): boolean =>
+	i >= p.lo &&
+	i < p.hi &&
+	beginOf(p.cols, i, T) <= t &&
+	(i + 1 === p.hi || beginOf(p.cols, i + 1, T) > t);
 export const runBefore = (tr: Track, t: number): number => {
 	const runs = tr.runs;
 	if (!runs) {
@@ -537,18 +542,13 @@ export const runBefore = (tr: Track, t: number): number => {
 	}
 	const p = runs.pieces[j]!;
 	const { cols } = p;
-	const isAt = (i: number) =>
-		i >= p.lo &&
-		i < p.hi &&
-		beginOf(cols, i, T) <= t &&
-		(i + 1 === p.hi || beginOf(cols, i + 1, T) > t);
 	const was = (runs.last ?? -1) - p.at + p.lo;
 	let ans = -1;
-	if (isAt(was)) {
+	if (isPieceAt(p, was, t)) {
 		ans = was;
-	} else if (isAt(was + 1)) {
+	} else if (isPieceAt(p, was + 1, t)) {
 		ans = was + 1;
-	} else if (isAt(was - 1)) {
+	} else if (isPieceAt(p, was - 1, t)) {
 		ans = was - 1;
 	} else {
 		let lo = p.lo;

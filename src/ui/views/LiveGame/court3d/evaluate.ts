@@ -1145,8 +1145,20 @@ const sideAt = (tl: CourtTimeline, tr: Track, t: number): Side => {
 // A jump ball not yet tipped, or on its way still to whoever it is tipped to:
 // nobody's ball, and nobody down in a stance for it.
 const TIPPED_MS = 800;
+const jumpUp = (
+	jumps: NonNullable<CourtTimeline["jumps"]>,
+	t: number,
+): boolean => {
+	for (let i = 0; i < jumps.length; i++) {
+		const jump = jumps[i]!;
+		if (t >= jump[0] && t < jump[1] + TIPPED_MS) {
+			return true;
+		}
+	}
+	return false;
+};
 const jumpBallAt = (tl: CourtTimeline, t: number): boolean =>
-	tl.jumps?.some(([t0, tip]) => t >= t0 && t < tip + TIPPED_MS) ?? false;
+	tl.jumps !== undefined && jumpUp(tl.jumps, t);
 
 // (The ball's segment at t is asked of it many times a frame, each a little
 // after or before the last: the one found the time before looked at first -
@@ -15486,12 +15498,10 @@ const guardsBall = (
 ): number => {
 	const b = Math.floor(t / ON_STEP);
 	const u = t / ON_STEP - b;
-	const on = (k: number) => {
-		const q = onBallOnBeat(tl, k);
-		return (his ? q.man : q.guard) === tr.pid ? q.w : 0;
-	};
-	const w = on(b);
-	return w + (on(b + 1) - w) * u;
+	const q = onBallOnBeat(tl, b);
+	const w = (his ? q.man : q.guard) === tr.pid ? q.w : 0;
+	const next = onBallOnBeat(tl, b + 1);
+	return w + (((his ? next.man : next.guard) === tr.pid ? next.w : 0) - w) * u;
 };
 type HandsOwn = {
 	while: number;
@@ -23184,14 +23194,15 @@ export const stepMeans = (
 ): Float64Array => {
 	const m = new Float64Array(n * 4);
 	// (Each step asked for once.)
-	const steps = [-2, -1, 0, 1, 2, 3].map((k) => at(g + k * ROOM_STEP));
+	let a = at(g - 2 * ROOM_STEP);
+	let b = at(g - ROOM_STEP);
 	for (let k = 0; k < 4; k++) {
-		const a = steps[k]!;
-		const b = steps[k + 1]!;
-		const c = steps[k + 2]!;
+		const c = at(g + k * ROOM_STEP);
 		for (let i = 0; i < n; i++) {
 			m[i * 4 + k] = (a[i]! + b[i]! + c[i]!) / 3;
 		}
+		a = b;
+		b = c;
 	}
 	return m;
 };
@@ -32369,6 +32380,7 @@ const ballOn = (
 	return { ...seg.at };
 };
 
+const fxAt = (f: Fx) => f.t;
 // The most recent effect of a kind (optionally on one rim) within `windowMs` -
 // in a reel of highlights, none of the clip before: another play altogether,
 // its crowd long sat down again.
@@ -32379,7 +32391,7 @@ export const recentFx = (
 	windowMs: number,
 	rim?: Side,
 ): Fx | undefined => {
-	const i = lastIndex(tl.fx, t, (f) => f.t);
+	const i = lastIndex(tl.fx, t, fxAt);
 	const from = clipFrom(tl.clips, t);
 	for (let k = i; k >= 0; k--) {
 		const f = tl.fx[k]!;

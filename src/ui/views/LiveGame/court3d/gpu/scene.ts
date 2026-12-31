@@ -1892,14 +1892,14 @@ export const prepGpu = (
 								skin: css(man.look.skin),
 								r: (man.headR * (f.blurred ? BLURRED_HEADS : 1)) / finer,
 								heat: man.heat,
-								...(man.marks ? { marks: man.marks } : {}),
-								...(man.look.champCap ? { cap: man.look.champCap } : {}),
-								...(man.face && { face: man.face.face }),
-								...(man.look.own && { own: man.look.own }),
-								...(man.st.offHead && {
-									off: offPose(man.st.offHead, man.face?.pose ?? man.head),
-									offHand: man.st.offHead.hand,
-								}),
+								marks: man.marks || undefined,
+								cap: man.look.champCap || undefined,
+								face: man.face?.face,
+								own: man.look.own || undefined,
+								off:
+									man.st.offHead &&
+									offPose(man.st.offHead, man.face?.pose ?? man.head),
+								offHand: man.st.offHead?.hand,
 							},
 						]
 					: [];
@@ -3434,7 +3434,10 @@ const pools = (
 		},
 	);
 	for (const { st, ground, body, b } of men) {
-		for (const leg of [b.sk.legR, b.sk.legL]) {
+		const c = Math.cos(st.yaw);
+		const s = Math.sin(st.yaw);
+		for (let k = 0; k < 2; k++) {
+			const leg = k === 0 ? b.sk.legR : b.sk.legL;
 			const heel = leg.end;
 			const toe = leg.tip ?? heel;
 			const gap = Math.max(
@@ -3444,10 +3447,13 @@ const pools = (
 			if (gap >= SHOE_GONE) {
 				continue;
 			}
-			const from = bodyPoint(st, { f: heel.f, s: heel.s, u: 0 });
-			const to = bodyPoint(st, { f: toe.f, s: toe.s, u: 0 });
-			const dx = (to.x - from.x) / 2;
-			const dy = (to.y - from.y) / 2;
+			// (Where each is on the floor, as bodyPoint has it.)
+			const x0 = st.x + heel.f * c + heel.s * s;
+			const y0 = st.y + heel.f * s - heel.s * c;
+			const x1 = st.x + toe.f * c + toe.s * s;
+			const y1 = st.y + toe.f * s - toe.s * c;
+			const dx = (x1 - x0) / 2;
+			const dy = (y1 - y0) / 2;
 			const half = Math.hypot(dx, dy);
 			const reach = SHOE_REACH + gap * 0.5;
 			const long = half + SHOE_ENDS + reach;
@@ -3455,14 +3461,15 @@ const pools = (
 			// of it.)
 			const less = SHOE_REACH / reach;
 			list.push({
-				x: (from.x + to.x) / 2,
-				y: (from.y + to.y) / 2,
+				x: (x0 + x1) / 2,
+				y: (y0 + y1) / 2,
 				z: ground,
 				r: SHOE_WIDE + reach,
 				dark: SHOE_DARK * less * (1 - gap / SHOE_GONE),
-				...(half > 0.05
-					? { along: { x: (dx / half) * long, y: (dy / half) * long } }
-					: {}),
+				along:
+					half > 0.05
+						? { x: (dx / half) * long, y: (dy / half) * long }
+						: undefined,
 			});
 		}
 	}
@@ -3837,7 +3844,11 @@ const headsPut = (
 // only (see heads3d.ts onCardIn), what stood in for it.)
 const deepHere = (sc: Scene, { headR, look: { head } }: ManReady) =>
 	headR > 0
-		? [head?.deep, head?.plain].find((d) => d && deepDrawable(sc.on.deep, d))
+		? head?.deep && deepDrawable(sc.on.deep, head.deep)
+			? head.deep
+			: head?.plain && deepDrawable(sc.on.deep, head.plain)
+				? head.plain
+				: undefined
 		: undefined;
 const headsKept = (sc: Scene, hd: HeadsPut) => {
 	const { gl } = sc;

@@ -1055,10 +1055,17 @@ const chainAt = (
 	tl: CourtTimeline,
 	pid: number,
 	t: number,
-): Chain | undefined =>
-	menIn(tl)
-		.get(pid)
-		?.find((c) => t >= c.st.t0 && t < endOf(c));
+): Chain | undefined => {
+	const his = menIn(tl).get(pid);
+	if (his) {
+		for (let i = 0; i < his.length; i++) {
+			const c = his[i]!;
+			if (t >= c.st.t0 && t < endOf(c)) {
+				return c;
+			}
+		}
+	}
+};
 
 // The game's man at a frame of his, as the network knows men.
 const FRAME = new Float64Array(N3);
@@ -1111,16 +1118,15 @@ const toesTurned = (
 	const ux = y * az - z * ay;
 	const uy = z * ax - x * az;
 	const uz = x * ay - y * ax;
-	const to = (l: number, u: number, at: number) => {
+	for (let k = 0; k < (foot === undefined ? 1 : 2); k++) {
+		const l = k === 0 ? (foot ?? long) : HEEL[0];
+		const u = k === 0 ? 0 : HEEL[1];
+		const at = k === 0 ? b : 42 + s * 3;
 		const p = l * TOES_COS - u * sin;
 		const q = l * sin + u * TOES_COS;
 		X[at] = X[a]! + x * p + ux * q;
 		X[at + 1] = X[a + 1]! + y * p + uy * q;
 		X[at + 2] = X[a + 2]! + z * p + uz * q;
-	};
-	to(foot ?? long, 0, b);
-	if (foot !== undefined) {
-		to(HEEL[0], HEEL[1], 42 + s * 3);
 	}
 };
 const TOES_LOW = 0.3;
