@@ -23,13 +23,18 @@ import type { Says } from "./mover.ts";
 // he leans over them, and which foot he has ahead: on the man with the ball he sits back
 // and is well over his feet, one of them up, as few others are, and no two of those
 // alike. How he gets there - his knees, where his hips go - is the network's.
+//
+// AND WHO IS BY HIM. A man with another at his side has himself otherwise than one
+// alone: an arm across him, down on that side, his weight into him or away. So the real
+// man he is told of is one who had somebody there too, that near and that way round
+// from him, and how far that man leaned to a side is told him with the rest.
 export type ArmsHead = {
 	// How many poses each stretch is.
 	long: number[];
 	// How much each arm goes with his steps, hundredths of what men in a laboratory have.
 	swings: number[];
-	// (Told how low, how wide, how far over and with which foot ahead they are too: four
-	// bytes more each time.)
+	// (Told how low, how wide, how far over, with which foot ahead and how far to a side
+	// they are too: five bytes more each time.)
 	lows?: 1;
 };
 export type Book = {
@@ -39,8 +44,9 @@ export type Book = {
 	// How many bytes what he was doing is, and how low he was with it (and the rest).
 	doing: number;
 	// (How they have them on average, one arm's, and how low they are and the rest: men
-	// differ from that.)
-	mid: Float64Array;
+	// differ from that. Of those who aren't on the man with the ball, and of those who are:
+	// they are down and over their feet, the mean of all of them is neither.)
+	mids: readonly [Float64Array, Float64Array];
 	// (Each stretch's ways, all within: slowest and quickest ahead, most to a side; and
 	// whether he is on the man with the ball at any of it, or not at any of it. By him,
 	// and nobody could say whose side he was on, he is neither: 2.)
@@ -49,12 +55,15 @@ export type Book = {
 // (A way in two bytes: a ball pressed flat onto the square its lower half is the
 // outside of.)
 const POSE = 8;
-const DOING = 5;
+// (His way, ahead and left; the ball, round from him and how far; whether he is on the
+// man with it; whoever is by him, round from him and how far.)
+const DOING = 7;
 // (His hips over a foot he stands on, his feet apart, in legs of his; how far ahead he
-// leans, degrees; his left foot ahead of his right, legs. One of each, and from where.)
-const LOWS = 4;
-const LOW_ONE = [1 / 400, 1 / 100, 1, 1 / 100] as const;
-const LOW_FROM = [0.85, 0, 0, 0] as const;
+// leans, degrees; his left foot ahead of his right, legs; how far he leans to his left
+// but for what the turn he is in asks of him, degrees. One of each, and from where.)
+const LOWS = 5;
+const LOW_ONE = [1 / 400, 1 / 100, 1, 1 / 100, 1 / 4] as const;
+const LOW_FROM = [0.85, 0, 0, 0, 0] as const;
 const doings = (long: number) => Math.ceil(long / 2);
 export const readBook = (head: ArmsHead, bytes: Uint8Array): Book => {
 	const at: number[] = [];
@@ -68,17 +77,40 @@ export const readBook = (head: ArmsHead, bytes: Uint8Array): Book => {
 		throw new Error(`mover: ${bytes.length} of arms, not ${k}`);
 	}
 	const is = new Int8Array(bytes.buffer, bytes.byteOffset, k);
-	const mid = new Float64Array(6 + LOWS);
+	const mids = [
+		new Float64Array(6 + LOWS),
+		new Float64Array(6 + LOWS),
+	] as const;
 	const way = new Float64Array(Math.max(3, LOWS));
-	let n = 0;
+	const lots = [0, 0];
 	for (const [i, long] of head.long.entries()) {
-		for (let q = 0; q < long * 4; q++) {
-			wayOf(is, at[i]! + q * 2, way, 0);
-			for (let c = 0; c < 3; c++) {
-				mid[(q & 1) * 3 + c]! += way[c]!;
+		for (let p = 0; p < long; p++) {
+			const o = at[i]! + long * POSE + (p >> 1) * doing;
+			const on = is[o + 4] === 1 ? 1 : 0;
+			const mid = mids[on];
+			lots[on] = lots[on]! + 1;
+			for (let q = 0; q < 4; q++) {
+				wayOf(is, at[i]! + (p * 4 + q) * 2, way, 0);
+				for (let c = 0; c < 3; c++) {
+					mid[(q & 1) * 3 + c] = mid[(q & 1) * 3 + c]! + way[c]! / 2;
+				}
+			}
+			if (head.lows) {
+				lowIn({ is, head, at, doing }, i, p, false, way);
+				for (let c = 0; c < LOWS; c++) {
+					mid[6 + c] = mid[6 + c]! + way[c]!;
+				}
 			}
 		}
-		n += long * 2;
+	}
+	for (const on of [0, 1] as const) {
+		const mid = mids[on];
+		for (const c of mid.keys()) {
+			mid[c] = mid[c]! / Math.max(1, lots[on]!);
+		}
+		// (As often the other foot, the other side: each of them is as likely picked the
+		// other way round.)
+		mid[9] = mid[10] = 0;
 	}
 	const within = new Float64Array(at.length * 5);
 	for (const [i, long] of head.long.entries()) {
@@ -93,29 +125,12 @@ export const readBook = (head: ArmsHead, bytes: Uint8Array): Book => {
 			w[4] = Math.max(w[4]!, is[o + 4]!);
 		}
 	}
-	const book = { is, head, at, doing, mid: mid.map((v) => v / n), within };
-	if (head.lows) {
-		n = 0;
-		for (const [i, long] of head.long.entries()) {
-			for (let q = 0; q < long; q += 2) {
-				lowIn(book, i, q, false, way);
-				for (let c = 0; c < LOWS; c++) {
-					mid[6 + c]! += way[c]!;
-				}
-				n++;
-			}
-		}
-		for (let c = 0; c < LOWS; c++) {
-			book.mid[6 + c] = mid[6 + c]! / n;
-		}
-		// (As often the other foot: each of them is as likely picked the other way round.)
-		book.mid[9] = 0;
-	}
-	return book;
+	return { is, head, at, doing, mids, within };
 };
 
 // Told of him: four ways (his left arm's two, his right one's), how much each arm
-// swings; then how low he is, how wide he stands, how far he leans, which foot is ahead.
+// swings; then how low he is, how wide he stands, how far he leans, which foot is ahead,
+// how far he leans to a side.
 export const ARMS_TOLD = 14;
 export const LOW_TOLD = LOWS;
 const POSE_MS = 200;
@@ -129,10 +144,27 @@ const MOST = 10;
 const OFF_PACE = [1.1, 0.14] as const;
 const OFF_ROUND = 0.3;
 const OFF_FAR = 0.6;
-const COUNTS = { way: 1, ball: 0.35, guards: 6, arms: 0.9, own: 1.6 } as const;
+// (Whoever is by him: that many feet nearer or further, so far round from him - that
+// there is one matters most, real men have their hands up and are down for him wherever
+// he is; all of it to the nearer of these, feet, none from the further.)
+const OFF_BY = 0.9;
+const OFF_BY_ROUND = 0.6;
+const DICE_BY = 0.7;
+const BY = [2.5, 4.5] as const;
+const COUNTS = {
+	way: 1,
+	ball: 0.35,
+	guards: 6,
+	arms: 0.9,
+	own: 1.6,
+	by: 0.6,
+	// (Nobody seen by that man; somebody right by him, and nobody by this one.)
+	unseen: 4,
+	alone: 0.7,
+} as const;
 // (So much of a leg lower or higher than he is, wider or narrower, so many degrees
 // further over, a foot so much further ahead, is as much as an arm the other way.)
-const OFF_LOW = [8, 1.5, 0.025, 0.8] as const;
+const OFF_LOW = [4, 1.5, 0.025, 0.8, 0.05] as const;
 // (Whoever is nearest to how he has them is likelier near the mean of them all, and men
 // would drift to it one after the other: so much of how far off that a man is, is
 // taken off again.)
@@ -207,6 +239,39 @@ const lowOf = (X: ArrayLike<number>, at: number, out: Float64Array): void => {
 	const up = (c: number) => (p(0, c) + p(1, c) - p(6, c) - p(7, c)) / 2;
 	out[2] = (Math.atan2(up(0) * c + up(1) * s, up(2)) * 180) / Math.PI;
 	out[3] = (fx * c + fy * s) / leg;
+	out[4] = (Math.atan2(up(1) * c - up(0) * s, up(2)) * 180) / Math.PI;
+};
+
+// INTO HIS TURN: a man going round leans that way, so much of what would have his weight
+// over his feet in it, by how fast he goes (ft/s; off men with markers on them).
+const TURN = [
+	[1, 0],
+	[3, 0.3],
+	[7, 0.45],
+	[12, 0.35],
+] as const;
+const TURN_MOST = 20;
+const TURN_MS = 300;
+const intoTurn = (says: Says, t: number): number => {
+	const a = says.spot(t - TURN_MS);
+	const b = says.spot(t);
+	const d = says.spot(t + TURN_MS);
+	const s = TURN_MS / 1000;
+	const v = Math.hypot(d[0] - a[0], d[1] - a[1]) / (2 * s);
+	let k = 0;
+	while (k < TURN.length - 2 && v > TURN[k + 1]![0]) {
+		k++;
+	}
+	const [v0, y0] = TURN[k]!;
+	const [v1, y1] = TURN[k + 1]!;
+	const much = y0 + (y1 - y0) * Math.max(0, Math.min(1, (v - v0) / (v1 - v0)));
+	const f = says.facing(t);
+	const left =
+		((d[1] - 2 * b[1] + a[1]) * Math.cos(f) -
+			(d[0] - 2 * b[0] + a[0]) * Math.sin(f)) /
+		(s * s);
+	const pull = (Math.atan2(left, 32.2) * 180) / Math.PI;
+	return much * Math.max(-TURN_MOST, Math.min(TURN_MOST, pull));
 };
 
 const wayOf = (is: Int8Array, o: number, out: Float64Array, k: number) => {
@@ -248,6 +313,7 @@ const lowIn = (
 	}
 	if (mirror) {
 		out[c + 3] = -out[c + 3]!;
+		out[c + 4] = -out[c + 4]!;
 	}
 };
 export const poseIn = (
@@ -271,7 +337,7 @@ export const poseIn = (
 };
 
 // What he does then, as he faces: his way, ahead and to his left; the ball from him; on
-// the man with it.
+// the man with it; whoever is by him.
 const doesAt = (says: Says, t: number): number[] => {
 	const [ax, ay] = says.spot(t - 100);
 	const [bx, by] = says.spot(t + 100);
@@ -282,18 +348,25 @@ const doesAt = (says: Says, t: number): number[] => {
 	const ball = says.ball(t);
 	const dx = ball ? ball[0] - (ax + bx) / 2 : 0;
 	const dy = ball ? ball[1] - (ay + by) / 2 : 0;
+	const who = says.beside?.(t);
+	const wx = who ? who[0] - (ax + bx) / 2 : 0;
+	const wy = who ? who[1] - (ay + by) / 2 : 0;
 	return [
 		vx * c + vy * s,
 		vy * c - vx * s,
 		Math.atan2(dy * c - dx * s, dx * c + dy * s) / Math.PI,
 		ball ? Math.hypot(dx, dy) : -1,
 		says.guards?.(t) ? 1 : 0,
+		Math.atan2(wy * c - wx * s, wx * c + wy * s) / Math.PI,
+		who ? Math.hypot(wx, wy) : Infinity,
 	];
 };
 // How unlike that what the real man did is, over so many of what he does: worked out
-// from `L`, six numbers for each (his way and what a foot a second off it counts; the
-// ball's way round and how far it is; on the man with it), as the book has them.
-const L = new Float64Array(MOST * 6);
+// from `L`, so many numbers for each (his way and what a foot a second off it counts; the
+// ball's way round and how far it is; on the man with it; how much whoever is by him
+// counts, his way round and how far he is), as the book has them.
+const LN = 9;
+const L = new Float64Array(MOST * LN);
 const FAR = Float64Array.from(
 	{ length: 128 },
 	(_, k) => Math.log(k / 2 + 3) / OFF_FAR,
@@ -301,15 +374,22 @@ const FAR = Float64Array.from(
 const lookedAt = (says: Says, from: number, i: number): void => {
 	const d = doesAt(says, from + i * DOES_MS);
 	const off = OFF_PACE[0] + OFF_PACE[1] * Math.hypot(d[0]!, d[1]!);
-	L[i * 6] = d[0]! * 4;
-	L[i * 6 + 1] = d[1]! * 4;
-	L[i * 6 + 2] = COUNTS.way / (16 * off * off);
-	L[i * 6 + 3] = d[2]!;
-	L[i * 6 + 4] = d[3]! < 0 ? -1 : Math.log(d[3]! + 3) / OFF_FAR;
-	L[i * 6 + 5] = d[4]!;
+	L[i * LN] = d[0]! * 4;
+	L[i * LN + 1] = d[1]! * 4;
+	L[i * LN + 2] = COUNTS.way / (16 * off * off);
+	L[i * LN + 3] = d[2]!;
+	L[i * LN + 4] = d[3]! < 0 ? -1 : Math.log(d[3]! + 3) / OFF_FAR;
+	L[i * LN + 5] = d[4]!;
+	const by = Math.max(0, Math.min(1, (BY[1] - d[6]!) / (BY[1] - BY[0])));
+	// (On the man with the ball it is him, and that is told already.)
+	L[i * LN + 6] = d[4] === 1 ? 0 : by * by * (3 - 2 * by);
+	L[i * LN + 7] = d[5]!;
+	L[i * LN + 8] = d[6]!;
 };
+// (Feet from him to whoever is by him, so many to one: under nothing, nobody seen.)
+const BY_ONE = 20;
 const unlike = (is: Int8Array, o: number, m: number, i: number): number => {
-	const l = i * 6;
+	const l = i * LN;
 	const x = is[o]! - L[l]!;
 	const y = m * is[o + 1]! - L[l + 1]!;
 	let cost = (x * x + y * y) * L[l + 2]!;
@@ -323,6 +403,21 @@ const unlike = (is: Int8Array, o: number, m: number, i: number): number => {
 		const f = FAR[far]! - L[l + 4]!;
 		cost += COUNTS.ball * (round * round + f * f);
 	}
+	const by = is[o + 6]!;
+	const near = L[l + 6]!;
+	if (near > 0) {
+		if (by < 0) {
+			cost += near * COUNTS.unseen;
+		} else {
+			const r = (m * is[o + 5]!) / 127 - L[l + 7]!;
+			const round = (r - 2 * Math.round(r / 2)) / OFF_BY_ROUND;
+			const f = (by / BY_ONE - L[l + 8]!) / OFF_BY;
+			cost += near * COUNTS.by * (round * round + f * f);
+		}
+	}
+	if (by >= 0 && by < BY[0] * BY_ONE && L[l + 5] !== 1) {
+		cost += (1 - near) * COUNTS.alone;
+	}
 	return cost;
 };
 // (No less than so unlike is any of that stretch, over so many looks.)
@@ -330,7 +425,7 @@ const atLeast = (within: Float64Array, k: number, looks: number): number => {
 	const w = k * 5;
 	let cost = 0;
 	for (let i = 0; i < looks; i++) {
-		const l = i * 6;
+		const l = i * LN;
 		const x = Math.max(0, within[w]! - L[l]!, L[l]! - within[w + 1]!);
 		const y = Math.max(0, Math.abs(L[l + 1]!) - within[w + 2]!);
 		cost += (x * x + y * y) * L[l + 2]!;
@@ -357,9 +452,9 @@ const next = (
 	// (He comes to be on the man with the ball, or lets him go: the one real man till
 	// then, another from then on. Hardly any was on film doing the one and then the
 	// other, and he was given one who did neither.)
-	L[5] = L[11]!;
+	L[5] = L[LN + 5]!;
 	let looks = 2;
-	while (looks < LOOKS && L[looks * 6 + 5] === L[5]) {
+	while (looks < LOOKS && L[looks * LN + 5] === L[5]) {
 		looks++;
 	}
 	if (last) {
@@ -367,7 +462,8 @@ const next = (
 	} else {
 		waysOf(X, X0, B);
 	}
-	const { is, head, at, doing, mid, within } = book;
+	const { is, head, at, doing, mids, within } = book;
+	const mid = mids[L[5] === 1 ? 1 : 0];
 	let far = 0;
 	for (let c = 0; c < 12; c++) {
 		far += (B[c]! - mid[c % 6]!) ** 2;
@@ -383,6 +479,9 @@ const next = (
 		}
 	}
 	const seed = pid * 131 + Math.round(from / 50);
+	// (Fewer real men were seen with one by them: his dice say more then, or everybody
+	// has the same one's.)
+	const dice = COUNTS.own * (1 + DICE_BY * L[6]!);
 	let best = Infinity;
 	const found = { k: 0, d: 0, mirror: false };
 	const all = head.long.length;
@@ -391,8 +490,8 @@ const next = (
 		const own = hash01(seed, k);
 		if (
 			own < KIND !== j < all ||
-			own * COUNTS.own >= best ||
-			own * COUNTS.own + atLeast(within, k, looks) >= best
+			own * dice >= best ||
+			own * dice + atLeast(within, k, looks) >= best
 		) {
 			continue;
 		}
@@ -400,7 +499,7 @@ const next = (
 		const o0 = at[k]! + head.long[k]! * POSE;
 		for (let d = 0; d + LOOKS <= n; d += 2) {
 			for (let m = 1; m >= -1; m -= 2) {
-				let cost = own * COUNTS.own;
+				let cost = own * dice;
 				for (let i = 0; i < looks && cost < best; i++) {
 					cost += unlike(is, o0 + (d + i) * doing, m, i) / looks;
 				}
@@ -495,6 +594,7 @@ export const armsAt = (
 				TOLD[ARMS_TOLD + c] = TOLD[ARMS_TOLD + c]! * u + LB[c]! * (1 - u);
 			}
 		}
+		TOLD[ARMS_TOLD + 4] = TOLD[ARMS_TOLD + 4]! + intoTurn(arms.says, t);
 	}
 	return TOLD;
 };

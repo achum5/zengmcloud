@@ -14742,6 +14742,27 @@ const offSpans = new WeakMap<CourtTimeline, (readonly [number, number])[]>();
 const bodyFor = (tl: CourtTimeline, pid: number): Body =>
 	ownBody(tl.gaits?.get(pid)?.inches ?? 78);
 const TURNS_IN = [40, 200, 360] as const;
+// Where whoever is nearest him then is.
+const nearestTo = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): { x: number; y: number } | undefined => {
+	const me = spotAt(tr, t);
+	let near: { x: number; y: number } | undefined;
+	let least = Infinity;
+	for (const o of tl.tracks.values()) {
+		if (o.pid >= 0 && o.pid !== tr.pid && shownAt(tl, o.pid, t)) {
+			const s = spotAt(o, t);
+			const d = (s.x - me.x) ** 2 + (s.y - me.y) ** 2;
+			if (d < least) {
+				least = d;
+				near = s;
+			}
+		}
+	}
+	return near;
+};
 const GAME: Game = {
 	spot: (tr, t) => spotAt(tr, t),
 	// (The way he has meant to face over the moments before: a man takes some
@@ -14789,15 +14810,10 @@ const GAME: Game = {
 	},
 	apart: (tl, tr, t) => {
 		const me = spotAt(tr, t);
-		let d = Infinity;
-		for (const o of tl.tracks.values()) {
-			if (o.pid >= 0 && o.pid !== tr.pid && shownAt(tl, o.pid, t)) {
-				const s = spotAt(o, t);
-				d = Math.min(d, (s.x - me.x) ** 2 + (s.y - me.y) ** 2);
-			}
-		}
-		return Math.sqrt(d);
+		const s = nearestTo(tl, tr, t);
+		return s ? Math.hypot(s.x - me.x, s.y - me.y) : Infinity;
 	},
+	beside: (tl, tr, t) => nearestTo(tl, tr, t),
 	leg: (tl, pid) => {
 		const b = bodyFor(tl, pid);
 		return b.thigh + b.shin;

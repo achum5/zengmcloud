@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2492,
+		date: "2026-12-31",
+		text: "In 3D, players near each other away from the ball look like they feel each other. With a man close by they get lower and bring their hands up, as real players do, and everybody now leans to one side or the other as they stand, shift and turn, where they used to stay stiffly upright. Only how it looks changed, not results.",
+	},
+	{
 		n: 2491,
 		date: "2026-12-31",
 		text: "In 3D, the man guarding the ball gets into a real defender's stance. He sits down with his feet spread, one of them ahead, and leans forward over them, where he used to guard nearly straight up, and whoever picks up the ball after a switch or in help does the same. Only how it looks changed, not results.",
