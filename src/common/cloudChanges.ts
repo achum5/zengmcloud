@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2509,
+		date: "2026-12-31",
+		text: "Leagues take up far less room on your device, with nothing lost: saved replays about 30 times less, and past seasons' box scores about 9 times less. A league you already have is repacked bit by bit while you have it open, and you can keep playing meanwhile. Exported files are about half the size.",
+	},
+	{
+		n: 2508,
+		date: "2026-12-31",
+		text: "In online leagues, everybody now always has the same All-Stars. When the All-Star Game was moved up, or a league mate's own game was the last one before the break, the All-Star teams, awards and news were only on the device in charge of simming.",
+	},
+	{
+		n: 2507,
+		date: "2026-12-31",
+		text: "3D players move more cleanly. The last few days' updates had brought in some glitches: bodies hopping slightly with each step, legs crossing through each other, players gliding a step or two without putting a foot down, and turning all the way around in an instant. Those are fixed in every 3D game, pro and college. Only how it looks changed, not results.",
+	},
+	{
 		n: 2506,
 		date: "2026-12-31",
-		text: "Leagues take up far less room on your device, with nothing lost: saved replays about 30 times less, and past seasons' box scores about 9 times less. A league you already have is repacked bit by bit while you have it open, and you can keep playing meanwhile. Exported files are smaller too.",
+		text: "In online leagues, renaming an award, filling in old award voting and clearing the filed recaps now reach everybody's device. They used to change only the device where the button was pressed.",
 	},
 	{
 		n: 2505,

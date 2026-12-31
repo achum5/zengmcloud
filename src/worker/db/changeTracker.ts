@@ -103,6 +103,8 @@ const CANARY_SKIP_STORES = new Set([
 	"savedTrades",
 	"savedTradingBlock",
 	"messages",
+	// (Worked out from the players' stats by whichever device first asks.)
+	"seasonLeaders",
 ]);
 const CANARY_SKIP_GAME_ATTRIBUTES = new Set([
 	"userTid",

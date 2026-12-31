@@ -859,6 +859,14 @@ test(
 			await idb.cache.players.put(star);
 			await view.prime();
 		};
+		// Its last man does nothing for anybody's chances: not run again for him.
+		const scrub = (await best(from, 30)).at(-1)!;
+		scrub.tid = second!;
+		await idb.cache.players.put(scrub);
+		await view.prime();
+		assert.isFalse(await view.raceNow());
+		scrub.tid = from;
+		await idb.cache.players.put(scrub);
 		await move(second!);
 		try {
 			// Until the race is run again, only the team that got him knows.

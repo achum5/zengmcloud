@@ -10,7 +10,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { getDraftClassSize } from "../draft/genPlayersWithoutSaving.ts";
 import { collegeLevelPlayers } from "./players.ts";
-import { boardValueOf, draftBoardNow } from "./declare.ts";
+import { boardSeason, boardValueOf, draftBoardNow } from "./declare.ts";
 import { draftProjections } from "./draftProjection.ts";
 import {
 	collegeFeedsDraft,
@@ -592,3 +592,26 @@ export const asListedProspect = (p: Player, draftYear: number): Player => ({
 	tid: PLAYER.UNDRAFTED,
 	draft: { ...p.draft, year: draftYear },
 });
+
+// The part of a draft's class that is still at school, for what a pick in it
+// is worth: each college player expected in it as the prospect he will be, as
+// he is now (not as the scouts see him), with his chance of being in it. The
+// coming draft's only (declare.ts boardSeason).
+export const expectedFromCollege = async (draftYear: number) => {
+	if (!collegeOn() || boardSeason() !== draftYear) {
+		return [];
+	}
+	const { listed, chances } = await comingDraftClass();
+	const valueNow = await boardValueOf("teams");
+	const out: { p: Player; chance: number }[] = [];
+	for (const p of listed) {
+		const chance = chances.get(p.pid) ?? 1;
+		if (chance > 0) {
+			out.push({
+				p: { ...asListedProspect(p, draftYear), value: valueNow(p) },
+				chance,
+			});
+		}
+	}
+	return out;
+};

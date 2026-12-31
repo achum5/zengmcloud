@@ -3,45 +3,27 @@ import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { clearFiledRecaps } from "./clearFiledRecaps.ts";
 
-// A stand-in for the league database's games store that supports what the sweep
-// uses: an async cursor (over a key range) with update(). The shared
-// mockIDBLeague is a stub that returns empty arrays and has no cursor, so it
-// cannot exercise this at all.
-const mockGamesDB = (rows: any[]) => {
-	let done = false;
-	const store = {
-		async *iterate(range?: IDBKeyRange) {
-			for (const [i, value] of rows.entries()) {
-				if (range && !range.includes(value.gid)) {
-					continue;
-				}
-				yield {
-					value,
-					async update(updated: any) {
-						rows[i] = updated;
-					},
-				};
-			}
-		},
-	};
-	return {
-		rows,
-		league: {
-			transaction() {
-				return {
-					store,
-					get done() {
-						done = true;
-						return Promise.resolve();
-					},
-				};
+// A stand-in for the league database's games store (reads only: what is changed
+// goes through the cache), and the rows as the league has them now.
+const mockGamesDB = (stored: any[]) => ({
+	get rows(): Promise<any[]> {
+		return (async () => {
+			const cached: any = await idb.cache.games.getAllByKey();
+			return stored.map((row) => cached[row.gid] ?? row);
+		})();
+	},
+	league: {
+		getAllKeys: async (_store: string, range?: IDBKeyRange) =>
+			stored
+				.map((row) => row.gid)
+				.filter((gid) => !range || range.includes(gid)),
+		transaction: () => ({
+			store: {
+				get: async (gid: number) => stored.find((row) => row.gid === gid),
 			},
-			get transactionDone() {
-				return done;
-			},
-		},
-	};
-};
+		}),
+	},
+});
 
 describe("clearFiledRecaps", () => {
 	beforeEach(async () => {
@@ -68,7 +50,7 @@ describe("clearFiledRecaps", () => {
 		const counts = await clearFiledRecaps();
 
 		assert.deepEqual(counts, { games: 2, days: 2 });
-		for (const row of db.rows) {
+		for (const row of await db.rows) {
 			assert.equal(row.note, undefined, `gid ${row.gid} kept a note`);
 			assert.equal(row.noteBool, undefined, `gid ${row.gid} kept noteBool`);
 			assert.equal(row.dayNote, undefined, `gid ${row.gid} kept a dayNote`);
@@ -92,8 +74,8 @@ describe("clearFiledRecaps", () => {
 		const counts = await clearFiledRecaps();
 
 		assert.equal(counts.games, 2);
-		assert.equal(db.rows[0]!.note, undefined);
-		assert.equal(db.rows[1]!.note, undefined);
+		assert.equal((await db.rows)[0]!.note, undefined);
+		assert.equal((await db.rows)[1]!.note, undefined);
 	});
 
 	test("leaves the rest of the game record alone", async () => {
@@ -112,7 +94,7 @@ describe("clearFiledRecaps", () => {
 
 		await clearFiledRecaps();
 
-		const row = db.rows[0]!;
+		const row = (await db.rows)[0]!;
 		assert.equal(row.gid, 7);
 		assert.equal(row.season, 2026);
 		assert.equal(row.overtimes, 1);
@@ -145,7 +127,7 @@ describe("clearFiledRecaps", () => {
 		idb.league = db.league as any;
 
 		assert.deepEqual(await clearFiledRecaps(), { games: 1, days: 0 });
-		assert.strictEqual(db.rows[1].note, "mine");
+		assert.strictEqual((await db.rows)[1].note, "mine");
 	});
 
 	test("reports nothing when no recap was ever filed", async () => {

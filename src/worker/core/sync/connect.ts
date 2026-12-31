@@ -186,6 +186,7 @@ import {
 import { endLotteryReveal } from "./notifications.ts";
 import { lookForOffers } from "./offersNews.ts";
 import { loadPartHere, onlyWatches, partHere } from "./partHere.ts";
+import { pickAllStars } from "./pickAllStars.ts";
 import { UNSENT_KEPT_MS } from "../../../common/syncRetention.ts";
 import type { LiveBroadcastMeta } from "./types.ts";
 import type {
@@ -4220,6 +4221,9 @@ const doConnectSharedLeague = async ({
 			void engineNow.maybePublishCheckpoint();
 			void engineNow.saveTaken().catch(() => {});
 			missedGamesTick();
+			void pickAllStars(engineNow).catch((error) => {
+				console.error("Picking the All-Stars failed", error);
+			});
 		}
 
 		checkLotteryRevealLease();
