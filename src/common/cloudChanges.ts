@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2500,
+		date: "2026-12-31",
+		text: "Daily Schedule games are redesigned to be team against team: each team's logo, colors and name lead the card with its record or score, and the time, network, spread and over/under are in the middle. Each team's top player is now in a small row underneath instead of a big face.",
+	},
+	{
 		n: 2499,
 		date: "2026-12-31",
 		text: "Season So Far (Season in Review once the season is over) is redesigned to look like the rest of the game, with the same sortable tables as every other page. Breakout and declining players show each stat's change from last season, and every story of the year is in one table you can search.",
