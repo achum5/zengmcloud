@@ -89,3 +89,13 @@ from the photograph. Retain the existing 15.7 × 28 ft main screens and
 6 × 29 ft upper band (scoreboard.py). The court-side angle also shows
 the pad sponsor across the floor. These stills do not verify every ad
 rotation or the text on each cloth. The DePaul video remained inaccessible.
+
+## Home board identity
+
+The [Nov 15 Syracuse box score](https://redstormsports.com/documents/download/2026/11/22/6Oregon.pdf#page=38)
+uses SYR and SJU. Use SJU on the board only for the 2026–27 St. John's
+display name here. Keep QNS for the league and the fictional Queens team.
+Reuse the cloth interlock when no crest was supplied. This is a graphic
+fallback. The sheet verifies the code, not the house video typography.
+The [ACC highlight listing](https://www.youtube.com/watch?v=cRlS8bdDe6c)
+could not be played here. Do not use it as evidence of screen timing.

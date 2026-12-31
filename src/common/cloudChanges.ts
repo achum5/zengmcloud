@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2493,
+		date: "2026-12-31",
+		text: "In 3D, players run with their whole upper body. Their shoulders turn against their legs with every step and they sway a little from side to side, more the faster they go, where their chests used to stay almost still over moving legs. Players also rock back and forth less while they stand. Only how it looks changed, not results.",
+	},
+	{
 		n: 2492,
 		date: "2026-12-31",
 		text: "In 3D, players near each other away from the ball look like they feel each other. With a man close by they get lower and bring their hands up, as real players do, and everybody now leans to one side or the other as they stand, shift and turn, where they used to stay stiffly upright. Only how it looks changed, not results.",

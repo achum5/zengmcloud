@@ -2635,7 +2635,7 @@ export const boardPicture = (
 			if (
 				name === "lower" && round === "name" && j.board === "drum" &&
 				!j.own && !j.teams.host && !j.teams.sign &&
-				j.teams.home?.sid !== undefined && j.teams.home.abbrev === "QNS" &&
+				j.teams.home?.sid !== undefined && (j.teams.home.abbrev === "QNS" || j.teams.home.abbrev === "SJU") &&
 				j.teams.home.arena === "Madison Square Garden"
 			) {
 				return {

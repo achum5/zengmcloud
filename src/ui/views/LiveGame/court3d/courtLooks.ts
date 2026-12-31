@@ -1,3 +1,4 @@
+import { gardenBoardCrest, gardenBoardFor } from "./gardenBoard.ts";
 import { gardenBanners } from "./gardenBanners.ts";
 import { gardenPadFor, paintGardenPad } from "./gardenPad.ts";
 import { msgStudents } from "./msgStudents.ts";
@@ -1204,6 +1205,12 @@ export const makeCourtLooks = ({
 		// those - see bowlData.ts COLLEGE_BOWLS.)
 		const venueName = gameVenueName(home, season, of.arena)?.name;
 		const boardKey = [
+			season,
+			home?.region,
+			home?.abbrev,
+			schoolSid,
+			host,
+			of.arena?.own,
 			venueName,
 			gid,
 			crests,
@@ -1241,13 +1248,16 @@ export const makeCourtLooks = ({
 				boardFetch(board, own);
 				boardFetch("clocks");
 			}
+			const garden =
+				!host && !site && !practiceGym && !of.arena?.own && !own &&
+				gardenBoardFor(bowlKey, season, h);
 			return makeJumbotron(
 				spec.style,
 				{
-					home: h,
+					home: garden ? { ...h, abbrev: "SJU" } : h,
 					away: a,
 					...(host ? { host } : {}),
-					logos: crests,
+					logos: garden ? [crests[0], gardenBoardCrest(crests[1])] : crests,
 					ads,
 					...(signPicture ? { sign: signPicture } : {}),
 					...(signEndPicture ? { signEnd: signEndPicture } : {}),

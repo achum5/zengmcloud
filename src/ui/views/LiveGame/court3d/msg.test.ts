@@ -1,3 +1,4 @@
+import { gardenBoardFor, gardenBoardCrest } from "./gardenBoard.ts";
 import { gardenBanners } from "./gardenBanners.ts";
 import { hangBanners } from "./bannerData.ts";
 import { gardenPadFor } from "./gardenPad.ts";
@@ -148,8 +149,20 @@ test("Garden lower screen leaves custom signs and Knicks games alone", async () 
 	);
 	const lower = () => boardPicture(j, "lower", "name", false, undefined).key;
 	expect(lower()).toBe("garden-lower-name");
+	j.teams.home = { ...home, region: "St. John’s", abbrev: "SJU", arena: "Madison Square Garden" };
+	expect(lower()).toBe("garden-lower-name");
 	j.teams.home = { abbrev: "NYK", arena: "Madison Square Garden" };
 	expect(lower()).not.toBe("garden-lower-name");
 	j.teams.home = { ...home, arena: "Other" };
 	expect(lower()).not.toBe("garden-lower-name");
+});
+
+test("Garden board identity only applies to the real school at MSG", () => {
+	const team = { ...home, region: "St. John’s", arena: "Madison Square Garden" };
+	expect(gardenBoardFor("newyork", 2027, team)).toBe(true);
+	expect(gardenBoardFor("newyork", 2026, team)).toBe(false);
+	expect(gardenBoardFor("newyork", 2027, { ...team, region: "Queens" })).toBe(false);
+	expect(gardenBoardFor("newyork", 2027, { ...team, arena: "Other" })).toBe(false);
+	const uploaded = {} as HTMLCanvasElement;
+	expect(gardenBoardCrest(uploaded)).toBe(uploaded);
 });
