@@ -3,7 +3,7 @@ import { probeHere } from "../threadProbe.ts";
 import type { CourtSays } from "../wall.ts";
 import { type OnScreen, showFrames } from "./onScreen.ts";
 import { heardTurns } from "./screenTurns.ts";
-import type { FromShows, ToShows } from "./screenWire.ts";
+import type { FromShows, Opens, ToShows } from "./screenWire.ts";
 
 // THE FRAMES WORKED OUT AHEAD, SHOWN BY A THREAD THAT DOES NOTHING ELSE (see
 // onScreen.ts, and screenHost.ts for the page's side of it). They were shown by
@@ -29,34 +29,18 @@ export const serveScreen = () => {
 	self.addEventListener("unhandledrejection", (e) => {
 		broke(String(e.reason));
 	});
-	const show = ({
-		canvas,
-		frames,
-		line,
-		forced,
-		swaps,
-		looked,
-		origin,
-	}: Extract<ToShows, { t: "show" }>) => {
-		say = (m) => {
-			line.postMessage(m);
-		};
-		logTo((at, text) => {
-			say({ t: "log", at, text });
-		});
+	// ITS CARD, up before there is a canvas to show on (`canvas`: none yet) or
+	// with it.
+	let port: MessagePort | undefined;
+	const open = (
+		{ frames, forced, swaps, looked, origin }: Opens,
+		canvas: OffscreenCanvas | undefined,
+	) => {
+		port = frames;
 		// (The page's clock on this one's.)
 		const toPage = performance.timeOrigin - origin;
 		const clock = () => performance.now() + toPage;
 		turns = heardTurns(clock);
-		line.onmessage = (e: MessageEvent<ToShows>) => {
-			if (e.data.t === "stop") {
-				onScreen?.stop();
-				onScreen = undefined;
-				frames.close();
-				line.close();
-				self.postMessage({ t: "stopped" } satisfies FromShows);
-			}
-		};
 		// (What the court said with a frame: the page told in one go.)
 		let says: CourtSays[] = [];
 		onScreen = showFrames(canvas, frames, {
@@ -78,6 +62,29 @@ export const serveScreen = () => {
 			},
 			broke,
 		});
+	};
+	const show = ({ canvas, line, as }: Extract<ToShows, { t: "show" }>) => {
+		say = (m) => {
+			line.postMessage(m);
+		};
+		logTo((at, text) => {
+			say({ t: "log", at, text });
+		});
+		line.onmessage = (e: MessageEvent<ToShows>) => {
+			if (e.data.t === "stop") {
+				onScreen?.stop();
+				onScreen = undefined;
+				port?.close();
+				line.close();
+				self.postMessage({ t: "stopped" } satisfies FromShows);
+			}
+		};
+		if (as) {
+			open(as, canvas);
+		} else if (onScreen && !onScreen.onto(canvas)) {
+			onScreen.stop();
+			onScreen = undefined;
+		}
 		if (onScreen) {
 			say({ t: "here", card: onScreen.here });
 		} else {
@@ -90,7 +97,12 @@ export const serveScreen = () => {
 			turns?.hear(m.m);
 		} else if (m.t === "probe") {
 			say({ t: "probed", probed: probeHere("shows") });
-		} else if (m.t === "show" && !onScreen) {
+		} else if (m.t === "coming") {
+			open(m.as, undefined);
+			if (!onScreen) {
+				broke("no card");
+			}
+		} else if (m.t === "show") {
 			show(m);
 		}
 	};

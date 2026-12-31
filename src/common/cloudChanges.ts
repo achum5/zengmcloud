@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2515,
+		date: "2026-12-31",
+		text: "3D games come up sooner on phones. The players, the arena and everything around the court are now made ready while the game itself is still being built, so there is much less waiting behind the closed doors before the picture opens.",
+	},
+	{
 		n: 2514,
 		date: "2026-12-31",
 		text: "In 3D, players' arms are livelier. Their hands swing with their steps when they run sideways or backwards too, not only straight ahead, and their arms stay straighter when setting a screen, getting by one or boxing out. An arm now swings around the body instead of through it, and steady runners push off a little straighter. Only how it looks changed, not results.",
