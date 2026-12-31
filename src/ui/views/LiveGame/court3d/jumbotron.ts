@@ -2630,6 +2630,26 @@ export const boardPicture = (
 		case "doorWide":
 		case "lower":
 		case "top":
+			// The Garden lower ring shares a texture on its four sides.
+			// Keep live and ad phases. Only the house ident gets this sign.
+			if (
+				name === "lower" && round === "name" && j.board === "drum" &&
+				!j.own && !j.teams.host && !j.teams.sign &&
+				j.teams.home?.sid !== undefined && j.teams.home.abbrev === "QNS" &&
+				j.teams.home.arena === "Madison Square Garden"
+			) {
+				return {
+					key: "garden-lower-name",
+					paint: (ctx, w, h) => {
+						ctx.fillStyle = "#111d3c";
+						ctx.fillRect(0, 0, w, h);
+						fitText(ctx, "MADISON SQUARE GARDEN", w / 2, h * 0.42,
+							h * 0.55, w * 0.80, "#fff", { face: home.face });
+						fitText(ctx, "THE WORLD'S MOST FAMOUS ARENA", w / 2, h * 0.81,
+							h * 0.12, w * 0.57, "#fff", { face: home.face });
+					},
+				};
+			}
 			// What the ribbon boards show, laid out to the ring's own length.
 			return {
 				key: `lower|${round}|${!!logo}`,

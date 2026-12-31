@@ -1,3 +1,5 @@
+import { gardenBanners } from "./gardenBanners.ts";
+import { hangBanners } from "./bannerData.ts";
 import { gardenPadFor } from "./gardenPad.ts";
 import { gardenMark } from "./gardenCourt.ts";
 import { msgStudents } from "./msgStudents.ts";
@@ -18,7 +20,9 @@ const home = { sid, abbrev: "QNS", region: "Queens" };
 test("Queens uses the shared building for conference home games", () => {
 	expect(sid).toBeGreaterThanOrEqual(0);
 	expect(gameBowlKey(home, 2027, undefined)).not.toBe("newyork");
-	expect(gameBowlKey(home, 2027, { titles: [], retired: [], gardenHome: true })).toBe("newyork");
+	expect(
+		gameBowlKey(home, 2027, { titles: [], retired: [], gardenHome: true }),
+	).toBe("newyork");
 	expect(gameBowlKey({ ...home, region: "St. John’s" }, 2027, conference)).toBe(
 		"newyork",
 	);
@@ -111,4 +115,41 @@ test("Garden sponsor stays on St. John's 2026-27 home setup", () => {
 	expect(gardenPadFor("newyork", 2027, "New York", "NYK")).toBe(false);
 	expect(gardenPadFor("newyork", 2026, "St. John's", "QNS")).toBe(false);
 	expect(gardenPadFor("barn", 2027, "St. John's", "QNS")).toBe(false);
+});
+
+test("the Garden banks keep their positions without crowding saved honors", () => {
+	const faces = gardenBanners();
+	expect(faces).toHaveLength(15);
+	const row = [{ x: 47, y: -60, z: 60, dx: 1, dy: 0, length: 20, yaw: 0 }];
+	const honor = { w: 6, variants: 2 };
+	const hung = hangBanners(
+		[honor, ...faces.map((f) => ({ ...honor, mount: f.mount }))],
+		row,
+	);
+	expect(hung[0]).toEqual(hangBanners([honor], row)[0]);
+	for (const [i, h] of hung.slice(1).entries()) {
+		expect(h).toMatchObject(faces[i]!.mount!);
+		if (i > 0)
+			expect(Math.hypot(h.x - hung[i]!.x, h.y - hung[i]!.y)).toBeGreaterThan(6);
+	}
+});
+
+test("Garden lower screen leaves custom signs and Knicks games alone", async () => {
+	const { makeJumbotron, boardPicture } = await import("./jumbotron.ts");
+	const j = makeJumbotron(
+		"cube",
+		{
+			home: { ...home, arena: "Madison Square Garden" },
+			away: undefined,
+			logos: [],
+			ads: [],
+		},
+		"drum",
+	);
+	const lower = () => boardPicture(j, "lower", "name", false, undefined).key;
+	expect(lower()).toBe("garden-lower-name");
+	j.teams.home = { abbrev: "NYK", arena: "Madison Square Garden" };
+	expect(lower()).not.toBe("garden-lower-name");
+	j.teams.home = { ...home, arena: "Other" };
+	expect(lower()).not.toBe("garden-lower-name");
 });

@@ -180,11 +180,20 @@ export type BannerRun = {
 const FULL_ENOUGH = 0.8;
 export const hangBanners = (
 	// Each banner's width (feet, as it is to hang) and its shape's variants.
-	banners: { w: number; variants: number; number?: boolean }[],
+	banners: { w: number; variants: number; number?: boolean; mount?: Omit<BannerHung, "scale" | "variant"> }[],
 	runs: BannerRun[],
 ): BannerHung[] => {
 	const out: BannerHung[] = [];
-	let left = banners.map((_, i) => i);
+	// Permanent venue displays have fixed mounts. They must not consume
+	// room in the runs used for honors earned in the simulation.
+	let left: number[] = [];
+	for (const [i, b] of banners.entries()) {
+		if (b.mount) {
+			out[i] = { ...b.mount, scale: 1, variant: i % b.variants };
+		} else {
+			left.push(i);
+		}
+	}
 	runs.forEach((run, r) => {
 		const last = r === runs.length - 1;
 		const on: number[] = [];

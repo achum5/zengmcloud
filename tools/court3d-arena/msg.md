@@ -66,3 +66,26 @@ share one front texture, so the other end repeats this panel without independent
 confirmation. Keep the arm and any explicitly configured sponsor separate.
 The overhead banner order remains unresolved. The DePaul highlights again
 failed to load, and earlier season views cannot establish 2026–27 assignments.
+
+## Rafter and lower screen verification
+
+Two enlarged baseline frames from Getty Images, Syracuse v St. John's,
+November 15 2026 (Ryan Moesch layup and Amarri Monroe dunk), resolve
+the two outer groups. Viewed from the baseline with the benches to the
+right, nine white Knicks cloths are on the left and six red interlocks
+on the right. Compare [Knicks retired numbers](https://www.nba.com/team/1610612752)
+including the two 15s and coach 613. Do not treat house numbers as
+school retirements. The Garden mounts are independent of saved honors.
+The darker central group and the small captions below the interlocks
+are not readable and have been left out. The groups use the production
+Blender rect cloth (6 × 9 ft) and fan banner height (73.5 ft). The 110 ft
+radius and 7 ft pitch are estimates within the 104–115 ft roof annulus.
+The image does not survey placement or establish a matching opposite bank.
+
+The blue lower nameplate reads Madison Square Garden above the venue
+slogan. Use it during name rotations. The production drum shares a lower
+texture around all four sides, so simultaneous video on the flanks differs
+from the photograph. Retain the existing 15.7 × 28 ft main screens and
+6 × 29 ft upper band (scoreboard.py). The court-side angle also shows
+the pad sponsor across the floor. These stills do not verify every ad
+rotation or the text on each cloth. The DePaul video remained inaccessible.

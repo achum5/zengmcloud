@@ -1,3 +1,4 @@
+import { gardenBanners } from "./gardenBanners.ts";
 import { gardenPadFor, paintGardenPad } from "./gardenPad.ts";
 import { msgStudents } from "./msgStudents.ts";
 import { capitalStudents } from "./capitalStudents.ts";
@@ -1158,7 +1159,7 @@ export const makeCourtLooks = ({
 		// The same banners' faces, for the cloth ones built in Blender - in
 		// the team's own style, if Team Info gives it one (see
 		// bannerStyle.ts).
-		const banners = bannersOf([gid, bannerLogos, unhung, bowlKey, season], () => {
+		const banners = bannersOf([gid, bannerLogos, unhung, bowlKey, season, home?.region], () => {
 			if (unhung) {
 				return undefined;
 			}
@@ -1187,6 +1188,10 @@ export const makeCourtLooks = ({
 			const flag = bowlKey === "barn" && season === 2026 &&
 				schoolSid !== undefined && !building?.own && !building?.site &&
 				!of.arena?.bannerStyle;
+			if (schoolSid !== undefined && !building?.own && !building?.site &&
+				!building?.bannerStyle && gardenPadFor(bowlKey, season, home?.region, home?.abbrev)) {
+				return paintBanners([...faces, ...gardenBanners()]);
+			}
 			return paintBanners(flag ? barnWall(faces) : faces);
 		});
 		const itsFloor = buildingFloor(bowlKey);

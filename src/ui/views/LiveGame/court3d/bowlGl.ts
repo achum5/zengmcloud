@@ -2440,6 +2440,7 @@ const bannersDraw = (
 			w: k.model.w * sheet.banners[i]!.scale,
 			variants: k.model.variants,
 			number: sheet.banners[i]!.number,
+			mount: sheet.banners[i]!.mount,
 		})),
 		bannerRuns(a, c.bowl.key),
 	);

@@ -24,6 +24,7 @@ import { lettersWith, pictureFontsIn } from "./pictureFonts.ts";
 // and the numbers it has retired.
 
 export type BannerFace = {
+	mount?: { x: number; y: number; z: number; yaw: number };
 	rise?: number;
 	shape: BannerShape;
 	// Its size, of its shape's.
