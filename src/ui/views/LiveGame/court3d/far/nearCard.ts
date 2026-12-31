@@ -134,6 +134,9 @@ export type NearCard = {
 	tell: (frame: Told, unseen: boolean, looked?: boolean) => void;
 	// The last of them told, on the canvas.
 	show: () => void;
+	// The canvas it is seen on, come after the card (see screenThread.ts): false,
+	// no showing on it.
+	onto: (canvas: OffscreenCanvas) => boolean;
 	// Whether the card is done drawing it - of one told to be looked at so
 	// (`looked`, see tell), else undefined: that stops for the card's answer.
 	drawn: () => boolean | undefined;
@@ -141,7 +144,8 @@ export type NearCard = {
 	// their smaller copies made.
 	sent: { bytes: number; mips: number };
 	// What it has to say back since (see CardSays) - asked after each frame.
-	ask: () => void;
+	// Whether there is more to come, asked again.
+	ask: () => boolean;
 	drop: () => void;
 };
 
@@ -159,7 +163,8 @@ const SCISSOR_TEST = 0x0c11;
 const LOOKS = 4;
 
 export const makeNearCard = (
-	canvas: PicCanvas,
+	// (None yet: only of a thread's that swaps - see `onto`.)
+	canvas: PicCanvas | undefined,
 	forced: boolean,
 	says: (m: CardSays) => void,
 	swaps = false,
@@ -167,15 +172,21 @@ export const makeNearCard = (
 	// (A canvas of its own to draw on, a thread's, and the pictures off it put on
 	// the one seen: see HANDED OVER WHOLE, above.)
 	const off =
-		swaps && isOff(canvas)
-			? new OffscreenCanvas(canvas.width, canvas.height)
+		swaps && (!canvas || isOff(canvas))
+			? new OffscreenCanvas(canvas?.width ?? 1, canvas?.height ?? 1)
 			: undefined;
-	const screen =
-		off && (canvas as OffscreenCanvas).getContext("bitmaprenderer");
-	if (off && !screen) {
+	let screen: ImageBitmapRenderingContext | null | undefined;
+	const onto = (seen: OffscreenCanvas) => {
+		screen = off && seen.getContext("bitmaprenderer");
+		return !!screen;
+	};
+	if (off && canvas && !onto(canvas as OffscreenCanvas)) {
 		return undefined;
 	}
 	const on = off ?? canvas;
+	if (!on) {
+		return undefined;
+	}
 	let ready: ImageBitmap | undefined;
 	// (Either only ever copied onto. NOTHING ON IT IS SEEN THROUGH, so its colors
 	// are as good as worked in with that already - but it has to be said: a
@@ -522,6 +533,7 @@ export const makeNearCard = (
 		big = [];
 		list = null;
 		if (unseen) {
+			gl.flush();
 			return;
 		}
 		// (As it came out, kept for its turn - and the rest let go of: each
@@ -809,10 +821,12 @@ export const makeNearCard = (
 			}
 			says({ read: { id: r.id, data } });
 		}
+		return making.size > 0 || reads.length > 0;
 	};
 	return {
 		here,
 		tell,
+		onto,
 		show,
 		drawn: drawnYet,
 		sent,

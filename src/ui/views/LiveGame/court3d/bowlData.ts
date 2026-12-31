@@ -697,6 +697,22 @@ const SUMMIT = {
 	steel: "#494c50",
 	ceiling: "#2a2c2f",
 };
+const MCNICHOLS = {
+	cream: "#c9c1ab",
+	plaster: "#a29b8c",
+	panel: "#dedcd4",
+	trim: "#8c2a1e",
+	leather: "#5b4a3e",
+	suiteWall: "#5d5044",
+	tread: "#6c6861",
+	riser: "#5a5751",
+	slab: "#7d7a72",
+	concreteL: "#8d887c",
+	tunnelWall: "#262426",
+	steel: "#707173",
+	ceiling: "#3c3b39",
+};
+const MCNICHOLS_FLOOR = { side: 8, end: 8, color: "#7f7d77" };
 const COMPAQ = { ...SUMMIT, concreteL: "#9a8d62" };
 const SUMMIT_FLOOR = { side: 6, end: 8, color: "#8a8983" };
 const MECCA = {
@@ -800,6 +816,10 @@ const bulletsFrom = (from: number, to: number) => [
 const MECCA_FLOOR = { side: 6, end: 8, color: "#8a8983" };
 const bucksFrom = (from: number, to: number) => [
 	{ abbrev: "MIL", region: "Milwaukee", from, to },
+];
+const nuggetsFrom = (from: number, to: number) => [
+	{ abbrev: "DEN", region: "Denver", from, to },
+	{ abbrev: "DNN", region: "Denver", from, to },
 ];
 const rocketsFrom = (from: number, to: number) => [
 	{ abbrev: "HOU", region: "Houston", from, to },
@@ -1864,6 +1884,37 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// small score along both long sides' fronts, a cage of loudspeakers over the
 	// middle (seen from 1990 on); then its seats all navy, its steps' edges yellow,
 	// other signs, a ring of lights over the middle.
+	// McNichols Arena, Denver (1975 to the spring of 1999): lamps in the middle of its
+	// boards, from 1986 on a color screen, then the Post's under them and new seats.
+	mcnichols: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: nuggetsFrom(1976, 1986),
+		colors: MCNICHOLS,
+		floor: MCNICHOLS_FLOOR,
+		board: "mcnicholsLamps",
+	},
+	mcnichols87: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "mcnichols",
+		homes: nuggetsFrom(1987, 1995),
+		colors: MCNICHOLS,
+		floor: MCNICHOLS_FLOOR,
+		board: "mcnicholsVideo",
+	},
+	mcnichols96: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "mcnichols",
+		homes: nuggetsFrom(1996, 1999),
+		colors: MCNICHOLS,
+		floor: MCNICHOLS_FLOOR,
+		board: "mcnicholsPost",
+	},
 	summit: {
 		v: 1,
 		homeBench: "right",

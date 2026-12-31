@@ -28024,49 +28024,43 @@ export const movedOnto = (
 	const w = m.w;
 	const turn = (a: number, b: number) =>
 		a + (((((b - a + 180) % 360) + 360) % 360) - 180) * w;
-	return {
-		...q,
-		lean: q.lean + (t.lean - q.lean) * w,
-		twist: turn(q.twist, t.twist),
-		tilt: q.tilt + (t.tilt - q.tilt) * w,
-		hipTilt: q.hipTilt * (1 - w),
-		sideBend: q.sideBend * (1 - w),
-		lines: q.lines * (1 - w),
-		pitch: q.pitch * (1 - w),
-		roll: q.roll * (1 - w),
-		moved: {
-			...m,
-			x: st.x,
-			y: st.y,
-			yaw: st.yaw,
-			// (Himself, the ball in his hands: them on it as the game has them,
-			// all the rest of him his own.)
-			...(m.hands
-				? hasHandOn(m)
-					? { was: was ?? ownPoseOf(st) }
-					: {}
-				: { arms: st.dribble !== undefined }),
-			// (His shot just gone: his shooting arm up after it still, the rest of
-			// him on his way - see moves/follow.ts.)
-			...(st.follows && st.follows.holds > (st.arm?.w ?? 0)
-				? {
-						arm: {
-							hand: st.follows.left ? ("L" as const) : ("R" as const),
-							w: st.follows.holds,
-							up: true,
-						},
-					}
-				: st.arm && st.arm.w > 0
-					? {
-							arm: {
-								hand: st.arm.hand,
-								w: st.arm.w,
-								...(st.arm.both ? { both: true } : {}),
-							},
-						}
-					: {}),
-		},
+	const moved: NonNullable<Posed["moved"]> = {
+		...m,
+		x: st.x,
+		y: st.y,
+		yaw: st.yaw,
 	};
+	// (Himself, the ball in his hands: them on it as the game has them,
+	// all the rest of him his own.)
+	if (!m.hands) {
+		moved.arms = st.dribble !== undefined;
+	} else if (hasHandOn(m)) {
+		moved.was = was ?? ownPoseOf(st);
+	}
+	// (His shot just gone: his shooting arm up after it still, the rest of
+	// him on his way - see moves/follow.ts.)
+	if (st.follows && st.follows.holds > (st.arm?.w ?? 0)) {
+		moved.arm = {
+			hand: st.follows.left ? "L" : "R",
+			w: st.follows.holds,
+			up: true,
+		};
+	} else if (st.arm && st.arm.w > 0) {
+		moved.arm = st.arm.both
+			? { hand: st.arm.hand, w: st.arm.w, both: true }
+			: { hand: st.arm.hand, w: st.arm.w };
+	}
+	const out: Posed = { ...q };
+	out.lean = q.lean + (t.lean - q.lean) * w;
+	out.twist = turn(q.twist, t.twist);
+	out.tilt = q.tilt + (t.tilt - q.tilt) * w;
+	out.hipTilt = q.hipTilt * (1 - w);
+	out.sideBend = q.sideBend * (1 - w);
+	out.lines = q.lines * (1 - w);
+	out.pitch = q.pitch * (1 - w);
+	out.roll = q.roll * (1 - w);
+	out.moved = moved;
+	return out;
 };
 // How far his chest comes up and back with a breath in (degrees).
 const BREATH_LEAN = 0.6;
@@ -32534,9 +32528,10 @@ export const cameraCuts = (tl: CourtTimeline): number[] => {
 	return out;
 };
 
+const itself = (c: number): number => c;
 // The last moment the picture cut, at or before t.
 export const lastCut = (tl: CourtTimeline, t: number): number => {
 	const cuts = cameraCuts(tl);
-	const i = lastIndex(cuts, t, (c) => c);
+	const i = lastIndex(cuts, t, itself);
 	return i >= 0 ? cuts[i]! : -Infinity;
 };

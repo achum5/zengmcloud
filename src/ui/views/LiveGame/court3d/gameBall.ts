@@ -421,6 +421,20 @@ const realPrint = async (url: string): Promise<PrintLevel[] | null> => {
 	return levelsOf(cv, false);
 };
 
+// (The game's own: once.)
+const printsOwn = (): PrintLevel[] | null => {
+	let own = prints.get("");
+	if (own === undefined) {
+		own = ownPrint();
+		prints.set("", own);
+	}
+	return own;
+};
+// (And ahead of the first ball drawn - see courtReady.ts.)
+export const printAhead = () => {
+	printsOwn();
+};
+
 // THE PRINT ON THE BALL NOW (see setBallSeason). A real ball's picture is
 // fetched the first time it is asked for - none shown till it is in; the
 // game's own if it can't be had.
@@ -431,18 +445,17 @@ export const printLevels = (): PrintLevel[] | null => {
 		return had;
 	}
 	if (key === "" || typeof fetch === "undefined") {
-		const own = prints.get("") ?? ownPrint();
-		prints.set("", own);
+		const own = printsOwn();
 		prints.set(key, own);
 		return own;
 	}
 	prints.set(key, null);
 	realPrint(key)
 		.then((levels) => {
-			prints.set(key, levels ?? prints.get("") ?? ownPrint());
+			prints.set(key, levels ?? printsOwn());
 		})
 		.catch(() => {
-			prints.set(key, ownPrint());
+			prints.set(key, printsOwn());
 		});
 	return null;
 };

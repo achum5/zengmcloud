@@ -40,16 +40,13 @@ const SHIN = 1.4794;
 
 // Which way he faces: square to his hips, and a bit to his shoulders.
 export const facingOf = (X: ArrayLike<number>, at: number): number => {
-	const way = (a: number, b: number) => {
-		const x = X[at + a * 3]! - X[at + b * 3]!;
-		const y = X[at + a * 3 + 1]! - X[at + b * 3 + 1]!;
-		const z = X[at + a * 3 + 2]! - X[at + b * 3 + 2]!;
-		const n = Math.max(1e-6, Math.sqrt(x * x + y * y));
-		return [x / n, y / n, z] as const;
-	};
-	const h = way(6, 7);
-	const s = way(0, 1);
-	return Math.atan2(-(h[0] + 0.6 * s[0]), h[1] + 0.6 * s[1]);
+	const hx = X[at + 18]! - X[at + 21]!;
+	const hy = X[at + 19]! - X[at + 22]!;
+	const h = Math.max(1e-6, Math.sqrt(hx * hx + hy * hy));
+	const sx = X[at]! - X[at + 3]!;
+	const sy = X[at + 1]! - X[at + 4]!;
+	const s = Math.max(1e-6, Math.sqrt(sx * sx + sy * sy));
+	return Math.atan2(-(hx / h + 0.6 * (sx / s)), hy / h + 0.6 * (sy / s));
 };
 
 // Every bone as long as it is, the way it goes - the frame at `at`.
@@ -58,18 +55,25 @@ export const toLength = (X: Float64Array, at: number): void => {
 	for (let i = 0; i < N3; i++) {
 		OLD[i] = X[at + i]!;
 	}
-	const mid = [0, 1, 2].map((c) => (OLD[18 + c]! + OLD[21 + c]!) / 2);
-	for (const [a, b, l] of BONES) {
-		const from = (c: number) => (b < 0 ? mid[c]! : OLD[b * 3 + c]!);
-		const x = OLD[a * 3]! - from(0);
-		const y = OLD[a * 3 + 1]! - from(1);
-		const z = OLD[a * 3 + 2]! - from(2);
-		const k = l / Math.max(1e-6, Math.sqrt(x * x + y * y + z * z));
-		const o = at + a * 3;
-		const p = at + b * 3;
-		X[o] = (b < 0 ? mid[0]! : X[p]!) + x * k;
-		X[o + 1] = (b < 0 ? mid[1]! : X[p + 1]!) + y * k;
-		X[o + 2] = (b < 0 ? mid[2]! : X[p + 2]!) + z * k;
+	// (Between his hips: some hang from there. Nothing made for any of it: gone
+	// through for every frame of every man there is.)
+	const mx = (OLD[18]! + OLD[21]!) / 2;
+	const my = (OLD[19]! + OLD[22]!) / 2;
+	const mz = (OLD[20]! + OLD[23]!) / 2;
+	for (let i = 0; i < BONES.length; i++) {
+		const bone = BONES[i]!;
+		const a = bone[0] * 3;
+		const b = bone[1] * 3;
+		const mid = b < 0;
+		const x = OLD[a]! - (mid ? mx : OLD[b]!);
+		const y = OLD[a + 1]! - (mid ? my : OLD[b + 1]!);
+		const z = OLD[a + 2]! - (mid ? mz : OLD[b + 2]!);
+		const k = bone[2] / Math.max(1e-6, Math.sqrt(x * x + y * y + z * z));
+		const o = at + a;
+		const p = at + b;
+		X[o] = (mid ? mx : X[p]!) + x * k;
+		X[o + 1] = (mid ? my : X[p + 1]!) + y * k;
+		X[o + 2] = (mid ? mz : X[p + 2]!) + z * k;
 	}
 };
 
@@ -733,6 +737,112 @@ export const goesRound = (
 	}
 };
 
+// AN ARM GOES ROUND HIM, not through him. Men with markers on them never have a forearm
+// nearer the middle of themselves than ROUND_HIM (feet, from the line between his hips and
+// his neck): on its way from behind him to ahead, or with one real man's arms giving over
+// to the next's, his went straight through. That near, it is out where it is already, and
+// the more on its own side the nearer it was to right through the middle. His arm as long
+// as it is, and his fingers with it.
+const ROUND_HIM = 0.4;
+const TRUNK = new Float64Array(6);
+const FROM_HIM = new Float64Array(7);
+// (Where his forearm - its elbow at e, its wrist at w - and TRUNK, its foot and the way up
+// it, are nearest: how far apart; and the point of that on the trunk, the way off it, how
+// far down the forearm.)
+const nearHim = (X: Float64Array, e: number, w: number): number => {
+	const u = TRUNK;
+	let [dd, du, dr, ur, uu] = [0, 0, 0, 0, 0];
+	for (let c = 0; c < 3; c++) {
+		const d = X[w + c]! - X[e + c]!;
+		const r = X[e + c]! - u[c]!;
+		const v = u[3 + c]!;
+		dd += d * d;
+		du += d * v;
+		dr += d * r;
+		ur += v * r;
+		uu += v * v;
+	}
+	const den = dd * uu - du * du;
+	const first =
+		den > 1e-9 ? Math.max(0, Math.min(1, (du * ur - dr * uu) / den)) : 0;
+	const h = Math.max(0, Math.min(1, (du * first + ur) / Math.max(1e-6, uu)));
+	const b = Math.max(0, Math.min(1, (du * h - dr) / Math.max(1e-9, dd)));
+	let near = 0;
+	for (let c = 0; c < 3; c++) {
+		const at = u[c]! + u[3 + c]! * h;
+		const off = X[e + c]! + (X[w + c]! - X[e + c]!) * b - at;
+		FROM_HIM[c] = at;
+		FROM_HIM[3 + c] = off;
+		near += off * off;
+	}
+	FROM_HIM[6] = b;
+	return Math.sqrt(near);
+};
+const apart = (X: Float64Array, p: number, q: number): number =>
+	Math.sqrt(
+		(X[p]! - X[q]!) ** 2 +
+			(X[p + 1]! - X[q + 1]!) ** 2 +
+			(X[p + 2]! - X[q + 2]!) ** 2,
+	);
+// (The point at p as far from the one at q as it is to be, the way it is.)
+const setApart = (X: Float64Array, p: number, q: number, l: number): void => {
+	const k = l / Math.max(1e-6, apart(X, p, q));
+	for (let c = 0; c < 3; c++) {
+		X[p + c] = X[q + c]! + (X[p + c]! - X[q + c]!) * k;
+	}
+};
+export const armsRound = (
+	X: Float64Array,
+	past: number,
+	last: number,
+): void => {
+	const u = TRUNK;
+	const from = FROM_HIM;
+	for (let t = past; t < last; t++) {
+		const f = t * N3;
+		for (let c = 0; c < 3; c++) {
+			u[c] = (X[f + 18 + c]! + X[f + 21 + c]!) / 2;
+			u[3 + c] = X[f + 48 + c]! - u[c]!;
+		}
+		for (let s = 0; s < 2; s++) {
+			const [a, o] = [f + s * 3, f + (1 - s) * 3];
+			const [e, w, g] = [a + 6, a + 12, a + 54];
+			for (let go = 0; go < 4; go++) {
+				const near = nearHim(X, e, w);
+				if (near >= ROUND_HIM - 1e-3) {
+					break;
+				}
+				// (Out to his own side, square to his trunk.)
+				const side = [0, 1, 2].map((c) => X[a + c]! - X[o + c]!);
+				const uu = Math.max(1e-6, u[3]! ** 2 + u[4]! ** 2 + u[5]! ** 2);
+				const on =
+					(side[0]! * u[3]! + side[1]! * u[4]! + side[2]! * u[5]!) / uu;
+				const flat = side.map((x, c) => x - u[3 + c]! * on);
+				const wide = Math.max(1e-3, Math.hypot(...flat));
+				const own = 1 - near / ROUND_HIM;
+				const way = flat.map(
+					(x, c) => from[3 + c]! / ROUND_HIM + (x / wide) * own,
+				);
+				const much = ROUND_HIM / Math.max(1e-3, Math.hypot(...way));
+				const b = from[6]!;
+				const share = b * b + (1 - b) * (1 - b);
+				const [upper, fore] = [apart(X, e, a), apart(X, w, e)];
+				const was = [X[w]!, X[w + 1]!, X[w + 2]!];
+				for (let c = 0; c < 3; c++) {
+					const by = (way[c]! * much - from[3 + c]!) / share;
+					X[e + c] = X[e + c]! + by * (1 - b);
+					X[w + c] = X[w + c]! + by * b;
+				}
+				setApart(X, e, a, upper);
+				setApart(X, w, e, fore);
+				for (let c = 0; c < 3; c++) {
+					X[g + c] = X[g + c]! + X[w + c]! - was[c]!;
+				}
+			}
+		}
+	}
+};
+
 // HIS FEET STAY WHERE THEY COME DOWN. The network says when each is down, and
 // has it stand still but for an inch or so: held where it stands, his leg bent
 // to it - his hips a little lower where it wouldn't reach - and let go over so
@@ -879,15 +989,20 @@ export const feetHeld = (
 ): void => {
 	// (The network's man is a hand shorter in the leg than the one drawn: his bones as
 	// long as they are, his feet are as high over the floor as he had them.)
-	const low = (t: number, toe: number, heel: number) =>
-		Math.min(X[t * N3 + toe * 3 + 2]!, X[t * N3 + heel * 3 + 2]!);
+	const low = (t: number, s: 0 | 1) =>
+		Math.min(
+			X[t * N3 + SIDES[s][3] * 3 + 2]!,
+			X[t * N3 + SIDES[s][4] * 3 + 2]!,
+		);
 	for (let t = past; t < last; t++) {
-		const was = SIDES.map(([, , , toe, heel]) => low(t, toe, heel));
+		const was0 = low(t, 0);
+		const was1 = low(t, 1);
 		toLength(X, t * N3);
-		for (const [s, [, , ank, toe, heel]] of SIDES.entries()) {
-			const up = was[s]! - low(t, toe, heel);
-			for (const p of [ank, toe, heel]) {
-				X[t * N3 + p * 3 + 2] = X[t * N3 + p * 3 + 2]! + up;
+		for (let s: 0 | 1 = 0; s < 2; s++) {
+			const up = (s === 0 ? was0 : was1) - low(t, s as 0 | 1);
+			for (let p = 2; p < 5; p++) {
+				const z = t * N3 + SIDES[s]![p]! * 3 + 2;
+				X[z] = X[z]! + up;
 			}
 		}
 	}

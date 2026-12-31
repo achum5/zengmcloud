@@ -21,7 +21,11 @@ import type { SyncNotification } from "../notifications.ts";
 import { SyncEngineV2 } from "./engine.ts";
 import { outbox } from "../outbox.ts";
 import { beginEdit, beginQueueing, landBetweenEdits } from "../editTurns.ts";
-import { readAppliedVersion, readReplayThrough } from "./applyVersion.ts";
+import {
+	layWaiting,
+	readAppliedVersion,
+	readReplayThrough,
+} from "./applyVersion.ts";
 import { APPLIED_VERSION_KEY, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { resetStepHoldForTests } from "./stepHold.ts";
 import { league } from "../../index.ts";
@@ -3481,6 +3485,55 @@ describe("SyncEngineV2", () => {
 		}
 	});
 
+	// Closed or reloaded in the middle of a sim, the device in charge came back
+	// and left its own mark standing: "the league is simming" for ten minutes.
+	test("a busy mark this device left behind is cleared when it's back", async () => {
+		const mark = {
+			holderId: "A",
+			holderName: "Alex",
+			busyUntil: Date.now() + 60_000,
+		};
+		const open = async (clientId: string, before: (e: any) => void) => {
+			const room = new Room();
+			initRoom(room);
+			room.setAuthority(mark);
+			const transport = new V2Transport(clientId, room);
+			const marks: number[] = [];
+			transport.publishBusy = async (until: number) => {
+				marks.push(until);
+				room.setAuthority({ ...mark, busyUntil: until });
+			};
+			const engine = new SyncEngineV2(transport);
+			before(engine);
+			engine.start();
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			return { engine, marks };
+		};
+		(idb as any).league = makeLeagueDb({ players: [] });
+
+		const back = await open("A", () => {});
+		assert.deepEqual(back.marks, [0]);
+		// The one it makes for its next sim stands.
+		back.engine.beginAdvance();
+		await back.engine.holdRoomBusy();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		assert.lengthOf(back.marks, 2);
+		assert.isAbove(back.marks[1]!, Date.now());
+		back.engine.stop();
+
+		// Somebody else's, not.
+		const mate = await open("B", () => {});
+		assert.deepEqual(mate.marks, []);
+		mate.engine.stop();
+
+		// Nor while what it simmed waits to go up.
+		const waits = await open("A", (engine) => {
+			engine.pendingUploadCount = async () => 1;
+		});
+		assert.deepEqual(waits.marks, []);
+		waits.engine.stop();
+	});
+
 	// The sync page's activity list and the debug capture both read
 	// fetchRecentLog, which returned [] on v2 - so the one screen a person
 	// checks to see whether anything is reaching their device showed nothing.
@@ -4853,6 +4906,97 @@ describe("SyncEngineV2", () => {
 				"the held step never happened here",
 			);
 			engine.stop();
+		});
+
+		// A GM's price change was still waiting when the app was closed. He opens it
+		// again in the middle of a sim, which holds everything back, and retires a
+		// number; then the sim ends. The price change used to be put back over his
+		// team whole, as the team was before the number: gone from his own league,
+		// though everybody else got it.
+		const team = (more: object) => ({
+			tid: 2,
+			budget: { ticketPrice: 40 },
+			numbers: [] as string[],
+			pop: 1,
+			...more,
+		});
+		const teamPut = (value: object, field: string) =>
+			({
+				store: "teams",
+				id: 2,
+				type: "put",
+				value,
+				paths: [[field]],
+			}) as any;
+
+		test("what an earlier start left queued goes under what this one did since", async () => {
+			const room = new Room();
+			initRoom(room);
+			const busy = { holderId: "S", holderName: "Sam" };
+			room.setAuthority({ ...busy, busyUntil: Date.now() + 60_000 } as any);
+			const code = `UNDER-${Math.random()}`;
+			await outbox.addAll(code, [
+				{
+					id: "price",
+					authorId: "A",
+					action: "main.updateBudget",
+					changeset: changesetOf(
+						teamPut(team({ budget: { ticketPrice: 99 } }), "budget"),
+					),
+					queuedBy: "earlier-run",
+				},
+			]);
+			// (Closed before the price change was saved.)
+			(idb as any).league = makeLeagueDb({
+				teams: [team({})],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const here = async () => (await (idb as any).league.getAll("teams"))[0];
+			const engine = new SyncEngineV2(new V2Transport("A", room), { code });
+			// Made before the queue was looked at once.
+			const retired = team({ numbers: ["23"] });
+			const transaction = (idb as any).league.transaction("teams");
+			transaction.objectStore("teams").put(retired);
+			await transaction.done;
+			engine.start();
+			await engine.onLocalChangeset(
+				changesetOf(teamPut(retired, "numbers")),
+				"main.updateRetiredJerseyNumbers",
+			);
+			assert.deepEqual(
+				await here(),
+				team({ budget: { ticketPrice: 99 }, numbers: ["23"] }),
+				"both of his changes are here while the sim goes on",
+			);
+			assert.strictEqual(room.state!.version, 0);
+
+			room.setAuthority({ ...busy, busyUntil: 0 });
+			assert.ok(await engine.drainOutbox());
+			assert.strictEqual(room.state!.version, 2);
+			assert.deepEqual(
+				await here(),
+				team({ budget: { ticketPrice: 99 }, numbers: ["23"] }),
+			);
+			engine.stop();
+		});
+
+		test("a waiting edit is laid on a checkpoint field by field, as everybody else gets it", async () => {
+			(idb as any).league = makeLeagueDb({
+				// The room's copy: the team has grown since the edit was made.
+				teams: [team({ pop: 5 })],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			await layWaiting({
+				id: "price",
+				authorId: "A",
+				action: "main.updateBudget",
+				changeset: changesetOf(
+					teamPut(team({ budget: { ticketPrice: 99 } }), "budget"),
+				),
+			});
+			assert.deepEqual(await (idb as any).league.getAll("teams"), [
+				team({ budget: { ticketPrice: 99 }, pop: 5 }),
+			]);
 		});
 
 		test("a version of ours met on the way through the room comes off the queue", async () => {

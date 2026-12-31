@@ -24376,6 +24376,223 @@ ARENAS["richfield"] = {
 }
 
 
+# McNICHOLS SPORTS ARENA, Denver (1975, torn down 2000): the Nuggets' home from their
+# last season in the ABA to the spring of 1999. Measured (2026-12-31) off a film walk
+# through the empty hall of November 1999 and stills of games of 1978, 1985, 1990 and
+# 1994, their cameras solved from the court's lines and the aisles together
+# (arenas/mcnichols/measure): the lower ring and the deck's front within two or three
+# feet, the upper one's top and the roof within six.
+#   One ring round the hall behind a wall as high as a man, 19 rows, the first twelve one
+# color, the last seven another, 28 sections; suites behind the last row, one to a
+# section, dark ways out between them at the aisles. The upper level's white front runs
+# on all round over those, the boards and lit signs along it; behind it 17 steeper rows,
+# a way in cut into the first of them in every section. Before the ring, along the
+# sides, rows on the floor up to its wall; behind the baskets chairs. In the four
+# corners a way in off the floor, red walls, a lit sign over it. A flat roof on a frame
+# of steel pipes in squares, floods in clusters along both sides.
+#   In the plan's own feet: from the middle of the floor, d past the rink's edge.
+_MCN_LOW = {"front": 40.0, "rows": 19, "rd": 2.53, "z0": 7.0, "rise": (1.04, 0.0)}
+_MCN_UP = {"front": 91.6, "rows": 17, "rd": 2.6, "z0": 36.6, "rise": (1.62, 0.0)}
+_MCN_FRONT = 88.2  # the upper level's front
+_MCN_FACE = (32.3, 36.3)
+_MCN_WALK = 35.0
+_MCN_BACK = 139.4
+# The aisles, on up between the suites: 28.
+_MCN_LINE = [(40.0, C(78.6)), (64.0, C(82.3)), (90.0, C(84.3))]
+_MCN_AISLES = [S(16.4), S(49.1), _MCN_LINE, C(71.5), C(47.5), C(22.7), E(15.5)]
+_MCN_TOPS = [S(16.4), S(49.1), C(84.2), C(71.5), C(47.5), C(22.7), E(15.5)]
+_MCN_WAYS = [S(0.0), S(32.7), S(63.5), C(84.5), C(69.5), C(54.0), C(39.0), C(24.0), C(9.0), E(0.0)]
+_MCN_GATE = C(59.0)
+_MCN_LAMPS_X = (19.0, 27.5, 36.0, 44.5, 53.0)
+
+
+def _mcn_decks():
+    seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.7, "kind": "lower", "handrails": False, "rail": 0.0, "aisleW": 3.6}
+    way = {"stairs": (), "side": 0, "exit": False}
+    low, up = _MCN_LOW, _MCN_UP
+    return [
+        # The rows on the floor along the sides, up to the ring's wall.
+        {
+            "span": ("side", S(60.0)), "front": 18.6, "rows": 8, "rd": 2.66, "z0": 1.2, "rise": (0.76, 0.0), **seats, "wall": "leather", "lip": 0.0,
+            "aisles": [S(16.4), S(49.1)],
+        },
+        {
+            "span": ("ring",), **low, **seats, "kinds": [(("ring",), 12, 18, "third"), (("end", E(13.6)), 13, 18, "none")], "wall": "leather", "foot": 0.0, "lip": 0.0, "rail": 2.9, "unrailed": [("side", S(60.0))],
+            "aisles": _MCN_AISLES,
+            "ways": [{**way, "at": [_MCN_GATE], "w": 9.0, "rows": (0, 4), "foot": 0.0, "door": 9.0, "sign": 1.8, "lip": 0.3, "h0": 1.6, "h1": 0.8, "deep": 12.0, "accent": "trim", "outMat": "trim", "wayMat": "trim", "signMat": "trim", "endMat": "tunnelWall", "exit": True}],
+        },
+        {
+            "span": ("ring",), **up, **seats, "kind": "upper", "wall": None,
+            "kinds": [(("side", S(72.0), "far"), 7, 16, "fifth")],
+            "aisles": [S(16.4), S(48.5), S(73.0), C(77.0), C(62.0), C(46.5), C(31.5), C(16.5), E(13.5)],
+            # (The press's rooms stand behind the middle sections along the sides.)
+            "short": [(("side", S(28.0)), 12)],
+            "ways": [{**way, "at": _MCN_WAYS, "w": 7.6, "rows": (0, 5), "foot": _MCN_WALK, "door": 7.6, "sign": 1.6, "lip": 0.0, "h0": 0.6, "h1": 0.9, "deep": 7.0, "accent": "concreteL", "outMat": "concreteL", "wayMat": "concreteL", "signMat": "concreteL", "endMat": "tunnelWall"}],
+        },
+    ]
+
+
+def _mcn_strips():
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": 24.0, **kw})  # noqa: E731
+    at = lambda st, D, half: ("at", (*st, D) if st[0] != "E" else st, half)  # noqa: E731
+    low, up = _MCN_LOW, _MCN_UP
+    # Behind the last lower row: the suites' low white fronts, at each aisle a way out
+    # between two of them, dark, its floor on back.
+    back, z = low["front"] + low["rows"] * low["rd"], low["z0"] + low["rise"][0] * (low["rows"] - 1)
+    doors = [at(st, back, 3.1) for st in _MCN_TOPS]
+    put("cream", [(back + 0.3, z), (back + 0.3, 30.5), (back + 0.7, 30.5), (back + 0.7, 28.4)], gaps=doors, ends="cream", endPts=[(back + 0.3, z), (back + 0.3, 30.5), (back + 11.0, 30.5), (back + 11.0, z)])
+    put("slab", [(back, z), (back + 0.3, z)], gaps=doors)
+    for g in doors:
+        put("slab", [(back, z), (98.0, z)], g)
+        put("tunnelWall", [(98.0, z), (98.0, 32.3)], g)
+    # The upper level's front, its underside, its rail; the walk behind it.
+    f, (z0, z1) = _MCN_FRONT, _MCN_FACE
+    put("plaster", [(back + 0.9, z0 + 0.02), (f, z0)])
+    for g in doors:
+        put("plaster", [(98.0, z0 + 0.3), (back + 0.9, z0 + 0.02)], g)
+    put("cream", [(f, z0), (f, z1), (f + 0.5, z1), (f + 0.5, _MCN_WALK)])
+    put("cream", [(f + 0.2, z1), (f + 0.4, z1)], rail=2.2)
+    put("slab", [(f + 0.5, _MCN_WALK), (up["front"], _MCN_WALK)])
+    ways = [at(st, up["front"], 3.8) for st in _MCN_WAYS]
+    put("concreteL", [(up["front"], _MCN_WALK), (up["front"], up["z0"])], gaps=ways)
+    # Behind the last row a dark wall up to the roof.
+    z = up["z0"] + up["rise"][0] * (up["rows"] - 1)
+    put("slab", [(up["front"] + up["rows"] * up["rd"], z), (_MCN_BACK, z)])
+    put("tunnelWall", [(_MCN_BACK, z), (_MCN_BACK, 76.0), (_MCN_BACK, 86.0)])
+    return out
+
+
+def _mcn_rooms():
+    back = _MCN_LOW["front"] + _MCN_LOW["rows"] * _MCN_LOW["rd"]
+    doors = [("at", (*st, back) if st[0] != "E" else st, 3.1) for st in _MCN_TOPS]
+    return [{"span": ("ring",), "D": (back + 0.8, back + 11.0), "z": (28.4, 32.4), "every": 14.8, "gaps": doors, "rows": 1, "step": 0.0, "kind": "fourth", "mats": ("suiteWall", "suiteWall", "cream"), "postW": 0.5, "lights": 1, "lit": 0.3, "counter": False}]
+
+
+def _mcn_panels():
+    out = []
+    # The press's rooms along the top of either side: a red front, dark panes in a pale
+    # frame over it, a flat roof.
+    D0, D1 = _MCN_UP["front"] + 12 * _MCN_UP["rd"] + 0.2, _MCN_BACK
+    z0 = _MCN_UP["z0"] + 11 * _MCN_UP["rise"][0]
+    for s in (-1, 1):
+        q = lambda x, d, z: (47.0 + x, 25.0 + s * (25.0 + d), z)  # noqa: E731, B023
+        for i in range(3):
+            a, b = -28.0 + 56.0 * i / 3, -28.0 + 56.0 * (i + 1) / 3
+            for mat, y, u, v in (("trim", 0.0, z0, 58.4), ("tunnelWall", 0.4, 58.4, 62.4), ("cream", 0.0, 62.4, 63.6)):
+                out.append({"mat": mat, "pts": [q(a, D0 + y, u), q(b, D0 + y, u), q(b, D0 + y, v), q(a, D0 + y, v)], "out": (0, -s, 0)})
+            for v, up in ((58.4, 1), (62.4, -1)):
+                out.append({"mat": "cream", "pts": [q(a, D0, v), q(b, D0, v), q(b, D0 + 0.4, v), q(a, D0 + 0.4, v)], "out": (0, 0, up)})
+            out.append({"mat": "slab", "pts": [q(a, D0, 63.6), q(b, D0, 63.6), q(b, D1, 63.6), q(a, D1, 63.6)], "out": (0, 0, 1)})
+        for i in range(8):
+            x = -27.8 + 55.6 * i / 7
+            out.append({"mat": "cream", "pts": [q(x - 0.2, D0, 58.4), q(x + 0.2, D0, 58.4), q(x + 0.2, D0, 62.4), q(x - 0.2, D0, 62.4)], "out": (0, -s, 0)})
+        for x in (-28.0, 28.0):
+            out.append({"mat": "trim", "pts": [q(x, D0, z0), q(x, D1, z0), q(x, D1, 63.6), q(x, D0, 63.6)], "out": (x, 0, 0)})
+    return out
+
+
+def _mcn_beams():
+    # The roof's frame: pipes in squares of 45 feet, two bars from corner to corner of the
+    # hall's, a post up from every crossing (from center court).
+    x1, y1, r = (v for v in _msa_box(_MCN_BACK))
+    z, top, w = 68.0, 83.4, 0.8
+    across = lambda x: y1 if abs(x) <= x1 - r else y1 - r + math.sqrt(max(0.0, r * r - (abs(x) - x1 + r) ** 2))  # noqa: E731
+    along = lambda y: x1 if abs(y) <= y1 - r else x1 - r + math.sqrt(max(0.0, r * r - (abs(y) - y1 + r) ** 2))  # noqa: E731
+    xs = [s * v for v in (22.5, 67.5, 112.5, 157.5, 202.5) for s in (-1, 1)]
+    ys = [s * v for v in (22.5, 67.5, 112.5) for s in (-1, 1)]
+    out = [((x, -across(x), z), (x, across(x), z), w, w) for x in xs]
+    out += [((-along(y), y, z), (along(y), y, z), w, w) for y in ys]
+    out += [((x, y, z), (x, y, top), 0.9, 0.9) for x in xs for y in ys if abs(x) < along(y) - 6.0]
+    for x0 in (-157.5, -67.5, 22.5):
+        out += [((x0, -112.5, z + 0.1), (x0 + 135.0, 22.5, z + 0.1), 0.6, 0.6), ((-x0, 112.5, z + 0.1), (-x0 - 135.0, -22.5, z + 0.1), 0.6, 0.6)]
+    # What the lamps over either half of the floor hang on.
+    out += [((s * x, -14.5, 60.5), (s * x, 14.5, 60.5), 0.35, 0.35) for x in _MCN_LAMPS_X for s in (-1, 1)]
+    out += [((s * x, y, 60.5), (s * x, y, z), 0.25, 0.25) for x in (_MCN_LAMPS_X[0], _MCN_LAMPS_X[-1]) for s in (-1, 1) for y in (-14.5, 14.5)]
+    return out
+
+
+def _mcn_blocks():
+    # The seats on the floor: two rows behind the press table, three along the near side
+    # (a bare walk behind them, before the rows there); behind each basket twelve of them
+    # on low steps, their corners cut off as the rink's.
+    row = {"kind": "fourth", "seatW": 1.7, "stepMat": "slab", "mats": ("riser", "black"), "foot": 0.0, "aisleW": 3.6}
+    out = [
+        {**row, "at": (47.0, -11.8), "face": 90.0, "w": 118.0, "rows": 2, "pitch": 2.7, "z0": 0.0, "rise": 0.0, "aisles": (-32.7, 32.7)},
+        *({**row, "at": (47.0 + s * 33.0, 55.8), "face": 270.0, "w": 58.0, "rows": 3, "pitch": 2.65, "z0": 0.0, "rise": 0.0, "aisles": ()} for s in (-1, 1)),
+    ]
+    for s in (-1, 1):
+        ends = []
+        for r in range(13):
+            x = 60.5 + 2.75 * r
+            y = 36.0 if x < 74.0 else min(36.0, 13.0 + math.sqrt(max(0.0, 23.0**2 - (x - 74.0) ** 2)))
+            ends.append((2.75 * r, -y, y))
+        out.append({**row, "at": (47.0 + s * 60.5, 25.0), "face": 180.0 if s > 0 else 0.0, "w": 72.0, "ends": ends, "rows": 12, "pitch": 2.75, "z0": 0.3, "rise": 0.2, "aisles": (-14.0, 14.0)})
+    return out
+
+
+ARENAS["mcnichols"] = {
+    "SIDE_BACK": _MSA_IN,
+    "END_BACK": 53.0,
+    "RC": _MSA_RC,
+    "SEAT_W": 1.7,
+    "WALL": "plain",
+    "SEAT": "#c4541c",
+    "SEAT_THIRD": "#c9902a",
+    "SEAT_UPPER": "#2b3040",
+    "SEAT_FOURTH": "#c4541c",
+    "SEAT_FIFTH": "#2b3040",
+    "TRIM": "#8c1d22",
+    "LEATHER": "#4a2320",
+    "CREAM": "#d9d6cc",
+    "PLASTER": "#a09c92",
+    "SUITE_WALL": "#6e675c",
+    "TREAD": "#6b6762",
+    "RISER": "#57534e",
+    "SLAB": "#7f7c76",
+    "STEPS": "#66625c",
+    "TUNNEL_WALL": "#262527",
+    "STEEL": "#77787a",
+    "CEIL": "#29282a",
+    "SUITE_POWER": 6.0,
+    "GLOW_WHITE": 8.0,
+    "HOUSE": 0.12,
+    "ROOF": "grid",
+    "ROOF_Z": 84.0,
+    "CATWALK_Z": 65.0,
+    "GRID": {
+        "x": (), "y": (), "beams": _mcn_beams(), "out": (_msa_box(_MCN_BACK)[0], _msa_box(_MCN_BACK)[1]),
+        "plan": [_msa_at(S(0.0), _MCN_BACK)[:2], *(_msa_at(C(float(v)), _MCN_BACK)[:2] for v in range(90, -1, -9)), _msa_at(E(0.0), _MCN_BACK)[:2]],
+        "foot": 68.0, "top": 82.0, "chord": (0.8, 0.8), "web": (0.7, 0.7), "webMat": "steel", "purlins": (11.0, 0.4, 0.8, 83.0), "piece": 45.0,
+        "floods": {"at": [(34.0, 70.0, 64.5, 9, 2.1), (101.0, 70.0, 64.5, 9, 2.1)], "size": (0.8, 0.7), "power": 0.6},
+        "glow": (56.0, 230.0, 220.0, 0.8),
+        "lamps": [(x, y) for x in _MCN_LAMPS_X for y in (0.0, 6.75, 13.5)], "lampZ": 58.5,
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "slab",
+    "FLOOR_OUT": 70.0,
+    "FLOOR_SAG": 4.0,
+    # (Over the left end's rows, off a still of 1994.)
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 - 122.0,
+    "BANNERS_END_Z": 65.5,
+    "BANNERS_NEXT": 47.0 - 122.0,
+    "BANNERS_LONG": 80.0,
+    "DECKS": {
+        "at": {"ribbon": _MCN_FRONT, "ribbons": [_MCN_FACE, _MCN_FACE], "upper": (_MCN_UP["front"], _MCN_UP["z0"]), "top": (_MCN_BACK, 64.0)},
+        "bends": True,
+        "aisleW": 3.6,
+        "stepLights": False,
+        "railMat": "alum",
+        "decks": _mcn_decks(),
+        "strips": _mcn_strips(),
+        "rooms": _mcn_rooms(),
+        "panels": _mcn_panels(),
+        "blocks": _mcn_blocks(),
+    },
+}
+
+
 # THE CAPITAL CENTRE, Landover (December 1973; USAir Arena and US Airways Arena at the
 # end): the Bullets' home from their first season by Washington to the fall of 1997.
 # Measured (2026-12-31) off its seating chart, drawn to scale, a photo of the empty hall,

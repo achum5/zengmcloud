@@ -83,7 +83,11 @@ export const workCanvas = (w = 300, h = 150): PicCanvas =>
 // What it is painted with (in plain memory, if it is to be read back often:
 // `willReadFrequently`).
 type PenHow = { willReadFrequently?: boolean };
-export const pen2d = (c: PicCanvas, settings?: PenHow): PicPen | null => {
+let allRead: PenHow | undefined;
+export const pen2d = (
+	c: PicCanvas,
+	settings: PenHow | undefined = allRead,
+): PicPen | null => {
 	// (Each kind's own "2d" - said as one, as the two can't be asked as one.)
 	const pen = (c as HTMLCanvasElement).getContext(
 		"2d",
@@ -94,6 +98,16 @@ export const pen2d = (c: PicCanvas, settings?: PenHow): PicPen | null => {
 		holdSize("canvases", c, canvasBytes);
 	}
 	return pen;
+};
+
+// EVERY PICTURE PAINTED HERE READ BACK, from now on: a court whose card is on
+// another thread sends each as its pixels (see far/farCard.ts). Chrome paints a
+// canvas on the graphics card unless told so, and each read back waits on all
+// the card has to do. (Safari is left to paint them as it does.)
+export const allReadBack = () => {
+	if (typeof navigator !== "undefined" && "userAgentData" in navigator) {
+		allRead = { willReadFrequently: true };
+	}
 };
 
 // WHETHER A CANVAS OF THIS KIND EDGES A CLIP SMOOTH, as a page canvas does
