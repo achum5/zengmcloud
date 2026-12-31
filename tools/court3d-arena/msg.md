@@ -1,6 +1,6 @@
 # Queens at Madison Square Garden, 2026–27
 
-Playable shared venue, visual verification open. Resume here before a new build.
+Playable shared venue. Still-photo checks below. Video verification remains open.
 
 [St. John's ticket release](https://redstormsports.com/news/2026/11/5/mens-basketball-big-east-single-game-tickets-on-sale-now)
 identifies all ten Big East home games. [MSG's DePaul listing](https://msg.com/events-tickets/st-johns-red-storm-mens-basketball-depaul-blue-demons-mens-basketball-madison-square-garden-december-2026/3B006530DFD9A7FE)
@@ -175,8 +175,21 @@ In the November 15 Syracuse baseline photo above (Monroe dunk), at
 They illuminate the wood between dark ribs, inside a dotted white ring.
 Model this as additive spill on the existing FAN woodLight surface.
 The 48 divisions and 104 ft joint are from the New York Blender model.
-A peak 5 ft inward, falloff, intensity and repeating the visible pattern
-around the hidden side are visual approximations. No fixture locations
-or measured photometry inferred. Keep the shared pro lightmap intact.
-Only the 2027 St. John's home configuration enables this shader pass.
-Video timing and whether colors change during play remain unresolved.
+In the 750 px wide November 15 Getty view of the Moesch layup,
+the five white points in the upper right bay are near x=675, 682,
+690, 698 and 706 px. The Monroe photo shows the same pattern at
+the next rib. The red spots touch the inner row of dark battens,
+with a long unlit panel between them and the dotted ring. This rules
+out placing red immediately beside white as in the earlier model.
+
+Use a red peak at 80 ft just beyond the 75 ft joint and place the
+white row at 105 ft beside the 104 ft joint. The modeled pitch there
+is 2π × 105 / (48 × 5) ≈ 2.75 ft. These are model coordinates,
+not survey measurements. Full circumference repetition, attenuation
+of the wood under game lighting, beam width and brightness are estimates.
+Filter the white points by projected pixel footprint so distant views
+retain the ring. The actual floodlight boxes remain at 115–130 ft in
+the shared Blender bake. Only the 2027 St. John's home configuration
+enables the light treatment. Neither linked video returned playable
+frames on retry. Lighting transitions, small signage and exact mounts
+remain unverified.

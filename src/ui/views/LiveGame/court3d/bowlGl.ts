@@ -456,11 +456,19 @@ void main() {
 		return;
 	}
 	c = uAlbedo[vMat] * lit + uEmit[vMat];
-	// FAN in arenas.py. Soft red spill on wood just inside the outer joint.
+	// FAN in arenas.py. The red wash starts at the middle battens.
+	float roofPixel = max(length(dFdx(vRoof.xy)), length(dFdy(vRoof.xy)));
 	if (uGardenRed && vMat == ${BOWL_MATERIALS.indexOf("woodLight")} && vRoof.z > 70.0) {
 		float radius = length(vRoof.xy);
 		float panel = fract(atan(vRoof.y, vRoof.x) * (48.0 / 6.2831853));
-		vec2 d = vec2((radius - 99.0) / 5.0, (panel - 0.5) * 4.0);
+		// Five white points per bay along the outer joint. Filter in feet
+		// using the continuous position, avoiding seams at panel edges.
+		float width = 0.12 + roofPixel * roofPixel;
+		vec2 lamp = vec2(radius - 105.0, (fract(5.0 * panel) - 0.5) * 2.75);
+		float light = exp(-dot(lamp, lamp) / width) / width;
+		vec2 d = vec2((radius - 80.0) / 5.0, (panel - 0.5) * 4.0);
+		c *= vec3(0.42, 0.36, 0.42);
+		c += vec3(0.9, 0.96, 1.0) * light;
 		c += vec3(0.42, 0.006, 0.012) * exp(-dot(d, d));
 	}
 	if (uClear == 1) {
