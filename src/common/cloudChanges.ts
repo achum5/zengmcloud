@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2514,
+		n: 2515,
 		date: "2026-12-31",
 		text: "3D games at McNichols Sports Arena, the Nuggets' home from 1975 to 1999, are now played in the real building: its orange and gold seats (burgundy in its last seasons), the dark upper deck all the way round, the pipe roof with its hanging lamps, and the scoreboards on the upper deck at both ends, with colored lamps in the early years and a video screen from 1986 on.",
+	},
+	{
+		n: 2514,
+		date: "2026-12-31",
+		text: "In 3D, players' arms are livelier. Their hands swing with their steps when they run sideways or backwards too, not only straight ahead, and their arms stay straighter when setting a screen, getting by one or boxing out. An arm now swings around the body instead of through it, and steady runners push off a little straighter. Only how it looks changed, not results.",
 	},
 	{
 		n: 2513,
