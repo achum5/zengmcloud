@@ -14,6 +14,7 @@ import { realClassYears } from "../collegeLevel/realDraft.ts";
 import { collegeLevelPlayers } from "../collegeLevel/players.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, logEvent } from "../../util/index.ts";
+import type { Player } from "../../../common/types.ts";
 
 const genPlayers = async (
 	draftYear: number,
@@ -104,6 +105,7 @@ const genPlayers = async (
 		await player.addRelatives(p);
 
 		await player.updateValues(p);
+		await idb.cache.players.put(p as Player);
 	}
 
 	// Easter eggs!
