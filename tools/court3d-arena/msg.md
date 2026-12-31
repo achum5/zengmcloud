@@ -38,3 +38,19 @@ blue paint and red accents on the radial ceiling. Use the existing
 New York trim blue as an approximation for the lane on the default
 court. Custom floor paint still wins. The Gavin Doty dribbling view
 shows only part of the center mark. No complete overhead view verified.
+
+## Center court
+
+The [Nov 15 Syracuse game](https://redstormsports.com/sports/mens-basketball/schedule/2026-27)
+has a useful low end-on view in Getty Images, Syracuse v St. John's,
+Quinn Ellis dribbling against Ryan Moesch. The floor shows white keylines
+around red letters on a dark field. The shorts show the interlock.
+The [Feb 6 2026 front view](https://aviewfrommyseat.com/medium/manny2143-20260206193026-35.jpg)
+is from the prior season. Use it only for the estimated silhouette and
+relative scale. The dark oval projects to about 245 pixels across in the
+600-pixel image. The model uses a 23 ft disk under a 25 ft lettering frame,
+both visual estimates. This is a hand redraw, not a measured stencil.
+Only the real display name receives the fallback mark. Queens, custom
+courts and supplied logos keep their identities. No verified same-season
+overhead or readable complete banner sequence. The DePaul highlight
+player remained unavailable. Do not infer current sponsors from February.

@@ -1,3 +1,4 @@
+import { gardenMark } from "./gardenCourt.ts";
 import { msgStudents } from "./msgStudents.ts";
 import { expect, test } from "vitest";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
@@ -93,4 +94,12 @@ test("the shared bake supplies the college end banks, board and seat cameras", a
 			sitsUp(bowl, (h) => seatStand(bowl, i, 1, h).seat!.seat.eye),
 		).toBeDefined();
 	}
+});
+
+test("the Garden mark follows the real school name only", () => {
+	expect(gardenMark("St. John's")).toBe(true);
+	expect(gardenMark("St. John’s")).toBe(true);
+	expect(gardenMark("Queens")).toBe(false);
+	expect(gardenMark("New York")).toBe(false);
+	expect(gardenMark()).toBe(false);
 });

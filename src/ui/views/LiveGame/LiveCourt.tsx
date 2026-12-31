@@ -1,3 +1,4 @@
+import { gardenMark, gardenLetters } from "./court3d/gardenCourt.ts";
 import { FiservFloor } from "./court3d/FiservFloor.tsx";
 import { BarnFloor } from "./court3d/BarnFloor.tsx";
 import { barnCourt, barnFloorArt, barnMark } from "./court3d/barnCourt.ts";
@@ -1864,6 +1865,7 @@ const LiveCourt = ({
 	// (A floor picture has its own center court: outside the finals the team
 	// logo goes on it only if asked for.)
 	const capital = !!capitalVenue && schoolSideSid(home) !== undefined && !home?.court;
+	const johnnies = !!gardenVenue && college && !home?.court && gardenMark(home?.region);
 	const hoyas = capital && home?.region === "Georgetown";
 	const fedex = !!fedexVenue && schoolSideSid(home) !== undefined && !home?.court;
 	const fiserv = !!fiservVenue && schoolSideSid(home) !== undefined && !home?.court;
@@ -2769,6 +2771,14 @@ const LiveCourt = ({
 									opacity: 0.97,
 								}))}
 					/>
+				) : johnnies && !floorTrophy && !floorImageURL ? (
+					<g transform="translate(47 25)">
+						<circle r={11.5} fill="#151416" />
+						<g transform="scale(.25) skewX(-9) translate(-50 -50)"
+							fill="#ba0c2f" stroke="#fff" strokeWidth={3.2}>
+							{gardenLetters.map(d => <path key={d} d={d} />)}
+						</g>
+					</g>
 				) : !hoyas && !marquette && !floorTrophy && !floorImageURL ? (
 					<text
 						x={COURT_W / 2}
@@ -2942,6 +2952,7 @@ const LiveCourt = ({
 			benchText,
 			benchTextColor,
 			capital,
+			johnnies,
 			hoyas,
 			fedex,
 			fiserv,
