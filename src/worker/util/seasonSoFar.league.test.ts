@@ -30,9 +30,9 @@ const look = async (when: string) => {
 	const ms = performance.now() - t0;
 	read.push(x);
 	const man = (p: any) =>
-		`${p.name} ${p.gp} gp ${p.pts.toFixed(1)}/${p.reb.toFixed(1)}/${p.ast.toFixed(1)}${p.was ? ` was ${p.was.pts.toFixed(1)}/${p.was.reb.toFixed(1)}/${p.was.ast.toFixed(1)}` : ""} ${p.why ?? ""}${p.pick ? ` pick ${p.pick}` : ""}`;
+		`${p.name} ${p.gp} gp ${p.pts.toFixed(1)}/${p.reb.toFixed(1)}/${p.ast.toFixed(1)}${p.was ? ` was ${p.was.pts.toFixed(1)}/${p.was.reb.toFixed(1)}/${p.was.ast.toFixed(1)}` : ""}${p.pick ? ` pick ${p.pick}` : ""}`;
 	const story = (s: any) =>
-		`  ${s.weight.toFixed(0).padStart(3)} ${s.kind.padEnd(9)} ${s.headline} | ${s.detail ?? ""}${s.since ? ` | ${s.since.name} ${s.since.won}-${s.since.lost} since` : ""} | ${s.date ?? s.day ?? ""}${s.fresh ? " NEW" : ""}`;
+		`  ${s.weight.toFixed(0).padStart(3)} ${s.kind.padEnd(9)} ${s.headline} | ${s.detail ?? ""}${s.since ? ` | ${s.since.name} ${s.since.won}-${s.since.lost} since` : ""} | ${s.date ?? s.day ?? ""}`;
 	log.push(
 		`\n======== ${when} (${ms.toFixed(0)} ms, ${JSON.stringify(x).length} bytes)`,
 		...x.words.map((bits) =>

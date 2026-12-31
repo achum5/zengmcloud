@@ -1,11 +1,13 @@
 import type { RouteParams } from "../../ui/router/types.ts";
-import { team } from "../core/index.ts";
+import { player, team } from "../core/index.ts";
+import { idb } from "../db/index.ts";
+import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { defineView } from "../util/defineView.ts";
 import { g, toUI } from "../util/index.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { validateSeasonOnly } from "../util/processInputs.ts";
-import { getSeasonSoFar } from "../util/seasonSoFar.ts";
+import { getSeasonSoFar, type SeasonSoFar } from "../util/seasonSoFar.ts";
 
 // IN A LONG SIM every day played asks for the page again, and the sim waits for
 // it. It takes at most this share of the time: a day too soon after the last
@@ -23,6 +25,40 @@ const tooSoon = () => {
 		void toUI("realtimeUpdate", [["gameSim"]]);
 	}, wait);
 	return true;
+};
+
+// Everybody in its tables, as every table of players shows them.
+const getPlayers = async (x: SeasonSoFar) => {
+	const pids = [
+		...x.races.flatMap((race) => race.men),
+		...x.breakouts,
+		...x.declines,
+		...x.rookies,
+		...x.bestGames,
+		...x.absences,
+	].map((p) => p.pid);
+	const players = await player.formatAll(
+		await idb.merged.players.getAll({ pids: [...new Set(pids)] }),
+		{
+			attrs: [
+				"pid",
+				"firstName",
+				"lastName",
+				"age",
+				"draft",
+				"hof",
+				"injury",
+				"watch",
+			],
+			ratings: ["pos", "skills"],
+			stats: ["jerseyNumber"],
+			season: x.season,
+			fuzz: true,
+			showNoStats: true,
+			showRookies: true,
+		},
+	);
+	return addFirstNameShort(players);
 };
 
 export default defineView({
@@ -65,8 +101,9 @@ export default defineView({
 				gate: current ? await getLiveGate() : undefined,
 				liveShown: current ? await getLiveShown() : undefined,
 			});
+			const players = await getPlayers(soFar);
 			last = { at: performance.now(), took: performance.now() - began };
-			return { ...soFar, teams };
+			return { ...soFar, players, teams };
 		}
 	},
 });

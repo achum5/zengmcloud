@@ -54,6 +54,9 @@ type Averages = {
 	pts: number;
 	reb: number;
 	ast: number;
+	// (Out of 100.)
+	fgp: number;
+	tpp: number;
 };
 export type SoFarMan = Averages & { pid: number; name: string; tid: number };
 
@@ -69,8 +72,6 @@ export type SoFarGroup = {
 export type SoFarStory = NewsStory & {
 	// How its team has done since.
 	since?: { name: string; won: number; lost: number };
-	// From the last day played.
-	fresh?: boolean;
 	day?: number;
 };
 
@@ -101,13 +102,18 @@ export type SeasonSoFar = {
 	letdowns: SoFarTeam[];
 	// Who is ahead for each award, or who won it.
 	races: { key: string; name: string; men: SoFarMan[] }[];
-	breakouts: (SoFarMan & { was: Averages; why?: string })[];
-	declines: (SoFarMan & { was: Averages; why?: string })[];
+	breakouts: (SoFarMan & { was: Averages })[];
+	declines: (SoFarMan & { was: Averages })[];
 	rookies: (SoFarMan & { pick?: number })[];
 	bestGames: (Pick<SoFarMan, "pid" | "name" | "tid"> & {
 		gid: number;
 		line: string;
 		result: string;
+		// His line, and the game's score (his team's points first).
+		stats: Record<"pts" | "trb" | "ast" | "stl" | "blk" | "tp", number>;
+		oppTid: number;
+		won: boolean;
+		score: [number, number];
 		date?: string;
 		day: number;
 	})[];
@@ -182,45 +188,10 @@ const averages = (s: Sums): Averages => ({
 	pts: s.pts / s.gp,
 	reb: (s.orb + s.drb) / s.gp,
 	ast: s.ast / s.gp,
+	fgp: s.fga > 0 ? (100 * s.fg) / s.fga : 0,
+	tpp: s.tpa > 0 ? (100 * s.tp) / s.tpa : 0,
 });
 const gameScore = (s: Sums) => helpers.gameScore(s) / s.gp;
-
-// What is behind a man's better or worse season: how much he plays, and how he
-// shoots. (His averages say the rest.)
-const whyOf = (was: Sums, now: Sums, up: boolean) => {
-	const sign = up ? 1 : -1;
-	const out: { weight: number; text: string }[] = [];
-	const minutes = [was.min / was.gp, now.min / now.gp] as const;
-	const add = (weight: number, text: string) => {
-		if (weight >= 1) {
-			out.push({ weight, text });
-		}
-	};
-	add(
-		(sign * (minutes[1] - minutes[0])) / 4,
-		`${Math.round(minutes[0])} to ${Math.round(minutes[1])} minutes`,
-	);
-	const shots = [
-		["from three", "tp", "tpa", 2, 0.04],
-		["shooting", "fg", "fga", 6, 0.03],
-	] as const;
-	for (const [word, made, tried, enough, step] of shots) {
-		if (was[tried] / was.gp >= enough && now[tried] / now.gp >= enough) {
-			const pct = [was[made] / was[tried], now[made] / now[tried]] as const;
-			add(
-				(sign * (pct[1] - pct[0])) / step,
-				`${(100 * pct[0]).toFixed(0)}% to ${(100 * pct[1]).toFixed(0)}% ${word}`,
-			);
-		}
-	}
-	return out.length === 0
-		? undefined
-		: out
-				.sort((a, b) => b.weight - a.weight)
-				.slice(0, 2)
-				.map((x) => x.text)
-				.join(", ");
-};
 
 // Enough of a season before for it to have been one.
 const A_SEASON = 0.2;
@@ -308,10 +279,10 @@ const playersSoFar = async (
 			was: averages(last.sums),
 		};
 		if (up >= MOVED && settled * (x.score - best) >= MOVED_SCORE) {
-			breakouts.push({ ...row, why: whyOf(last.sums, x.now, true), by: up });
+			breakouts.push({ ...row, by: up });
 		}
 		if (down >= MOVED && settled * (last.score - x.score) >= MOVED_SCORE) {
-			declines.push({ ...row, why: whyOf(last.sums, x.now, false), by: down });
+			declines.push({ ...row, by: down });
 		}
 	}
 	const most = (list: Moved[]) =>
@@ -353,10 +324,8 @@ type Result = { day: number; order: number; won: boolean; opp: number };
 const gamesSoFar = (games: Game[], clubName: (tid: number) => string) => {
 	const results = new Map<number, Result[]>();
 	const best: (SeasonSoFar["bestGames"][number] & {
-		score: number;
-		opp: number;
+		by: number;
 		own: string;
-		pts: number;
 		doubles: number;
 		fg: string;
 		playoffs: boolean;
@@ -423,9 +392,18 @@ const gamesSoFar = (games: Game[], clubName: (tid: number) => string) => {
 						...(game.date === undefined ? {} : { date: game.date }),
 						day,
 						order,
-						opp: opp.tid,
-						score: score * (game.playoffs ? 1.12 : 1) * (won ? 1 : 0.93),
-						pts: p.pts,
+						stats: {
+							pts: p.pts,
+							trb: reb,
+							ast: p.ast ?? 0,
+							stl: p.stl ?? 0,
+							blk: p.blk ?? 0,
+							tp: p.tp ?? 0,
+						},
+						oppTid: opp.tid,
+						won,
+						score: [t.pts, opp.pts],
+						by: score * (game.playoffs ? 1.12 : 1) * (won ? 1 : 0.93),
 						fg: `${p.fg}-${p.fga} shooting`,
 						doubles: [p.pts, reb, p.ast, p.stl ?? 0, p.blk ?? 0].filter(
 							(n) => n >= 10,
@@ -451,7 +429,7 @@ const gamesSoFar = (games: Game[], clubName: (tid: number) => string) => {
 			}
 		}
 	}
-	best.sort((a, b) => b.score - a.score);
+	best.sort((a, b) => b.by - a.by);
 	return { results, best, outs };
 };
 type BestGame = ReturnType<typeof gamesSoFar>["best"][number];
@@ -483,13 +461,13 @@ const gameStory = (x: BestGame): SoFarStory => ({
 	key: `best${x.gid}-${x.pid}`,
 	kind: "game",
 	headline:
-		x.pts >= 45 || x.doubles < 3
-			? `${x.name} scores ${x.pts}${x.playoffs ? " in playoff game" : ""}`
+		x.stats.pts >= 45 || x.doubles < 3
+			? `${x.name} scores ${x.stats.pts}${x.playoffs ? " in playoff game" : ""}`
 			: `${x.name} has ${x.line}`,
-	detail: `${x.pts >= 45 || x.doubles < 3 ? `${x.line === `${x.pts} points` ? x.fg : x.line}. ` : ""}${x.own}`,
-	weight: 1.7 * x.score - 30,
+	detail: `${x.stats.pts >= 45 || x.doubles < 3 ? `${x.line === `${x.stats.pts} points` ? x.fg : x.line}. ` : ""}${x.own}`,
+	weight: 1.7 * x.by - 30,
 	lasts: 0.85,
-	tids: [x.tid, x.opp],
+	tids: [x.tid, x.oppTid],
 	man: { pid: x.pid, name: x.name, tid: x.tid },
 	link: { type: "game", gid: x.gid, tid: x.tid },
 	...(x.date === undefined ? {} : { date: x.date }),
@@ -946,12 +924,6 @@ export const getSeasonSoFar = async ({
 								},
 							}
 						: {}),
-					...(day.phase === undefined &&
-					day.order === lastDay &&
-					nights.length > LAST_NIGHTS &&
-					phase <= PHASE.PLAYOFFS
-						? { fresh: true }
-						: {}),
 				};
 			});
 		for (const s of day.stories) {
@@ -1056,6 +1028,10 @@ export const getSeasonSoFar = async ({
 			gid: x.gid,
 			line: x.line,
 			result: x.result,
+			stats: x.stats,
+			oppTid: x.oppTid,
+			won: x.won,
+			score: x.score,
 			...(x.date === undefined ? {} : { date: x.date }),
 			day: x.day,
 		})),
