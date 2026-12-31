@@ -1,4 +1,3 @@
-import { unwrap } from "@dumbmatter/idb";
 import type {
 	IDBPObjectStore,
 	IDBPIndex,
@@ -11,7 +10,7 @@ import type { LeagueDB } from "./connectLeague.ts";
 
 // This should never be used! It's just left here for worker console backwards compatibility.
 // Instead, use async iterators https://github.com/jakearchibald/idb#idbcursor-enhancements
-const iterate = <StoreName extends StoreNames<LeagueDB>>(
+const iterate = async <StoreName extends StoreNames<LeagueDB>>(
 	store:
 		| IDBPObjectStore<
 				LeagueDB,
@@ -33,47 +32,22 @@ const iterate = <StoreName extends StoreNames<LeagueDB>>(
 		shortCircuit: () => void,
 	) => StoreValue<LeagueDB, StoreName> | void,
 ) => {
-	// @ts-expect-error
-	const unwrapped: IDBObjectStore | IDBIndex = unwrap(store);
+	let shortCircuit = false;
+	let cursor = await store.openCursor(key as any, direction);
+	while (cursor && !shortCircuit) {
+		const callbackResult = callback(cursor.value, () => {
+			shortCircuit = true;
+		});
 
-	return new Promise<void>((resolve, reject) => {
-		const request = unwrapped.openCursor(key, direction);
+		// Only update if return value is not undefined
+		if (callbackResult !== undefined) {
+			void (cursor as any).update(callbackResult);
+		}
 
-		request.onsuccess = (event: any) => {
-			const cursor = event.target.result;
-
-			if (cursor) {
-				let shortCircuit = false;
-
-				const shortCircuitFunction = () => {
-					shortCircuit = true;
-				};
-
-				const callbackResult = callback(cursor.value, shortCircuitFunction);
-
-				try {
-					// Only update if return value is not undefined
-					if (callbackResult !== undefined) {
-						cursor.update(callbackResult);
-					}
-
-					if (shortCircuit) {
-						resolve();
-					} else {
-						cursor.continue();
-					}
-				} catch (error) {
-					reject(error);
-				}
-			} else {
-				resolve();
-			}
-		};
-
-		request.onerror = (event: any) => {
-			reject(event.target.error);
-		};
-	});
+		if (!shortCircuit) {
+			cursor = await cursor.continue();
+		}
+	}
 };
 
 export default iterate;

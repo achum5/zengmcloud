@@ -1,18 +1,30 @@
 import { unwrap, type IDBPDatabase } from "@dumbmatter/idb";
 import type { LeagueDB, LeagueDBStoreNames } from "../../db/connectLeague.ts";
+import { asKept, isPackedStore, rowsAsKept } from "../../db/packedStores.ts";
+import { isStoredPacked } from "../../../common/packedRow/storedRow.ts";
 import { isStorageFullError } from "../../../common/storageRoom.ts";
 import { importError } from "./importError.ts";
+
+const MAX_BUFFER_WEIGHT = 10000;
+
+// How much of a file is held at once: what is being saved, and as much again
+// being read meanwhile. (As objects it takes some five times this.)
+const MAX_BUFFER_BYTES = 6 * 1024 * 1024;
+const WEIGHT_PER_BYTE = MAX_BUFFER_WEIGHT / MAX_BUFFER_BYTES;
 
 // Roughly how much memory one buffered row costs, in units of "a typical small
 // record" (a player, a game, an event), for rows that didn't come from a file
 // (a file's rows know their own size).
 //
 // A saved replay is one whole game's play-by-play, so 10,000 of them is
-// gigabytes.
+// gigabytes. (A packed one is only as big as it is.)
 export const importRowWeight = (
 	store: LeagueDBStoreNames,
 	value: any,
 ): number => {
+	if (isStoredPacked(value)) {
+		return Math.max(1, value.packed.length * WEIGHT_PER_BYTE);
+	}
 	if (store === "liveGamePlayByPlay") {
 		// One weight unit per play-by-play event. A conservative default when the
 		// shape is unexpected: assume it's big, because for this store it is.
@@ -21,13 +33,6 @@ export const importRowWeight = (
 	}
 	return 1;
 };
-
-const MAX_BUFFER_WEIGHT = 10000;
-
-// How much of a file is held at once: what is being saved, and as much again
-// being read meanwhile. (As objects it takes some five times this.)
-const MAX_BUFFER_BYTES = 6 * 1024 * 1024;
-const WEIGHT_PER_BYTE = MAX_BUFFER_WEIGHT / MAX_BUFFER_BYTES;
 
 // A write the browser cut off is made again, a few times, further and further
 // apart: an iPhone put away for a moment aborts what is being saved, and can
@@ -63,10 +68,17 @@ export class ImportBuffer {
 
 	// bytes: the size of the row in the file, if it's from one
 	async add(store: LeagueDBStoreNames, value: any, bytes?: number) {
-		this.rows.push([store, value]);
+		// (Packed before it waits to be saved, which it then does in little room.)
+		const kept = isPackedStore(store)
+			? await this.tryAgain(async () => {
+					this.db ??= await this.connect();
+					return asKept(this.db, store, value);
+				})
+			: value;
+		this.rows.push([store, kept]);
 		this.weight +=
-			bytes === undefined
-				? importRowWeight(store, value)
+			bytes === undefined || kept !== value
+				? importRowWeight(store, kept)
 				: Math.max(1, bytes * WEIGHT_PER_BYTE);
 
 		if (this.weight >= MAX_BUFFER_WEIGHT) {
@@ -95,7 +107,7 @@ export class ImportBuffer {
 
 	private async put(rows: Row[]) {
 		this.db ??= await this.connect();
-		const transaction = this.db.transaction(
+		const transaction = rowsAsKept(this.db).transaction(
 			Array.from(new Set(rows.map((row) => row[0]))),
 			"readwrite",
 			// Nothing is lost if the power goes: a league half imported is thrown
@@ -136,11 +148,10 @@ export class ImportBuffer {
 		}
 	}
 
-	private async save(rows: Row[]) {
+	private async tryAgain<T>(run: () => Promise<T>): Promise<T> {
 		for (let tries = 0; ; tries++) {
 			try {
-				await this.put(rows);
-				return;
+				return await run();
 			} catch (error) {
 				const delay = RETRY_DELAYS[tries];
 				if (
@@ -173,7 +184,7 @@ export class ImportBuffer {
 			const rows = this.rows;
 			this.rows = [];
 			this.weight = 0;
-			this.saving = this.save(rows);
+			this.saving = this.tryAgain(() => this.put(rows));
 			// (Whoever waits for it next gets the error.)
 			this.saving.catch(() => {});
 		}

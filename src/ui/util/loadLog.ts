@@ -122,7 +122,9 @@ export const loadLogDeviceInfo = async (lid: number | undefined) => {
 					.filter(
 						(db) =>
 							db.name === "meta" ||
-							(lid !== undefined && db.name === `league${lid}`),
+							(lid !== undefined &&
+								(db.name === `league${lid}` ||
+									db.name === `league${lid}moved`)),
 					)
 					.map((db) => `${db.name} v${db.version}`)
 					.join(", ")}`,

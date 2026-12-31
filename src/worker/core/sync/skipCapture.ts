@@ -306,6 +306,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// creates no new deltas, and it must neither steal a running sim's pending
 	// changes nor be refused mid-catch-up (which would silently export stale
 	// data).
+	"getLeagueDatabaseName",
 	"idbCacheFlush",
 ]);
 
