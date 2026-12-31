@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2510,
+		date: "2026-12-31",
+		text: "3D games are lighter to run, phones above all. Players take about a twentieth less work every frame, and leave about an eighth less throwaway memory for the phone to stop and clear. They look the same, and results don't change.",
+	},
+	{
 		n: 2509,
 		date: "2026-12-31",
 		text: "In online leagues, players you marked as untouchable stay marked when the league changes something about them. And in a league with its own server, a photo changed or a face reset in the Face Converter now reaches everybody (it's the commissioner's to do).",
