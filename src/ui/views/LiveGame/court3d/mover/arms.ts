@@ -60,7 +60,7 @@ const POSE = 8;
 const DOING = 7;
 // (His hips over a foot he stands on, his feet apart, in legs of his; how far ahead he
 // leans, degrees; his left foot ahead of his right, legs; how far he leans to his left,
-// degrees: both but for what his way asks of him, see `pulled`. One of each, and from
+// degrees: all but for what his way asks of him, see `asked`. One of each, and from
 // where.)
 const LOWS = 5;
 const LOW_ONE = [1 / 400, 1 / 100, 1, 1 / 100, 1 / 4] as const;
@@ -259,31 +259,70 @@ const PULL = [
 ] as const;
 const PULL_MOST = 20;
 const PULL_MS = 400;
-const pulled = (says: Says, t: number): readonly [number, number] => {
+// HOW TALL HE RUNS: straight and steady a man is nearly straight up over the leg he is
+// on; speeding up he is down for it, stopping and bending his way too, by so much of a
+// leg a degree of that same lean (his hips over his foot by how fast he goes; ahead,
+// back, to a side; off film and men with markers, who agree). Out of the book as well:
+// what is left in there is how much lower or taller than others that man is.
+const TALL = [
+	[2, 0.96, 0.005, 0.005, 0.0035],
+	[6.5, 0.973, 0.0072, 0.0042, 0.0046],
+	[10, 0.97, 0.0078, 0.0036, 0.0044],
+	[14, 0.965, 0.0078, 0.0032, 0.0044],
+	[18, 0.952, 0.0078, 0.003, 0.0044],
+] as const;
+const TALL_BOOK = 0.9;
+// (None of it stood or walking, from the one pace to the other, ft/s; nor going back or
+// to a side: so much of his way ahead of him.)
+const TALL_FROM = [2, 4.5] as const;
+const TALL_AHEAD = [0.55, 0.9] as const;
+const smooth = (x: number): number => x * x * (3 - 2 * x);
+const into01 = (x: number, [a, b]: readonly [number, number]): number =>
+	smooth(Math.max(0, Math.min(1, (x - a) / (b - a))));
+const onto = <T extends readonly number[]>(all: readonly T[], v: number) => {
+	let k = 0;
+	while (k < all.length - 2 && v > all[k + 1]![0]!) {
+		k++;
+	}
+	const [p, q] = [all[k]!, all[k + 1]!];
+	const u = Math.max(0, Math.min(1, (v - p[0]!) / (q[0]! - p[0]!)));
+	return (i: number) => p[i]! + (q[i]! - p[i]!) * u;
+};
+// How far ahead his own way has him lean, how far to his left, and how much taller than
+// the book has him it has him run.
+const asked = (says: Says, t: number): readonly [number, number, number] => {
 	const a = says.spot(t - PULL_MS);
 	const b = says.spot(t);
 	const d = says.spot(t + PULL_MS);
 	const s = PULL_MS / 1000;
-	const v = Math.hypot(d[0] - a[0], d[1] - a[1]) / (2 * s);
-	let k = 0;
-	while (k < PULL.length - 2 && v > PULL[k + 1]![0]) {
-		k++;
-	}
-	const p = PULL[k]!;
-	const q = PULL[k + 1]!;
-	const u = Math.max(0, Math.min(1, (v - p[0]) / (q[0] - p[0])));
+	const vx = (d[0] - a[0]) / (2 * s);
+	const vy = (d[1] - a[1]) / (2 * s);
+	const v = Math.hypot(vx, vy);
 	const f = says.facing(t);
 	const [cos, sin] = [Math.cos(f), Math.sin(f)];
 	const ax = (d[0] - 2 * b[0] + a[0]) / (s * s);
 	const ay = (d[1] - 2 * b[1] + a[1]) / (s * s);
-	const lean = (pull: number, i: 1 | 2) => {
-		const deg = (Math.atan2(pull, 32.2) * 180) / Math.PI;
-		return (
-			(p[i] + (q[i] - p[i]) * u) *
-			Math.max(-PULL_MOST, Math.min(PULL_MOST, deg))
+	const lean = (pull: number) =>
+		Math.max(
+			-PULL_MOST,
+			Math.min(PULL_MOST, (Math.atan2(pull, 32.2) * 180) / Math.PI),
 		);
-	};
-	return [lean(ax * cos + ay * sin, 1), lean(ay * cos - ax * sin, 2)];
+	const ahead = lean(ax * cos + ay * sin);
+	const left = lean(ay * cos - ax * sin);
+	const pull = onto(PULL, v);
+	const tall = onto(TALL, v);
+	const runs =
+		into01(v, TALL_FROM) *
+		into01((vx * cos + vy * sin) / Math.max(v, 0.5), TALL_AHEAD);
+	return [
+		pull(1) * ahead,
+		pull(2) * left,
+		runs *
+			(tall(1) -
+				(ahead > 0 ? tall(2) * ahead : -tall(3) * ahead) -
+				tall(4) * Math.abs(left) -
+				TALL_BOOK),
+	];
 };
 
 const wayOf = (is: Int8Array, o: number, out: Float64Array, k: number) => {
@@ -489,6 +528,8 @@ const next = (
 			lowIn(book, last.k, poseAt(last, from), last.mirror, LB);
 		} else {
 			lowOf(X, X0, LB);
+			// (As the book has it: but for what his way asks.)
+			LB[0] = LB[0]! - asked(says, from)[2];
 		}
 		for (let c = 0; c < LOWS; c++) {
 			far += keeps * ((LB[c]! - mid[6 + c]!) * OFF_LOW[c]!) ** 2;
@@ -560,7 +601,6 @@ const next = (
 	}
 	return { from, till: from + long * DOES_MS, k, at: d * 2, mirror, on };
 };
-const smooth = (x: number): number => x * x * (3 - 2 * x);
 const poseAt = (p: Piece, t: number): number => p.at + (t - p.from) / POSE_MS;
 
 const TOLD = new Float64Array(ARMS_TOLD + LOW_TOLD);
@@ -615,7 +655,9 @@ export const armsAt = (
 				TOLD[ARMS_TOLD + c] = TOLD[ARMS_TOLD + c]! * w + LB[c]! * (1 - w);
 			}
 		}
-		const [ahead, left] = pulled(arms.says, t);
+		const [ahead, left, taller] = asked(arms.says, t);
+		// (No taller than straight up over his foot.)
+		TOLD[ARMS_TOLD] = Math.min(TOLD[ARMS_TOLD]! + taller, 1);
 		TOLD[ARMS_TOLD + 2] = TOLD[ARMS_TOLD + 2]! + ahead;
 		TOLD[ARMS_TOLD + 4] = TOLD[ARMS_TOLD + 4]! + left;
 	}

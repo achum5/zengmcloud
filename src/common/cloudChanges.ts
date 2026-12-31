@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2496,
+		date: "2026-12-31",
+		text: "In 3D, players running straight stand up taller on straighter legs, and get low when they speed up, stop or cut, like real players. Before, they ran with the same bent knees whatever they did. Slow jogs push off with a straighter leg too. Only how it looks changed, not results.",
+	},
+	{
 		n: 2495,
 		date: "2026-12-31",
 		text: "In 3D, runners use their legs like real players. The back leg gets nearly straight as they push off, they rise and dip with every step, the foot comes up behind them and swings through instead of dragging along the floor, and the shin reaches forward before they land.",

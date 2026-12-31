@@ -134,10 +134,23 @@ describe("whose arms a man has", () => {
 
 	test("now and then he is low, more often the harder he goes, and gets there in time", () => {
 		// (Under .82 of a leg, off NBA film: 8% of the time at a stand, 15% at a walk, 21%
-		// at a jog, 29% on the run; on the man with the ball half of it. Each of these men
-		// goes his own way, to his own side of the ball.)
-		const his = (pace: number, guards: boolean, pid: number): Says => {
-			const says = going(pace * (0.8 + (pid % 5) * 0.1), guards);
+		// at a jog, 29% on the run, cutting for the most part: hardly ever straight on; on the
+		// man with the ball half of it. Each of these men goes his own way, to his own side
+		// of the ball.)
+		const his = (
+			pace: number,
+			guards: boolean,
+			pid: number,
+			cuts: boolean,
+		): Says => {
+			const on = going(pace * (0.8 + (pid % 5) * 0.1), guards);
+			const says = {
+				...on,
+				spot: (t: number) => [
+					on.spot(t)[0],
+					cuts ? 2.5 * Math.sin(t / 450 + pid) : 0,
+				],
+			} as unknown as Says;
 			const round = (pid * 2.4) % (2 * Math.PI);
 			const turned = guards ? round : ((pid % 7) - 3) * 0.3;
 			return {
@@ -152,16 +165,19 @@ describe("whose arms a man has", () => {
 			};
 		};
 		const shares: number[] = [];
-		for (const [pace, guards] of [
-			[0, false],
-			[4, false],
-			[12, false],
-			[4, true],
+		for (const [pace, guards, cuts] of [
+			[0, false, false],
+			[4, false, false],
+			[12, false, true],
+			[4, true, false],
+			[12, false, false],
 		] as const) {
 			let low = 0;
 			let n = 0;
 			for (let pid = 1; pid <= 40; pid++) {
-				const all = seen(pid, his(pace, guards, pid)).map((p) => p[ARMS_TOLD]!);
+				const all = seen(pid, his(pace, guards, pid, cuts)).map(
+					(p) => p[ARMS_TOLD]!,
+				);
 				for (const [i, h] of all.entries()) {
 					low += h < 0.82 ? 1 : 0;
 					n++;
@@ -175,7 +191,8 @@ describe("whose arms a man has", () => {
 			}
 			shares.push(low / n);
 		}
-		const [stood, walks, runs, guarding] = shares as [
+		const [stood, walks, runs, guarding, straight] = shares as [
+			number,
 			number,
 			number,
 			number,
@@ -187,6 +204,7 @@ describe("whose arms a man has", () => {
 		assert.isAbove(runs, walks);
 		assert.isAbove(runs, 0.2);
 		assert.isAbove(guarding, 0.3);
+		assert.isBelow(straight, 0.15);
 	});
 
 	test("on the man with the ball he is well over his feet, one of them up", () => {
@@ -327,6 +345,47 @@ describe("whose arms a man has", () => {
 		assert.isAbove(near.had, 0.5);
 		assert.isBelow(alone.had, 0.2);
 		assert.isAbove(near.up, alone.up + 0.03);
+	});
+
+	test("on the run he is tall, and down for it as he speeds up or goes round", () => {
+		// (How high his hips are told to be over his foot, as a rule: off men with markers
+		// .93-.97 of a leg straight and steady, a tenth less at it.)
+		const tall = (says: Says, a = 0, b = 8) => {
+			const out: number[] = [];
+			for (let pid = 1; pid <= 30; pid++) {
+				out.push(
+					...seen(pid, says)
+						.slice(a * 15, b * 15)
+						.map((p) => p[ARMS_TOLD]!),
+				);
+			}
+			return out.toSorted((x, y) => x - y)[out.length >> 1]!;
+		};
+		const steady = tall(going(10));
+		assert.isAbove(steady, 0.91);
+		assert.isBelow(steady, 1);
+		// (Ten feet a second faster every second, for a second and a half.)
+		const quicker = (t: number) => {
+			const s = Math.max(0, t / 1000 - 3);
+			return s < 1.5 ? 5 * s * s : 11.25 + 15 * (s - 1.5);
+		};
+		const speeds = tall(
+			{
+				...going(0),
+				spot: (t: number) => [quicker(t), 0],
+				ball: (t: number) => [quicker(t) + 12, 6, 4],
+			} as unknown as Says,
+			3.6,
+			4.3,
+		);
+		assert.isBelow(speeds, steady - 0.05);
+		const w = 1 / 1000;
+		const round = tall({
+			...going(0),
+			spot: (t: number) => [10 * Math.sin(w * t), -10 * Math.cos(w * t)],
+			facing: (t: number) => w * t,
+		});
+		assert.isBelow(round, steady - 0.04);
 	});
 
 	test("he leans into a turn, and to either side out of one", () => {

@@ -333,8 +333,9 @@ describe("a man moving by himself", () => {
 		};
 		const free = made(20, 0.6).wrists - 2.2;
 		const less = made(free - 0.4, 0.6);
-		// (Made as long as ours are after it: so much higher.)
-		assert.approximately(less.wrists, free - 0.4, 0.15);
+		// (Made as long as ours are after it: so much higher, wherever it is.)
+		assert.approximately(less.wrists, free - 0.4, 0.2);
+		assert.approximately(made(free, 0.6).wrists - less.wrists, 0.4, 0.02);
 		assert.approximately(made(1, 0.6).sole, 0.05, 0.06);
 	});
 
@@ -546,6 +547,29 @@ describe("a man moving by himself", () => {
 			}
 		}
 		assert.isAbove(steps, 0);
+	});
+
+	test("a foot in the air comes along with him, and does not pull him down", () => {
+		const n = 40;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2);
+		for (let i = 0; i < n; i++) {
+			// (Both his feet half a foot further from his hips than a leg is long, from
+			// the 20th frame up in the air.)
+			X.set(at(0, 0), i * N3);
+			down[i * 2] = i < 18 ? 1 : 0;
+			down[i * 2 + 1] = i < 18 ? 1 : 0;
+			if (i >= 20) {
+				for (let p = 0; p < N3 / 3; p++) {
+					const off = p >= 10 ? 1.5 : 2;
+					X[i * N3 + p * 3 + 2] = X[i * N3 + p * 3 + 2]! + off;
+				}
+			}
+		}
+		const hips = (i: number) => X[i * N3 + 6 * 3 + 2]!;
+		const was = hips(32);
+		feetHeld(X, down, n, 8);
+		assert.closeTo(hips(32), was, 0.02);
 	});
 
 	describe("steps as quick as real men's", () => {
