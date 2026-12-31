@@ -621,6 +621,38 @@ const SUMMIT = {
 	},
 	jumbotron: { style: "halo", board: "ring" },
 } as const;
+// McNichols Arena: orange ones, gold ones behind them, dark ones upstairs; burgundy for
+// the orange by its last years, along the top of the table's side too.
+const MCNICHOLS = {
+	stands: {
+		seat: "#ff7c10",
+		seatShell: "#ff7c10",
+		seatDark: "#ff7c10",
+		seatThird: "#d88f00",
+		seatUpper: "#23242c",
+		seatFourth: "#ff7c10",
+		seatFifth: "#23242c",
+		trim: "#8c2a1e",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
+const MCNICHOLS87 = {
+	...MCNICHOLS,
+	stands: { ...MCNICHOLS.stands, seatFourth: "#2a2b31" },
+} as const;
+const MCNICHOLS96 = {
+	...MCNICHOLS,
+	stands: {
+		...MCNICHOLS.stands,
+		seat: "#6a0a26",
+		seatShell: "#6a0a26",
+		seatDark: "#6a0a26",
+		seatFourth: "#2a2b31",
+		seatFifth: "#6a0a26",
+	},
+} as const;
 const COMPAQ = {
 	...SUMMIT,
 	stands: {
@@ -661,6 +693,21 @@ const RICHFIELD = {
 		seatUpper: "#ff8a14",
 		seatFourth: "#5a3a28",
 		trim: "#8c8272",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+} as const;
+// The Capital Centre: navy below, red above.
+const CAPITAL_CENTRE = {
+	stands: {
+		seat: "#1b3678",
+		seatShell: "#1b3678",
+		seatDark: "#1b3678",
+		seatThird: "#1b3678",
+		seatUpper: "#c02a1c",
+		seatFourth: "#5a3a28",
+		trim: "#8f8a80",
 		signShare: 0.03,
 		tunnelEvery: 2,
 	},
@@ -845,6 +892,12 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"PHX|Phoenix|sunsColiseum": SUNS_COLISEUM,
 	"PHX|Phoenix|sunsColiseum82": SUNS_COLISEUM,
 	"PHX|Phoenix|phoenixColiseum": SUNS_COLISEUM,
+	"DEN|Denver|mcnichols": MCNICHOLS,
+	"DNN|Denver|mcnichols": MCNICHOLS,
+	"DEN|Denver|mcnichols87": MCNICHOLS87,
+	"DNN|Denver|mcnichols87": MCNICHOLS87,
+	"DEN|Denver|mcnichols96": MCNICHOLS96,
+	"DNN|Denver|mcnichols96": MCNICHOLS96,
 	"HOU|Houston|summit": SUMMIT,
 	"HOU|Houston|summit87": SUMMIT,
 	"HOU|Houston|compaq99": COMPAQ,
@@ -878,6 +931,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"DET|Detroit|palace16": PALACE_16,
 	"WAS|Washington": WASHINGTON,
 	"WSB|Washington": WASHINGTON,
+	"CAP|Capital|capitalCentre": CAPITAL_CENTRE,
+	"WSB|Washington|capitalCentre": CAPITAL_CENTRE,
+	"WAS|Washington|capitalCentre": CAPITAL_CENTRE,
 	"BKN|Brooklyn": BROOKLYN,
 	"BRK|Brooklyn": BROOKLYN,
 	// New York's: seats of the darkest blue all through.

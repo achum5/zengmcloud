@@ -296,12 +296,16 @@ export const BUILDING_BOARDS = [
 	"meccaCorner",
 	"richfieldFront",
 	"richfieldCube",
+	"mcnicholsLamps",
+	"mcnicholsVideo",
+	"mcnicholsPost",
 	"sunsPlain",
 	"sunsCube",
 	"sunsEnds",
 	"omniCube",
 	"omniEight",
 	"omniDrapes",
+	"telscreen",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -324,6 +328,9 @@ export const LISTS_MEN: ReadonlySet<string | undefined> =
 		"compaqVideo",
 		"meccaCube",
 		"meccaCorner",
+		"mcnicholsLamps",
+		"mcnicholsVideo",
+		"mcnicholsPost",
 		"sunsPlain",
 		"sunsCube",
 		"sunsEnds",
@@ -631,12 +638,16 @@ const FILES: Record<BoardFile, number> = {
 	meccaCorner: 1,
 	richfieldFront: 1,
 	richfieldCube: 1,
+	mcnicholsLamps: 1,
+	mcnicholsVideo: 1,
+	mcnicholsPost: 1,
 	sunsPlain: 1,
 	sunsCube: 1,
 	sunsEnds: 1,
 	omniCube: 1,
 	omniEight: 1,
 	omniDrapes: 1,
+	telscreen: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

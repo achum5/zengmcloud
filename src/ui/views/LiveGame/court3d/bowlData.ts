@@ -697,6 +697,22 @@ const SUMMIT = {
 	steel: "#494c50",
 	ceiling: "#2a2c2f",
 };
+const MCNICHOLS = {
+	cream: "#c9c1ab",
+	plaster: "#a29b8c",
+	panel: "#dedcd4",
+	trim: "#8c2a1e",
+	leather: "#5b4a3e",
+	suiteWall: "#5d5044",
+	tread: "#6c6861",
+	riser: "#5a5751",
+	slab: "#7d7a72",
+	concreteL: "#8d887c",
+	tunnelWall: "#262426",
+	steel: "#707173",
+	ceiling: "#3c3b39",
+};
+const MCNICHOLS_FLOOR = { side: 8, end: 8, color: "#7f7d77" };
 const COMPAQ = { ...SUMMIT, concreteL: "#9a8d62" };
 const SUMMIT_FLOOR = { side: 6, end: 8, color: "#8a8983" };
 const MECCA = {
@@ -774,9 +790,36 @@ const OMNI_FLOOR = { side: 8, end: 8, color: "#3b3b3d" };
 const omniFrom = (from: number, to: number) => [
 	{ abbrev: "ATL", region: "Atlanta", from, to },
 ];
+const CAPITAL_CENTRE = {
+	cream: "#d3b384",
+	plaster: "#a9a59b",
+	boxFront: "#26439a",
+	leather: "#b3261c",
+	panel: "#e4e4e0",
+	trim: "#8f8a80",
+	suiteWall: "#3a3532",
+	tunnelWall: "#1d2231",
+	tread: "#5b5a58",
+	riser: "#45454a",
+	slab: "#77736a",
+	concreteL: "#85827a",
+	steel: "#25282e",
+	ceiling: "#3b4350",
+};
+const bulletsFrom = (from: number, to: number) => [
+	...(from <= 1974
+		? [{ abbrev: "CAP", region: "Capital", from: 1974, to: 1974 }]
+		: []),
+	{ abbrev: "WSB", region: "Washington", from, to },
+	{ abbrev: "WAS", region: "Washington", from, to },
+];
 const MECCA_FLOOR = { side: 6, end: 8, color: "#8a8983" };
 const bucksFrom = (from: number, to: number) => [
 	{ abbrev: "MIL", region: "Milwaukee", from, to },
+];
+const nuggetsFrom = (from: number, to: number) => [
+	{ abbrev: "DEN", region: "Denver", from, to },
+	{ abbrev: "DNN", region: "Denver", from, to },
 ];
 const rocketsFrom = (from: number, to: number) => [
 	{ abbrev: "HOU", region: "Houston", from, to },
@@ -1747,6 +1790,21 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		floor: MECCA_FLOOR,
 		board: "richfieldCube",
 	},
+	// The Capital Centre in Landover (the Bullets' from their first season by
+	// Washington, 1973-74, to the fall of 1997; USAir Arena and US Airways Arena at the
+	// end), off its own seating chart, photos of the empty hall and of a hockey night
+	// and stills of the 1970s, 1980 and 1997: one bowl right round, blue below and red
+	// above, sixteen ways in let into it, a saddle roof high over the sides. The first
+	// board anywhere with a picture on each side, the same one all of its years.
+	capitalCentre: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: bulletsFrom(1974, 1997),
+		colors: CAPITAL_CENTRE,
+		floor: { side: 6, end: 8, color: "#8f8570" },
+		board: "telscreen",
+	},
 	// Arizona Veterans Memorial Coliseum (the Suns' from their first fall, 1968, to the
 	// spring of 1992), off Bob Busser's photos of 1984 to 1991, one of a full house in
 	// the cube's years, stills of 1975 to 1990 and of the empty hall of 2021, and its own
@@ -1826,6 +1884,37 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// small score along both long sides' fronts, a cage of loudspeakers over the
 	// middle (seen from 1990 on); then its seats all navy, its steps' edges yellow,
 	// other signs, a ring of lights over the middle.
+	// McNichols Arena, Denver (1975 to the spring of 1999): lamps in the middle of its
+	// boards, from 1986 on a color screen, then the Post's under them and new seats.
+	mcnichols: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: nuggetsFrom(1976, 1986),
+		colors: MCNICHOLS,
+		floor: MCNICHOLS_FLOOR,
+		board: "mcnicholsLamps",
+	},
+	mcnichols87: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "mcnichols",
+		homes: nuggetsFrom(1987, 1995),
+		colors: MCNICHOLS,
+		floor: MCNICHOLS_FLOOR,
+		board: "mcnicholsVideo",
+	},
+	mcnichols96: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "mcnichols",
+		homes: nuggetsFrom(1996, 1999),
+		colors: MCNICHOLS,
+		floor: MCNICHOLS_FLOOR,
+		board: "mcnicholsPost",
+	},
 	summit: {
 		v: 1,
 		homeBench: "right",

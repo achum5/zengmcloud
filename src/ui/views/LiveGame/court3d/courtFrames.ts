@@ -332,6 +332,8 @@ const MEN_SLICE_MS = 40;
 // on top of everything else it sends the card - Alex's friend's iPhone 15,
 // 2026-12-10, the page closed by the phone there, short of memory.)
 const MEN_WAIT_MOST_MS = 6000;
+// (And on the game itself, on a thread of the court's own, from as it began.)
+const GAME_COMES_MS = 700;
 // A court up, with no frame drawn on it this long (ms): told the log, with
 // what holds it back - each time it has been this long again.
 const NO_FRAME_SAY_MS = 5000;
@@ -1064,9 +1066,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// in place of a freeze as the picture comes up out of it. (When the
 	// first of them was asked for and done with, when the last was shown,
 	// how many in a row since on time.)
+	const begunAt = performance.now();
+	// (`on`: how long it went on each of what it waited for, ms - told once
+	// it is over.)
 	let warming:
-		| { from?: number; first?: number; at?: number; onTime: number }
-		| undefined = gpu ? { onTime: 0 } : undefined;
+		| {
+				from?: number;
+				first?: number;
+				at?: number;
+				onTime: number;
+				on: Map<string, number>;
+		  }
+		| undefined = gpu ? { onTime: 0, on: new Map() } : undefined;
 	// (The lead-in before the arena still moving over them - see tick.)
 	const frontMoving = () => heard.controls.cover === "moving";
 	// (Their heads' pictures first meanwhile: see faces.ts.)
@@ -2146,7 +2157,17 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				}
 			}
 			// (A phone's clip not built yet: see stageCourt.ts A CLIP FIRST.)
-			const toCome = staging && p.clipToCome;
+			// (Or a game built before its court was on the page, on its way over
+			// to it: the warm-ups made ready to be drawn instead, and nobody to
+			// see them.)
+			const toCome =
+				staging &&
+				(p.clipToCome ||
+					(!!screen &&
+						!p.timeline &&
+						!p.preview &&
+						!p.authored &&
+						now - begunAt < GAME_COMES_MS));
 			if (moving || toCome || (menDue && !menWaited)) {
 				const going = menAhead(menIdle, menUntil.signal);
 				if (!menAsked) {
@@ -2160,7 +2181,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					moving
 						? "the lead-in still moving over it"
 						: toCome
-							? "its play still being built"
+							? "its game still to come"
 							: "men made ahead",
 				);
 				return;
@@ -2887,6 +2908,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		);
 		if (screen) {
 			screen.dark = o >= AS_BLACK;
+			screen.unseen = !!warm && screen.dark;
 		}
 		gameStepped(
 			steps,
@@ -3287,6 +3309,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// (Its first frames, under black: coming in on time now? - see
 				// warming.)
 				if (warm && drawnOn && warming) {
+					const since = shownAt - (warm.at ?? warm.from ?? shownAt);
 					warm.onTime =
 						warm.at !== undefined && shownAt - warm.at <= WARM_GAP_MS
 							? warm.onTime + 1
@@ -3310,6 +3333,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 							: undefined);
 					const making =
 						makingNow() ?? (lk.headsWait ? "heads with depth" : arena);
+					const on = making ?? "its frames";
+					warm.on.set(on, (warm.on.get(on) ?? 0) + since);
 					if (
 						(warm.onTime >= WARM_ON_TIME && !making) ||
 						shownAt - warm.first >=
@@ -3326,7 +3351,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						warming = undefined;
 						headsLet();
 						logLine(
-							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making}${arena && arena !== making ? `, ${arena}` : ""} still being made)` : ""}`,
+							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making}${arena && arena !== making ? `, ${arena}` : ""} still being made)` : ""}: ${[...warm.on].map(([on, ms]) => `${on} ${(ms / 1000).toFixed(1)}`).join(", ")}`,
 						);
 					}
 				}

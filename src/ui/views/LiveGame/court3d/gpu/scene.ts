@@ -150,7 +150,15 @@ import {
 	penPut,
 	penSend,
 } from "./pen.ts";
-import { attrib, buffer, compile, css, type Prog, readAslant } from "./gl.ts";
+import {
+	attrib,
+	buffer,
+	compile,
+	css,
+	type Prog,
+	readAslant,
+	stillMaking,
+} from "./gl.ts";
 import {
 	propsDraw,
 	propsDrawn,
@@ -189,6 +197,7 @@ import {
 	FLOOR_SHEEN,
 	FLOOR_VERT,
 } from "./floorLit.ts";
+import { qualityHere } from "../quality.ts";
 import { LOOK } from "./look.ts";
 import { freeCard, keepTrackOf, keptOn } from "./cardFree.ts";
 import { toldOnce } from "./toldOnce.ts";
@@ -564,6 +573,10 @@ type Scene = {
 // (Its first frames, under black: the page's time on them for the men made
 // ready for the first time, ms - see prepGpu.)
 const WARM_MEN_MS = 6;
+// (On a thread of the court's own, that nobody waits on for anything else: most
+// of its time - all of a frame still in well before it would be a late one, see
+// courtFrames.ts WARM_GAP_MS.)
+const WARM_MEN_FAR_MS = 45;
 // (For the log, once a game: the card waited for after each part of a frame
 // as well, at this look.)
 const CARD_PARTS_AT = 2;
@@ -687,6 +700,63 @@ export const gpuScene = (
 	on.games.set(sc, { w: 0, h: 0 });
 	return sc;
 };
+// THE GAMES' OWN CARD, BEFORE THERE IS A GAME ON IT (see courtReady.ts): all
+// that is made there whatever the game - the men, and every program that draws
+// them, their heads, the floor and the building; and what stands in every
+// arena, once its files are in. Whether that is all of it: asked again every so
+// often till it is, a thing at a time and the next only once the card has made
+// the last - it has the lead-in's film to draw meanwhile.
+export const cardAhead = (canvas: PicCanvas): boolean => {
+	const on = (shared ??= worksOnto(canvas));
+	if (!on || on.lost) {
+		return true;
+	}
+	const { gl } = on;
+	return AHEAD.every((made) => made(on, gl) && !stillMaking(gl));
+};
+const AHEAD: ((on: Works, gl: WebGL2RenderingContext) => boolean)[] = [
+	(on, gl) => {
+		on.men ??= menOnto(gl);
+		return true;
+	},
+	(on, gl) => {
+		if (on.floor === undefined) {
+			on.floor = floorOnto(gl) ?? null;
+		}
+		return true;
+	},
+	(on, gl) => {
+		if (LOOK.head3d && on.deep === undefined) {
+			on.deep = headsOnto(gl) ?? null;
+		}
+		return true;
+	},
+	(on, gl) => {
+		if (HAIR3D.on) {
+			on.hair ??= hairOnto(gl);
+		}
+		return true;
+	},
+	...(
+		[
+			(gl) => {
+				bowlAhead(gl);
+				return true;
+			},
+			(gl) => !!propsReady(gl),
+			(gl) => !!netReady(gl),
+			(gl) => !!propsReady(gl, "sideline"),
+			(gl) => !!propsReady(gl, "courtside"),
+			(gl) => !!propsReady(gl, "extras"),
+			(gl) => !!boardReady(gl, "clocks"),
+			(gl) => peopleReady(gl, true) !== undefined,
+		] satisfies ((gl: WebGL2RenderingContext) => boolean)[]
+	).map(
+		(made) => (_: Works, gl: WebGL2RenderingContext) =>
+			qualityHere().arena !== "all" || made(gl),
+	),
+	(on) => !!on.men,
+];
 // A SECOND ONE BESIDE A GAME'S, on the same card, never shown: for a picture
 // taken of the game's arena with things it has no more use for once it is taken
 // (see stillTaker.ts) - all of them off the card as this one goes (see dropGpu).
@@ -1296,6 +1366,7 @@ export const prepGpu = (
 		// the first time, much of the page's work on the frame; all of them
 		// at once, on a phone, a second or more of its thread.)
 		const menFrom = performance.now();
+		const menMost = farOf(gl) ? WARM_MEN_FAR_MS : WARM_MEN_MS;
 		// (Nothing of anybody in the floor of a room of its own.)
 		const carpet = !!f.venue?.room && !f.venue.court;
 		let fresh = 0;
@@ -1314,11 +1385,7 @@ export const prepGpu = (
 			}
 			sc.menCount.seen += 1;
 			if (f.warm && !ready.has(one.st.pid)) {
-				if (
-					!stilled &&
-					fresh > 0 &&
-					performance.now() - menFrom > WARM_MEN_MS
-				) {
+				if (!stilled && fresh > 0 && performance.now() - menFrom > menMost) {
 					behind += 1;
 					continue;
 				}

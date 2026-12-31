@@ -24376,6 +24376,565 @@ ARENAS["richfield"] = {
 }
 
 
+# McNICHOLS SPORTS ARENA, Denver (1975, torn down 2000): the Nuggets' home from their
+# last season in the ABA to the spring of 1999. Measured (2026-12-31) off a film walk
+# through the empty hall of November 1999 and stills of games of 1978, 1985, 1990 and
+# 1994, their cameras solved from the court's lines and the aisles together
+# (arenas/mcnichols/measure): the lower ring and the deck's front within two or three
+# feet, the upper one's top and the roof within six.
+#   One ring round the hall behind a wall as high as a man, 19 rows, the first twelve one
+# color, the last seven another, 28 sections; suites behind the last row, one to a
+# section, dark ways out between them at the aisles. The upper level's white front runs
+# on all round over those, the boards and lit signs along it; behind it 17 steeper rows,
+# a way in cut into the first of them in every section. Before the ring, along the
+# sides, rows on the floor up to its wall; behind the baskets chairs. In the four
+# corners a way in off the floor, red walls, a lit sign over it. A flat roof on a frame
+# of steel pipes in squares, floods in clusters along both sides.
+#   In the plan's own feet: from the middle of the floor, d past the rink's edge.
+_MCN_LOW = {"front": 40.0, "rows": 19, "rd": 2.53, "z0": 7.0, "rise": (1.04, 0.0)}
+_MCN_UP = {"front": 91.6, "rows": 17, "rd": 2.6, "z0": 36.6, "rise": (1.62, 0.0)}
+_MCN_FRONT = 88.2  # the upper level's front
+_MCN_FACE = (32.3, 36.3)
+_MCN_WALK = 35.0
+_MCN_BACK = 139.4
+# The aisles, on up between the suites: 28.
+_MCN_LINE = [(40.0, C(78.6)), (64.0, C(82.3)), (90.0, C(84.3))]
+_MCN_AISLES = [S(16.4), S(49.1), _MCN_LINE, C(71.5), C(47.5), C(22.7), E(15.5)]
+_MCN_TOPS = [S(16.4), S(49.1), C(84.2), C(71.5), C(47.5), C(22.7), E(15.5)]
+_MCN_WAYS = [S(0.0), S(32.7), S(63.5), C(84.5), C(69.5), C(54.0), C(39.0), C(24.0), C(9.0), E(0.0)]
+_MCN_GATE = C(59.0)
+_MCN_LAMPS_X = (19.0, 27.5, 36.0, 44.5, 53.0)
+
+
+def _mcn_decks():
+    seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.7, "kind": "lower", "handrails": False, "rail": 0.0, "aisleW": 3.6}
+    way = {"stairs": (), "side": 0, "exit": False}
+    low, up = _MCN_LOW, _MCN_UP
+    return [
+        # The rows on the floor along the sides, up to the ring's wall.
+        {
+            "span": ("side", S(60.0)), "front": 18.6, "rows": 8, "rd": 2.66, "z0": 1.2, "rise": (0.76, 0.0), **seats, "wall": "leather", "lip": 0.0,
+            "aisles": [S(16.4), S(49.1)],
+        },
+        {
+            "span": ("ring",), **low, **seats, "kinds": [(("ring",), 12, 18, "third"), (("end", E(13.6)), 13, 18, "none")], "wall": "leather", "foot": 0.0, "lip": 0.0, "rail": 2.9, "unrailed": [("side", S(60.0))],
+            "aisles": _MCN_AISLES,
+            "ways": [{**way, "at": [_MCN_GATE], "w": 9.0, "rows": (0, 4), "foot": 0.0, "door": 9.0, "sign": 1.8, "lip": 0.3, "h0": 1.6, "h1": 0.8, "deep": 12.0, "accent": "trim", "outMat": "trim", "wayMat": "trim", "signMat": "trim", "endMat": "tunnelWall", "exit": True}],
+        },
+        {
+            "span": ("ring",), **up, **seats, "kind": "upper", "wall": None,
+            "kinds": [(("side", S(72.0), "far"), 7, 16, "fifth")],
+            "aisles": [S(16.4), S(48.5), S(73.0), C(77.0), C(62.0), C(46.5), C(31.5), C(16.5), E(13.5)],
+            # (The press's rooms stand behind the middle sections along the sides.)
+            "short": [(("side", S(28.0)), 12)],
+            "ways": [{**way, "at": _MCN_WAYS, "w": 7.6, "rows": (0, 5), "foot": _MCN_WALK, "door": 7.6, "sign": 1.6, "lip": 0.0, "h0": 0.6, "h1": 0.9, "deep": 7.0, "accent": "concreteL", "outMat": "concreteL", "wayMat": "concreteL", "signMat": "concreteL", "endMat": "tunnelWall"}],
+        },
+    ]
+
+
+def _mcn_strips():
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": 24.0, **kw})  # noqa: E731
+    at = lambda st, D, half: ("at", (*st, D) if st[0] != "E" else st, half)  # noqa: E731
+    low, up = _MCN_LOW, _MCN_UP
+    # Behind the last lower row: the suites' low white fronts, at each aisle a way out
+    # between two of them, dark, its floor on back.
+    back, z = low["front"] + low["rows"] * low["rd"], low["z0"] + low["rise"][0] * (low["rows"] - 1)
+    doors = [at(st, back, 3.1) for st in _MCN_TOPS]
+    put("cream", [(back + 0.3, z), (back + 0.3, 30.5), (back + 0.7, 30.5), (back + 0.7, 28.4)], gaps=doors, ends="cream", endPts=[(back + 0.3, z), (back + 0.3, 30.5), (back + 11.0, 30.5), (back + 11.0, z)])
+    put("slab", [(back, z), (back + 0.3, z)], gaps=doors)
+    for g in doors:
+        put("slab", [(back, z), (98.0, z)], g)
+        put("tunnelWall", [(98.0, z), (98.0, 32.3)], g)
+    # The upper level's front, its underside, its rail; the walk behind it.
+    f, (z0, z1) = _MCN_FRONT, _MCN_FACE
+    put("plaster", [(back + 0.9, z0 + 0.02), (f, z0)])
+    for g in doors:
+        put("plaster", [(98.0, z0 + 0.3), (back + 0.9, z0 + 0.02)], g)
+    put("cream", [(f, z0), (f, z1), (f + 0.5, z1), (f + 0.5, _MCN_WALK)])
+    put("cream", [(f + 0.2, z1), (f + 0.4, z1)], rail=2.2)
+    put("slab", [(f + 0.5, _MCN_WALK), (up["front"], _MCN_WALK)])
+    ways = [at(st, up["front"], 3.8) for st in _MCN_WAYS]
+    put("concreteL", [(up["front"], _MCN_WALK), (up["front"], up["z0"])], gaps=ways)
+    # Behind the last row a dark wall up to the roof.
+    z = up["z0"] + up["rise"][0] * (up["rows"] - 1)
+    put("slab", [(up["front"] + up["rows"] * up["rd"], z), (_MCN_BACK, z)])
+    put("tunnelWall", [(_MCN_BACK, z), (_MCN_BACK, 76.0), (_MCN_BACK, 86.0)])
+    return out
+
+
+def _mcn_rooms():
+    back = _MCN_LOW["front"] + _MCN_LOW["rows"] * _MCN_LOW["rd"]
+    doors = [("at", (*st, back) if st[0] != "E" else st, 3.1) for st in _MCN_TOPS]
+    return [{"span": ("ring",), "D": (back + 0.8, back + 11.0), "z": (28.4, 32.4), "every": 14.8, "gaps": doors, "rows": 1, "step": 0.0, "kind": "fourth", "mats": ("suiteWall", "suiteWall", "cream"), "postW": 0.5, "lights": 1, "lit": 0.3, "counter": False}]
+
+
+def _mcn_panels():
+    out = []
+    # The press's rooms along the top of either side: a red front, dark panes in a pale
+    # frame over it, a flat roof.
+    D0, D1 = _MCN_UP["front"] + 12 * _MCN_UP["rd"] + 0.2, _MCN_BACK
+    z0 = _MCN_UP["z0"] + 11 * _MCN_UP["rise"][0]
+    for s in (-1, 1):
+        q = lambda x, d, z: (47.0 + x, 25.0 + s * (25.0 + d), z)  # noqa: E731, B023
+        for i in range(3):
+            a, b = -28.0 + 56.0 * i / 3, -28.0 + 56.0 * (i + 1) / 3
+            for mat, y, u, v in (("trim", 0.0, z0, 58.4), ("tunnelWall", 0.4, 58.4, 62.4), ("cream", 0.0, 62.4, 63.6)):
+                out.append({"mat": mat, "pts": [q(a, D0 + y, u), q(b, D0 + y, u), q(b, D0 + y, v), q(a, D0 + y, v)], "out": (0, -s, 0)})
+            for v, up in ((58.4, 1), (62.4, -1)):
+                out.append({"mat": "cream", "pts": [q(a, D0, v), q(b, D0, v), q(b, D0 + 0.4, v), q(a, D0 + 0.4, v)], "out": (0, 0, up)})
+            out.append({"mat": "slab", "pts": [q(a, D0, 63.6), q(b, D0, 63.6), q(b, D1, 63.6), q(a, D1, 63.6)], "out": (0, 0, 1)})
+        for i in range(8):
+            x = -27.8 + 55.6 * i / 7
+            out.append({"mat": "cream", "pts": [q(x - 0.2, D0, 58.4), q(x + 0.2, D0, 58.4), q(x + 0.2, D0, 62.4), q(x - 0.2, D0, 62.4)], "out": (0, -s, 0)})
+        for x in (-28.0, 28.0):
+            out.append({"mat": "trim", "pts": [q(x, D0, z0), q(x, D1, z0), q(x, D1, 63.6), q(x, D0, 63.6)], "out": (x, 0, 0)})
+    return out
+
+
+def _mcn_beams():
+    # The roof's frame: pipes in squares of 45 feet, two bars from corner to corner of the
+    # hall's, a post up from every crossing (from center court).
+    x1, y1, r = (v for v in _msa_box(_MCN_BACK))
+    z, top, w = 68.0, 83.4, 0.8
+    across = lambda x: y1 if abs(x) <= x1 - r else y1 - r + math.sqrt(max(0.0, r * r - (abs(x) - x1 + r) ** 2))  # noqa: E731
+    along = lambda y: x1 if abs(y) <= y1 - r else x1 - r + math.sqrt(max(0.0, r * r - (abs(y) - y1 + r) ** 2))  # noqa: E731
+    xs = [s * v for v in (22.5, 67.5, 112.5, 157.5, 202.5) for s in (-1, 1)]
+    ys = [s * v for v in (22.5, 67.5, 112.5) for s in (-1, 1)]
+    out = [((x, -across(x), z), (x, across(x), z), w, w) for x in xs]
+    out += [((-along(y), y, z), (along(y), y, z), w, w) for y in ys]
+    out += [((x, y, z), (x, y, top), 0.9, 0.9) for x in xs for y in ys if abs(x) < along(y) - 6.0]
+    for x0 in (-157.5, -67.5, 22.5):
+        out += [((x0, -112.5, z + 0.1), (x0 + 135.0, 22.5, z + 0.1), 0.6, 0.6), ((-x0, 112.5, z + 0.1), (-x0 - 135.0, -22.5, z + 0.1), 0.6, 0.6)]
+    # What the lamps over either half of the floor hang on.
+    out += [((s * x, -14.5, 60.5), (s * x, 14.5, 60.5), 0.35, 0.35) for x in _MCN_LAMPS_X for s in (-1, 1)]
+    out += [((s * x, y, 60.5), (s * x, y, z), 0.25, 0.25) for x in (_MCN_LAMPS_X[0], _MCN_LAMPS_X[-1]) for s in (-1, 1) for y in (-14.5, 14.5)]
+    return out
+
+
+def _mcn_blocks():
+    # The seats on the floor: two rows behind the press table, three along the near side
+    # (a bare walk behind them, before the rows there); behind each basket twelve of them
+    # on low steps, their corners cut off as the rink's.
+    row = {"kind": "fourth", "seatW": 1.7, "stepMat": "slab", "mats": ("riser", "black"), "foot": 0.0, "aisleW": 3.6}
+    out = [
+        {**row, "at": (47.0, -11.8), "face": 90.0, "w": 118.0, "rows": 2, "pitch": 2.7, "z0": 0.0, "rise": 0.0, "aisles": (-32.7, 32.7)},
+        *({**row, "at": (47.0 + s * 33.0, 55.8), "face": 270.0, "w": 58.0, "rows": 3, "pitch": 2.65, "z0": 0.0, "rise": 0.0, "aisles": ()} for s in (-1, 1)),
+    ]
+    for s in (-1, 1):
+        ends = []
+        for r in range(13):
+            x = 60.5 + 2.75 * r
+            y = 36.0 if x < 74.0 else min(36.0, 13.0 + math.sqrt(max(0.0, 23.0**2 - (x - 74.0) ** 2)))
+            ends.append((2.75 * r, -y, y))
+        out.append({**row, "at": (47.0 + s * 60.5, 25.0), "face": 180.0 if s > 0 else 0.0, "w": 72.0, "ends": ends, "rows": 12, "pitch": 2.75, "z0": 0.3, "rise": 0.2, "aisles": (-14.0, 14.0)})
+    return out
+
+
+ARENAS["mcnichols"] = {
+    "SIDE_BACK": _MSA_IN,
+    "END_BACK": 53.0,
+    "RC": _MSA_RC,
+    "SEAT_W": 1.7,
+    "WALL": "plain",
+    "SEAT": "#c4541c",
+    "SEAT_THIRD": "#c9902a",
+    "SEAT_UPPER": "#2b3040",
+    "SEAT_FOURTH": "#c4541c",
+    "SEAT_FIFTH": "#2b3040",
+    "TRIM": "#8c1d22",
+    "LEATHER": "#4a2320",
+    "CREAM": "#d9d6cc",
+    "PLASTER": "#a09c92",
+    "SUITE_WALL": "#6e675c",
+    "TREAD": "#6b6762",
+    "RISER": "#57534e",
+    "SLAB": "#7f7c76",
+    "STEPS": "#66625c",
+    "TUNNEL_WALL": "#262527",
+    "STEEL": "#77787a",
+    "CEIL": "#29282a",
+    "SUITE_POWER": 6.0,
+    "GLOW_WHITE": 8.0,
+    "HOUSE": 0.12,
+    "ROOF": "grid",
+    "ROOF_Z": 84.0,
+    "CATWALK_Z": 65.0,
+    "GRID": {
+        "x": (), "y": (), "beams": _mcn_beams(), "out": (_msa_box(_MCN_BACK)[0], _msa_box(_MCN_BACK)[1]),
+        "plan": [_msa_at(S(0.0), _MCN_BACK)[:2], *(_msa_at(C(float(v)), _MCN_BACK)[:2] for v in range(90, -1, -9)), _msa_at(E(0.0), _MCN_BACK)[:2]],
+        "foot": 68.0, "top": 82.0, "chord": (0.8, 0.8), "web": (0.7, 0.7), "webMat": "steel", "purlins": (11.0, 0.4, 0.8, 83.0), "piece": 45.0,
+        "floods": {"at": [(34.0, 70.0, 64.5, 9, 2.1), (101.0, 70.0, 64.5, 9, 2.1)], "size": (0.8, 0.7), "power": 0.6},
+        "glow": (56.0, 230.0, 220.0, 0.8),
+        "lamps": [(x, y) for x in _MCN_LAMPS_X for y in (0.0, 6.75, 13.5)], "lampZ": 58.5,
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "slab",
+    "FLOOR_OUT": 70.0,
+    "FLOOR_SAG": 4.0,
+    # (Over the left end's rows, off a still of 1994.)
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 - 122.0,
+    "BANNERS_END_Z": 65.5,
+    "BANNERS_NEXT": 47.0 - 122.0,
+    "BANNERS_LONG": 80.0,
+    "DECKS": {
+        "at": {"ribbon": _MCN_FRONT, "ribbons": [_MCN_FACE, _MCN_FACE], "upper": (_MCN_UP["front"], _MCN_UP["z0"]), "top": (_MCN_BACK, 64.0)},
+        "bends": True,
+        "aisleW": 3.6,
+        "stepLights": False,
+        "railMat": "alum",
+        "decks": _mcn_decks(),
+        "strips": _mcn_strips(),
+        "rooms": _mcn_rooms(),
+        "panels": _mcn_panels(),
+        "blocks": _mcn_blocks(),
+    },
+}
+
+
+# THE CAPITAL CENTRE, Landover (December 1973; USAir Arena and US Airways Arena at the
+# end): the Bullets' home from their first season by Washington to the fall of 1997.
+# Measured (2026-12-31) off its seating chart, drawn to scale, a photo of the empty hall,
+# one of a hockey night and stills of the 1970s, 1980 and 1997, their cameras solved from
+# the floor and the aisles (arenas/capital-centre/measure): the stands within a foot or two,
+# the steel under the roof within five or so, the roof itself off pictures of the outside.
+#   One bowl round a rink's rounded box, one slope from the floor to the wall, steeper
+# from the 24th row on: 56 rows at the sides' middle, 31 at the ends, where the wall cuts
+# them off, blue to the walk's height and red over it. Sixteen ways in let into it, eight
+# rows deep, pale blocks each side, a blue sign with their number across the top. The roof
+# is a saddle, high over the sides and low over the ends.
+#   In the plan's own feet: a corner's middle is 102.6 and 44.3 from the floor's.
+_CAP_X, _CAP_Y, _CAP_R = 102.6, 44.3, 19.3
+_CAP_F, _CAP_RD, _CAP_UP = 18.4, 2.54, 1.62
+_CAP_WALL = [(0.0, 185.0), (31.0, 183.5), (64.0, 178.0), (95.7, 166.0), (124.5, 149.0), (148.7, 125.8), (168.5, 98.7), (180.3, 68.8), (183.7, 44.5), (183.7, 0.0)]
+_CAP_ROOF = (102.0, 23.0 / 185.0**2, 22.0 / 185.0**2)
+_CAP_Q = ("fl", "fr", "nl", "nr")
+# The ways in: where, how wide, their numbers by quarter.
+_CAP_DOORS = [
+    (S(30.25), 26.4, {"nr": 4, "nl": 5, "fl": 12, "fr": 13}),
+    (S(85.85), 23.2, {"nr": 3, "nl": 6, "fl": 11, "fr": 14}),
+    (C(45.0), 20.0, {"nr": 2, "nl": 7, "fl": 10, "fr": 15}),
+    (E(28.25), 22.6, {"nr": 1, "nl": 8, "fl": 9, "fr": 16}),
+]
+
+
+def _cap_z(i):
+    # How high row i's floor is (A is 0).
+    m = min(i, 23)
+    return 0.9 + 0.741 * m + 0.0185 * m * m + _CAP_UP * max(0, i - 23)
+
+
+def _cap_at(st, D, on=0.0):
+    # A station's point on the plan that far out (`on` ft further along, toward the
+    # side's middle), and the way out from the floor there.
+    kind, v = st[:2]
+    r = D - _CAP_R
+    if kind == "S":
+        return v - on, _CAP_Y + r, 0.0, 1.0
+    if kind == "E":
+        return _CAP_X + r, v + on, 1.0, 0.0
+    a = math.radians(v) + on / r
+    c, s = math.cos(a), math.sin(a)
+    return _CAP_X + r * c, _CAP_Y + r * s, c, s
+
+
+def _cap_out(st):
+    # How far out the wall is there.
+    lo, hi = 60.0, 200.0
+    for _ in range(40):
+        m = (lo + hi) / 2
+        x, y = _cap_at(st, m)[:2]
+        inside = all((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0) <= 0 for (x0, y0), (x1, y1) in zip(_CAP_WALL, _CAP_WALL[1:]))
+        lo, hi = (m, hi) if inside else (lo, m)
+    return lo
+
+
+def _cap_roof(x, y):
+    z, up, down = _CAP_ROOF
+    return z + up * y * y - down * x * x
+
+
+_CAP_ROUND = [*(S(float(v)) for v in range(0, 100, 4)), S(_CAP_X), *(C(float(v)) for v in range(88, 0, -2)), *(E(float(v)) for v in range(44, -1, -4))]
+_CAP_LAST = 23  # the upper rows' first
+
+
+def _cap_short():
+    # How many upper rows there are before the wall, stretch by stretch round it.
+    n = lambda st: int((_cap_out(st) - 1.2 - _CAP_F) / _CAP_RD) - _CAP_LAST  # noqa: E731
+    out, runs = [], []
+    for a, b in zip(_CAP_ROUND, _CAP_ROUND[1:]):
+        k = min(n(a), n(b))
+        if runs and runs[-1][2] == k:
+            runs[-1][1] = b
+        else:
+            runs.append([a, b, k])
+    most = max(k for *_, k in runs)
+    for a, b, k in runs:
+        if k < most:
+            out.append((a, b, k))
+    return most, out, [tuple(r) for r in runs]
+
+
+_CAP_MOST, _CAP_SHORT, _CAP_RUNS = _cap_short()
+
+
+def _cap_decks():
+    seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.64, "handrails": False, "rail": 0.0, "aisleW": 3.6}
+    F = lambda i: _CAP_F + _CAP_RD * i  # noqa: E731
+    rises = lambda a, b: [(k, round(_cap_z(a + k) - _cap_z(a + k - 1), 4)) for k in range(1, b - a)]  # noqa: E731
+    sides, ends = [S(15.0), S(45.4), S(72.3)], [E(15.0), E(41.6)]
+    low = {"kind": "lower", **seats, "rd": _CAP_RD}
+    way = {"stairs": (), "side": 0, "accent": "cream", "outMat": "cream", "endMat": "black", "signMat": "plaster", "exit": False, "rows": (0, 8), "foot": _cap_z(_CAP_LAST), "door": 8.2, "sign": 0.9, "lip": 0.9, "h0": 0.3, "h1": 0.3, "deep": 9.0}
+    return [
+        # The sides' first rows, from corner to corner; the three pulled out before the
+        # middle ones.
+        {
+            "span": ("side", S(97.0)), "front": F(-3), "rows": 12, "z0": 0.3, "rises": [(1, 0.2), *((k + 3, v) for k, v in rises(0, 9))], **low, "on": _cap_z(9),
+            "wall": "plaster", "foot": 0.0, "lip": 0.0, "edge": [(F(-3), S(70.0)), (F(0) - 0.05, S(70.0)), (F(0), S(93.2)), (F(2), S(95.4)), (F(4), S(97.0)), (F(9), S(97.0))], "ends": [(0.0, "plaster", 0.6)],
+            "aisles": sides,
+        },
+        # The ends', behind the pulled-out ones there.
+        {
+            "span": ("end", E(43.4)), "front": F(0), "rows": 9, "z0": _cap_z(0), "rises": rises(0, 9), **low, "on": _cap_z(9),
+            "wall": "plaster", "foot": 0.0, "lip": 0.0, "edge": [(F(0), E(36.0)), (F(2) - 0.05, E(36.0)), (F(2), E(43.4)), (F(9), E(43.4))], "ends": [(0.0, "plaster", 0.6)],
+            "aisles": ends,
+        },
+        # On all the way round, over a wall at the corners.
+        {
+            "span": ("ring",), "front": F(9), "rows": 14, "z0": _cap_z(9), "rises": rises(9, 23), **low, "on": _cap_z(23), "wall": None,
+            "aisles": [*sides, S(99.4), C(45.0), *ends],
+        },
+        {
+            "span": ("ring",), "front": F(23), "rows": _CAP_MOST, "rd": _CAP_RD, "z0": _cap_z(23), "rise": (_CAP_UP, 0.0), **seats, "kind": "upper", "kinds": [(("ring",), 0, 2, "lower")],
+            "wall": "riser", "foot": _cap_z(23) - 0.05, "lip": 0.0,
+            "aisles": [*sides, S(99.4), C(54.0), C(36.0), *ends],
+            # (A walk behind the lower rows round the corners.)
+            "late": [(("corner", S(101.4), E(43.6)), 2)],
+            "short": [(("corner", a, b), n) for a, b, n in _CAP_SHORT],
+            "ways": [*({**way, "at": [st], "w": w, **({"rows": (0, 7)} if st[0] == "E" else {})} for st, w, _ in _CAP_DOORS), {**way, "at": [S(0.0)], "w": 5.4, "rows": (0, 4), "door": 5.0, "deep": 5.0, "accent": "black", "outMat": "plaster", "h0": 0.5, "h1": 0.4}],
+        },
+    ]
+
+
+def _cap_walk(st):
+    # Where the corners' walk is there.
+    return st[0] == "C" or (st[0] == "S" and st[1] > 101.0)
+
+
+def _cap_strips():
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": 14.0, **kw})  # noqa: E731
+    F = lambda i: _CAP_F + _CAP_RD * i  # noqa: E731
+    # The corners' pale walls down to the floor under their first row.
+    corner = ("corner", S(97.0), E(43.4))
+    z = _cap_z(9)
+    put("cream", [(F(9), 0.0), (F(9), z + 1.0), (F(9) + 0.4, z + 1.0), (F(9) + 0.4, z)], corner)
+    # The walk round behind their last, its rail.
+    walk = ("corner", S(101.4), E(43.6))
+    z = _cap_z(23)
+    put("slab", [(F(23), z), (F(25) + 0.1, z)], walk)
+    put("slab", [(F(23), z), (F(23) + 0.2, z)], walk, rail=2.8)
+    return out
+
+
+def _cap_rooms():
+    # The Sky Suites: two floors of boxes hung over the sides' last rows.
+    room = {"span": ("side", S(102.0)), "D": (125.0, 141.0), "every": 13.6, "rows": 1, "step": 0.0, "kind": "fourth", "mats": ("suiteWall", "suiteWall", "plaster"), "postW": 0.7, "lights": 1, "lit": 0.45, "counter": False}
+    return [{**room, "z": (87.6, 92.2)}, {**room, "z": (93.6, 98.4)}]
+
+
+def _cap_panels():
+    out = []
+    F = lambda i: _CAP_F + _CAP_RD * i  # noqa: E731
+    for q in _CAP_Q:
+        sx, sy = (1 if q[1] == "r" else -1), (1 if q[0] == "n" else -1)
+        P = lambda x, y, z, sx=sx, sy=sy: (47.0 + sx * x, 25.0 + sy * y, z)  # noqa: E731
+        # The floor between the last row and the wall, the wall on up to the roof.
+        for a, b, n in _CAP_RUNS:
+            i0, i1 = _CAP_ROUND.index(a), _CAP_ROUND.index(b)
+            sts = _CAP_ROUND[i0 : i1 + 1]
+            sts = [sts[0], *sts[2:-1:2], sts[-1]] if len(sts) > 2 else sts
+            D, z = F(_CAP_LAST + n), _cap_z(_CAP_LAST + n - 1)
+            for s, t in zip(sts, sts[1:]):
+                p0, p1, w0, w1 = _cap_at(s, D), _cap_at(t, D), _cap_at(s, _cap_out(s)), _cap_at(t, _cap_out(t))
+                out.append({"mat": "slab", "pts": [P(*p0[:2], z), P(*p1[:2], z), P(*w1[:2], z), P(*w0[:2], z)], "out": (0, 0, 1)})
+        for (x0, y0), (x1, y1) in zip(_CAP_WALL, _CAP_WALL[1:]):
+            m = max(1, round(math.hypot(x1 - x0, y1 - y0) / 34.0))
+            for i in range(m):
+                a, b = ((x0 + (x1 - x0) * k / m, y0 + (y1 - y0) * k / m) for k in (i, i + 1))
+                lo = 36.0 if max(a[1], b[1]) < 126.0 else 46.0
+                out.append({"mat": "tunnelWall", "pts": [P(*a, lo), P(*b, lo), P(*b, _cap_roof(*b) + 0.5), P(*a, _cap_roof(*a) + 0.5)], "out": (-sx * (y0 - y1), -sy * (x1 - x0), 0)})
+        for st, w, names in _CAP_DOORS:
+            _cap_door(out, P, sx, sy, st, w, names[q])
+    return out
+
+
+def _cap_door(out, P, sx, sy, st, w, no):
+    # What stands in a way in: pale blocks each side of it with red rails over them, the
+    # blue sign across, its number at both ends and a lit board between them.
+    F = lambda i: _CAP_F + _CAP_RD * i  # noqa: E731
+    z = _cap_z(_CAP_LAST)
+    top = z + 4.9
+
+    def spot(D, u):
+        # (Square across it, round a corner too.)
+        x, y, nx, ny = _cap_at(st, D)
+        return x - ny * u, y + nx * u
+
+    _, _, nx, ny = _cap_at(st, 80.0)
+    flat = lambda mat, D, u0, u1, z0, z1: out.append({"mat": mat, "pts": [P(*spot(D, u0), z0), P(*spot(D, u1), z0), P(*spot(D, u1), z1), P(*spot(D, u0), z1)], "out": (-sx * nx, -sy * ny, 0)})  # noqa: E731
+
+    h = w / 2 - 0.05
+    c = 5.2 if w > 21 else 4.4
+    D0, D1 = F(_CAP_LAST + 2) - 0.4, F(_CAP_LAST + (7 if st[0] == "E" else 8))
+    for s in (-1, 1):
+        flat("cream", D0, *sorted((s * c, s * h)), z, top)
+        a, b, d, e = spot(D0, s * c), spot(D1, s * c), spot(D1, s * h), spot(D0, s * h)
+        # (Its side along the way through, its top.)
+        side = (e[0] - a[0], e[1] - a[1])
+        out.append({"mat": "cream", "pts": [P(*a[:2], z), P(*b[:2], z), P(*b[:2], top), P(*a[:2], top)], "out": (-sx * side[0], -sy * side[1], 0)})
+        out.append({"mat": "slab", "pts": [P(*p[:2], top) for p in (a, b, d, e)], "out": (0, 0, 1)})
+    D = D1 - 1.3
+    z0, z1 = z + 8.3, z + 12.0
+    flat("boxFront", D, -h, h, z0, z1)
+    a, b, d, e = spot(D, -h), spot(D, h), spot(D1, h), spot(D1, -h)
+    for zz, o in ((z0, -1), (z1, 1)):
+        out.append({"mat": "boxFront", "pts": [P(*p[:2], zz) for p in (a, b, d, e)], "out": (0, 0, o)})
+    flat("glowWhite", D - 0.08, -4.1, 4.1, z0 + 0.6, z1 - 0.6)
+    # (Which way reads from left to right there.)
+    x, y = spot(D - 0.08, 0.0)
+    ox, oy = -sx * nx, -sy * ny
+    rx, ry = oy, -ox
+    t = 0.34
+    for m in (-h + 2.6, h - 2.6):
+        text = str(no)
+        for j, ch in enumerate(text):
+            for u0, u1, v0, v1 in _CRI_DIGITS[ch]:
+                k = m + ((j - (len(text) - 1) / 2) * 3.8 - 1.5) * t
+                cx, cy, _ = P(x, y, 0)
+                out.append({"mat": "panel", "pts": [(cx + rx * (k + u * t), cy + ry * (k + u * t), z0 + 1.0 + v * t) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))], "out": (ox, oy, 0)})
+
+
+def _cap_boxes():
+    box = lambda mat, x0, x1, y0, y1, z0, z1: {"mat": mat, "x": (47.0 + x0, 47.0 + x1), "y": (25.0 + y0, 25.0 + y1), "z": (z0, z1)}  # noqa: E731
+    out = []
+    # The Sky Suites' slabs and fronts.
+    for s in (-1, 1):
+        y = lambda a, b, s=s: sorted((s * a, s * b))  # noqa: E731
+        for z0, z1 in ((85.0, 87.6), (92.2, 93.6), (98.4, 99.6)):
+            out.append(box("suiteWall", -102.5, 102.5, *y(149.6, 172.0), z0, z1))
+        for z in (87.2, 93.4):
+            out.append(box("plaster", -102.5, 102.5, *y(149.2, 149.7), z, z + 1.1))
+    return out
+
+
+def _cap_cables():
+    out = []
+    pipe = lambda mat, r, *line: out.append({"mat": mat, "line": [(47.0 + x, 25.0 + y, z) for x, y, z in line], "r": r, "n": 3})  # noqa: E731
+    F = lambda i: _CAP_F + _CAP_RD * i  # noqa: E731
+    z = _cap_z(_CAP_LAST) + 4.9
+    # The red rails on the blocks in the ways in.
+    for q in _CAP_Q:
+        sx, sy = (1 if q[1] == "r" else -1), (1 if q[0] == "n" else -1)
+        for st, w, _ in _CAP_DOORS:
+            c, h = (5.2 if w > 21 else 4.4), w / 2 - 0.3
+            D0, D1 = F(_CAP_LAST + 2) - 0.2, F(_CAP_LAST + 6)
+            for s in (-1, 1):
+                a, b, d = _cap_at(st, D0, s * h), _cap_at(st, D0, s * (c + 0.2)), _cap_at(st, D1, s * (c + 0.2))
+                for up in (1.4, 2.8):
+                    pipe("leather", 0.09, *((sx * p[0], sy * p[1], z + up) for p in (a, b, d)))
+                for p in (a, b, d):
+                    pipe("leather", 0.08, (sx * p[0], sy * p[1], z), (sx * p[0], sy * p[1], z + 2.8))
+    # What the row of signs hangs from.
+    for y in (-46.0, -15.0, 15.0, 44.0):
+        pipe("steel", 0.12, (171.9, y, 66.8), (171.9, y, _cap_roof(171.9, y)))
+    return out
+
+
+def _cap_blocks():
+    # The rows pulled out behind the baskets.
+    row = {"kind": "lower", "seatW": 1.64, "stepMat": "concreteL", "mats": ("tread", "riser"), "foot": 0.0, "aisleW": 3.6}
+    return [{**row, "at": (47.0 + s * 81.75, 25.0), "face": 180.0 if s > 0 else 0.0, "w": 71.0, "rows": 8, "pitch": 2.49, "z0": 0.2, "rise": 0.09, "aisles": (-15.0, 15.0)} for s in (-1, 1)]
+
+
+ARENAS["capitalCentre"] = {
+    "SIDE_BACK": 19.8,
+    "END_BACK": 56.1,
+    "RC": 0.5,
+    "SEAT_W": 1.64,
+    "WALL": "plain",
+    "SEAT": "#1b3678",
+    "SEAT_THIRD": "#1b3678",
+    "SEAT_UPPER": "#c02a1c",
+    "SEAT_FOURTH": "#5a3a28",
+    "TRIM": "#8f8a80",
+    "CREAM": "#d3b384",
+    "PLASTER": "#a9a59b",
+    "BOX_FRONT": "#26439a",
+    "LEATHER": "#b3261c",
+    "PANEL": "#e4e4e0",
+    "SUITE_WALL": "#3a3532",
+    "TUNNEL_WALL": "#1d2231",
+    "TREAD": "#5b5a58",
+    "RISER": "#45454a",
+    "SLAB": "#77736a",
+    "STEPS": "#85827a",
+    "STEEL": "#25282e",
+    "CEIL": "#3b4350",
+    "SUITE_POWER": 5.0,
+    "GLOW_WHITE": 2.4,
+    "HOUSE": 0.12,
+    # (What the bright floor gives the steel and the deck over it.)
+    "WASHES": (((47.0, 25.0, 40.0), (47.0, 25.0, 70.0), (240.0, 160.0), 45000.0, (0.92, 0.97, 1.0)),),
+    "ROOF": "saddle",
+    "ROOF_Z": 126.0,
+    "CATWALK_Z": 82.0,
+    "SADDLE": {
+        "round": 197.0, "hypar": _CAP_ROOF, "square": 28.0, "mat": "steel",
+        "cables": (28.0, 0.5, "black"),
+        # (Along the photo's lines of sight, and far enough in for the suites to see
+        # the whole floor over it.)
+        "walk": {"at": [(0.0, 113.5), (48.0, 104.0), (84.0, 80.0), (107.0, 48.0), (114.0, 18.0), (114.0, 0.0)], "z": 77.7, "deep": 3.4, "w": 4.0, "gap": 12.0},
+        # (Foot, top: the long ones along the court, those across it.)
+        "trusses": [
+            *((-118.0, y, 118.0, y, 84.0, 92.0) for y in (-60.0, 60.0)),
+            *((x, -108.0, x, 108.0, 84.0, 91.0) for x in (-58.0, 0.0, 58.0)),
+        ],
+        "truss": (12.0, 0.9, 0.5),
+        "rows": [
+            *((x, -48.0, x, 48.0, 83.4, 9) for x in (-58.0, 58.0)), (0.0, -72.0, 0.0, 72.0, 83.4, 12),
+            *((s * 114.0, -44.0, s * 114.0, 44.0, 77.1, 9) for s in (-1, 1)), *((-46.0, s * 106.0, 46.0, s * 106.0, 77.1, 9) for s in (-1, 1)),
+        ],
+        "ducts": [(-112.0, s * 40.0, 112.0, s * 40.0, 88.5, 3.2) for s in (-1, 1)],
+        "strips": [(-118.0, s * 60.0, 118.0, s * 60.0, 83.3, 9, 0.55) for s in (-1, 1)],
+        "court": 1.0,
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "slab",
+    "FLOOR_OUT": 70.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 162.0,
+    "BANNERS_END_Z": 81.5,
+    "BANNERS_NEXT": 47.0 - 162.0,
+    "BANNERS_LONG": 92.0,
+    "DECKS": {
+        "at": {"ribbon": _CAP_F + 31 * _CAP_RD, "ribbons": [(40.0, 41.6), (40.0, 41.6)], "upper": (_CAP_F + 23 * _CAP_RD, _cap_z(23)), "top": (160.0, 100.0)},
+        "bends": True,
+        "aisleW": 3.6,
+        "stepLights": False,
+        "railMat": "leather",
+        "decks": _cap_decks(),
+        "strips": _cap_strips(),
+        "rooms": _cap_rooms(),
+        "panels": _cap_panels(),
+        "boxes": _cap_boxes(),
+        "cables": _cap_cables(),
+        "blocks": _cap_blocks(),
+    },
+}
+
+
 # COLEMAN COLISEUM, Tuscaloosa (1968), the University of Alabama's - and, in
 # grey, one of the buildings a school with 15,000 to 18,000 seats plays in
 # (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off ten photos from its

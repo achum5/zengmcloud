@@ -16,14 +16,39 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2515,
+		n: 2520,
 		date: "2026-12-31",
 		text: "After a play-in, the first games of the playoffs' first round always count in their series. In leagues with numbered days (no real calendar), closing the league right after the play-in could leave them out. A trade also always shows in a player's transactions, and new draft prospects' values are always saved.",
 	},
 	{
-		n: 2514,
+		n: 2519,
 		date: "2026-12-31",
 		text: "In online leagues, when whoever is simming closes the game for good in the middle of a sim, everybody else can go on after about a minute. It used to take up to ten.",
+	},
+	{
+		n: 2518,
+		date: "2026-12-31",
+		text: "In 3D, the Bullets' home games from 1973 to 1997 are now played in the Capital Centre in Landover, built to its real size: the blue seats below and red ones above, the dipping roof, the Sky Suites, the row of signs behind the basket, and the Telscreen, the first arena scoreboard with a video screen.",
+	},
+	{
+		n: 2517,
+		date: "2026-12-31",
+		text: "Two more 3D glitches are gone. When a player had the ball poked away right after a rebound, it could shoot 15 feet across the floor in an instant; now it's knocked loose right where he has it. And players' toes no longer dip through the floor when they turn. Results don't change.",
+	},
+	{
+		n: 2516,
+		date: "2026-12-31",
+		text: "3D games at McNichols Sports Arena, the Nuggets' home from 1975 to 1999, are now played in the real building: its orange and gold seats (burgundy in its last seasons), the dark upper deck all the way round, the pipe roof with its hanging lamps, and the scoreboards on the upper deck at both ends, with colored lamps in the early years and a video screen from 1986 on.",
+	},
+	{
+		n: 2515,
+		date: "2026-12-31",
+		text: "3D games come up sooner on phones. The players, the arena and everything around the court are now made ready while the game itself is still being built, so there is much less waiting behind the closed doors before the picture opens.",
+	},
+	{
+		n: 2514,
+		date: "2026-12-31",
+		text: "In 3D, players' arms are livelier. Their hands swing with their steps when they run sideways or backwards too, not only straight ahead, and their arms stay straighter when setting a screen, getting by one or boxing out. An arm now swings around the body instead of through it, and steady runners push off a little straighter. Only how it looks changed, not results.",
 	},
 	{
 		n: 2513,

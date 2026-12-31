@@ -7,15 +7,17 @@ import {
 	evalPlayer,
 	holdOf,
 	inOnePicture,
+	movedSelf,
 	poseOf,
 	selvesAhead,
 	shownAt,
 	toBody,
 } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
-import { bodyOf, skeleton } from "../poses.ts";
+import { bodyOf, poseAt, skeleton } from "../poses.ts";
 import { compile } from "../testGame.ts";
 import {
+	armsRound,
 	comesDown,
 	facingOf,
 	feetHeld,
@@ -848,6 +850,28 @@ describe("a man moving by himself", () => {
 			}
 		});
 
+		test("an arm swings round him, not through him, as long as it is", () => {
+			const X = new Float64Array(9 * N3);
+			for (let i = 0; i < 9; i++) {
+				X.set(at(0, 0), i * N3);
+				// (His left hand from ahead of him to behind, through his belly.)
+				X.set([0, 0.5, 3.95], i * N3 + 6);
+				X.set([0.8 - 0.2 * i, 0, 3.7], i * N3 + 12);
+				X.set([0.9 - 0.2 * i, 0, 3.5], i * N3 + 54);
+			}
+			const own = X.slice();
+			armsRound(X, 0, 9);
+			const long = (Y: Float64Array, p: number, q: number) =>
+				Math.hypot(...[0, 1, 2].map((c) => Y[p + c]! - Y[q + c]!));
+			for (let i = 0; i < 9; i++) {
+				const o = i * N3;
+				assert.isAbove(Math.hypot(X[o + 12]!, X[o + 13]!), 0.36, `${i}`);
+				assert.closeTo(long(X, o + 12, o + 6), long(own, o + 12, o + 6), 1e-6);
+				assert.closeTo(long(X, o + 6, o), long(own, o + 6, o), 1e-6);
+			}
+			assert.isAbove(X[4 * N3 + 13]!, 0.3);
+		});
+
 		test("no foot darts to where it comes down", () => {
 			// (Four feet in seven frames: quicker by the film, and there no faster than a foot goes.)
 			const { X, down } = stands((i) => i * 0.2);
@@ -1261,13 +1285,15 @@ describe("a man moving by himself", () => {
 		const net = readNet(
 			new Uint8Array(gunzipSync(readFileSync("public/img/moves/mover.bin"))),
 		);
-		// (The faster he runs, the further: 82 to 101 at a sprint.)
+		// (The faster he runs, the further: 82 to 101 at a sprint. A man alone and told
+		// nothing of his arms, as here, less than one in a game, who is at 62 to 75 further
+		// than he stands at the first of these.)
 		for (const [pace, least] of [
-			[0.012, 55],
+			[0.012, 48],
 			[0.017, 80],
 		] as const) {
 			const hangs: number[] = [];
-			for (const seed of [3, 11, 19]) {
+			for (const seed of [3, 11, 19, 27, 35, 43, 51, 59]) {
 				const n = framesIn(6000);
 				const st = newStretch(0, n);
 				const way = (t: number) => [t * pace, 0] as const;
@@ -1356,6 +1382,28 @@ describe("a man moving by himself", () => {
 			0.633 * Math.sin((78 * Math.PI) / 180) - 0.2,
 			0.001,
 		);
+	});
+
+	test("a foot turned round from his shin past what an ankle does is bent back, and not through the floor", () => {
+		const X = at(0, 0);
+		// (Stood on his right, his toes back behind him.)
+		const put = (p: number, x: number, y: number, z: number) => {
+			X.set([x, y, z], p * 3);
+		};
+		put(7, 0, -0.35, 2.95);
+		put(9, 0.52, -0.65, 1.6);
+		put(11, 0.08, -1.48, 0.33);
+		put(13, -0.5, -1.17, 0.1);
+		put(15, 0.2, -1.55, 0.16);
+		const body = bodyOf();
+		const drawn = skeleton(body, {
+			...poseAt("ready", 0),
+			moved: { ...movedSelf(jointsOf(X, 0, 0, 0), 1), x: 0, y: 0, yaw: 0 },
+		});
+		const floor = Math.min(drawn.legR.end.u, drawn.legL.end.u) - body.ankleH;
+		for (const leg of [drawn.legR, drawn.legL]) {
+			assert.isAbove(leg.tip!.u - floor, 0, "his toes");
+		}
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {
