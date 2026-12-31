@@ -422,7 +422,10 @@ const applyIdentityPut = async (
 // device's shortlist should only ever show on that device). The local value is
 // looked up in the cache first, then on disk (retired players and prospects
 // can be watched but may not be cached). If this device never watched the
-// player, the incoming flag is dropped entirely.
+// player, the incoming flag is dropped entirely. And the same for who this GM
+// won't trade: a player who came in whole wasn't untouchable any more.
+export const OWN_PLAYER_MARKS = ["watch", "untouchableTid"] as const;
+
 // This device's copy of a record, where a caller has its own way to find it
 // (the v2 apply: with the versions before it in the same run laid on).
 export type LocalLookup = (
@@ -430,10 +433,7 @@ export type LocalLookup = (
 	id: number | string,
 ) => Promise<unknown>;
 
-export const preserveLocalWatch = async (
-	incoming: any,
-	lookup?: LocalLookup,
-) => {
+export const preserveOwnMarks = async (incoming: any, lookup?: LocalLookup) => {
 	try {
 		let localPlayer: any;
 		if (lookup) {
@@ -444,15 +444,19 @@ export const preserveLocalWatch = async (
 				localPlayer = await (idb.league as any).get("players", incoming.pid);
 			}
 		}
-		if (localPlayer?.watch !== undefined) {
-			incoming.watch = localPlayer.watch;
-		} else {
-			delete incoming.watch;
+		for (const mark of OWN_PLAYER_MARKS) {
+			if (localPlayer?.[mark] !== undefined) {
+				incoming[mark] = localPlayer[mark];
+			} else {
+				delete incoming[mark];
+			}
 		}
 	} catch {
 		// If the lookup fails, err on the side of NOT importing someone else's
-		// watch flag.
-		delete incoming.watch;
+		// marks.
+		for (const mark of OWN_PLAYER_MARKS) {
+			delete incoming[mark];
+		}
 	}
 };
 
@@ -1938,7 +1942,7 @@ export const applyChangeset = async (
 					// device's watch color onto this one. Keep whatever watch THIS device
 					// has for the player (including none) before applying the record.
 					if (change.store === "players" && change.value) {
-						await preserveLocalWatch(change.value);
+						await preserveOwnMarks(change.value);
 						await noteInjuryApply(change.value, {});
 					}
 
