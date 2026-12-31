@@ -217,7 +217,8 @@ export const serveCourt = (
 								gap,
 								asks: screen.beat.asking !== undefined,
 							};
-							const over: Handed[] = [f.words];
+							// (Its words not among them: see farCard.ts `BOX`.)
+							const over: Handed[] = [];
 							for (const x of f.big) {
 								if (ArrayBuffer.isView(x)) {
 									over.push(x.buffer as ArrayBuffer);

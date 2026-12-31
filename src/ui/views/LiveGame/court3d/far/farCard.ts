@@ -105,6 +105,13 @@ const WHAT_IS_BOUND: Record<number, number> = {
 // still be written in again: numbers.)
 const ROOM = 1 << 16;
 const ROOM_MOST = 1 << 18;
+// WHAT A FRAME'S WORDS GO OUT IN: kept, one for every so many (`BOX`), and
+// written over by the next frame that fits - sent as they are, for whoever hears
+// them to have a copy of, and never handed over. New memory for each frame, 100
+// to 300 KB of it, goes into what Safari counts till it next stops this thread
+// to clear up, handed over or not: about one stop in six was for that alone
+// (its engine on a computer, 2026-12-31).
+const BOX = 1 << 14;
 
 export type FarCard = {
 	// What was asked since the last of these.
@@ -983,12 +990,26 @@ export const makeFarCard = (
 	Object.defineProperty(gl, "drawingBufferWidth", { get: () => width });
 	Object.defineProperty(gl, "drawingBufferHeight", { get: () => height });
 
+	const boxes = new Map<number, Int32Array<ArrayBuffer>>();
+	const boxed = (): ArrayBuffer => {
+		const size = Math.ceil(n / BOX);
+		let box = boxes.get(size);
+		if (!box) {
+			box = new Int32Array(size * BOX);
+			if (box.length <= ROOM_MOST) {
+				boxes.set(size, box);
+			}
+		}
+		box.set(I.subarray(0, n));
+		return box.buffer;
+	};
+
 	const card: FarCard = {
 		drawIds: here.drawIds,
 		any: () => n > 0,
 		take: () => {
 			const frame: CardTold = {
-				words: I.buffer.slice(0, n * 4) as ArrayBuffer,
+				words: boxed(),
 				n,
 				big,
 			};

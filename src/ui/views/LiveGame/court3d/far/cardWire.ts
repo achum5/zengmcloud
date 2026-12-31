@@ -210,7 +210,8 @@ export const FOLLOWED = -3;
 
 // A FRAME'S WORTH of what the card is told: the numbers, `n` of them, and
 // whatever is no number beside them (a shader's words, a name, a picture, a
-// long list), told by its place there.
+// long list), told by its place there. (The numbers in a list with room after
+// them, that the next frame's go in again: read, or sent, before that.)
 export type CardTold = {
 	words: ArrayBuffer;
 	n: number;
