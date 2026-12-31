@@ -188,6 +188,63 @@ describe("whose arms a man has", () => {
 		assert.isAbove(guarding, 0.3);
 	});
 
+	test("on the man with the ball he is well over his feet, one of them up", () => {
+		// (Off NBA film: 22-28 degrees as a rule on the ball, 6-9 away from it; .2 of a leg
+		// from one foot to the other.)
+		const over = (guards: boolean) => {
+			const lean: number[] = [];
+			const ahead: number[] = [];
+			for (let pid = 1; pid <= 30; pid++) {
+				for (const p of seen(pid, going(3, guards))) {
+					lean.push(p[ARMS_TOLD + 2]!);
+					ahead.push(p[ARMS_TOLD + 3]!);
+				}
+			}
+			const mid = (a: number[]) => a.toSorted((x, y) => x - y)[a.length >> 1]!;
+			return {
+				lean: mid(lean),
+				apart: mid(ahead.map(Math.abs)),
+				left: ahead.filter((v) => v > 0).length / ahead.length,
+			};
+		};
+		const [on, off] = [over(true), over(false)];
+		assert.isAbove(on.lean, 17);
+		assert.isBelow(on.lean, 33);
+		assert.isBelow(off.lean, on.lean - 8);
+		assert.isAbove(on.apart, 0.1);
+		assert.isAbove(on.left, 0.2);
+		assert.isBelow(on.left, 0.8);
+	});
+
+	test("he has another man's from when he comes onto the ball", () => {
+		// (One real man for both was one who did neither, and stood up on the ball.)
+		let on = 0;
+		let n = 0;
+		for (let pid = 1; pid <= 30; pid++) {
+			const says = {
+				...going(3),
+				guards: (t: number) => t >= 4000,
+			} as Says;
+			const arms = newArms(says, pid, 0, hang, 0);
+			for (let t = 0; t < 8000; t += 200) {
+				armsAt(book, arms, t);
+			}
+			for (const { k, at, from } of arms.pieces) {
+				if (from >= 4000) {
+					const o =
+						book.at[k]! + book.head.long[k]! * 8 + (at / 2) * book.doing;
+					on += book.is[o + 4] === 1 ? 1 : 0;
+					n++;
+				}
+			}
+			// (And no later than his next look.)
+			assert.isTrue(
+				arms.pieces.some(({ from }) => from >= 3600 && from <= 4800),
+			);
+		}
+		assert.isAbove(on / n, 0.85);
+	});
+
 	test("those arms are a man's who did what he does", () => {
 		for (const [pace, guards] of [
 			[0, false],

@@ -56,10 +56,10 @@ const TOLD_IN = 650;
 const TOLD_OUT = 420;
 // (And free again, so many frames either side of a ball in them.)
 const ARMS_EASE = 5;
-// (How low he is and how wide he stands, in legs: from here, and what one of each is told
-// in.)
-const LOW_FROM = [0.88, 0.5] as const;
-const LOW_ONE = [0.08, 0.25] as const;
+// (How low he is and how wide he stands, in legs; how far over he leans, degrees; his
+// left foot ahead of his right, legs: from here, and what one of each is told in.)
+const LOW_FROM = [0.88, 0.5, 12, 0] as const;
+const LOW_ONE = [0.08, 0.25, 12, 0.25] as const;
 
 // What the game says of him: feet of his own body's size from the middle of the
 // floor (see body.ts), at a moment (ms).
@@ -656,9 +656,9 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			}
 			if (low > 0.01) {
 				C[c + LOW_AT] = low;
-				for (const k of [0, 1] as const) {
+				for (const k of LOW_FROM.keys()) {
 					C[c + LOW_AT + 1 + k] =
-						(arms[ARMS_TOLD + k]! - LOW_FROM[k]) / LOW_ONE[k];
+						(arms[ARMS_TOLD + k]! - LOW_FROM[k]!) / LOW_ONE[k]!;
 				}
 			}
 		}
