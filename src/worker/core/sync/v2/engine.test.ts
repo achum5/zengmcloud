@@ -5047,6 +5047,48 @@ describe("SyncEngineV2", () => {
 			engine.stop();
 		});
 
+		test("the same thing changed again right after opening stays as it was changed last, on this device too", async () => {
+			// 12-31: a note written, the game closed before it went up, opened again
+			// and the note rewritten in the first seconds, twice.
+			const room = new Room();
+			initRoom(room);
+			const code = `AGAIN-${Math.random()}`;
+			const price = (ticketPrice: number) => team({ budget: { ticketPrice } });
+			await outbox.addAll(
+				code,
+				[6, 7].map((ticketPrice) => ({
+					id: `earlier-${ticketPrice}`,
+					authorId: "A",
+					action: "main.updateBudget",
+					changeset: changesetOf(teamPut(price(ticketPrice), "budget")),
+					queuedBy: "earlier-run",
+				})),
+			);
+			(idb as any).league = makeLeagueDb({
+				teams: [price(7)],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const engine = new SyncEngineV2(new V2Transport("A", room), { code });
+			const edits = [];
+			for (const ticketPrice of [8, 9]) {
+				const transaction = (idb as any).league.transaction("teams");
+				transaction.objectStore("teams").put(price(ticketPrice));
+				await transaction.done;
+				edits.push(
+					engine.onLocalChangeset(
+						changesetOf(teamPut(price(ticketPrice), "budget")),
+						"main.updateBudget",
+					),
+				);
+			}
+			engine.start();
+			await Promise.all(edits);
+			assert.ok(await engine.drainOutbox());
+			assert.strictEqual(room.state!.version, 4);
+			assert.deepEqual(await (idb as any).league.getAll("teams"), [price(9)]);
+			engine.stop();
+		});
+
 		test("a waiting edit is laid on a checkpoint field by field, as everybody else gets it", async () => {
 			(idb as any).league = makeLeagueDb({
 				// The room's copy: the team has grown since the edit was made.
