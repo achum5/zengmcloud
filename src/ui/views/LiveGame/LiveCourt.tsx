@@ -999,6 +999,7 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 
 const LiveCourt = ({
 	barnVenue,
+	capitalVenue,
 	fedexVenue,
 	fiservVenue,
 	scene,
@@ -1008,6 +1009,7 @@ const LiveCourt = ({
 	sceneMs,
 }: {
 	barnVenue?: boolean;
+	capitalVenue?: boolean;
 	fedexVenue?: boolean;
 	fiservVenue?: boolean;
 	scene: CourtScene | undefined;
@@ -1857,6 +1859,8 @@ const LiveCourt = ({
 	const floorTrophy = finals && !!trophyURL;
 	// (A floor picture has its own center court: outside the finals the team
 	// logo goes on it only if asked for.)
+	const capital = !!capitalVenue && schoolSideSid(home) !== undefined && !home?.court;
+	const hoyas = capital && home?.region === "Georgetown";
 	const fedex = !!fedexVenue && schoolSideSid(home) !== undefined && !home?.court;
 	const fiserv = !!fiservVenue && schoolSideSid(home) !== undefined && !home?.court;
 	const marquette = fiserv && home?.region === "Marquette";
@@ -2220,7 +2224,7 @@ const LiveCourt = ({
 	const railText = (left: boolean) => {
 		const label = railLabels[left ? 0 : 1];
 		// An image on the rail takes it over; the name would print on top of it.
-		if (fedex || fiserv || !label || railImageURL || floorImageURL || court?.hideRailText) {
+		if (capital || fedex || fiserv || !label || railImageURL || floorImageURL || court?.hideRailText) {
 			return null;
 		}
 		const turn = left ? -90 : 90;
@@ -2637,6 +2641,30 @@ const LiveCourt = ({
 				{/* Painted key (drawn under the lines) */}
 				{paintFor(false, "fill")}
 				{paintFor(true, "fill")}
+				{capital ? (
+					<g fill="#041e42" fontFamily="serif" fontWeight="900">
+						{[0, 180].map(angle => (
+							<g key={angle} transform={`rotate(${angle} 47 25)`}>
+								<rect x={0} y={19} width={19} height={12} />
+								<rect x={-5} y={-2.5} width={5} height={55} />
+								<rect x={0} y={-2.5} width={94} height={2.5} />
+								<text transform="translate(-1.35 25) rotate(-90)" textAnchor="middle" fill="white" fontSize={3.8} textLength={32} lengthAdjust="spacingAndGlyphs">
+									{home?.region?.toUpperCase()}
+								</text>
+							</g>
+						))}
+						{hoyas ? (
+							<g fontSize={2.1}>
+								<text x={36} y={3.6}>JOHN</text>
+								<text x={36} y={5.5} textLength={22} lengthAdjust="spacingAndGlyphs">THOMPSON JR.</text>
+								<text x={49} y={7.4}>COURT</text>
+								{!centerLogoURL && !floorTrophy ? (
+									<path transform="translate(47 25)" stroke="#041e42" strokeWidth={0.55} fill="#a8adb4" d="M8 -10L8 -4Q-5 -11 -5 0Q-5 7 4 5V2H0L3 -2H11V10L8 8Q-11 14 -11 0Q-11 -12 6 -9Z" />
+								) : null}
+							</g>
+						) : null}
+					</g>
+				) : null}
 				{fedex ? (
 					<g textAnchor="middle" fontFamily="sans-serif" fontWeight="900">
 						{[0, 180].map(angle => (
@@ -2737,7 +2765,7 @@ const LiveCourt = ({
 									opacity: 0.97,
 								}))}
 					/>
-				) : !marquette && !floorTrophy && !floorImageURL ? (
+				) : !hoyas && !marquette && !floorTrophy && !floorImageURL ? (
 					<text
 						x={COURT_W / 2}
 						y={28}
@@ -2909,6 +2937,8 @@ const LiveCourt = ({
 			centerTextColor,
 			benchText,
 			benchTextColor,
+			capital,
+			hoyas,
 			fedex,
 			fiserv,
 			marquette,

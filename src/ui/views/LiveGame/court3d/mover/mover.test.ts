@@ -475,6 +475,50 @@ describe("a man moving by himself", () => {
 		}
 	});
 
+	test("he stands flat, his heel comes up last, and he lands flat", () => {
+		const n = 24;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2);
+		for (let i = 0; i < n; i++) {
+			X.set(at(i * 0.4, 0), i * N3);
+			const is = i >= 12 && i < 18;
+			down[i * 2] = is ? 1 : 0;
+			// (Right foot: put down at frame 12, his heel up over his toes from 16 on.)
+			const toes = [X[i * N3 + 39]!, X[i * N3 + 40]!] as const;
+			for (const p of [11, 13, 15]) {
+				const q = i * N3 + p * 3;
+				X[q] = X[q]! + (is ? (14 - i) * 0.4 : 0);
+			}
+			if (i === 16 || i === 17) {
+				const up = i === 16 ? 0.4 : 0.8;
+				for (const p of [11, 15]) {
+					const q = i * N3 + p * 3;
+					const back = toes[0] + (14 - i) * 0.4 - X[q]!;
+					const z = X[q + 2]! - X[i * N3 + 41]!;
+					X[q] = X[q]! + back - (back * Math.cos(up) - z * Math.sin(up));
+					X[q + 2] = X[i * N3 + 41]! + back * Math.sin(up) + z * Math.cos(up);
+				}
+			}
+		}
+		feetHeld(X, down, n, 8);
+		const z = (i: number, p: number) => X[i * N3 + p * 3 + 2]!;
+		assert.isBelow(z(14, 15), 0.2);
+		assert.isAbove(z(16, 15), z(14, 15) + 0.1);
+		assert.isAbove(z(17, 15), z(16, 15) + 0.1);
+		for (let i = 13; i < 18; i++) {
+			for (let c = 0; c < 3; c++) {
+				assert.closeTo(
+					X[i * N3 + 39 + c]!,
+					X[12 * N3 + 39 + c]!,
+					0.02,
+					`toes ${i}`,
+				);
+			}
+		}
+		// (Still going a frame before it is down, his heel is no longer up for it.)
+		assert.isBelow(z(11, 15), z(9, 15) - 0.1);
+	});
+
 	test("a foot going is off the floor, his heel up; stood, it is down", () => {
 		const n = 30;
 		const X = new Float64Array(n * N3);

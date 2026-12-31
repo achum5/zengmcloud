@@ -149,6 +149,10 @@ export const gameVenueName = (
 	if (arena?.site || arena?.named || arena?.own) {
 		return arena?.named;
 	}
+	if (season === 2027 && schoolSideSid(home) !== undefined &&
+		home?.abbrev === "WAS" && gameBowlKey(home, season, arena) === "washington") {
+		return { name: "Capital One Arena", city: "Washington", state: "DC" };
+	}
 	if (season === 2026 && schoolSideSid(home) !== undefined &&
 		home?.abbrev === "MEM" && gameBowlKey(home, season, arena) === "memphis") {
 		return { name: "FedExForum", city: "Memphis", state: "TN" };

@@ -1,3 +1,6 @@
+import { capitalStudents } from "./capitalStudents.ts";
+import { fedexStudents } from "./fedexStudents.ts";
+import { fiservStudents } from "./fiservStudents.ts";
 import { OLD_FACES } from "./oldBoards.ts";
 import { detailNow, onDetailChange } from "./detail.ts";
 import { isCollegeGid, schoolSideSid } from "../../../../common/college.ts";
@@ -1303,10 +1306,15 @@ export const makeCourtLooks = ({
 					h.abbrev === "MIN" &&
 					!h.own &&
 					!host,
-				bowlKey === "milwaukee" && h.sid !== undefined &&
-					h.abbrev === "MIL" && !h.own && !host,
-				bowlKey === "memphis" && h.sid !== undefined &&
-					h.abbrev === "MEM" && !h.own && !host,
+				h.sid === undefined || h.own || host
+					? undefined
+					: bowlKey === "washington" && h.abbrev === "WAS"
+						? capitalStudents(bowlData)
+						: bowlKey === "memphis" && h.abbrev === "MEM"
+							? fedexStudents(bowlData)
+							: bowlKey === "milwaukee" && h.abbrev === "MIL"
+								? fiservStudents(bowlData)
+								: undefined,
 			);
 			return {
 				data: bowlData,

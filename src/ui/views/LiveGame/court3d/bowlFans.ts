@@ -1,5 +1,3 @@
-import { fedexStudents } from "./fedexStudents.ts";
-import { fiservStudents } from "./fiservStudents.ts";
 import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
 import { makeCourtRng } from "../courtRng.ts";
@@ -477,8 +475,7 @@ export const seatCrowd = (
 	// neutrals between and among them.
 	split?: [number, number],
 	barnHome = false,
-	fiservHome = false,
-	fedexHome = false,
+	studentMask?: Uint8Array,
 ): SeatedCrowd => {
 	const rng = makeCourtRng(`bowl-seats|${seed}`);
 	// (How loud the home team's hype has it, and who of those who clap
@@ -490,8 +487,8 @@ export const seatCrowd = (
 	const seat = new Uint16Array(n * 4);
 	const u = bowl.unit;
 	const half = Math.floor(pool.n / 2);
-	const students = (barnHome || fiservHome || fedexHome) && !split
-		? barnStudents(bowl, looks, playoffs, fedexHome ? fedexStudents(bowl) : fiservHome ? fiservStudents(bowl) : undefined)
+	const students = (barnHome || studentMask) && !split
+		? barnStudents(bowl, looks, playoffs, studentMask)
 		: undefined;
 	const press = barnHome && students
 		? looks.flatMap((look, i) =>

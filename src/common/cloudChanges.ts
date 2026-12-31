@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2490,
+		date: "2026-12-31",
+		text: "In 3D, players run with real strides. The front foot reaches out and lands flat, the back foot pushes off its toes and swings through with the heel up, and a man who runs low takes longer steps, where he used to fold his knees over feet that stayed under him. Only how it looks changed, not results.",
+	},
+	{
 		n: 2489,
 		date: "2026-12-31",
 		text: "In 3D, players without the ball get low like real ones. They sit down in their knees when they guard, cut and change speed, one man lower than the next, where everyone used to run around nearly upright at the same height. Only how it looks changed, not results.",

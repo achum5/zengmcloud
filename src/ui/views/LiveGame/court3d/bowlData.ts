@@ -3380,6 +3380,13 @@ export const arenaBowlKey = (
 ): string => {
 	if (school) {
 		if (
+			!school.own && season === 2027 && home?.abbrev === "WAS" &&
+			(home.region === "Washington" || home.region === "Georgetown") &&
+			school.sid !== undefined && BUILT_IN_ABBREVS[school.sid] === "WAS"
+		) {
+			return "washington";
+		}
+		if (
 			!school.own && season === 2026 && home?.region === "Memphis" &&
 			home.abbrev === "MEM" && school.sid !== undefined &&
 			BUILT_IN_ABBREVS[school.sid] === "MEM"
