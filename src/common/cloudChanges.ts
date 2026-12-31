@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2507,
+		date: "2026-12-31",
+		text: "3D players move more cleanly. The last few days' updates had brought in some glitches: bodies hopping slightly with each step, legs crossing through each other, players gliding a step or two without putting a foot down, and turning all the way around in an instant. Those are fixed in every 3D game, pro and college. Only how it looks changed, not results.",
+	},
+	{
 		n: 2506,
 		date: "2026-12-31",
 		text: "In online leagues, renaming an award, filling in old award voting and clearing the filed recaps now reach everybody's device. They used to change only the device where the button was pressed.",

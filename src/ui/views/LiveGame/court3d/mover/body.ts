@@ -153,6 +153,145 @@ export const pivotHeld = (
 	return last > past && on(last - 1) ? foot : -1;
 };
 
+// NOBODY TURNS ROUND FASTER THAN A MAN CAN. Told to face the other way by half a second
+// from now, and not of just when to turn, a network may do all of it from one frame to the
+// next, his legs through each other. No faster than TURN degrees a second then: the rest of
+// it as much before as after, all of him round his own hips. (His feet that are down come
+// to rest after: see feetHeld.)
+const TURN = 620;
+export const turnsRound = (
+	X: Float64Array,
+	n: number,
+	past: number,
+	last: number,
+	hz: number,
+): void => {
+	const most = (TURN * Math.PI) / 180 / hz;
+	const from = Math.max(0, past - 1);
+	const faces = new Float64Array(n);
+	let quick = false;
+	for (let t = from; t < last; t++) {
+		const is = facingOf(X, t * N3);
+		if (t === from) {
+			faces[t] = is;
+			continue;
+		}
+		const by = is - faces[t - 1]!;
+		const goes = Math.atan2(Math.sin(by), Math.cos(by));
+		quick ||= Math.abs(goes) > most;
+		faces[t] = faces[t - 1]! + goes;
+	}
+	if (!quick) {
+		return;
+	}
+	let was = faces[from]!;
+	for (let t = past; t < last; t++) {
+		let low = -Infinity;
+		let high = Infinity;
+		for (let k = from; k < last; k++) {
+			const far = most * Math.abs(t - k);
+			low = Math.max(low, faces[k]! - far);
+			high = Math.min(high, faces[k]! + far);
+		}
+		const to = Math.max(was - most, Math.min(was + most, (low + high) / 2));
+		was = to;
+		const by = to - faces[t]!;
+		if (Math.abs(by) < 1e-4) {
+			continue;
+		}
+		const [c, s] = [Math.cos(by), Math.sin(by)];
+		const at = t * N3;
+		const x0 = (X[at + 18]! + X[at + 21]!) / 2;
+		const y0 = (X[at + 19]! + X[at + 22]!) / 2;
+		for (let p = at; p < at + N3; p += 3) {
+			const x = X[p]! - x0;
+			const y = X[p + 1]! - y0;
+			X[p] = x0 + x * c - y * s;
+			X[p + 1] = y0 + x * s + y * c;
+		}
+	}
+};
+
+// NOBODY GOES WITHOUT A STEP. Off a leap, a man on the go is never off the floor for
+// longer than AIR of a second: he comes down on every step he takes. A network not sure
+// that a foot is down says neither is, and he skims over the floor for a step or two. So
+// with neither down for longer than that, the one most likely to be (`sure`), low over the
+// floor and slower than he goes, is - and a frame on where it hardly moves.
+const AIR = 0.14;
+const ON_THE_GO = 3;
+const LOW_BY = 0.35;
+const SLOWER = 0.75;
+export const comesDown = (
+	X: Float64Array,
+	down: Uint8Array,
+	n: number,
+	past: number,
+	last: number,
+	hz: number,
+	pace: (t: number) => number,
+	up: (t: number) => boolean,
+	sure: (t: number, s: number) => number,
+): void => {
+	const goes = (t: number, s: number) => {
+		const a = SIDES[s]![2] * 3;
+		const [i, j] = [t - 1, t + 1];
+		const x = X[j * N3 + a]! - X[i * N3 + a]!;
+		const y = X[j * N3 + a + 1]! - X[i * N3 + a + 1]!;
+		return (Math.sqrt(x * x + y * y) / 2) * hz;
+	};
+	const stands = (t: number, s: number) =>
+		t >= past &&
+		t < last &&
+		t + 1 < n &&
+		X[t * N3 + SIDES[s]![3] * 3 + 2]! < LOW_BY &&
+		goes(t, s) < SLOWER * pace(t);
+	const most = Math.round(AIR * hz);
+	for (let t = past; t < last; t++) {
+		if (down[t * 2] || down[t * 2 + 1]) {
+			continue;
+		}
+		let from = t;
+		while (from > 0 && !down[(from - 1) * 2] && !down[from * 2 - 1]) {
+			from--;
+		}
+		let to = t;
+		while (to + 1 < n && !down[(to + 1) * 2] && !down[(to + 1) * 2 + 1]) {
+			to++;
+		}
+		if (to - from + 1 <= most) {
+			t = to;
+			continue;
+		}
+		let best = -Infinity;
+		let at = -1;
+		let foot = 0;
+		for (let k = Math.max(past, from + 1); k < Math.min(last, to); k++) {
+			if (pace(k) < ON_THE_GO || up(k)) {
+				continue;
+			}
+			for (const s of [0, 1]) {
+				const q = sure(k, s);
+				if (q > best && stands(k, s)) {
+					best = q;
+					at = k;
+					foot = s;
+				}
+			}
+		}
+		if (at < 0) {
+			t = to;
+			continue;
+		}
+		down[at * 2 + foot] = 1;
+		const other = sure(at - 1, foot) > sure(at + 1, foot) ? at - 1 : at + 1;
+		if (other > from && other < to && stands(other, foot)) {
+			down[other * 2 + foot] = 1;
+		}
+		// (Again from where he was off it: what is left of it either side.)
+		t = Math.max(past, from) - 1;
+	}
+};
+
 // HIS STEPS ARE AS QUICK AS REAL MEN'S. NBA men off film take .13 s over a step of half
 // a foot, .2 over one of a foot and a quarter, .3 over two and a third, .43 over four -
 // quicker the faster they go - and stand on it the rest of the time. A network sure of
@@ -175,6 +314,8 @@ const STEP_RUNS = [7, 11] as const;
 // that, had no step to take: it stays, till it has.)
 const NO_STEP = 0.3;
 const NO_TURN = 0.94;
+// (No quicker than this over all of it, ft/s, or so many times as fast as he goes.)
+const DARTS = [20, 2.3] as const;
 // (How far past what his leg reaches it may stand on, feet.)
 const STRETCH = 0.03;
 // HE GOES FASTER BY PUSHING. Speeding up, real men stay on a foot till it is this much of a
@@ -329,6 +470,7 @@ export const quickSteps = (
 			const much =
 				(1 - STEP_OWN) * Math.max(0, Math.min(1, (runs - v) / (runs - walks)));
 			const is = c - b - 2 * STAYS;
+			const darts = Math.max(DARTS[0], DARTS[1] * v);
 			const push = pushes(s, b, c, hip, at);
 			let less = Math.round((is - stepTime(far, v) * hz) * much);
 			// (Two frames of it off the floor, at the least.)
@@ -342,6 +484,16 @@ export const quickSteps = (
 						const l = less - e;
 						// (What he has done already he has done.)
 						if ((e > 0 && b < past - 1) || c - l < past || c > last) {
+							continue;
+						}
+						// (Nor does it dart there from where it is by then.)
+						const f = Math.max(b + e, past - 1);
+						const gx = mid(c, 0) - mid(f, 0);
+						const gy = mid(c, 1) - mid(f, 1);
+						if (
+							(e > push || l > 0) &&
+							Math.sqrt(gx * gx + gy * gy) * hz > darts * (c - l - f)
+						) {
 							continue;
 						}
 						let cost = 0.02 * Math.abs(e - l);
@@ -401,6 +553,182 @@ export const quickSteps = (
 				}
 			}
 			b = c;
+		}
+	}
+};
+
+// EACH FOOT COMES DOWN ON ITS OWN SIDE. Going sideways, or turning, a network not sure which
+// foot goes next puts the one down across the other beside it, his shins through each
+// other: nobody can stand so. One well ahead of the other or behind it is a crossover, and
+// is let be; beside it, it comes down as far over to its own side as that takes (his hips'
+// way), up to SIDE_MOST of a foot, and goes there and on from there by as much.
+const SIDE_LEAST = 0.3;
+const SIDE_MOST = 0.9;
+const BESIDE = [0.6, 1.1] as const;
+export const ownSide = (
+	X: Float64Array,
+	down: Uint8Array,
+	n: number,
+	past: number,
+	last: number,
+): void => {
+	const at = (t: number, p: number, c: number) => X[t * N3 + p * 3 + c]!;
+	for (const [s, [hip, , ank, toe, heel]] of SIDES.entries()) {
+		const [hip2, , ank2, toe2] = SIDES[1 - s]!;
+		const by = new Float64Array(n * 2);
+		let any = false;
+		const midOf = (t: number, a: number, b: number, c: number) =>
+			(at(t, a, c) + at(t, b, c)) / 2;
+		for (let c = past; c < last; c++) {
+			if (!down[c * 2 + s]) {
+				continue;
+			}
+			let end = c;
+			while (end + 1 < last && down[(end + 1) * 2 + s]) {
+				end++;
+			}
+			if (down[(c - 1) * 2 + s]) {
+				c = end;
+				continue;
+			}
+			let most = 0;
+			let wx = 0;
+			let wy = 0;
+			for (let t = c; t <= end; t++) {
+				const x = at(t, hip, 0) - at(t, hip2, 0);
+				const y = at(t, hip, 1) - at(t, hip2, 1);
+				const l = Math.max(1e-3, Math.sqrt(x * x + y * y));
+				const dx = midOf(t, ank, toe, 0) - midOf(t, ank2, toe2, 0);
+				const dy = midOf(t, ank, toe, 1) - midOf(t, ank2, toe2, 1);
+				const out = (dx * x + dy * y) / l;
+				const on = Math.abs(dx * y - dy * x) / l;
+				const beside = Math.max(
+					0,
+					Math.min(1, (BESIDE[1] - on) / (BESIDE[1] - BESIDE[0])),
+				);
+				const asks =
+					Math.min(SIDE_MOST, SIDE_LEAST - out) *
+					beside *
+					(down[t * 2 + 1 - s] ? 1 : 0.6);
+				if (asks > most) {
+					most = asks;
+					wx = x / l;
+					wy = y / l;
+				}
+			}
+			if (most > 0) {
+				any = true;
+				let b = c - 1;
+				while (b > past - 1 && !down[b * 2 + s]) {
+					b--;
+				}
+				let d = end + 1;
+				while (d < last && !down[d * 2 + s]) {
+					d++;
+				}
+				for (let t = b + 1; t < d; t++) {
+					const u =
+						t < c ? (t - b) / (c - b) : t <= end ? 1 : (d - t) / (d - end);
+					const w = u * u * (3 - 2 * u) * most;
+					by[t * 2] = by[t * 2]! + wx * w;
+					by[t * 2 + 1] = by[t * 2 + 1]! + wy * w;
+				}
+			}
+			c = end;
+		}
+		if (!any) {
+			continue;
+		}
+		for (let t = past; t < last; t++) {
+			for (const p of [ank, toe, heel]) {
+				X[t * N3 + p * 3] = X[t * N3 + p * 3]! + by[t * 2]!;
+				X[t * N3 + p * 3 + 1] = X[t * N3 + p * 3 + 1]! + by[t * 2 + 1]!;
+			}
+		}
+	}
+};
+
+// A FOOT GOES ROUND THE OTHER LEG on its way, not through it: nearest that shin at its own
+// height, nowhere closer than ROUND_BY (feet, from the middle of one to the middle of the
+// other), and the way it is off it already - the one way all of that step, more and more
+// till it is by and less and less till it is down again where it was to be.
+const ROUND_BY = 0.34;
+export const goesRound = (
+	X: Float64Array,
+	down: Uint8Array,
+	n: number,
+	past: number,
+	last: number,
+): void => {
+	for (const [s, [, , ank, toe, heel]] of SIDES.entries()) {
+		const [, knee, other] = SIDES[1 - s]!;
+		// (Off the other shin, over the floor.)
+		const off = (t: number, c: number): number => {
+			const at = t * N3;
+			const low = X[at + other * 3 + 2]!;
+			const up = Math.max(
+				0,
+				Math.min(
+					1,
+					(X[at + ank * 3 + 2]! - low) /
+						Math.max(0.3, X[at + knee * 3 + 2]! - low),
+				),
+			);
+			const o = X[at + other * 3 + c]!;
+			return X[at + ank * 3 + c]! - o - (X[at + knee * 3 + c]! - o) * up;
+		};
+		for (let b = past - 1; b < last - 1; b++) {
+			if (down[(b + 1) * 2 + s]) {
+				continue;
+			}
+			let c = b + 1;
+			while (c < last && c < n - 1 && !down[c * 2 + s]) {
+				c++;
+			}
+			for (let go = 0; go < 2; go++) {
+				let near = ROUND_BY * ROUND_BY;
+				let at = -1;
+				let wx = 0;
+				let wy = 0;
+				for (let t = b; t < c; t++) {
+					const [x, y] = [off(t, 0), off(t, 1)];
+					const [ex, ey] = [off(t + 1, 0) - x, off(t + 1, 1) - y];
+					const long = Math.max(1e-6, ex * ex + ey * ey);
+					const u = Math.max(0, Math.min(1, -(x * ex + y * ey) / long));
+					const [px, py] = [x + ex * u, y + ey * u];
+					const d = px * px + py * py;
+					if (d < near && t + u > b + 0.2 && t + u < c - 0.2) {
+						near = d;
+						at = t + u;
+						// (Straight through the middle of it: square to the way it goes.)
+						const l = Math.sqrt(d);
+						const g = Math.sqrt(long);
+						wx = l > 1e-3 ? px / l : -ey / g;
+						wy = l > 1e-3 ? py / l : ex / g;
+					}
+				}
+				if (at < 0) {
+					break;
+				}
+				const much = (t: number) => {
+					const u = t < at ? (t - b) / (at - b) : (c - t) / (c - at);
+					return u * u * (3 - 2 * u);
+				};
+				const t0 = Math.floor(at);
+				const there = much(t0) * (1 - at + t0) + much(t0 + 1) * (at - t0);
+				const by = Math.min(
+					ROUND_BY,
+					(ROUND_BY - Math.sqrt(near)) / Math.max(0.3, there),
+				);
+				for (let t = b + 1; t < c; t++) {
+					const w = by * much(t);
+					for (const p of [ank, toe, heel]) {
+						X[t * N3 + p * 3] = X[t * N3 + p * 3]! + wx * w;
+						X[t * N3 + p * 3 + 1] = X[t * N3 + p * 3 + 1]! + wy * w;
+					}
+				}
+			}
+			b = c - 1;
 		}
 	}
 };
