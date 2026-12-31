@@ -1,41 +1,15 @@
-import { wait } from "../../../common/wait.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import { advancesHere } from "../sync/advanceLease.ts";
-import create from "./create.ts";
-import nextGameIsAllStar from "./nextGameIsAllStar.ts";
+import { getSyncEngine } from "../sync/engineHolder.ts";
+import pick from "./pick.ts";
 
-let creatingAllStars = false;
+// For a page. (In an online league one only shows them, as nothing it writes
+// gets to anybody else: see pickWhenNext.)
 const getOrCreate = async (season: number) => {
-	if (season === g.get("season") && (await nextGameIsAllStar())) {
-		let allStars = await idb.cache.allStars.get(season);
-
-		// Race condition if this function is called twice at the same time, resulting in two All-Star awards being given per player, except for this lock check which will wait for the 1st one to finish
-		let numTimesWaited = 0;
-		while (!allStars && creatingAllStars && numTimesWaited < 10) {
-			await wait(100);
-			allStars = await idb.cache.allStars.get(season);
-			numTimesWaited += 1;
-		}
-
-		// (A league mate's come with the league: see pickWhenNext.)
-		if (!allStars && advancesHere()) {
-			creatingAllStars = true;
-			try {
-				allStars = await create({});
-				await idb.cache.allStars.put(allStars);
-				creatingAllStars = false;
-			} catch (error) {
-				creatingAllStars = false;
-				throw error;
-			}
-		}
-
-		return allStars;
+	if (season === g.get("season") && !getSyncEngine()) {
+		await pick();
 	}
-
-	const allStars = await idb.merged.allStars.get(season);
-	return allStars;
+	return idb.merged.allStars.get(season);
 };
 
 export default getOrCreate;

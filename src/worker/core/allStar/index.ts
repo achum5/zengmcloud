@@ -6,6 +6,7 @@ import * as dunkContest from "./dunkContest.ts";
 import getOrCreate from "./getOrCreate.ts";
 import { getNextDraftTeamIndex } from "./getNextDraftTeamIndex.ts";
 import nextGameIsAllStar from "./nextGameIsAllStar.ts";
+import pick from "./pick.ts";
 import pickWhenNext from "./pickWhenNext.ts";
 import * as threeContest from "./threeContest.ts";
 
@@ -18,6 +19,7 @@ export default {
 	getNextDraftTeamIndex,
 	getOrCreate,
 	nextGameIsAllStar,
+	pick,
 	pickWhenNext,
 	threeContest,
 };
