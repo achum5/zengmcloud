@@ -1039,3 +1039,28 @@ lightmap or attendance change. Both exports cover sections 101–120 and
 201–224, with 839 section/row combinations and 13,028 unique positions
 excluding courtside. This cannot establish the venue's ticket inventory.
 The Indiana video still could not be inspected frame by frame.
+
+### Playable build acceptance, December 30, 2026
+
+Rechecked the 2025–26 ticket plan and October 16 exhibition sources above.
+[203](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/203)
+and [223](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/223)
+both list rows 4–15. The obstruction results below describe the model only.
+
+Run BARN_ALL_SEATS=1 node_modules/.bin/vitest run --project basketball barnSight
+for the full raised-deck sweep. Of 13,028 bowl anchors, 72 required eye
+adjustment and two needed a nearby seat (one each in row 12 of 203 and
+223). Both resolved within the selected row. The regular test samples
+all 839 row midpoints and exhausts the two affected rows. This measures
+the game's bowl sightline criterion, not freedom from foreground heads,
+basket supports or partial views under the balcony.
+
+17 WebGL draws without GL errors using the Minnesota school identity and
+simulated Iowa game. Reviewed broadcast, baseline, wide, end, roof and
+five direct seat cameras (109/34, 116/14, 207/12, 211/7, 101/1).
+The overhang occupies the top of 109/34 and the basket support interrupts
+101/1. Keep those structures. The render harness uses the game renderer
+without the full league UI. No new bake needed. Exact ticket inventory,
+individual historical portraits and frame-by-frame comparison to the
+Indiana video remain unverified. Retain this playable build and revisit
+those details if new evidence becomes available.
