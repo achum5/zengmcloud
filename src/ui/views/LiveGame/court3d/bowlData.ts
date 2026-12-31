@@ -3441,6 +3441,80 @@ const CEILING_FALLS = 6;
 export const overCeiling = (z: number, ceiling: number) =>
 	z > ceiling - CEILING_FALLS;
 
+// And out over its stands, where a roof comes down toward the walls (Hinkle
+// Fieldhouse's, the cloth over its balconies: 60 ft up over the floor's ends,
+// under 40 at the walls): how high the ceiling is over each place there, by
+// squares so many feet across, each with its own slope - none (Infinity) where it has no ceiling, or
+// seats up over it: the underside of another deck.
+// (And so far down from it, too: its battens, and what a camera right at it
+// would see of nothing else.)
+const ROOF_CELL = 6;
+const ROOF_THICK = 2;
+export const roofOver = (
+	bowl: Pick<
+		Bowl,
+		"index" | "opaque" | "unit" | "pos" | "lightMat" | "seat" | "seats"
+	>,
+): ((x: number, y: number) => number) => {
+	const { index, pos, unit: u, lightMat, seat } = bowl;
+	const cells = new Map<number, { z: number; x: number; y: number }>();
+	const cellOf = (x: number, y: number) =>
+		Math.floor(x / ROOF_CELL) * 4096 + Math.floor(y / ROOF_CELL);
+	for (let t = 0; t < bowl.opaque; t += 3) {
+		const [a, b, c] = [index[t]!, index[t + 1]!, index[t + 2]!];
+		if (!CEILINGS.has(lightMat[a * 4 + 3]!)) {
+			continue;
+		}
+		const [ax, ay, az] = [pos[a * 3]!, pos[a * 3 + 1]!, pos[a * 3 + 2]!];
+		const [bx, by, bz] = [pos[b * 3]!, pos[b * 3 + 1]!, pos[b * 3 + 2]!];
+		const [cx, cy, cz] = [pos[c * 3]!, pos[c * 3 + 1]!, pos[c * 3 + 2]!];
+		const all = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+		if (all === 0) {
+			continue;
+		}
+		const from = (p: number, q: number, r: number) =>
+			Math.floor((Math.min(p, q, r) * u) / ROOF_CELL);
+		const to = (p: number, q: number, r: number) =>
+			Math.floor((Math.max(p, q, r) * u) / ROOF_CELL);
+		for (let i = from(ax, bx, cx); i <= to(ax, bx, cx); i++) {
+			for (let j = from(ay, by, cy); j <= to(ay, by, cy); j++) {
+				// (By the middle of the square.)
+				const x = ((i + 0.5) * ROOF_CELL) / u;
+				const y = ((j + 0.5) * ROOF_CELL) / u;
+				const p = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / all;
+				const q = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / all;
+				if (p < 0 || q < 0 || p + q > 1) {
+					continue;
+				}
+				const cell = i * 4096 + j;
+				const z = (p * az + q * bz + (1 - p - q) * cz) * u;
+				if (z > (cells.get(cell)?.z ?? -Infinity)) {
+					cells.set(cell, {
+						z,
+						x: ((by - cy) * (az - cz) + (cy - ay) * (bz - cz)) / all,
+						y: ((cx - bx) * (az - cz) + (ax - cx) * (bz - cz)) / all,
+					});
+				}
+			}
+		}
+	}
+	for (let i = 0; i < bowl.seats * 4; i += 4) {
+		const cell = cellOf(seat[i]! * u, seat[i + 1]! * u);
+		if (seat[i + 2]! * u > (cells.get(cell)?.z ?? Infinity)) {
+			cells.delete(cell);
+		}
+	}
+	return (x, y) => {
+		const cell = cells.get(cellOf(x, y));
+		if (!cell) {
+			return Infinity;
+		}
+		const off = (v: number) =>
+			v - (Math.floor(v / ROOF_CELL) + 0.5) * ROOF_CELL;
+		return cell.z - ROOF_THICK + off(x) * cell.x + off(y) * cell.y;
+	};
+};
+
 // ITS FILES FETCHED AHEAD, nothing of them kept here: while a game is built
 // before there is a court on the page, say (see Court3D's useBuiltFirst). A few
 // MB, the one thing in a game's 3D that is another game's - on a poor

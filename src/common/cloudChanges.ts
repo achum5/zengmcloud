@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2511,
+		date: "2026-12-31",
+		text: "Butler's arena is in 3D: Hinkle Fieldhouse in Indianapolis as it is this season, with the ten steel arches and the pale ceiling between them, the tall windows at each end, the balconies over the baskets with their long lit boards, and the big scoreboard with the name on top, all at their real sizes, and its real section numbers. Other schools with arenas its size can play in one like it too.",
+	},
+	{
 		n: 2510,
 		date: "2026-12-31",
 		text: "3D games are lighter to run, phones above all. Players take about a twentieth less work every frame, and leave about an eighth less throwaway memory for the phone to stop and clear. They look the same, and results don't change.",

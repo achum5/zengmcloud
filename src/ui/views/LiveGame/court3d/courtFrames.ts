@@ -2599,7 +2599,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const view = replay
 			? undefined
 			: staging && p.authored
-				? p.authored.aim(s.t, pc.narrow, moment)
+				? p.authored.aim(s.t, pc.narrow, moment, lk.paint.bowl?.data)
 				: stageCam
 					? shotOf(stageCam.cam)
 					: (arenaView ?? closeView ?? introAim(tl, moment, pc.narrow));
