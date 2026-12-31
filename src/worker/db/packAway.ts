@@ -66,7 +66,7 @@ export const packRows = async (
 		if (row !== undefined && !isStoredPacked(row)) {
 			const stored = packStored(row, names);
 			if (stored !== row) {
-				freed += stored.packed.length * (TIMES_SMALLER[store] - 1);
+				freed += stored.packedRow.length * (TIMES_SMALLER[store] - 1);
 				tx.store.put(stored).catch(() => {});
 			}
 		}

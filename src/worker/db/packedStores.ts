@@ -67,7 +67,8 @@ export const asKept = (db: Db, store: string, row: any) => {
 		: row;
 };
 
-const open = (row: any) => (isStoredPacked(row) ? openFolded(row.packed) : row);
+const open = (row: any) =>
+	isStoredPacked(row) ? openFolded(row.packedRow) : row;
 const openAll = (rows: any[]) => rows.map(open);
 
 const pack = (

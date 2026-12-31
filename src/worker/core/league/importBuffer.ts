@@ -23,7 +23,7 @@ export const importRowWeight = (
 	value: any,
 ): number => {
 	if (isStoredPacked(value)) {
-		return Math.max(1, value.packed.length * WEIGHT_PER_BYTE);
+		return Math.max(1, value.packedRow.length * WEIGHT_PER_BYTE);
 	}
 	if (store === "liveGamePlayByPlay") {
 		// One weight unit per play-by-play event. A conservative default when the

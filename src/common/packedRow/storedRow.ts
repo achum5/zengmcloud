@@ -5,10 +5,11 @@ import { isWhole, packRow } from "./packRow.ts";
 // store's indexes go by, as they are, so that it is found like any other; and
 // the whole row, those included, packed. A store can hold packed rows and plain
 // ones together.
-export type StoredRow = { packed: Uint8Array };
+// (A name nothing else in a league has: a recap reel has a `packed` of its own.)
+export type StoredRow = { packedRow: Uint8Array };
 
 export const isStoredPacked = (row: any): row is StoredRow =>
-	row?.packed instanceof Uint8Array;
+	row?.packedRow instanceof Uint8Array;
 
 // The names at the start of what a store finds its rows by ("won" for
 // "won.tid").
@@ -37,23 +38,23 @@ export const packStored = (row: any, names: readonly string[]): any => {
 			stored[name] = row[name];
 		}
 	}
-	stored.packed = packed;
+	stored.packedRow = packed;
 	return stored;
 };
 
 // In a file or anything else that is text, a packed row's bytes are letters.
 export const storedToText = <T extends StoredRow>(row: T) => ({
 	...row,
-	packed: bytesToBase64(row.packed),
+	packedRow: bytesToBase64(row.packedRow),
 });
 
 export const storedFromText = (row: any): any => {
-	if (typeof row?.packed !== "string") {
+	if (typeof row?.packedRow !== "string") {
 		return row;
 	}
-	const packed = base64ToBytes(row.packed);
-	if (!isWhole(packed)) {
+	const packedRow = base64ToBytes(row.packedRow);
+	if (!isWhole(packedRow)) {
 		throw new Error("A packed game is damaged");
 	}
-	return { ...row, packed };
+	return { ...row, packedRow };
 };

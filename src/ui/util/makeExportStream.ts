@@ -281,14 +281,14 @@ const makeExportStream = async (
 			const lastRow = rows.at(-1);
 			let length = filter[store]
 				? (isStoredPacked(lastRow)
-						? lastRow.packed.length
+						? lastRow.packedRow.length
 						: JSON.stringify(lastRow).length) * rows.length
 				: 0;
 			let busySince = performance.now();
 			for (const row of rows) {
 				let value = row;
 				if (isStoredPacked(row)) {
-					value = keepPacked ? storedToText(row) : openRow(row.packed);
+					value = keepPacked ? storedToText(row) : openRow(row.packedRow);
 					if (performance.now() - busySince > MOST_BUSY_MS) {
 						await new Promise((resolve) => {
 							setTimeout(resolve);

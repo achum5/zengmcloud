@@ -88,7 +88,7 @@ const putRows = async (to: Db, store: LeagueDBStoreNames, rows: any[]) => {
 	const { done } = tx;
 	done.catch(() => {});
 	for (const row of rows) {
-		if (isStoredPacked(row) && !isWhole(row.packed)) {
+		if (isStoredPacked(row) && !isWhole(row.packedRow)) {
 			throw new Error("A packed row is damaged");
 		}
 		tx.store.put(row).catch(() => {});

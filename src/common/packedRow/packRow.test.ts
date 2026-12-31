@@ -1,6 +1,12 @@
 import { assert, describe, test } from "vitest";
 import { base64ToBytes, bytesToBase64 } from "../base64.ts";
 import { isWhole, openRow, openRowFirst, packRow } from "./packRow.ts";
+import {
+	isStoredPacked,
+	packStored,
+	storedFromText,
+	storedToText,
+} from "./storedRow.ts";
 import packedRows from "./packedRows.test.json" with { type: "json" };
 
 const kept: { row: any; packed: string }[] = packedRows;
@@ -202,6 +208,23 @@ describe("packRow", () => {
 		}
 		assert(!isWhole(row.subarray(0, -1)));
 		assert(!isWhole(new Uint8Array(0)));
+	});
+
+	test("as text and back, and nothing else is taken for one", () => {
+		const row = { gid: 1, season: 2026, list: [1.5, "a", { b: 2 }] };
+		const stored = packStored(row, ["gid", "season"]);
+		assert(isStoredPacked(stored));
+		const text = JSON.parse(JSON.stringify(storedToText(stored)));
+		assert.deepStrictEqual(storedFromText(text), stored);
+		assert.throws(() =>
+			storedFromText({ ...text, packedRow: text.packedRow.slice(4) }),
+		);
+		// (A recap reel's own.)
+		for (const packed of ["N4Ig$-not letters of ours", new Uint8Array(3)]) {
+			const reel = { gid: 1, packed };
+			assert(!isStoredPacked(reel));
+			assert.strictEqual(storedFromText(reel), reel);
+		}
 	});
 
 	test("nothing carries over from one row to the next", () => {

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2506,
+		date: "2026-12-31",
+		text: "Leagues take up far less room on your device, with nothing lost: saved replays about 30 times less, and past seasons' box scores about 9 times less. A league you already have is repacked bit by bit while you have it open, and you can keep playing meanwhile. Exported files are smaller too.",
+	},
+	{
 		n: 2505,
 		date: "2026-12-31",
 		text: "The Trading Block now comes back exactly as you left it. Going to a player's page and back used to check players you had unchecked or picked on an earlier visit. Your players, picks, what you're looking for and the offers are all saved as you change them, and every other page you go back to now updates itself fully if something changed while you were away.",
