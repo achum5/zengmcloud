@@ -733,6 +733,96 @@ export const goesRound = (
 	}
 };
 
+// AN ARM GOES ROUND HIM, not through him. Men with markers on them never have a forearm
+// nearer the middle of themselves than ROUND_HIM (feet, from the line between his hips and
+// his neck): on its way from behind him to ahead, or with one real man's arms giving over
+// to the next's, his went straight through. That near, it is out where it is already, and
+// the more on its own side the nearer it was to right through the middle. His arm as long
+// as it is, and his fingers with it.
+const ROUND_HIM = 0.4;
+const ARMS = [
+	[0, 2, 4, 18],
+	[1, 3, 5, 19],
+] as const;
+export const armsRound = (
+	X: Float64Array,
+	past: number,
+	last: number,
+): void => {
+	const at = [0, 0, 0];
+	const off = [0, 0, 0];
+	for (let t = past; t < last; t++) {
+		const f = t * N3;
+		const low = [0, 1, 2].map((c) => (X[f + 18 + c]! + X[f + 21 + c]!) / 2);
+		const up = low.map((l, c) => X[f + 48 + c]! - l);
+		const long = Math.max(1e-6, up[0]! ** 2 + up[1]! ** 2 + up[2]! ** 2);
+		for (const [s, [sho, elb, wri, tip]] of ARMS.entries()) {
+			const [a, e, w, g] = [f + sho * 3, f + elb * 3, f + wri * 3, f + tip * 3];
+			for (let go = 0; go < 4; go++) {
+				// (Where along his forearm, b, and up his trunk, the two are nearest.)
+				const d = [0, 1, 2].map((c) => X[w + c]! - X[e + c]!);
+				const r = [0, 1, 2].map((c) => X[e + c]! - low[c]!);
+				const dot = (p: number[], q: number[]) =>
+					p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]!;
+				const [dd, du, dr, ur] = [dot(d, d), dot(d, up), dot(d, r), dot(up, r)];
+				const den = dd * long - du * du;
+				const in1 = (x: number) => Math.max(0, Math.min(1, x));
+				let b = den > 1e-9 ? in1((du * ur - dr * long) / den) : 0;
+				const h = in1((du * b + ur) / long);
+				b = in1((du * h - dr) / Math.max(1e-9, dd));
+				for (let c = 0; c < 3; c++) {
+					at[c] = low[c]! + up[c]! * h;
+					off[c] = X[e + c]! + d[c]! * b - at[c]!;
+				}
+				const near = Math.sqrt(dot(off, off));
+				if (near >= ROUND_HIM - 1e-3) {
+					break;
+				}
+				const o = f + ARMS[1 - s]![0] * 3;
+				const side = [0, 1, 2].map((c) => X[a + c]! - X[o + c]!);
+				const on = dot(side, up) / long;
+				const flat = side.map((x, c) => x - up[c]! * on);
+				const wide = Math.max(1e-3, Math.sqrt(dot(flat, flat)));
+				const own = 1 - near / ROUND_HIM;
+				const way = off.map((x, c) => x / ROUND_HIM + (flat[c]! / wide) * own);
+				const much = ROUND_HIM / Math.max(1e-3, Math.sqrt(dot(way, way)));
+				const share = b * b + (1 - b) * (1 - b);
+				const was = [X[w]!, X[w + 1]!, X[w + 2]!];
+				const [upper, fore] = [
+					Math.hypot(
+						X[e]! - X[a]!,
+						X[e + 1]! - X[a + 1]!,
+						X[e + 2]! - X[a + 2]!,
+					),
+					Math.sqrt(dd),
+				];
+				for (let c = 0; c < 3; c++) {
+					const by = (way[c]! * much - off[c]!) / share;
+					X[e + c] = X[e + c]! + by * (1 - b);
+					X[w + c] = X[w + c]! + by * b;
+				}
+				for (const [p, q, l] of [
+					[e, a, upper],
+					[w, e, fore],
+				] as const) {
+					const is = Math.hypot(
+						X[p]! - X[q]!,
+						X[p + 1]! - X[q + 1]!,
+						X[p + 2]! - X[q + 2]!,
+					);
+					for (let c = 0; c < 3; c++) {
+						X[p + c] =
+							X[q + c]! + ((X[p + c]! - X[q + c]!) * l) / Math.max(1e-6, is);
+					}
+				}
+				for (let c = 0; c < 3; c++) {
+					X[g + c] = X[g + c]! + X[w + c]! - was[c]!;
+				}
+			}
+		}
+	}
+};
+
 // HIS FEET STAY WHERE THEY COME DOWN. The network says when each is down, and
 // has it stand still but for an inch or so: held where it stands, his leg bent
 // to it - his hips a little lower where it wouldn't reach - and let go over so
