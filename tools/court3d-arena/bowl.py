@@ -888,7 +888,10 @@ HUNG = SPEC.get("HUNG") if SPEC.get("ROOF") == "hung" else None
 # each side a run of its panels left out (from and to across the court, along it), a lit
 # joist each `every` ft, `lamps`: how far out the row of floodlights beside it hangs,
 # how far apart; `cross`: a dark slot across each end, x out, `half` as long, small spots
-# in it.)
+# in it. `trusses`: level ones hung under it, [(x, y, x, y, foot, top), ...], all of `truss`
+# (panel, chord, web); `rows` of floodlights, [(x, y, x, y, how high, how many), ...];
+# `ducts`, round, [(x, y, x, y, how high, r), ...]; `strips` of light, [(x, y, x, y, how
+# high, how many to the line, how wide), ...]. A `walk` with a "z" is level.)
 SADDLE = SPEC.get("SADDLE") if SPEC.get("ROOF") == "saddle" else None
 
 
@@ -4491,7 +4494,7 @@ def build_saddle():
         ring = [(q[0] * x, q[1] * y) for q, o in ((turned[0], 1), (turned[3], -1), (turned[2], 1), (turned[1], -1)) for x, y in bends[::o]]
         ring = [p for i, p in enumerate(ring) if p != ring[i - 1]]
         for (xa, ya), (xb, yb) in zip(ring, ring[1:] + ring[:1]):
-            za, zb = (saddle_z(CX + x, CY + y) - K["under"] for x, y in ((xa, ya), (xb, yb)))
+            za, zb = (K["z"] if "z" in K else saddle_z(CX + x, CY + y) - K["under"] for x, y in ((xa, ya), (xb, yb)))
             a, b = Vector((CX + xa, CY + ya, za)), Vector((CX + xb, CY + yb, zb))
             side = Vector((ya - yb, xb - xa, 0)).normalized() * half
             up = Vector((0, 0, K["deep"]))
@@ -4503,6 +4506,26 @@ def build_saddle():
                     p, r = a + (b - a) * (i / k) + side * s, a + (b - a) * ((i + 1) / k) + side * s
                     beam(W, p, p + up, 0.25, 0.25)
                     beam(W, *((p, r + up) if i % 2 else (p + up, r)), 0.22, 0.22)
+    # Level trusses hung under it, a post up to the deck every other bend; rows of
+    # floodlights; round ducts; long strips of light, so many to a line.
+    for xa, ya, xb, yb, z0, z1 in T.get("trusses", ()):
+        a, b = (CX + xa, CY + ya), (CX + xb, CY + yb)
+        truss(a, b, (z0, z1), (z0, z1), *T["truss"])
+        n = max(1, int(round(math.dist(a, b) / T["truss"][0] / 3)))
+        for i in range(n + 1):
+            p = mix(a, b, i / n)
+            beam(W, (*p, z1), (*p, max(z1 + 0.5, saddle_z(*p))), T["truss"][2], T["truss"][2])
+    for xa, ya, xb, yb, z, n in T.get("rows", ()):
+        for i in range(n):
+            spots((CX + xa + (xb - xa) * i / (n - 1), CY + ya + (yb - ya) * i / (n - 1), z), (0.0, 0.0, 0.0), 0)
+    for xa, ya, xb, yb, z, r in T.get("ducts", ()):
+        pipe(T.get("ductMat", "column"), (CX + xa, CY + ya, z), (CX + xb, CY + yb, z), r, 10, step=30.0)
+    for xa, ya, xb, yb, z, n, w in T.get("strips", ()):
+        ln = math.dist((xa, ya), (xb, yb))
+        ux, uy = (xb - xa) / ln, (yb - ya) / ln
+        for i in range(n):
+            p, q = ((CX + xa + (xb - xa) * t, CY + ya + (yb - ya) * t) for t in ((i + 0.06) / n, (i + 0.94) / n))
+            face("glowWhite", [(p[0] - uy * w / 2, p[1] + ux * w / 2, z), (q[0] - uy * w / 2, q[1] + ux * w / 2, z), (q[0] + uy * w / 2, q[1] - ux * w / 2, z), (p[0] + uy * w / 2, p[1] - ux * w / 2, z)], down)
     # What hangs over the floor: the steel grid, the frame of lamps, speakers.
     if T.get("frame"):
         fx, fy, z, deep, every = T["frame"]

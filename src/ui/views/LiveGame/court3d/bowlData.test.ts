@@ -531,7 +531,11 @@ describe("the real buildings", () => {
 			["BKN", "Brooklyn", 2026, "brooklyn"],
 			["BRK", "Brooklyn", 2013, "brooklyn"],
 			["WAS", "Washington", 2027, "washington"],
-			["WSB", "Washington", 1990, "washington"],
+			["WAS", "Washington", 1998, "washington"],
+			["CAP", "Capital", 1974, "capitalCentre"],
+			["WSB", "Washington", 1975, "capitalCentre"],
+			["WSB", "Washington", 1990, "capitalCentre"],
+			["WSB", "Washington", 1997, "capitalCentre"],
 			["UTA", "Utah", 2027, "utah"],
 			["UTA", "Utah", 1985, "utah"],
 		] as const) {

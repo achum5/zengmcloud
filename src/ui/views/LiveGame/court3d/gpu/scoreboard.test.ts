@@ -347,6 +347,9 @@ const NAMES = new Set([
 	"omniMural",
 	"omniStripA",
 	"omniStripB",
+	"telFace",
+	"telScore",
+	"telRow",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

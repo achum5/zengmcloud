@@ -52,6 +52,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (As the Summit's: its stills are of the floor.)
 	mecca: [0.14, 0.05],
 	richfield: [0.13, 0.045],
+	capitalCentre: [0.13, 0.045],
 	phoenixColiseum: [0.14, 0.05],
 	sunsColiseum: [0.14, 0.05],
 	omni: [0.14, 0.05],
@@ -389,6 +390,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	summit: [0.1, 1.02],
 	mecca: [0.1, 1.02],
 	richfield: [0.1, 1.02],
+	capitalCentre: [0.1, 1.02],
 	phoenixColiseum: [0.1, 1.02],
 	sunsColiseum: [0.1, 1.02],
 	omni: [0.1, 1.02],
