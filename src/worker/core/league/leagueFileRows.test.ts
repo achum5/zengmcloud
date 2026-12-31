@@ -104,6 +104,20 @@ describe("leagueFileRows", () => {
 		assert.closeTo(keyBytes.players!, JSON.stringify(league.players).length, 2);
 	});
 
+	test("only the first few of a store's rows", async () => {
+		const keyBytes: Record<string, number> = {};
+		const many = Array.from({ length: 10 }, (_, gid) => ({ gid }));
+		const rows = await readAll(
+			inPieces(JSON.stringify({ games: many, events: many }), 5),
+			{ keysToRead: (key) => key === "games" && "few", keyBytes },
+		);
+		assert.deepStrictEqual(
+			rows.map((row) => row.value),
+			many.slice(0, 3),
+		);
+		assert.strictEqual(keyBytes.games, keyBytes.events);
+	});
+
 	test("a row's size is its text's", async () => {
 		const rows = await readAll(inPieces(JSON.stringify(league), 9));
 		const row = rows.find((row) => row.key === "players")!;
