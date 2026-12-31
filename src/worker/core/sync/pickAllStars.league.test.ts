@@ -7,12 +7,16 @@ import { changeTracker } from "../../db/changeTracker.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import api from "../../api/index.ts";
-import { allStar, phase, season } from "../index.ts";
+import { allStar, game, phase, season } from "../index.ts";
 import { afterAction } from "./afterAction.ts";
 import { runAfterActionHook, setAfterActionHook } from "./afterActionHook.ts";
 import { setSyncEngine } from "./engineHolder.ts";
 import { pickAllStars } from "./pickAllStars.ts";
-import type { SyncChange } from "./changeset.ts";
+import {
+	captureChangeset,
+	type CapturedChangeset,
+	type SyncChange,
+} from "./changeset.ts";
 
 // The All-Stars are picked by the device in charge of simming, and everybody
 // has the same ones: whatever got the league to their game.
@@ -142,4 +146,25 @@ test("a league mate's game was the last one before it", async () => {
 	version += 1;
 	await pickAllStars(engine);
 	assert.lengthOf(sent, 1);
+});
+
+// Two devices can both play it, and only the first one counts. The other is
+// taken back, which takes knowing what everything was before it.
+test("the game itself can be taken back", async () => {
+	const key = `allStars:${g.get("season")}`;
+	setSyncEngine(undefined);
+	const captured: CapturedChangeset[] = [];
+	setAfterActionHook(async () => {
+		captured.push(await captureChangeset());
+		return true;
+	});
+	await changeTracker.runCaptured(() => game.play(1, conditions));
+	const sim = captured.find(({ changes }) =>
+		changes.some(({ store }) => store === "allStars"),
+	)!;
+	const played = (await idb.cache.allStars.get(g.get("season")))!;
+	assert.isDefined(played.score);
+	const before = sim.before?.[key] as typeof played | undefined;
+	assert.isDefined(before);
+	assert.isUndefined(before!.score);
 });

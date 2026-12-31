@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2511,
+		n: 2514,
 		date: "2026-12-31",
 		text: "In 3D, players' arms are livelier. Their hands swing with their steps when they run sideways or backwards too, not only straight ahead, and their arms stay straighter when setting a screen, getting by one or boxing out. An arm now swings around the body instead of through it, and steady runners push off a little straighter. Only how it looks changed, not results.",
+	},
+	{
+		n: 2513,
+		date: "2026-12-31",
+		text: "In online leagues, when two devices play the All-Star Game at the same moment, the first one counts for everybody, like any other game.",
+	},
+	{
+		n: 2512,
+		date: "2026-12-31",
+		text: 'In online leagues, league mates are no longer told "the league is simming" for up to ten minutes when the device in charge of simming was closed or reloaded in the middle of a sim and is back.',
+	},
+	{
+		n: 2511,
+		date: "2026-12-31",
+		text: "In online leagues, a change you made just before closing the game no longer undoes what you do right after opening it again. While a sim held the first one back, your newest changes to the same team (a bet, a retired number) could disappear from your own device, and your next change then went out without them.",
 	},
 	{
 		n: 2510,
