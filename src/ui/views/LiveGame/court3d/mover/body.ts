@@ -744,81 +744,97 @@ export const goesRound = (
 // the more on its own side the nearer it was to right through the middle. His arm as long
 // as it is, and his fingers with it.
 const ROUND_HIM = 0.4;
-const ARMS = [
-	[0, 2, 4, 18],
-	[1, 3, 5, 19],
-] as const;
+const TRUNK = new Float64Array(6);
+const FROM_HIM = new Float64Array(7);
+// (Where his forearm - its elbow at e, its wrist at w - and TRUNK, its foot and the way up
+// it, are nearest: how far apart; and the point of that on the trunk, the way off it, how
+// far down the forearm.)
+const nearHim = (X: Float64Array, e: number, w: number): number => {
+	const u = TRUNK;
+	let [dd, du, dr, ur, uu] = [0, 0, 0, 0, 0];
+	for (let c = 0; c < 3; c++) {
+		const d = X[w + c]! - X[e + c]!;
+		const r = X[e + c]! - u[c]!;
+		const v = u[3 + c]!;
+		dd += d * d;
+		du += d * v;
+		dr += d * r;
+		ur += v * r;
+		uu += v * v;
+	}
+	const den = dd * uu - du * du;
+	const first =
+		den > 1e-9 ? Math.max(0, Math.min(1, (du * ur - dr * uu) / den)) : 0;
+	const h = Math.max(0, Math.min(1, (du * first + ur) / Math.max(1e-6, uu)));
+	const b = Math.max(0, Math.min(1, (du * h - dr) / Math.max(1e-9, dd)));
+	let near = 0;
+	for (let c = 0; c < 3; c++) {
+		const at = u[c]! + u[3 + c]! * h;
+		const off = X[e + c]! + (X[w + c]! - X[e + c]!) * b - at;
+		FROM_HIM[c] = at;
+		FROM_HIM[3 + c] = off;
+		near += off * off;
+	}
+	FROM_HIM[6] = b;
+	return Math.sqrt(near);
+};
+const apart = (X: Float64Array, p: number, q: number): number =>
+	Math.sqrt(
+		(X[p]! - X[q]!) ** 2 +
+			(X[p + 1]! - X[q + 1]!) ** 2 +
+			(X[p + 2]! - X[q + 2]!) ** 2,
+	);
+// (The point at p as far from the one at q as it is to be, the way it is.)
+const setApart = (X: Float64Array, p: number, q: number, l: number): void => {
+	const k = l / Math.max(1e-6, apart(X, p, q));
+	for (let c = 0; c < 3; c++) {
+		X[p + c] = X[q + c]! + (X[p + c]! - X[q + c]!) * k;
+	}
+};
 export const armsRound = (
 	X: Float64Array,
 	past: number,
 	last: number,
 ): void => {
-	const at = [0, 0, 0];
-	const off = [0, 0, 0];
+	const u = TRUNK;
+	const from = FROM_HIM;
 	for (let t = past; t < last; t++) {
 		const f = t * N3;
-		const low = [0, 1, 2].map((c) => (X[f + 18 + c]! + X[f + 21 + c]!) / 2);
-		const up = low.map((l, c) => X[f + 48 + c]! - l);
-		const long = Math.max(1e-6, up[0]! ** 2 + up[1]! ** 2 + up[2]! ** 2);
-		for (const [s, [sho, elb, wri, tip]] of ARMS.entries()) {
-			const [a, e, w, g] = [f + sho * 3, f + elb * 3, f + wri * 3, f + tip * 3];
+		for (let c = 0; c < 3; c++) {
+			u[c] = (X[f + 18 + c]! + X[f + 21 + c]!) / 2;
+			u[3 + c] = X[f + 48 + c]! - u[c]!;
+		}
+		for (let s = 0; s < 2; s++) {
+			const [a, o] = [f + s * 3, f + (1 - s) * 3];
+			const [e, w, g] = [a + 6, a + 12, a + 54];
 			for (let go = 0; go < 4; go++) {
-				// (Where along his forearm, b, and up his trunk, the two are nearest.)
-				const d = [0, 1, 2].map((c) => X[w + c]! - X[e + c]!);
-				const r = [0, 1, 2].map((c) => X[e + c]! - low[c]!);
-				const dot = (p: number[], q: number[]) =>
-					p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]!;
-				const [dd, du, dr, ur] = [dot(d, d), dot(d, up), dot(d, r), dot(up, r)];
-				const den = dd * long - du * du;
-				const in1 = (x: number) => Math.max(0, Math.min(1, x));
-				let b = den > 1e-9 ? in1((du * ur - dr * long) / den) : 0;
-				const h = in1((du * b + ur) / long);
-				b = in1((du * h - dr) / Math.max(1e-9, dd));
-				for (let c = 0; c < 3; c++) {
-					at[c] = low[c]! + up[c]! * h;
-					off[c] = X[e + c]! + d[c]! * b - at[c]!;
-				}
-				const near = Math.sqrt(dot(off, off));
+				const near = nearHim(X, e, w);
 				if (near >= ROUND_HIM - 1e-3) {
 					break;
 				}
-				const o = f + ARMS[1 - s]![0] * 3;
+				// (Out to his own side, square to his trunk.)
 				const side = [0, 1, 2].map((c) => X[a + c]! - X[o + c]!);
-				const on = dot(side, up) / long;
-				const flat = side.map((x, c) => x - up[c]! * on);
-				const wide = Math.max(1e-3, Math.sqrt(dot(flat, flat)));
+				const uu = Math.max(1e-6, u[3]! ** 2 + u[4]! ** 2 + u[5]! ** 2);
+				const on =
+					(side[0]! * u[3]! + side[1]! * u[4]! + side[2]! * u[5]!) / uu;
+				const flat = side.map((x, c) => x - u[3 + c]! * on);
+				const wide = Math.max(1e-3, Math.hypot(...flat));
 				const own = 1 - near / ROUND_HIM;
-				const way = off.map((x, c) => x / ROUND_HIM + (flat[c]! / wide) * own);
-				const much = ROUND_HIM / Math.max(1e-3, Math.sqrt(dot(way, way)));
+				const way = flat.map(
+					(x, c) => from[3 + c]! / ROUND_HIM + (x / wide) * own,
+				);
+				const much = ROUND_HIM / Math.max(1e-3, Math.hypot(...way));
+				const b = from[6]!;
 				const share = b * b + (1 - b) * (1 - b);
+				const [upper, fore] = [apart(X, e, a), apart(X, w, e)];
 				const was = [X[w]!, X[w + 1]!, X[w + 2]!];
-				const [upper, fore] = [
-					Math.hypot(
-						X[e]! - X[a]!,
-						X[e + 1]! - X[a + 1]!,
-						X[e + 2]! - X[a + 2]!,
-					),
-					Math.sqrt(dd),
-				];
 				for (let c = 0; c < 3; c++) {
-					const by = (way[c]! * much - off[c]!) / share;
+					const by = (way[c]! * much - from[3 + c]!) / share;
 					X[e + c] = X[e + c]! + by * (1 - b);
 					X[w + c] = X[w + c]! + by * b;
 				}
-				for (const [p, q, l] of [
-					[e, a, upper],
-					[w, e, fore],
-				] as const) {
-					const is = Math.hypot(
-						X[p]! - X[q]!,
-						X[p + 1]! - X[q + 1]!,
-						X[p + 2]! - X[q + 2]!,
-					);
-					for (let c = 0; c < 3; c++) {
-						X[p + c] =
-							X[q + c]! + ((X[p + c]! - X[q + c]!) * l) / Math.max(1e-6, is);
-					}
-				}
+				setApart(X, e, a, upper);
+				setApart(X, w, e, fore);
 				for (let c = 0; c < 3; c++) {
 					X[g + c] = X[g + c]! + X[w + c]! - was[c]!;
 				}

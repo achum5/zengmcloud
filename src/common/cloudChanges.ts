@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2511,
+		date: "2026-12-31",
+		text: "In 3D, players' arms are livelier. Their hands swing with their steps when they run sideways or backwards too, not only straight ahead, and their arms stay straighter when setting a screen, getting by one or boxing out. An arm now swings around the body instead of through it, and steady runners push off a little straighter. Only how it looks changed, not results.",
+	},
+	{
 		n: 2510,
 		date: "2026-12-31",
 		text: "3D games are lighter to run, phones above all. Players take about a twentieth less work every frame, and leave about an eighth less throwaway memory for the phone to stop and clear. They look the same, and results don't change.",
