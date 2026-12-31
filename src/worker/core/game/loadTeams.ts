@@ -546,7 +546,8 @@ const loadTeams = async (
 	> = {};
 	if (tids.length === 2 && tids.every(isAllStarTid)) {
 		// All-Star Game
-		const allStars = await allStar.getOrCreate(g.get("season"));
+		await allStar.pick();
+		const allStars = await idb.cache.allStars.get(g.get("season"));
 		assertDefined(allStars);
 		if (!allStars.finalized) {
 			await allStar.draftAll();

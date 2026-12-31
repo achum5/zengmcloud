@@ -21,8 +21,8 @@ import {
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;
 const conditions = {} as any;
-const THERE = 9971;
-const HERE = 9972;
+const THERE = 9811;
+const HERE = 9812;
 
 beforeAll(async () => {
 	await importNode("fake-indexeddb/auto");
@@ -115,8 +115,8 @@ test("a copy kept since before the game's last update opens as it is now", async
 				.pipeThrough(new CompressionStream("gzip")),
 		).arrayBuffer(),
 	);
-	await layLeague({ lid: 9975, pieces: from([packed]), userTid: 7 });
-	const db = await connectLeague(9975);
+	await layLeague({ lid: 9815, pieces: from([packed]), userTid: 7 });
+	const db = await connectLeague(9815);
 	const then = await dump(db);
 	assert.strictEqual(db.version, LEAGUE_DATABASE_VERSION);
 	db.close();
@@ -151,7 +151,7 @@ test("a copy cut short, or of another make, is refused", async () => {
 	};
 	const last = pieces.at(-1)!;
 	const short = [...pieces.slice(0, -1), last.slice(0, last.length >> 1)];
-	assert.instanceOf(await refused(short, 9973), Error);
+	assert.instanceOf(await refused(short, 9813), Error);
 
 	const text = `${JSON.stringify({ format: 99, database: 1 })}\n`;
 	const other = new Uint8Array(
@@ -159,5 +159,5 @@ test("a copy cut short, or of another make, is refused", async () => {
 			new Blob([text]).stream().pipeThrough(new CompressionStream("gzip")),
 		).arrayBuffer(),
 	);
-	assert.instanceOf(await refused([other], 9974), CopyUnusableError);
+	assert.instanceOf(await refused([other], 9814), CopyUnusableError);
 }, 600_000);
