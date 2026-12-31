@@ -58,13 +58,20 @@ export const courtInputOf = (
 };
 
 // THE BUILDING A GAME IS IN, its files on this device by the time its court
-// asks for them (see bowlData.ts fetchBowlAhead).
-export const buildingAhead = (boxScore: any) => {
+// asks for them (see bowlData.ts fetchBowlAhead) - or its court's to load, if
+// `there` it can be told already.
+export const buildingAhead = (
+	boxScore: any,
+	there: (key: string) => boolean = () => false,
+) => {
 	if (!gpuHere() || !boxScore || boxScore.practiceGym) {
 		return;
 	}
 	const [home] = courtTeamsOf(boxScore.teams, boxScore.replayLooks);
-	fetchBowlAhead(gameBowlKey(home, seasonOf(boxScore), boxScore.arena));
+	const key = gameBowlKey(home, seasonOf(boxScore), boxScore.arena);
+	if (!there(key)) {
+		fetchBowlAhead(key);
+	}
 };
 
 export const prestageCourt = (

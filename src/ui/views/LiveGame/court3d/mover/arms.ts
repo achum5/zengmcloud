@@ -175,6 +175,8 @@ const ELSE = 5;
 // (From one into the next, ms: his arms, and slower how low he is and how far over.)
 const OVER = 520;
 const OVER_LOW = 1000;
+// (An arm that has further to go than this, radians, takes that much longer.)
+const OVER_FAR = 1.4;
 
 type Piece = {
 	from: number;
@@ -337,6 +339,44 @@ const wayOf = (is: Int8Array, o: number, out: Float64Array, k: number) => {
 };
 const A = new Float64Array(12);
 const B = new Float64Array(12);
+// (How far round it is from a way in `a` to the one in `b`, radians.)
+const between = (a: ArrayLike<number>, b: ArrayLike<number>, q: number) => {
+	const n =
+		Math.hypot(a[q]!, a[q + 1]!, a[q + 2]!) *
+		Math.hypot(b[q]!, b[q + 1]!, b[q + 2]!);
+	const dot = a[q]! * b[q]! + a[q + 1]! * b[q + 1]! + a[q + 2]! * b[q + 2]!;
+	return Math.acos(Math.max(-1, Math.min(1, dot / Math.max(1e-6, n))));
+};
+// Each way in `out` turned as the one in `b` is from the one in `a`, so much of that (u):
+// ROUND, as an arm goes, about the one line all the way. Straight across from an arm up to
+// one that hangs is through nothing, and it was over in one frame.
+const turnedAs = (
+	out: Float64Array,
+	a: ArrayLike<number>,
+	b: ArrayLike<number>,
+	u: number,
+): void => {
+	for (let q = 0; q < 12; q += 3) {
+		let x = a[q + 1]! * b[q + 2]! - a[q + 2]! * b[q + 1]!;
+		let y = a[q + 2]! * b[q]! - a[q]! * b[q + 2]!;
+		let z = a[q]! * b[q + 1]! - a[q + 1]! * b[q]!;
+		let n = Math.sqrt(x * x + y * y + z * z);
+		const way = between(a, b, q) * u;
+		if (n < 1e-3) {
+			// (The same way, or right the other: ahead of him, then.)
+			[x, y, z, n] = [0, 1, 0, 1];
+		}
+		x /= n;
+		y /= n;
+		z /= n;
+		const [c, s] = [Math.cos(way), Math.sin(way)];
+		const [px, py, pz] = [out[q]!, out[q + 1]!, out[q + 2]!];
+		const d = (x * px + y * py + z * pz) * (1 - c);
+		out[q] = px * c + (y * pz - z * py) * s + x * d;
+		out[q + 1] = py * c + (z * px - x * pz) * s + y * d;
+		out[q + 2] = pz * c + (x * py - y * px) * s + z * d;
+	}
+};
 // (How low he is, and the rest, at a pose of it.)
 const lowIn = (
 	{ is, head, at, doing }: Pick<Book, "is" | "head" | "at" | "doing">,
@@ -621,11 +661,18 @@ export const armsAt = (
 		const x = (t - p.from) / Math.min(ms, p.till - p.from);
 		return was && x < 1 ? smooth(Math.max(0, x)) : 1;
 	};
-	const u = into(OVER);
-	if (was && u < 1) {
-		poseIn(book, was.k, poseAt(was, t), was.mirror, B);
-		for (let c = 0; c < 12; c++) {
-			TOLD[c] = TOLD[c]! * u + B[c]! * (1 - u);
+	// (How he had them as the one gave over to the other, and how that one has them.)
+	let u = 1;
+	if (was && t - p.from < (OVER * Math.PI) / OVER_FAR) {
+		poseIn(book, was.k, poseAt(was, p.from), was.mirror, B);
+		poseIn(book, p.k, poseAt(p, p.from), p.mirror, P);
+		let far = OVER_FAR;
+		for (let q = 0; q < 12; q += 3) {
+			far = Math.max(far, between(P, B, q));
+		}
+		u = into((OVER * far) / OVER_FAR);
+		if (u < 1) {
+			turnedAs(TOLD, P, B, 1 - u);
 		}
 	}
 	for (let q = 0; q < 12; q += 3) {

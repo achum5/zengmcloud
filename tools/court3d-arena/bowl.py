@@ -2728,11 +2728,13 @@ elif _ring:
         # (Round a corner of the game's floor, all of it from that one point:
         # as few wedges as keep to the foot of the stands. A wedge a couple
         # of feet wide is a sliver, too thin for the light baked on it to
-        # come out - black cracks across the floor.)
+        # come out - black cracks across the floor. FLOOR_SAG: how far one may
+        # cut across the corner, more where the floor ends well under a hall's
+        # rows.)
         j = i + 1
         while j < len(_ps) - 1 and _q(_ps[j + 1]) == _q(_ps[i]):
             a, b = Vector(_ps[i]), Vector(_ps[j + 1])
-            if any((Vector(p) - a).cross(b - a).length > 0.15 * (b - a).length for p in _ps[i + 1 : j + 1]):
+            if any((Vector(p) - a).cross(b - a).length > SPEC.get("FLOOR_SAG", 0.15) * (b - a).length for p in _ps[i + 1 : j + 1]):
                 break
             j += 1
         FR.poly([_q(_ps[i]), _q(_ps[j]), _ps[j], _ps[i]])
