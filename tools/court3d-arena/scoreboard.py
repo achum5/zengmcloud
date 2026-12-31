@@ -10343,6 +10343,84 @@ def build_mecca():
     return None, zf
 
 
+# McNichols Arena's, Denver (STYLE=mcnicholsLamps, mcnicholsVideo, mcnicholsPost): none
+# over the floor. At either end one hangs before the upper level's front, a picture of
+# lamps in its middle (a color screen from the renovation of 1986 on), a column of
+# numbers at either side of it, a lit sign for its foot (as wide as the board itself in
+# its last years); along the front either way from it the period, a sign, two small
+# counts, and on the other side the counts, a sign, the clock. Signs along both long
+# sides' fronts, a score and lines of lamps among them. Measured (2026-12-31) in a film
+# of the empty hall of 1999, stills of 1985, 1990 and 1994 and a picture of the end's
+# board of about 1997.
+#   Feet: from the middle, z up.
+MCNICHOLS = {
+    # The front: its corners' middle and its bend at the ends; its signs' foot and head.
+    "front": (72.0, 14.5, 98.6),
+    "band": (32.6, 36.0),
+    # The end's board: how far out, half how wide, its foot and head.
+    "face": (154.5, 12.65, 25.9, 37.3),
+    # The sign under it: half how wide, its foot and head.
+    "foot": (7.0, 23.0, 25.6),
+    "footPost": (12.65, 21.9, 25.7),
+    "up": 68.0,
+    "ends": ((-45.3, -36.9, "mcnPeriod"), (-36.4, -25.2, "mcnEndA"), (-24.8, -13.5, "mcnCountA"), (13.5, 24.8, "mcnCountB"), (25.2, 36.5, "mcnEndB"), (36.9, 45.3, "mcnClock")),
+    "sides": ((-92.0, -70.0, "mcnSideA"), (-60.0, -38.0, "mcnSideB"), (-37.0, -14.5, "mcnDots"), (-11.4, 2.9, "mcnSideC"), (3.4, 20.5, "mcnScore"), (31.5, 47.3, "mcnSideD"), (49.7, 64.8, "mcnSideE")),
+}
+
+
+def build_mcnichols():
+    V = MCNICHOLS
+    cx, cy, r = V["front"]
+
+    def on(o, s, p):
+        # A point p before the front, s round it from the middle of that side of the
+        # hall; the way the front faces there.
+        flat, d0 = (cy, cx) if o[0] else (cx, cy)
+        a = max(0.0, abs(s) - flat) / r * (1 if s > 0 else -1)
+        u = min(flat, max(-flat, s)) + (r - p) * math.sin(a)
+        x, y, _ = out_at(o, -(d0 + (r - p) * math.cos(a)), u, 0)
+        return x, y
+
+    def panel(reg, o, a, b, z0, z1, deep):
+        # A lit one between two points of the plan, in a case that deep, a rim round it.
+        ln = math.hypot(b[0] - a[0], b[1] - a[1])
+        t = ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln)
+        n = (-t[1], t[0]) if -t[1] * o[0] + t[0] * o[1] > 0 else (t[1], -t[0])
+        q = lambda k, z, e=0.0: ((a if k < 0 else b)[0] + n[0] * e, (a if k < 0 else b)[1] + n[1] * e, z)  # noqa: E731
+        rim = lambda k, z, e: (q(k, z, e)[0] + t[0] * 0.2 * k, q(k, z, e)[1] + t[1] * 0.2 * k, z)  # noqa: E731
+        face([rim(-1, z0 - 0.2, 0), rim(1, z0 - 0.2, 0), rim(1, z1 + 0.2, 0), rim(-1, z1 + 0.2, 0)], "bezel", (*n, 0))
+        for k in (-1, 1):
+            face([rim(k, z0 - 0.2, 0), rim(k, z1 + 0.2, 0), rim(k, z1 + 0.2, -deep), rim(k, z0 - 0.2, -deep)], "housing", (t[0] * k, t[1] * k, 0))
+        for z, k in ((z0 - 0.2, -1), (z1 + 0.2, 1)):
+            face([rim(-1, z, 0), rim(1, z, 0), rim(1, z, -deep), rim(-1, z, -deep)], "housing", (0, 0, k))
+        if deep > 1:
+            face([rim(-1, z0 - 0.2, -deep), rim(1, z0 - 0.2, -deep), rim(1, z1 + 0.2, -deep), rim(-1, z1 + 0.2, -deep)], "housing", (-n[0], -n[1], 0))
+        SIDES.append((face([q(-1, z0, 0.05), q(1, z0, 0.05), q(1, z1, 0.05), q(-1, z1, 0.05)], "screen", (*n, 0), uvs=WHOLE), reg))
+
+    z0, z1 = V["band"]
+    d, h, f0, f1 = V["face"]
+    w, s0, s1 = V["footPost" if STYLE == "mcnicholsPost" else "foot"]
+    main = {"mcnicholsLamps": "mcnLamps", "mcnicholsVideo": "mcnVideo", "mcnicholsPost": "mcnPost"}[STYLE]
+    region(main, 2 * h, f1 - f0, "main", px=26)
+    region("mcnFoot", 2 * w, s1 - s0, "name", px=26)
+    for a, b, reg in (*V["ends"], *V["sides"]):
+        region(reg, b - a, z1 - z0, "name", px=22)
+    for o in ((1, 0), (-1, 0)):
+        at = lambda u: out_at(o, -d, u, 0)[:2]  # noqa: E731, B023
+        panel(main, o, at(-h), at(h), f0, f1, 1.6)
+        panel("mcnFoot", o, at(-w), at(w), s0, s1, 0.9 if w < h else 1.6)
+        for u in (-h + 1.0, -h / 3, h / 3, h - 1.0):
+            rod((*out_at(o, -d - 0.8, u, 0)[:2], f1), (*out_at(o, -d - 0.8, u, 0)[:2], V["up"]), 0.07, "cable", 4)
+        for u in (-h + 0.6, h - 0.6):
+            rod((*out_at(o, -d - 1.4, u, 0)[:2], f1 - 1.6), (*out_at(o, -170.5, u, 0)[:2], f1 - 1.6), 0.14, "steel", 4)
+        for a, b, reg in V["ends"]:
+            panel(reg, o, on(o, a, 0.4), on(o, b, 0.4), z0, z1, 0.4)
+    for o in ((0, 1), (0, -1)):
+        for a, b, reg in V["sides"]:
+            panel(reg, o, on(o, a, 0.4), on(o, b, 0.4), z0, z1, 0.4)
+    return None, s0
+
+
 # The Coliseum's at Richfield, outside Cleveland (STYLE=richfieldFront,
 # richfieldCube). At first none over the middle (a photo of April 1975): lamps on the
 # band between the two floors of boxes, a lit sign at either end of them (film of a
@@ -10748,9 +10826,99 @@ def build_omni():
     return None, foot
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "facet": build_facet, "hollow": build_hollow, "cameo": build_cameo, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), **dict.fromkeys(("omniCube", "omniEight", "omniDrapes"), build_omni)}
+# The Capital Centre's Telscreen, in Landover (STYLE=telscreen): from its first night the
+# first board with a picture of the game on each of its four sides, thrown on from behind,
+# each in a dark hood with a white rim that leans out over a ledge; the score hung under
+# them in a pale case with its corners cut off; a row of signs over the right end's rows,
+# the score small in the middle of it. Off a photo of the empty hall, one of a hockey night
+# and stills of the 1970s and 1997, their cameras solved from the floor (2026-12-31).
+TELSCREEN = {
+    # (A hood's rim: how far out and how high at its foot, at its head; half how wide;
+    # how far back in it the picture is; how far its ledge comes out.)
+    "rim": ((11.3, 43.0), (12.8, 60.0), 10.9, 1.3, 3.3),
+    # (The score's case: how far out its four long sides are, half how wide, foot, top;
+    # its face's.)
+    "score": (12.0, 7.9, 33.0, 41.8),
+    "face": (7.6, 33.2, 41.6),
+    # (The row of signs: how far out, from its left to its right, foot, top.)
+    "row": (171.0, -48.0, 46.0, 60.0, 66.5),
+    "up": 92.0,
+}
+
+
+def build_telscreen():
+    V = TELSCREEN
+    (d0, z0), (d1, z1), h, back, ledge = V["rim"]
+    up = V["up"]
+    r = 0.26
+    region("telFace", 2 * h - 0.6, z1 - z0, "main", px=24)
+    out = lambda z: d0 + (d1 - d0) * (z - z0) / (z1 - z0)  # noqa: E731
+    for o in WAYS:
+        i = h - 0.3
+        picture("telFace", o, (d0 - back, i, z0), (d1 - back, i, z1), proud=0.0)
+        for w in (-1, 1):
+            # (The hood's sides, in and out.)
+            side = [out_at(o, d0 - back, w * i, z0), out_at(o, d0, w * h, z0), out_at(o, d1, w * h, z1), out_at(o, d1 - back, w * i, z1)]
+            face(side, "bezel", (-o[1] * w, o[0] * w, 0))
+            away = [out_at(o, d0 - 3.4, w * (h - 0.05), z0), out_at(o, d0, w * h, z0), out_at(o, d1, w * h, z1), out_at(o, d1 - 4.6, w * (h - 0.05), z1)]
+            face(away, "housing", (o[1] * w, -o[0] * w, 0))
+        face([out_at(o, d1 - back, -i, z1), out_at(o, d1 - back, i, z1), out_at(o, d1, h, z1), out_at(o, d1, -h, z1)], "bezel", (0, 0, -1))
+        # The ledge.
+        for z, k in ((z0, 1), (z0 - 0.35, -1)):
+            face([out_at(o, d0 - back - 0.2, -h, z), out_at(o, d0 - back - 0.2, h, z), out_at(o, d0 + ledge, h, z), out_at(o, d0 + ledge, -h, z)], "bezel", (0, 0, k))
+        # The white rim: up both sides, round its upper corners, across; the ledge's edge.
+        c = 1.7
+        arc = [(h - c + c * math.sin(math.radians(a)), z1 - c + c * math.cos(math.radians(a))) for a in (0, 30, 60, 90)]
+        line = [(h, z0), *arc[::-1], *((-x, z) for x, z in arc), (-h, z0)]
+        pts = [out_at(o, out(z) + 0.05, x, z) for x, z in line]
+        for a, b in zip(pts, pts[1:]):
+            rod(a, b, r, "truss", 5)
+        rod(out_at(o, d0 + ledge, -h, z0 - 0.15), out_at(o, d0 + ledge, h, z0 - 0.15), r, "truss", 5)
+        for w in (-1, 1):
+            rod(out_at(o, d0 + ledge, w * h, z0 - 0.15), out_at(o, d0, w * h, z0), r, "truss", 5)
+        # (Its roof.)
+        face([out_at(o, d1 - back, -i, z1 + 0.1), out_at(o, d1 - back, i, z1 + 0.1), out_at(o, 0.0, 0.0, z1 + 0.1)], "deck", (0, 0, 1))
+        face([out_at(o, d1 - back, -h, z1 + 0.1), out_at(o, d1 - back, h, z1 + 0.1), out_at(o, d1, h, z1 + 0.1), out_at(o, d1, -h, z1 + 0.1)], "deck", (0, 0, 1))
+    a, w, f0, f1 = V["score"]
+    under = [(CX + x * (d0 - back), CY + y * (d0 - back), z0 - 0.35) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    face(under, "housing", (0, 0, -1))
+    eight = lambda z, k=1.0: [(CX + x * k, CY + y * k, z) for x, y in ((w, -a), (a, -w), (a, w), (w, a), (-w, a), (-a, w), (-a, -w), (-w, -a))]  # noqa: E731
+    foot, head = eight(f0), eight(f1)
+    for i in range(8):
+        j = (i + 1) % 8
+        mid = ((foot[i][0] + foot[j][0]) / 2 - CX, (foot[i][1] + foot[j][1]) / 2 - CY, 0)
+        face([foot[i], foot[j], head[j], head[i]], "truss" if i % 2 else "bezel", mid)
+    face(foot, "housing", (0, 0, -1))
+    face(head, "deck", (0, 0, 1))
+    # (The neck it hangs by.)
+    neck = [eight(f1, 0.6), eight(z0 - 0.35, 0.6)]
+    for i in range(8):
+        j = (i + 1) % 8
+        mid = ((neck[0][i][0] + neck[0][j][0]) / 2 - CX, (neck[0][i][1] + neck[0][j][1]) / 2 - CY, 0)
+        face([neck[0][i], neck[0][j], neck[1][j], neck[1][i]], "bezel", mid)
+    g, g0, g1 = V["face"]
+    region("telScore", 2 * g, g1 - g0, "main", px=36)
+    for o in WAYS:
+        picture("telScore", o, (a, g, g0), (a, g, g1), proud=0.07)
+    wires(7.5, z1, up, 0.09)
+    # ---- the row of signs ----
+    d, u0, u1, y0, y1 = V["row"]
+    o = (-1, 0)
+    region("telRow", u1 - u0, y1 - y0, "name", px=10)
+    q = lambda u, z, e=0.0: out_at(o, -d + e, u, z)  # noqa: E731
+    e = 0.35
+    face([q(u0 - e, y0 - e), q(u1 + e, y0 - e), q(u1 + e, y1 + e), q(u0 - e, y1 + e)], "bezel", (*o, 0))
+    for z, k in ((y0 - e, -1), (y1 + e, 1)):
+        face([q(u0 - e, z), q(u1 + e, z), q(u1 + e, z, -1.6), q(u0 - e, z, -1.6)], "housing", (0, 0, k))
+    for u, k in ((u0 - e, -1), (u1 + e, 1)):
+        face([q(u, y0 - e), q(u, y1 + e), q(u, y1 + e, -1.6), q(u, y0 - e, -1.6)], "housing", (o[1] * k, -o[0] * k, 0))
+    SIDES.append((face([q(u, z, 0.06) for u, z in ((u0, y0), (u1, y0), (u1, y1), (u0, y1))], "screen", (*o, 0), uvs=WHOLE), "telRow"))
+    return None, f0
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "facet": build_facet, "hollow": build_hollow, "cameo": build_cameo, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "mcnicholsLamps": build_mcnichols, "mcnicholsVideo": build_mcnichols, "mcnicholsPost": build_mcnichols, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), **dict.fromkeys(("omniCube", "omniEight", "omniDrapes"), build_omni), "telscreen": build_telscreen}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024, "sunsPlain": 512, "sunsCube": 1024, "sunsEnds": 1024, "omniCube": 1024, "omniEight": 1024, "omniDrapes": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"telscreen": 1024, "clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024, "mcnicholsLamps": 1024, "mcnicholsVideo": 1024, "mcnicholsPost": 1024, "sunsPlain": 512, "sunsCube": 1024, "sunsEnds": 1024, "omniCube": 1024, "omniEight": 1024, "omniDrapes": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -10910,6 +11078,12 @@ if STYLE.startswith(("summit", "compaq")):
         add_spot("rows", (CX + sx * 40, 25, 60), (CX + sx * 150, 25, 66), 60000, 70, 0.8)
     for sy in (-1, 1):
         add_spot("rows", (CX, 25, 60), (CX, 25 + sy * 93, 32), 40000, 80, 0.8)
+if STYLE.startswith("mcnichols"):
+    # (The ends' boards and the fronts' signs: what the floor and the rows give.)
+    for sx in (-1, 1):
+        add_spot("rows", (CX + sx * 50, 25, 58), (CX + sx * 160, 25, 32), 60000, 70, 0.8)
+    for sy in (-1, 1):
+        add_spot("rows", (CX, 25, 58), (CX, 25 + sy * 113, 34), 50000, 90, 0.8)
 if STYLE.startswith("mecca"):
     # (Those over the ends and in the corners: what the floor and the rows give.)
     for sx in (-1, 1):
@@ -10929,6 +11103,9 @@ if STYLE in ("omniEight", "omniDrapes"):
     # (Those on the walls in the corners: what the rows before them give.)
     for sx, sy in ((1, -1), (-1, 1), (1, 1), (-1, -1)):
         add_spot("rows", (CX + sx * 62, 25 + sy * 62, 78), (CX + sx * 126, 25 + sy * 126, 76), 60000, 100, 0.8)
+if STYLE == "telscreen":
+    # (The signs over the right end: what the floor and the rows give them.)
+    add_spot("rows", (CX + 90, 25, 60), (CX + 171, 25, 63), 40000, 70, 0.8)
 if STYLE.startswith("arco"):
     # (The backs of its corners' boards: the floodlights out over the stands.)
     for sx in (-1, 1):

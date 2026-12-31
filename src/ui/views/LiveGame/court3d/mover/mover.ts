@@ -1,4 +1,5 @@
 import {
+	armsRound,
 	facingOf,
 	feetHeld,
 	goesRound,
@@ -1076,6 +1077,7 @@ const finish = (net: Net): void => {
 	for (let i = 0; raw && i < PAST * N3; i++) {
 		raw[i] = X[(n - PAST) * N3 + i]!;
 	}
+	armsRound(shown, PAST, last);
 	for (let t = PAST; t < last; t++) {
 		for (let i = 0; i < N3; i++) {
 			st.X[(a + t) * N3 + i] = shown[t * N3 + i]!;
