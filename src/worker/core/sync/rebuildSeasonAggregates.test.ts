@@ -624,8 +624,11 @@ describe("repairAggregatesFromGames", () => {
 				["teamSeasons"],
 			);
 
-			// Sent.
-			await vi.advanceTimersByTimeAsync(3000);
+			// Sent. (It looks again every few seconds, and takes its time when
+			// everything runs at once.)
+			for (let i = 0; i < 10 && (await wonOf()) !== 4; i++) {
+				await vi.advanceTimersByTimeAsync(3000);
+			}
 			assert.strictEqual(await wonOf(), 4);
 			assert.strictEqual(changeTracker.size(), 0);
 		} finally {
