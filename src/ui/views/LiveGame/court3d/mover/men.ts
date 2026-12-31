@@ -1728,6 +1728,25 @@ export const jointsOf = (
 	}
 	return j;
 };
+// (How fast what goes of a foot he stands on goes, at a frame of his: as it came and
+// as it goes on, of those it is down in too - the slower, or, one up and one down, not.)
+const onFloor = (
+	was: boolean,
+	came: number,
+	then: boolean,
+	goes: number,
+): number =>
+	was && then
+		? came * goes <= 0
+			? 0
+			: Math.abs(came) < Math.abs(goes)
+				? came
+				: goes
+		: was
+			? came
+			: then
+				? goes
+				: 0;
 export const selfAt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -1779,18 +1798,24 @@ export const selfAt = (
 		const long = from && to ? 1 : 1 - STAYS;
 		const v = Math.max(0, Math.min(1, (u - (from ? 1 - long : 0)) / long));
 		const at = v * v * (3 - 2 * v);
-		const out = from ? 0 : v * (1 - v) * (1 - v) * 0.5 * long;
-		const into = to ? 0 : -v * v * (1 - v) * 0.5 * long;
+		// (Before it and after it down as well: his heel on its way up, see feetHeld.)
+		const was = i > 0 && !!st.down[(i - 1) * 2 + s];
+		const then = i + 2 < st.n && !!st.down[(i + 2) * 2 + s];
+		const out = v * (1 - v) * (1 - v) * long;
+		const into = -v * v * (1 - v) * long;
 		const leg = LEGS[s]!;
 		const knee = leg[0] * 3;
 		// (His foot's points: his ankle's first, half of what it moves his knee's.)
 		for (let k = 1; k < leg.length; k++) {
 			for (let q = leg[k]! * 3, c = 0; c < 3; c++, q++) {
+				const goes = st.X[d + q]! - st.X[b + q]!;
+				const came = st.X[b + q]! - st.X[a + q]!;
+				const next = st.X[e + q]! - st.X[d + q]!;
 				const is =
-					st.X[b + q]! * (1 - at) +
-					st.X[d + q]! * at +
-					(st.X[d + q]! - st.X[a + q]!) * out +
-					(st.X[e + q]! - st.X[b + q]!) * into;
+					st.X[b + q]! +
+					goes * at +
+					(from ? onFloor(was, came, !!to, goes) : (came + goes) / 2) * out +
+					(to ? onFloor(!!from, goes, then, next) : (goes + next) / 2) * into;
 				if (k === 1) {
 					X[knee + c] = X[knee + c]! + (is - X[q]!) / 2;
 				}

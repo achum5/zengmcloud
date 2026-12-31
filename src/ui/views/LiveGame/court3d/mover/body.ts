@@ -355,17 +355,60 @@ const middle = (v: number[]): number => {
 	const n = v.length;
 	return n % 2 ? v[(n - 1) / 2]! : (v[n / 2 - 1]! + v[n / 2]!) / 2;
 };
+// HIS HEEL COMES UP as he goes on over his foot: down flat, he stands so till the last
+// frames of it, and then he is over on the ball of it as far as he goes - his toes where
+// they are. (Held all of one piece at the middle of all that, he ran up on his toes, his
+// knee bent for it.)
+const ROLLS = 3;
+// (How far his ankle is up over his toes for each foot of it, flat on the floor.)
+const FLAT = 0.332;
+const slopeOf = (Q: ArrayLike<number>, f: number): number => {
+	const x = Q[f]! - Q[f + 3]!;
+	const y = Q[f + 1]! - Q[f + 4]!;
+	const z = Q[f + 2]! - Q[f + 5]!;
+	return z / Math.max(1e-6, Math.sqrt(x * x + y * y + z * z));
+};
+// (The foot at `f` - ankle, toes, heel - over about its toes till it slopes so.)
+const rolled = (Q: Float64Array, f: number, slope: number): void => {
+	const x = Q[f]! - Q[f + 3]!;
+	const y = Q[f + 1]! - Q[f + 4]!;
+	const flat = Math.sqrt(x * x + y * y);
+	const is = slopeOf(Q, f);
+	const to = Math.min(0.97, slope);
+	if (flat < 0.05 || Math.abs(to - is) < 1e-6) {
+		return;
+	}
+	const [c0, c1] = [Math.sqrt(1 - is * is), Math.sqrt(1 - to * to)];
+	const cos = c0 * c1 + is * to;
+	const sin = to * c0 - is * c1;
+	for (const p of [0, 6]) {
+		const back =
+			((Q[f + p]! - Q[f + 3]!) * x + (Q[f + p + 1]! - Q[f + 4]!) * y) / flat;
+		const up = Q[f + p + 2]! - Q[f + 5]!;
+		const by = back * cos - up * sin - back;
+		Q[f + p] = Q[f + p]! + (x / flat) * by;
+		Q[f + p + 1] = Q[f + p + 1]! + (y / flat) * by;
+		Q[f + p + 2] = Q[f + 5]! + back * sin + up * cos;
+	}
+};
 const eased = (gap: number): number =>
 	gap >= EASE ? 0 : (1 - gap / EASE) ** 2 * (1 + (2 * gap) / EASE);
 // A FOOT ON ITS WAY IS OFF THE FLOOR, his heel up: at 3 ft/s real men's (film,
 // markers) goes about an inch over it with his heel at 2, at 12 an inch and a
 // half with his heel at 5. One flat on the floor and going is a man on skates.
 // `goes`, ft a frame. (Turned up about his toes; toes up instead, his heel may
-// be down.)
+// be down.) `lands`: down in the next frame - a real man's comes down nearly flat
+// then, his heel no higher than his toes (film, 7 to 24 ft/s: both about two inches
+// up a frame before): not on his toes with his heel up.
 const LOW = 0.05;
-export const clearOf = (Q: Float64Array, at: number, goes: number): void => {
+export const clearOf = (
+	Q: Float64Array,
+	at: number,
+	goes: number,
+	lands = false,
+): void => {
 	const low = LOW + Math.min(0.15, 0.13 * goes);
-	const high = low + Math.min(0.3, 0.75 * goes);
+	const high = low + (lands ? 0 : Math.min(0.3, 0.75 * goes));
 	const [toe, heel] = [Q[at + 5]!, Q[at + 8]!];
 	const x = Q[at + 3]! - Q[at + 6]!;
 	const y = Q[at + 4]! - Q[at + 7]!;
@@ -437,6 +480,17 @@ export const feetHeld = (
 					fix[i] = middle(v);
 				}
 			}
+			if (a >= past && b < last) {
+				const v: number[] = [];
+				for (let t = a; t <= b; t++) {
+					v.push(slopeOf(P, t * 9));
+				}
+				v.sort((c, d) => c - d);
+				const flat = Math.max(FLAT, v[(v.length - 1) >> 2]!);
+				if (flat < slopeOf(fix, 0)) {
+					rolled(fix, 0, flat);
+				}
+			}
 			const lo = Math.min(fix[5]!, fix[8]!) - SOLE;
 			const by = a < past || b >= last ? 0 : Math.max(-0.4, Math.min(0.4, lo));
 			// (Down all the way from the one to the other: over from where he had it
@@ -450,6 +504,13 @@ export const feetHeld = (
 						fix[i]! -
 						(i % 3 === 2 ? by : 0) +
 						(over ? (P[last * 9 + i]! - fix[i]!) * u : 0);
+				}
+			}
+			if (b < last && b < n - 1) {
+				let slope = slopeOf(fix, 0);
+				for (let t = Math.max(past, a, b - ROLLS + 1); t <= b; t++) {
+					slope = Math.max(slope, slopeOf(P, t * 9));
+					rolled(Q, t * 9, slope);
 				}
 			}
 		};
@@ -535,7 +596,7 @@ export const feetHeld = (
 				((mid(j, 0) - mid(i, 0)) / (j - i)) ** 2 +
 					((mid(j, 1) - mid(i, 1)) / (j - i)) ** 2,
 			);
-			clearOf(Q, t * 9, goes);
+			clearOf(Q, t * 9, goes, held[t + 1] === 1);
 		}
 		return Q;
 	});
