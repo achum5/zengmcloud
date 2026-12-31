@@ -95,7 +95,9 @@
 #       feet, the score along the foot of each, a mark on its black corners and
 #       under it, two old ones on an end's wall - see build_cant; hollow: another's,
 #       four leaning in round an open middle, two upright rings through each other
-#       in it, round bands over and under them - see build_hollow; marquee: a
+#       in it, round bands over and under them - see build_hollow; cameo: another's,
+#       one screen right round a box with round corners, a dark cap with the name on
+#       it, a line of light under it - see build_cameo; marquee: a
 #       big college one's, four screens over a painted case of digits, letters
 #       standing on top, four more in under it, one flat on two of the upper
 #       corners' walls - see build_marquee; taper: another's,
@@ -376,6 +378,8 @@ if STYLE == "hollow":
     PX.update(main=20, bar=26, lower=16, name=44)
 if STYLE == "hopper":
     PX.update(main=24, bar=32, lower=26, name=36)
+if STYLE == "cameo":
+    PX.update(main=20, bar=32, lower=20, name=46, belly=20)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -9995,6 +9999,102 @@ def build_hopper():
     return None, ra - 0.12
 
 
+# Hinkle Fieldhouse's (STYLE=cameo, 2025): one screen right round a box with round
+# corners, four pictures side by side, the score along their feet; a dark cap set back on
+# it with the building's name on each side; under it a line of light in the team's color
+# round its edge, the team's mark in the middle; a long one over the way in at either
+# side of the hall. Its makers' sizes (24'7" and 18'10" by 14 ft; 19 by 3); where they
+# hang off photos whose cameras are solved, 2026-12-31.
+CAMEO = {
+    # (Half as long, as wide; its corners' radius; its foot, the pictures' and its top.)
+    "ring": (13.0, 10.1, 3.4, 27.6, 30.2, 41.6),
+    # (How far back, how high.)
+    "cap": (0.7, 43.9),
+    # (The name: half as wide, on the long sides and the ends; its foot, how tall.)
+    "name": (6.0, 5.2, 42.05, 1.35),
+    # (Under it: how far in the light is, how wide; half how big the mark is.)
+    "light": (1.3, 0.45),
+    "mark": 5.2,
+    # (Over the ways in: how far out, half how wide, foot and top.)
+    "way": (137.4, 9.6, 32.3, 35.4),
+    "up": 72.0,
+}
+
+
+def cameo_foot(back=0.0, K=4):
+    """Its outline, `back` in from it: each side from the middle of the corner on
+    its left to the middle of the one on its right."""
+    a, b, r = CAMEO["ring"][:3]
+    a, b, r = a - back, b - back, max(0.6, r - back)
+    out = []
+    for ox, oy in WAYS:
+        d, h = (b, a) if oy else (a, b)
+        at = lambda u, o: out.append((CX + ox * o + oy * u, CY + oy * o - ox * u))  # noqa: B023, E731
+        for i in range(K):
+            t = math.radians(45 * (1 - i / K))
+            at(-h + r - r * math.sin(t), d - r + r * math.cos(t))
+        at(-h + r, d)
+        at(h - r, d)
+        for i in range(1, K):
+            t = math.radians(45 * i / K)
+            at(h - r + r * math.sin(t), d - r + r * math.cos(t))
+    return out, len(out) // 4
+
+
+def build_cameo():
+    a, b, _, z0, zm, z1 = CAMEO["ring"]
+    ring, m = cameo_foot()
+    n = len(ring)
+    ends = [WAYS[i // m][0] != 0 for i in range(n)]
+    for kind, za, zb in (("main", zm, z1), ("bar", z0, zm)):
+        skins = [f"{kind}{'End' if e else 'Long'}" for e in ends]
+        screens_of(ring, skins, zb - za - 0.08, kind)
+        level(ring, ring, za, zb, skins, lip=0.04, cap_top=False, cap_bottom=False)
+    # ---- The cap.
+    back, zc = CAMEO["cap"]
+    cap = cameo_foot(back)[0]
+    for i in range(n):
+        j = (i + 1) % n
+        o = (*outward(ring[i], ring[j]), 0)
+        face([(*ring[i], z1), (*ring[j], z1), (*cap[j], z1), (*cap[i], z1)], "housing", (0, 0, 1))
+        face([(*cap[i], z1), (*cap[j], z1), (*cap[j], zc), (*cap[i], zc)], "housing", o)
+    face([(*p, zc) for p in cap], "deck", (0, 0, 1))
+    nl, ne, zn, nh = CAMEO["name"]
+    for o in WAYS:
+        d, w, reg = (a, ne, "nameEnd") if o[0] else (b, nl, "name")
+        at = lambda u, z: (CX + o[0] * (d - back + 0.06) + o[1] * u, CY + o[1] * (d - back + 0.06) - o[0] * u, z)  # noqa: B023, E731
+        region(reg, 2 * w, nh, "name")
+        letters([at(-w, zn), at(w, zn)], [at(-w, zn + nh), at(w, zn + nh)], reg, o)
+    # ---- Under it: dark, the light round its edge, the mark.
+    in_, wide = CAMEO["light"]
+    l0, l1 = cameo_foot(in_)[0], cameo_foot(in_ + wide)[0]
+    region("neon", 1.0, 1.0, "belly")
+    for i in range(n):
+        j = (i + 1) % n
+        q = lambda f, g: [(*f[i], z0), (*f[j], z0), (*g[j], z0), (*g[i], z0)]  # noqa: B023, E731
+        face(q(ring, l0), "housing", (0, 0, -1))
+        SIDES.append((face(q(l0, l1), "screen", (0, 0, -1), uvs=[(0.3, 0.3), (0.7, 0.3), (0.7, 0.7), (0.3, 0.7)]), "neon"))
+    face([(*p, z0) for p in l1], "housing", (0, 0, -1))
+    c = CAMEO["mark"]
+    region("crest", 2 * c, 2 * c, "belly")
+    P = lambda sx, sy: (CX + sx * c, CY + sy * c, z0 - 0.06)  # noqa: E731
+    SIDES.append((face([P(-1, 1), P(1, 1), P(1, -1), P(-1, -1)], "letters", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "crest"))
+    # ---- What it hangs by.
+    truss(box_foot(17.0, 11.0), zc + 0.05, 1.8, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 7.6, CY + sy * 4.6
+            box((x - 0.5, y - 0.5, zc + 1.9), (x + 0.5, y + 0.5, zc + 3.6), "cabinet")
+            rod((x, y, zc + 3.6), (x, y, CAMEO["up"]), 0.08, "cable", 4)
+    # ---- Over the ways in.
+    d, h, za, zb = CAMEO["way"]
+    for s in (-1, 1):
+        at = lambda u, z: (CX - s * u, CY + s * d, z)  # noqa: B023, E731
+        region("doorWide", 2 * h - 0.2, zb - za - 0.2, "lower")
+        panel([at(-h, za), at(h, za)], [at(-h, zb), at(h, zb)], "doorWide", (0, -s), lip=0.1, thick=0.5, behind="housing")
+    return None, z0
+
+
 # THE SUMMIT, Houston (1975), the Compaq Center from 1998: no board over the floor.
 # One of lamps hangs at either end over the lower rows, the score in its upper half,
 # lines of lamps in its lower one, a pale strip along its foot; three screens before
@@ -10648,7 +10748,7 @@ def build_omni():
     return None, foot
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "facet": build_facet, "hollow": build_hollow, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), **dict.fromkeys(("omniCube", "omniEight", "omniDrapes"), build_omni)}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "facet": build_facet, "hollow": build_hollow, "cameo": build_cameo, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), **dict.fromkeys(("omniCube", "omniEight", "omniDrapes"), build_omni)}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024, "sunsPlain": 512, "sunsCube": 1024, "sunsEnds": 1024, "omniCube": 1024, "omniEight": 1024, "omniDrapes": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -10737,7 +10837,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve", "cowl", "pendant", "pillow", "bolster", "hopper", "convex", "facet", "hollow") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve", "cowl", "pendant", "pillow", "bolster", "hopper", "convex", "facet", "hollow", "cameo") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -11015,6 +11115,9 @@ CAMS = {
     "facetWide": ((46.3, 109.5, 19.4), (47, -20, 38), 92),
     # (Where the photos it was measured on were taken: its sides, its inside.)
     "convexLow": ((125.0, -2.0, 5.5), (47, 25, 41.0), 24),
+    # The cameo's: from a seat, from the floor.
+    "cameo": ((10.0, 110.0, 30.0), (47, 25, 36), 24),
+    "cameoLow": ((78.0, 62.0, 5.0), (47, 25, 35), 44),
     "hopper": ((-2.0, 120.0, 34.0), (47, 25, 40), 20),
     "pillowLow": ((-4.3, 25.4, 4.9), (47, 25, 42), 46),
     "sleeveLow": ((-20.0, 60.0, 5.0), (47, 25, 42), 55),

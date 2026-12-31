@@ -30066,3 +30066,331 @@ def _omni(late):
 
 ARENAS["omni"] = _omni(False)
 ARENAS["omni96"] = _omni(True)
+
+
+# HINKLE FIELDHOUSE, Indianapolis (1928; its chairs 2014, its boards 2025), Butler's -
+# and one of the buildings a school with 8,500 to 10,500 seats plays in (bowlData.ts
+# COLLEGE_BOWLS). Measured (2026-12-31) off eight photos, five of their cameras solved
+# together from the court's lines, to the building's outline on the map and its board
+# maker's sizes: arenas/college/5-mid-hinkle.
+#   A long brick hall across the court: 328 ft from gable to gable, 202 along the court,
+# under ten steel arches. Rows on both sides all the way up to the gables' windows -
+# seventeen from the floor, ten over a rail, sixteen of benches - and a balcony over the
+# benches behind each basket, a lit board all along its front.
+#   Points are feet from the middle of the floor, x along it and y across (less than 0:
+# the far side); d, how far out, so far across at the sides, along at the ends.
+_HK_LOW = {"d": 41.0, "rd": 2.9, "z": 0.9, "rise": (0.555, 0.0119)}
+_HK_MID = {"d": 90.0, "rd": 2.8, "z": 13.9, "rise": (1.19, 0.0)}
+_HK_TOP = {"d": 119.5, "rd": 2.72, "z": 28.4, "rise": (1.04, 0.0)}
+_HK_BAL = {"d": 63.2, "rd": 2.9, "z": 18.0, "rise": (0.62, 0.0)}
+_HK_WALK = 25.0  # behind the ten rows, and all round the corners
+_HK_X, _HK_Y = 101.0, 164.0  # the walls
+_HK_FACE = 62.7  # the balcony's front
+_HK_BEND = (-54.0, 83.0)  # where its board turns in toward the sides: far, near
+_HK_TRUSS = [14.9, 44.7, 74.5, 104.3, 134.1]
+# Its section, the same all along: how high the roof is so far from the middle, the
+# lower chord of the arches under it.
+_HK_ROOF = [(0.0, 85.0), (14.0, 84.2), (31.0, 82.4), (31.0, 74.8), (61.0, 71.8), (61.0, 64.5), (66.0, 59.3), (72.0, 54.3), (79.0, 49.6), (87.0, 45.0), (95.0, 41.0), (_HK_X, 38.6)]
+_HK_ARCH = [(0.0, 72.0), (12.0, 71.2), (22.5, 69.6), (31.0, 67.3), (42.4, 64.0), (52.0, 60.2), (62.4, 55.0), (75.0, 45.6), (85.0, 36.8), (90.8, 26.6)]
+_HK_CORD = [(0.0, 77.5), (12.0, 76.4), (22.0, 75.2), (31.0, 73.5), (42.4, 70.6), (51.4, 67.9), (62.4, 64.4), (75.0, 51.4)]
+_HK_STEPS = {"mats": ("tread", "riserL", "concreteL"), "seatW": 1.72, "rail": 2.9, "handrails": "loops", "loops": 4}
+_HK_L, _HK_R = -47.5, 47.5
+# The corners' blocks: far, two rows' ways round; near, one.
+_HK_FA = (62.0, [(47.0, 74.0), (57.5, 84.0), (78.0, 107.0)], [(62.5, 55.0), (93.0, 74.0)])
+_HK_NA = (45.0, [(50.6, 88.0), (66.0, 122.0)], [(62.0, 82.4), (96.0, 102.0)])
+
+
+def _hk_z(P, r):
+    a, b = P["rise"]
+    return P["z"] + a * r + b * r * (r - 1) / 2
+
+
+def _hk_side(d):
+    return {"D": d - 25.0, "at": [(0.0, d), (200.0, d), (201.0, 0.0)]}
+
+
+def _hk_end(d):
+    return {"D": d - 25.0, "at": [(0.0, 251.0), (d, 250.0), (d, 0.0)]}
+
+
+def _hk_turn(way, d):
+    # Straight rows turned so far from the sides' (0) toward the ends' (90), d out.
+    a = math.radians(way)
+    return {"D": d - 25.0, "at": [(0.0, d / math.cos(a)), (d / math.sin(a), 0.0)]}
+
+
+def _hk_decks():
+    line = lambda a, b, *q, **k: {"line": [a, b], "only": q, **k}  # noqa: E731
+    deck = lambda P, rows, r=0: {"front": _hk_z({"z": P["d"], "rise": (P["rd"], 0.0)}, r) - 25.0, "rows": rows, "rd": P["rd"], "z0": _hk_z(P, r), "rise": (P["rise"][0] + P["rise"][1] * r, P["rise"][1])}  # noqa: E731
+    up = lambda x, d0, d1, *q, **k: line((x, d0), (x, d1), *q, **k)  # noqa: E731
+    out = []
+    A, B, C, G = _HK_LOW, _HK_MID, _HK_TOP, _HK_BAL
+    # ---- Seventeen rows from the floor, both sides; the far right corner's are tables
+    # but for its first three.
+    edge = lambda x, y0, y1: [(x, y0), (x, y1)]  # noqa: E731
+    low = {"plan": _hk_side(A["d"]), "kind": "lower", "wall": "concreteL", "foot": 0.0, "ends": [(0.0, "black", 0.4)], "jut": ("black", 0.3), **_HK_STEPS}
+    ais = [w for q in ("fl", "fr", "nl", "nr") for w in (up(16.8, 40.0, 92.0, q, w=5.0), up(47.5, 40.0, 92.0, q, w=5.4))]
+    e = edge(74.0, 36.0, 95.0)
+    out.append({**deck(A, 17), **low, "span": ("side", ("S", 74.0), "near"), "edge": {"lines": [e, e]}, "aisles": ais})
+    out.append({**deck(A, 17), **low, "span": ("side", ("S", 74.0), "far"), "edge": {"lines": [e, edge(50.2, 36.0, 95.0)]}, "pad": (0.6, 0.0), "aisles": ais})
+    out.append({**deck(A, 3), **low, "span": ("from", "fr", ("S", 50.2), "fr", ("S", 74.0)), "edge": None, "aisles": []})
+    for i in range(5):
+        r = 3 + 3 * i
+        out.append({**low, "front": A["d"] + A["rd"] * r - 25.0, "rows": 1, "rd": A["rd"] * (3 if i < 4 else 2), "z0": _hk_z(A, r + 1), "rise": (0.5, 0.0), "wall": "boxFront", "span": ("from", "fr", ("S", 50.2), "fr", ("S", 74.0)), "kind": "third", "sit": 3.4 if i < 4 else 1.4, "seatW": 2.2, "rail": None, "aisles": []})
+    # ---- Ten over a rail; at their middle fewer, a floor for wheelchairs behind them.
+    mid = {"kind": "lower", "wall": "concreteL", "foot": 11.0, "ends": [(0.0, "concreteL", 0.4)], "on": _HK_WALK, "plan": _hk_side(B["d"]), **_HK_STEPS}
+    f, n = _HK_FA, _HK_NA
+    out.append({**deck(B, 10), **mid, "pad": (0.4, 0.4), "span": ("side", ("S", 78.0), "far"), "edge": {"lines": [[(56.0, 84.0), (77.0, 107.0), (88.0, 119.0)]] * 2}, "short": [(("at", ("S", 0.0), 14.4, "fl"), 8), (("corner", ("S", 61.5), ("S", 90.0), "fl", "fr"), 8)], "aisles": [*_hk_mid_aisles(up), line((58.6, 90.0), (74.5, 107.0), "fl", "fr", w=3.6)]})
+    out.append({**deck(B, 10), **mid, "span": ("side", ("S", 66.0), "near"), "edge": {"lines": [n[1]] * 2}, "short": [(("at", ("S", 0.0), 14.4, "nl"), 6)], "aisles": _hk_mid_aisles(up)})
+    # The corners between them and the balconies.
+    turn = {"kind": "lower", "wall": "concreteL", "ends": [(0.0, "concreteL", 0.3)], "on": _HK_WALK, **{**_HK_STEPS, "rail": None}}
+    d = 82.6
+    out.append({"front": d - 25.0, "rows": 8, "rd": 2.9, "z0": 17.4, "rise": (0.9, 0.0), **turn, "foot": 14.0, "plan": _hk_turn(f[0], d), "span": ("corner", ("P", 57.0, 84.0), ("P", 64.0, 56.0), "fl", "fr"), "edge": {"lines": [f[1], f[2]]}, "aisles": []})
+    d = 102.2
+    out.append({"front": d - 25.0, "rows": 7, "rd": 2.9, "z0": 17.2, "rise": (1.0, 0.0), **turn, "foot": 14.0, "plan": _hk_turn(n[0], d), "span": ("corner", ("P", 52.0, 91.0), ("P", 63.0, 83.0), "nl", "nr"), "edge": {"lines": [n[1], n[2]]}, "aisles": []})
+    # ---- Benches up to the gables, round the way in through their middle.
+    top = {"kind": "bench", "wall": "boxFront", "foot": _HK_WALK, "ends": [(0.0, "boxFront", 0.4)], "jut": ("boxFront", 0.3), "plan": _hk_side(C["d"]), "mats": ("boxFront", "boxFront", "concreteL"), "seatW": 1.6, "rail": 2.9, "handrails": False}
+    for s, q in (("far", ("fl", "fr")), ("near", ("nl", "nr"))):
+        e = [(69.0, 118.0), (71.5, 164.0)]
+        out.append({**deck(C, 16), **top, "span": ("side", ("S", 71.5), s), "edge": {"lines": [e, e]}, "late": [(("at", ("S", 0.0), 9.75, q[0]), 7)], "aisles": [line((67.0, 119.0), (69.5, 164.0), *q, w=3.6), line((12.0, 119.0), (12.0, 164.0), *q, w=4.0)]})
+    # ---- The balconies over the ends: chairs at the left; aluminum benches at the right,
+    # the students', their first few by the far corner navy.
+    bal = {"wall": None, "foot": 17.0, "ends": [(0.0, "concreteL", 0.3)], "plan": _hk_end(G["d"]), **{**_HK_STEPS, "rail": None}}
+    e0, e1 = [(62.0, 55.0), (93.0, 74.0), (101.0, 79.0)], [(62.0, 82.4), (96.0, 102.0), (101.0, 105.0)]
+    ends = [line((62.0, y), (101.5, y), q, w=3.4) for q, ys in (("fl", (37.0, 12.5)), ("nl", (12.5, 37.0, 62.0)), ("fr", (37.0, 12.5)), ("nr", (12.5, 37.0, 62.0))) for y in ys]
+    out.append({**deck(G, 13), **bal, "kind": "lower", "span": ("end", ("P", 63.0, 60.0), "left"), "edge": {"lines": [e1, e0]}, "short": [(("from", "nl", ("P", 63.0, 82.0), "nl", ("E", 66.0)), 11)], "aisles": ends})
+    out.append({**deck(G, 13), **bal, "kind": "bench2", "mats": ("alum", "alum", "concreteL"), "seatW": 1.6, "span": ("end", ("P", 63.0, 60.0), "right"), "edge": {"lines": [e0, e1]}, "kinds": [(("from", "fr", ("P", 63.0, 56.0), "fr", ("E", 12.5)), 0, 13, "lower")], "short": [(("from", "fr", ("E", 10.0), "nr", ("E", 27.0)), 5)], "aisles": ends})
+    return out
+
+
+def _hk_mid_aisles(up):
+    return [w for q in ("fl", "fr", "nl", "nr") for w in (up(16.8, 88.0, 119.0, q, w=5.0), up(47.5, 88.0, 119.0, q, w=5.4))]
+
+
+def _hk_blocks():
+    bench = {"w": 80.0, "rows": 8, "pitch": 2.45, "z0": 0.75, "rise": 0.76, "kind": "bench2", "seatW": 1.55, "mats": ("alum", "alum"), "aisles": [-13.0, 13.0], "aisleW": 3.2, "rail": (2.9, "steel"), "stepMat": "concreteL"}
+    chairs = {"rows": 1, "pitch": 2.8, "z0": 0.03, "rise": 0.0, "kind": "third", "seatW": 1.75, "mats": ("tunnelFloor", "tunnelFloor")}
+    out = []
+    for x, face in ((58.4, 180.0), (-58.4, 0.0)):
+        out.append({**bench, "at": (47.0 + x, 25.0), "face": face})
+    # White folding chairs before the far side's first row; black ones along the near.
+    for x in (-37.0, 37.0):
+        out.append({**chairs, "at": (47.0 + x, 25.0 - 36.6), "face": 90.0, "w": 30.0})
+    out.append({**chairs, "at": (47.0, 25.0 + 33.0), "face": -90.0, "w": 92.0, "kind": "dark"})
+    return out
+
+
+def _hk_strips():
+    return []
+
+
+def _hk_quad(mat, *pts, out):
+    return {"mat": mat, "pts": [_moo_p(*p) for p in pts], "out": out}
+
+
+def _hk_panels():
+    out = []
+    U = lambda mat, a, b, z0, z1, o: out.append(_moo_up(mat, a, b, z0, z1, o))  # noqa: E731
+    F = lambda mat, pts, z, up=1: out.append(_moo_flat(mat, pts, z, (1.0, 1.0), up))  # noqa: E731
+    Q = lambda mat, *pts, o: out.append(_hk_quad(mat, *pts, out=o))  # noqa: E731
+    X, Y, W = _HK_X, _HK_Y, _HK_WALK
+    for sy in (-1.0, 1.0):
+        # ---- The gables: brick up to the roof, seven windows.
+        y = Y * sy
+        for sx in (-1.0, 1.0):
+            for (xa, za), (xb, zb) in zip(_HK_ROOF, _HK_ROOF[1:]):
+                if xb > xa:
+                    Q("brick", (sx * xa, y, W), (sx * xb, y, W), (sx * xb, y, zb), (sx * xa, y, za), o=(0, -sy, 0))
+        for k, zt in ((-3, 59.3), (-2, 66.8), (-1, 76.2), (0, 80.5), (1, 76.2), (2, 66.8), (3, 59.3)):
+            x, yy = 20.4 * k, y - 0.25 * sy
+            U("plaster", (x - 6.0, yy), (x + 6.0, yy), 49.0, zt, (0, -sy))
+            yy -= 0.08 * sy
+            U("mullion", (x - 0.22, yy), (x + 0.22, yy), 49.0, zt, (0, -sy))
+            for z in [56.6 + 7.6 * i for i in range(4) if 56.6 + 7.6 * i < zt - 2.0]:
+                U("mullion", (x - 6.0, yy), (x + 6.0, yy), z - 0.22, z + 0.22, (0, -sy))
+        # (The corners' own at the walk, low and small.)
+        for sx in (-1.0, 1.0):
+            U("plaster", (sx * 82.0, y - 0.25 * sy), (sx * 88.5, y - 0.25 * sy), 28.6, 35.0, (0, -sy))
+        # ---- The way in through the middle of the benches: its walls, the lit board over
+        # its mouth, brick beyond.
+        ya, yb = 119.4 * sy, 138.0 * sy
+        for sx in (-1.0, 1.0):
+            Q("boxFront", (sx * 9.75, ya, W), (sx * 9.75, yb, W), (sx * 9.75, yb, 36.6), (sx * 9.75, ya, 29.8), o=(-sx, 0, 0))
+        F("tunnelFloor", [(-9.75, 112.4 * sy), (9.75, 112.4 * sy), (9.75, yb), (-9.75, yb)], W + 0.05)
+        U("brick", (-9.75, yb - 0.1 * sy), (9.75, yb - 0.1 * sy), W, 32.3, (0, -sy))
+        U("black", (-2.0, yb - 0.2 * sy), (2.0, yb - 0.2 * sy), W, 31.8, (0, -sy))
+        U("boxFront", (-9.75, yb - 0.4 * sy), (9.75, yb - 0.4 * sy), 32.3, 35.5, (0, -sy))
+        # ---- The walk behind the ten rows.
+        F("concreteL", [(-88.0, 118.0 * sy), (88.0, 118.0 * sy), (88.0, 119.6 * sy), (-88.0, 119.6 * sy)], W)
+        yf = (112.4 if sy < 0 else 106.8) * sy
+        F("concreteL", [(-14.4, yf), (14.4, yf), (14.4, 118.0 * sy), (-14.4, 118.0 * sy)], W)
+        for sx in (-1.0, 1.0):
+            F("concreteL", [(sx * 69.0, 119.4 * sy), (sx * X, 119.4 * sy), (sx * X, y), (sx * 69.0, y)], W)
+    for sx in (-1.0, 1.0):
+        # ---- The side walls: brick over the balconies, two windows in each bay.
+        U("brick", (sx * X, -Y), (sx * X, Y), 17.0, 38.7, (-sx, 0))
+        for i in range(-10, 11):
+            for o in (-3.2, 3.2):
+                y = 14.9 * i + o
+                if sx > 0 and -14.0 < y < 30.0:
+                    continue
+                U("plaster", (sx * (X - 0.2), y - 2.2), (sx * (X - 0.2), y + 2.2), 30.2, 35.4, (-sx, 0))
+        # ---- The clerestories: glass between the roof's steps, a red sill under the lower.
+        for x, z0, z1 in ((31.0, 77.6, 81.4), (61.0, 65.6, 71.4)):
+            for a in range(-5, 6):
+                ya, yb = max(-Y, 29.8 * a - 14.9), min(Y, 29.8 * a + 14.9)
+                if yb - ya < 1.0:
+                    continue
+                U("plaster", (sx * x, ya), (sx * x, yb), z0, z1, (-sx, 0))
+        U("steel", (sx * 31.0, -Y), (sx * 31.0, Y), 74.8, 77.6, (-sx, 0))
+        U("steel", (sx * 31.0, -Y), (sx * 31.0, Y), 81.4, 82.4, (-sx, 0))
+        U("steel", (sx * 61.0, -Y), (sx * 61.0, Y), 71.4, 71.8, (-sx, 0))
+        # The dark ribs down the pale ceiling over the balconies.
+        for i in range(-21, 22):
+            y = 7.45 * i
+            for (xa, za), (xb, zb) in zip(_HK_ROOF[5:], _HK_ROOF[6:]):
+                Q("black", *((sx * a, y + o, z - 0.12) for a, z, o in ((xa, za, -0.35), (xa, za, 0.35), (xb, zb, 0.35), (xb, zb, -0.35))), o=(-sx * 0.5, 0, -0.8))
+        U("woodDark", (sx * 60.9, -Y), (sx * 60.9, Y), 64.4, 65.6, (-sx, 0))
+        # ---- The balcony's front: the lit board, a wooden curb and glass over it, dark under it.
+        f, (y0, y1) = _HK_FACE, _HK_BEND
+        turns = [(56.4, -69.8, -0.9), (f, y0, 0.0), (f, y1, 0.0), (54.6, 95.0, 0.0)]
+        for (xa, ya, da), (xb, yb, db) in zip(turns, turns[1:]):
+            n = (-(yb - ya), (xb - xa))
+            l = math.hypot(*n)
+            n = (sx * -abs(n[0] / l), n[1] / l * (1 if n[1] * (ya + yb) < 0 else -1) if xa != xb else 0.0, 0.0)
+            Q("ribbon", (sx * xa, ya, 14.0 + da), (sx * xb, yb, 14.0 + db), (sx * xb, yb, 17.0 + db), (sx * xa, ya, 17.0 + da), o=n)
+            Q("concreteL", (sx * xa, ya, 17.0 + da), (sx * xb, yb, 17.0 + db), (sx * (xb + 0.6), yb, 17.2 + db), (sx * (xa + 0.6), ya, 17.2 + da), o=(n[0], n[1], 1.0))
+            Q("woodLight", (sx * (xa + 0.6), ya, 17.2 + da), (sx * (xb + 0.6), yb, 17.2 + db), (sx * (xb + 0.6), yb, 18.8 + db), (sx * (xa + 0.6), ya, 18.8 + da), o=n)
+            Q("glass", (sx * (xa + 0.6), ya, 18.8 + da), (sx * (xb + 0.6), yb, 18.8 + db), (sx * (xb + 0.6), yb, 20.6 + db), (sx * (xa + 0.6), ya, 20.6 + da), o=n)
+        # The floor behind it, the corners' sloped piece, the walk over the corners.
+        F("concreteL", [(sx * 63.4, -56.0), (sx * 66.5, -56.0), (sx * 66.5, 84.0), (sx * 63.4, 84.0)], 17.5)
+        Q("concreteL", (sx * 50.4, -90.0, 13.9), (sx * 63.2, -54.0, 17.4), (sx * 66.0, -56.0, 17.4), (sx * 60.0, -92.0, 15.2), o=(0, 0, 1))
+        Q("concreteL", (sx * 50.4, -90.0, 11.0), (sx * 56.4, -69.8, 13.0), (sx * 56.4, -69.8, 16.6), (sx * 50.4, -90.0, 13.9), o=(-sx, 0.3, 0))
+        Q("concreteL", (sx * 50.4, 90.0, 13.9), (sx * 63.2, 83.0, 17.4), (sx * 66.0, 86.0, 17.4), (sx * 54.0, 98.0, 15.2), o=(0, 0, 1))
+        for pts in ([(75.5, -106.0), (89.0, -83.0), (93.0, -74.0), (101.0, -79.0), (101.0, -119.5), (88.0, -119.5)], [(63.0, 113.0), (81.0, 98.0), (95.0, 101.4), (101.0, 105.0), (101.0, 119.5), (63.0, 119.5)]):
+            F("concreteL", [(sx * a, b) for a, b in pts], W)
+        # Under it: a low dark ceiling, black block behind; the cloth behind the benches.
+        F("black", [(sx * f, -92.0), (sx * X, -92.0), (sx * X, 96.0), (sx * f, 96.0)], 13.6, -1)
+        U("tunnelWall", (sx * 88.0, -118.0), (sx * 88.0, 118.0), 0.0, 25.0, (-sx, 0))
+        U("tunnelWall", (sx * 74.0, -92.0), (sx * 88.0, -92.0), 0.0, 25.0, (0, 1))
+        U("tunnelWall", (sx * 74.0, 92.0), (sx * 88.0, 92.0), 0.0, 25.0, (0, -1))
+        U("boxFront", (sx * 78.4, -40.0), (sx * 78.4, 40.0), 0.0, 13.4, (-sx, 0))
+        U("steel", (sx * 78.2, -40.0), (sx * 78.2, 40.0), 11.0, 11.25, (-sx, 0))
+        for i in range(17):
+            U("steel", (sx * 78.2, -40.0 + 5.0 * i - 0.1), (sx * 78.2, -40.0 + 5.0 * i + 0.1), 6.0, 11.2, (-sx, 0))
+    # (Its way out by the near right corner, lit; the cloth over the left one's.)
+    U("panel", (87.8, 41.0), (87.8, 56.0), 0.0, 12.4, (-1, 0))
+    U("boxFront", (-87.8, 41.0), (-87.8, 56.0), 0.0, 11.0, (1, 0))
+    # ---- On the right balcony: the box with the building's welcome on it, dark boards on
+    # the wall behind.
+    out += [_moo_up("boxFront", (79.0, -10.0), (79.0, 27.0), 20.0, 28.3, (-1, 0)), _moo_flat("boxFront", [(79.0, -10.0), (97.0, -10.0), (97.0, 27.0), (79.0, 27.0)], 28.3), _moo_up("boxFront", (79.0, -10.0), (97.0, -10.0), 20.0, 28.3, (0, -1)), _moo_up("boxFront", (79.0, 27.0), (97.0, 27.0), 20.0, 28.3, (0, 1))]
+    U("black", (97.0, -16.0), (97.0, 33.0), 24.0, 38.0, (-1, 0))
+    # ---- The near side's cameras: a pale front before the middle window.
+    U("concreteL", (-10.0, 156.0), (10.0, 156.0), 42.0, 48.8, (0, -1))
+    F("concreteL", [(-10.0, 156.0), (10.0, 156.0), (10.0, 163.8), (-10.0, 163.8)], 48.8)
+    return out
+
+
+def _hk_cables():
+    out = []
+    pipe_ = lambda mat, r, *pts, n=4: out.append({"mat": mat, "line": [_moo_p(*p) for p in pts], "r": r, "n": n})  # noqa: E731
+    for y in [s * v for v in _HK_TRUSS for s in (-1.0, 1.0)]:
+        # ---- An arch: its two chords, posts and slants between them, a strut out to the
+        # wall from each foot.
+        for s in (-1.0, 1.0):
+            low, top = [(s * x, y, z) for x, z in _HK_ARCH], [(s * x, y, z) for x, z in _HK_CORD]
+            pipe_("steel", 0.6, *low)
+            pipe_("steel", 0.45, *top)
+            for i, (a, b) in enumerate(zip(low, top)):
+                if i:
+                    pipe_("steel", 0.28, a, b, n=3)
+                if i + 1 < len(top):
+                    pipe_("steel", 0.25, low[i + 1], b, n=3)
+            pipe_("steel", 0.35, (s * 62.4, y, 64.4), (s * 75.0, y, 45.6), n=3)
+            pipe_("steel", 0.4, (s * 90.8, y, 26.6), (s * 99.5, y, 39.6), n=3)
+            pipe_("steel", 0.3, (s * 75.0, y, 51.4), (s * 90.0, y, 42.8), n=3)
+            pipe_("steel", 0.3, (s * 85.0, y, 36.8), (s * 90.0, y, 42.8), n=3)
+    # Along the hall between them: the purlins, the walks' rails; posts by the walls.
+    for x, z, r, m in ((3.2, 74.6, 0.4, "wood"), (12.0, 74.0, 0.35, "wood"), (22.0, 72.6, 0.35, "wood"), (31.0, 73.2, 0.45, "steel"), (42.4, 69.8, 0.3, "steel"), (52.0, 67.0, 0.3, "wood"), (62.4, 63.6, 0.45, "steel"), (75.0, 47.0, 0.3, "steel"), (90.8, 43.2, 0.35, "steel")):
+        for s in (-1.0, 1.0):
+            pipe_(m, r, (s * x, -164.0, z), (s * x, 164.0, z), n=4)
+    for s in (-1.0, 1.0):
+        for y in [29.8 * i for i in range(-5, 6)]:
+            pipe_("steel", 0.55, (s * 90.8, y, 24.0), (s * 90.8, y, 43.4), n=4)
+        # ---- The air's round ducts: along each side, up over the gables' windows.
+        for t in (-1.0, 1.0):
+            pipe_("alum", 1.9, (s * 81.0, 0.0, 45.6), (s * 81.0, t * 150.0, 45.6), (s * 76.0, t * 157.5, 49.4), (s * 61.0, t * 157.5, 60.2), (s * 41.0, t * 157.5, 70.6), (s * 27.0, t * 157.5, 75.6), (s * 10.0, t * 157.5, 78.4), n=8)
+        # The gables' columns, a bar across between them.
+        for t in (-1.0, 1.0):
+            for x, z in ((10.4, 76.0), (31.0, 73.2), (52.0, 67.4), (71.5, 54.0)):
+                pipe_("steel", 0.6, (s * x, t * 162.6, 42.0 if x < 70 else 25.0), (s * x, t * 162.6, z), n=4)
+            pipe_("steel", 0.3, (0.0, t * 162.4, 53.6), (s * 71.5, t * 162.4, 53.6), n=3)
+            pipe_("steel", 0.3, (0.0, t * 162.4, 61.4), (s * 52.0, t * 162.4, 61.4), n=3)
+    return out
+
+
+def _hinkle():
+    G, T = _HK_BAL, _HK_TOP
+    return {
+        "SIDE_BACK": 13.0,
+        "END_BACK": 10.4,
+        "RC": 2.6,
+        "FACETS": [(49.4, 38.0), (57.4, 30.0)],
+        "SEAT_W": 1.72,
+        "WALL": "plain",
+        "SEAT": NEUTRAL_SEAT,
+        "SEAT_UPPER": NEUTRAL_SEAT,
+        "SEAT_DARK": "#1a1b1e",
+        "SEAT_THIRD": "#d9d9d6",
+        "TREAD": "#8a8883",
+        "RISER_L": "#7f7d78",
+        "STEPS": "#a09d96",
+        "SLAB": "#6c6a68",
+        "CREAM": "#45423a",
+        "PANEL": "#b9b2a4",
+        "BRICK": "#54402f",
+        "ALUM": "#a8abae",
+        "PLASTER": "#46566a",
+        "WOOD": "#5d4a35",
+        "WOOD_LIGHT": "#b09a72",
+        "WOOD_DARK": "#6a3b22",
+        "BOX_FRONT": "#1c1d20",
+        "TUNNEL_FLOOR": "#77746e",
+        "TRIM": "#4a4e56",
+        "TUNNEL_WALL": "#1b1c20",
+        "STEEL": "#4a463d",
+        "CEIL": "#a39b8c",
+        "FLOOR_RING": {"mat": "tunnelFloor", "r": 100.0, "under": 6.0},
+        "ROOF_Z": 86.0,
+        "CATWALK_Z": 74.0,
+        "ROOF": "closed",
+        "CLOSED": {
+            "along": _HK_ROOF,
+            "mats": ["cream", "cream", None, "cream", None, *["ceiling"] * 6],
+            "to": (_HK_X, _HK_Y),
+            "lamps": [(x, y, z) for x, z in ((9.0, 71.0), (36.0, 65.2), (47.0, 61.4)) for y in (14.9, 44.7)],
+        },
+        "SPEAKERS": [(47.0 + sx * 24.0, 25.0 + sy * 24.0, sx * 0.4, sy * 0.9, 62.0, 5) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)],
+        "WASHES": [],
+        "BANNERS_END": 47.0 + 72.0,
+        "BANNERS_END_Z": 45.4,
+        "BANNERS_NEXT": 47.0 - 72.0,
+        "BANNERS_LONG": 100.0,
+        "DECKS": {
+            "at": {"ribbon": _HK_FACE - 25.0, "ribbons": [(14.0, 14.0), (14.0, 17.0)], "upper": (T["d"] - 25.0, T["z"]), "top": (T["d"] + 16 * T["rd"] - 25.0, _hk_z(T, 15))},
+            "aisleW": 3.6,
+            "railMat": "alum",
+            "stepLights": False,
+            "bends": True,
+            "decks": _hk_decks(),
+            "blocks": _hk_blocks(),
+            "strips": _hk_strips(),
+            "panels": _hk_panels(),
+            "cables": _hk_cables(),
+        },
+    }
+
+
+# (One building for all: its seats' color is a school's own - bowlData.ts, and
+# college/arenas.csv for Butler.)
+ARENAS["hinkle"] = _hinkle()

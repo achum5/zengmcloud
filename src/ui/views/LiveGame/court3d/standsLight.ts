@@ -185,6 +185,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	carver: [0.034, 0.08],
 	// (College: Matthew Knight Arena, 268 pictures of 9 home games, 2025 to 2026.)
 	knight: [0.032, 0.055],
+	hinkle: [0.05, 0.04],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -466,6 +467,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	schott: [0.05, 1.03],
 	carver: [0.05, 1.05],
 	knight: [0.05, 1.05],
+	hinkle: [0.05, 1.05],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

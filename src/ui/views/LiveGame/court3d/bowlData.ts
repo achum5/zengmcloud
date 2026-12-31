@@ -3229,6 +3229,37 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#3e4148",
 		},
 	},
+	// Hinkle Fieldhouse in Indianapolis (Butler, its reference pictures:
+	// 5-mid-hinkle): a hall of 1928 on ten steel arches, a stand down each side
+	// in three flights with a walk between them, a balcony over each end with
+	// bleachers in under it, windows high in the brick and two rows of them up
+	// the roof; one board, round at its corners, the hall's name on its cap.
+	// (The balconies' fronts are a school's own color, SchoolArena paint.)
+	hinkle: {
+		v: 1,
+		tier: 5,
+		board: "cameo",
+		homeBench: "left",
+		colors: {
+			concrete: "#7d7b76",
+			tread: "#8a8883",
+			riserL: "#7f7d78",
+			concreteL: "#8d8a84",
+			slab: "#6c6a68",
+			tunnelFloor: "#77746e",
+			tunnelWall: "#1b1c20",
+			cream: "#4b483f",
+			ceiling: "#b5ab9a",
+			plaster: "#46566a",
+			brick: "#54402f",
+			alum: "#a8abae",
+			wood: "#5d4a35",
+			woodLight: "#b09a72",
+			woodDark: "#5a3524",
+			steel: "#4a463d",
+			boxFront: "#4a4e56",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

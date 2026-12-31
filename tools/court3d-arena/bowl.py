@@ -4912,6 +4912,9 @@ elif ROOF == "closed":
     #   And a barrel vault that springs from the ends, not the sides (Coleman
     # Coliseum's): "along" in place of "across", how high it is so far either way
     # along from the middle [(feet, z), ...], the same all the way across.
+    # "mats": what each piece of it between two of those is of; None, nothing there (a
+    # step's upright face, where the building has its own: Hinkle Fieldhouse's
+    # clerestories).
     # "battens": flat strips hung under it, across the building: {"at": [(feet
     # along, half as long), ...] each alike both ways, "w", "drop": how far under
     # it, "mat", "thick"}.
@@ -5204,10 +5207,13 @@ elif ROOF == "closed":
     if "along" in CL:
         _n = math.ceil(_ty / 24.0)
         _rows = [_ty * (2 * i / (2 * _n) - 1) for i in range(2 * _n + 1)]
-        for (xa, za), (xb, zb) in zip(CL["along"], CL["along"][1:]):
+        for i, ((xa, za), (xb, zb)) in enumerate(zip(CL["along"], CL["along"][1:])):
+            mat = CL["mats"][i] if "mats" in CL else "ceiling"
+            if not mat:
+                continue
             for ya, yb in zip(_rows, _rows[1:]):
                 for sd in (-1, 1):
-                    face("ceiling", [(CX + sd * xa, CY + ya, za), (CX + sd * xb, CY + ya, zb), (CX + sd * xb, CY + yb, zb), (CX + sd * xa, CY + yb, za)], (0, 0, -1))
+                    face(mat, [(CX + sd * xa, CY + ya, za), (CX + sd * xb, CY + ya, zb), (CX + sd * xb, CY + yb, zb), (CX + sd * xa, CY + yb, za)], (0, 0, -1))
     if CL.get("battens"):
         bt = CL["battens"]
         for x, half in bt["at"]:
