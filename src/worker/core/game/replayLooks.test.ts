@@ -214,4 +214,16 @@ test("Queens preserves its split home schedule in the game snapshot", async () =
 		takeArenaLooks(schoolTid(75), 2027, undefined, {}, schoolTid(sid));
 	assert.isTrue((await snapshot(76))?.conferenceHome);
 	assert.isUndefined((await snapshot(77))?.conferenceHome);
+	const { BUILT_IN_ABBREVS } = await import("../../../common/collegeLogo.ts");
+	for (const abbrev of ["NRO", "SYR", "TUC"]) {
+		const sid = BUILT_IN_ABBREVS.indexOf(abbrev);
+		assert.isAtLeast(sid, 0);
+		await idb.cache.schools.put({
+			...(await idb.cache.schools.get(77))!,
+			sid,
+			tid: schoolTid(sid),
+			abbrev,
+		});
+		assert.equal((await snapshot(sid))?.gardenHome === true, abbrev !== "TUC");
+	}
 });

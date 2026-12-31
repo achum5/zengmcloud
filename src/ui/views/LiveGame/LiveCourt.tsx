@@ -999,6 +999,7 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 
 const LiveCourt = ({
 	barnVenue,
+	gardenVenue,
 	capitalVenue,
 	fedexVenue,
 	fiservVenue,
@@ -1009,6 +1010,7 @@ const LiveCourt = ({
 	sceneMs,
 }: {
 	barnVenue?: boolean;
+	gardenVenue?: boolean;
 	capitalVenue?: boolean;
 	fedexVenue?: boolean;
 	fiservVenue?: boolean;
@@ -1836,7 +1838,9 @@ const LiveCourt = ({
 	const inkKey = JSON.stringify(ink);
 	const woodFill = court?.floor || "#c9a165";
 	const floorPattern = court?.floorPattern ?? "hardwood";
-	const paintColor = court?.paint || undefined; // undefined = no painted key
+	const paintColor = gardenVenue && college && !home?.court
+		? "#1d428a"
+		: court?.paint || undefined; // undefined = no painted key
 	const paintTrim = court?.paintTrim || undefined;
 	const insideFloor = court?.insideFloor || undefined;
 	const centerCircle = court?.centerCircle || undefined;

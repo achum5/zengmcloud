@@ -79,6 +79,9 @@ export type Game = {
 	leg: (tl: CourtTimeline, pid: number) => number;
 	// (No baskets, on a field.)
 	hoopX?: number;
+	// Who of the other side is nearest to the man who has the ball in play, and who that
+	// is (nobody: -1).
+	onBall?: (tl: CourtTimeline, t: number) => { guard: number; man: number };
 	// Whether he is there to stop the other side (a field's).
 	guards?: (tr: Track) => boolean;
 	// How far ahead of the picture men are begun (ms), all of them on at one moment
@@ -146,9 +149,11 @@ type Span = readonly [number, number];
 // All he is busy with over so much of the game at a time, in order: worked out
 // once.
 const PIECE_MS = 8000;
-// When he is on the man with the ball, within so many feet of him.
-const ON_BALL = 11;
-const CHECK_MS = 200;
+// When he is on the man with the ball (see onBallIn).
+const CHECK_MS = 160;
+// (Of so many of those checks round a moment, so many: he is on him.)
+const ON_ROUND = 2;
+const ON_MOST = 3;
 // (And in front of him: between him and the basket at his end, or no further off
 // that line than so - the cosine of it, 80 degrees. Behind him he is a man on the
 // run after another.)
@@ -160,9 +165,6 @@ const fronts = (
 ): boolean => {
 	const [x, y] = [me.x - man.x, me.y - man.y];
 	const d = Math.hypot(x, y);
-	if (d >= ON_BALL) {
-		return false;
-	}
 	if (game.hoopX === undefined) {
 		return true;
 	}
@@ -170,52 +172,65 @@ const fronts = (
 	const hy = MID.y - man.y;
 	return x * hx + y * hy >= FRONT * d * Math.hypot(hx, hy);
 };
-const onBall = new WeakMap<Track, Map<number, Span[]>>();
+// WHO IS ON THE BALL: whoever of the other side is nearest to the man who has it and in
+// front of him, as those on film were told from the rest his network was taught by - not
+// whom he was given: it is as often the man who has switched onto him, or come to help,
+// or picked him up on his way back. (He was told by whom he was given, and then 1 in 4
+// of those before the ball were told they were men away from it, and stood up like
+// them.)
+const onBall = new WeakMap<CourtTimeline, Map<number, Map<number, Span[]>>>();
 const onBallIn = (
 	game: Game,
 	tl: CourtTimeline,
 	tr: Track,
 	piece: number,
-): Span[] => {
-	let kept = onBall.get(tr);
+): readonly Span[] => {
+	let kept = onBall.get(tl);
 	if (!kept) {
 		kept = new Map();
-		onBall.set(tr, kept);
+		onBall.set(tl, kept);
 	}
-	let out = kept.get(piece);
-	if (out) {
-		return out;
-	}
-	out = [];
-	const [t0, t1] = [piece * PIECE_MS, (piece + 1) * PIECE_MS];
-	for (const [k, s] of tl.ball.entries()) {
-		const end = tl.ball[k + 1]?.t0 ?? tl.end;
-		if (s.kind !== "hold" || end < t0 || s.t0 > t1) {
-			continue;
+	let men = kept.get(piece);
+	if (!men) {
+		men = new Map<number, Span[]>();
+		const t0 = piece * PIECE_MS;
+		const was: number[] = [];
+		for (
+			let k = -ON_ROUND;
+			k * CHECK_MS < PIECE_MS + ON_ROUND * CHECK_MS;
+			k++
+		) {
+			const q = t0 + k * CHECK_MS;
+			const on = game.onBall?.(tl, q);
+			const me = on && tl.tracks.get(on.guard);
+			const man = on && tl.tracks.get(on.man);
+			was.push(
+				me && man && fronts(game, game.spot(me, q), game.spot(man, q))
+					? me.pid
+					: -1,
+			);
 		}
-		const man = tl.tracks.get(s.pid);
-		for (const [i, [from, what, whom]] of (tr.aims ?? []).entries()) {
-			if (what !== "guard" || whom !== man?.pid) {
+		for (let k = ON_ROUND; k < was.length - ON_ROUND; k++) {
+			const round = was.slice(k - ON_ROUND, k + ON_ROUND + 1);
+			const pid = round.find(
+				(p) => p >= 0 && round.filter((o) => o === p).length >= ON_MOST,
+			);
+			if (pid === undefined) {
 				continue;
 			}
-			const a = Math.max(from, s.t0, t0);
-			const b = Math.min(tr.aims![i + 1]?.[0] ?? tl.end, end, t1);
-			let since: number | undefined;
-			for (let q = a; q < b; q += CHECK_MS) {
-				if (fronts(game, game.spot(tr, q), game.spot(man, q))) {
-					since ??= q;
-				} else if (since !== undefined) {
-					out.push([since, q]);
-					since = undefined;
-				}
-			}
-			if (since !== undefined) {
-				out.push([since, b]);
+			const q = t0 + (k - ON_ROUND) * CHECK_MS;
+			const his = men.get(pid) ?? [];
+			men.set(pid, his);
+			const last = his.at(-1);
+			if (last?.[1] === q) {
+				his[his.length - 1] = [last[0], q + CHECK_MS];
+			} else {
+				his.push([q, q + CHECK_MS]);
 			}
 		}
+		kept.set(piece, men);
 	}
-	kept.set(piece, out);
-	return out;
+	return men.get(tr.pid) ?? [];
 };
 let busy = new WeakMap<Track, Map<number, Span[]>>();
 // UP AT A SHOT (see rimWall.ts), his whole body goes: the run at the shooter,

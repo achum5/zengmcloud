@@ -1,3 +1,4 @@
+import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
@@ -246,14 +247,22 @@ export const takeArenaLooks = async (
 			if (school?.arena) {
 				looks.own = school.arena;
 			}
-			// St. John's moved its entire 2026-27 conference home slate to MSG.
+			// MSG hosts the full league slate plus the Iona and Syracuse
+			// home dates. The Hall of Fame Series is a separate event.
 			if (
 				season === 2027 && school?.abbrev === "QNS" && !school.arena &&
-				opponentTid !== undefined && isSchoolTid(opponentTid) &&
-				school.cid !== undefined &&
-				(await idb.cache.schools.get(sidOfTid(opponentTid)))?.cid === school.cid
+				opponentTid !== undefined && isSchoolTid(opponentTid)
 			) {
-				looks.conferenceHome = true;
+				const sid = sidOfTid(opponentTid);
+				const opponent = await idb.cache.schools.get(sid);
+				if (school.cid !== undefined && opponent?.cid === school.cid) {
+					looks.conferenceHome = true;
+				} else if (
+					(opponent?.abbrev === "NRO" || opponent?.abbrev === "SYR") &&
+					BUILT_IN_ABBREVS[sid] === opponent.abbrev
+				) {
+					looks.gardenHome = true;
+				}
 			}
 			named = school?.venue;
 			barnPhotos = season === 2026 && school?.abbrev === "MIN" && !school.arena;

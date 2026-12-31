@@ -113,7 +113,7 @@ export const gameBowlKey = (
 	const site = siteOf(arena);
 	const sid = schoolSideSid(home);
 	if (
-		!site && !arena?.own && arena?.conferenceHome && season === 2027 &&
+		!site && !arena?.own && (arena?.conferenceHome || arena?.gardenHome) && season === 2027 &&
 		sid !== undefined && BUILT_IN_ABBREVS[sid] === "QNS" &&
 		home?.abbrev === "QNS" &&
 		(home.region === "Queens" || home.region === "St. John's" || home.region === "St. John’s")

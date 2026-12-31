@@ -14802,6 +14802,7 @@ const GAME: Game = {
 		const b = bodyFor(tl, pid);
 		return b.thigh + b.shin;
 	},
+	onBall: (tl, t) => onBallOnBeat(tl, Math.round(t / ON_STEP)),
 	hoopX: 41.75,
 	air: (a) => airOf(a),
 	hands: (tl, tr, t) => {

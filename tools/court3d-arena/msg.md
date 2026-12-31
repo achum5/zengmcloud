@@ -6,8 +6,11 @@ Playable shared venue, visual verification open. Resume here before a new build.
 identifies all ten Big East home games. [MSG's DePaul listing](https://msg.com/events-tickets/st-johns-red-storm-mens-basketball-depaul-blue-demons-mens-basketball-madison-square-garden-december-2026/3B006530DFD9A7FE)
 is for Dec 19. Use same-conference opponents as a proxy when recording
 a home game. Custom buildings and neutral sites win. No inference for
-older snapshots without the flag or for nonconference dates, even though
-some also use MSG. Conference realignment may affect reconstructed games.
+older snapshots without a venue flag. The official
+[schedule](https://redstormsports.com/sports/mens-basketball/schedule/2026-27)
+puts Iona (Nov 8) and Syracuse (Nov 15) at MSG. Match these by built-in
+school ID and abbreviation. Leave Arizona to the Hall of Fame Series event.
+Conference realignment can affect reconstructed games.
 
 [Student tickets](https://redstormsports.com/sports/2026/5/18/studenttix-info)
 specify GA 1–3, excluding any game-specific overflow. Use the game's
@@ -28,3 +31,10 @@ inspectable game frames here. Older photos show differing center marks.
 Verify the event floor, bench orientation, portal coverage, signage, banners
 and light cues against dated multi-angle footage before matching them.
 Retain the configured school court and in-game branding pending that check.
+
+Getty Images, Syracuse v St. John's, November 15 2026, Ryan Moesch layup
+against Ruben Prey and Amarri Monroe dunk, low baseline views show dark
+blue paint and red accents on the radial ceiling. Use the existing
+New York trim blue as an approximation for the lane on the default
+court. Custom floor paint still wins. The Gavin Doty dribbling view
+shows only part of the center mark. No complete overhead view verified.

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2491,
+		date: "2026-12-31",
+		text: "In 3D, the man guarding the ball gets into a real defender's stance. He sits down with his feet spread, one of them ahead, and leans forward over them, where he used to guard nearly straight up, and whoever picks up the ball after a switch or in help does the same. Only how it looks changed, not results.",
+	},
+	{
 		n: 2490,
 		date: "2026-12-31",
 		text: "In 3D, players run with real strides. The front foot reaches out and lands flat, the back foot pushes off its toes and swings through with the heel up, and a man who runs low takes longer steps, where he used to fold his knees over feet that stayed under him. Only how it looks changed, not results.",

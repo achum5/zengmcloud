@@ -806,6 +806,8 @@ const CourtHere = ({
 	);
 	// (Whose floor it is.)
 	const floorHome = host ?? home;
+	const gardenVenue = !site && !practiceGym && !boxScore?.neutralSite &&
+		home?.abbrev === "QNS" && gameBowlKey(home, season, boxScore?.arena) === "newyork";
 	const capitalVenue = !site && !practiceGym && !boxScore?.neutralSite &&
 		!boxScore?.arena?.own && home?.abbrev === "WAS" && season === 2027 &&
 		gameBowlKey(home, season, boxScore?.arena) === "washington";
@@ -1318,6 +1320,7 @@ const CourtHere = ({
 	}, [
 		gid,
 		barnVenue,
+		gardenVenue,
 		capitalVenue,
 		fedexVenue,
 		fiservVenue,
@@ -1855,6 +1858,7 @@ const CourtHere = ({
 						scene={undefined}
 						teams={[away, floorHome]}
 						barnVenue={barnVenue}
+						gardenVenue={gardenVenue}
 						capitalVenue={capitalVenue}
 						fedexVenue={fedexVenue}
 						fiservVenue={fiservVenue}

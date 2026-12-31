@@ -1059,6 +1059,7 @@ export type CourtTeamSlot = {
 export type ArenaLooks = {
 	// Split-campus schedule, saved with the game for replays.
 	conferenceHome?: boolean;
+	gardenHome?: boolean;
 	capacity?: number;
 	// A neutral floor's building (see GameSite): where, and the crowd that
 	// night - no home team's banners, seats or name in it.

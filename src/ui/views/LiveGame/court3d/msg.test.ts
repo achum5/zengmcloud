@@ -16,6 +16,7 @@ const home = { sid, abbrev: "QNS", region: "Queens" };
 test("Queens uses the shared building for conference home games", () => {
 	expect(sid).toBeGreaterThanOrEqual(0);
 	expect(gameBowlKey(home, 2027, undefined)).not.toBe("newyork");
+	expect(gameBowlKey(home, 2027, { titles: [], retired: [], gardenHome: true })).toBe("newyork");
 	expect(gameBowlKey({ ...home, region: "St. John’s" }, 2027, conference)).toBe(
 		"newyork",
 	);
