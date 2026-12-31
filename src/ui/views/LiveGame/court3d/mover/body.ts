@@ -627,7 +627,7 @@ export const feetHeld = (
 	// air comes along with him instead. Else the leg swinging behind a runner, and both
 	// feet of a man up for a ball, pull him down.)
 	const need = new Float64Array(n);
-	const full = ((THIGH + SHIN) * 0.985) ** 2;
+	const full = ((THIGH + SHIN) * 0.993) ** 2;
 	for (const [s, [hip]] of SIDES.entries()) {
 		const Q = goes[s]!;
 		for (let t = past; t < last; t++) {

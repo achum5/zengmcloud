@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2498,
+		n: 2499,
 		date: "2026-12-31",
 		text: "Season So Far (Season in Review once the season is over) is redesigned to look like the rest of the game, with the same sortable tables as every other page. Breakout and declining players show each stat's change from last season, and every story of the year is in one table you can search.",
+	},
+	{
+		n: 2498,
+		date: "2026-12-31",
+		text: "In 3D, sprinting players' feet now swing through like real sprinters': the toes hang further down behind them. Players speeding up push off with a straighter leg, and joggers' feet slide along the floor about half as much. Only how it looks changed, not results.",
 	},
 	{
 		n: 2497,
