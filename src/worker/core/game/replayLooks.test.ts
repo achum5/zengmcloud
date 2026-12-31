@@ -215,7 +215,10 @@ test("Queens preserves its split home schedule in the game snapshot", async () =
 	assert.isTrue((await snapshot(76))?.conferenceHome);
 	assert.isUndefined((await snapshot(77))?.conferenceHome);
 	const { BUILT_IN_ABBREVS } = await import("../../../common/collegeLogo.ts");
-	for (const abbrev of ["NRO", "SYR", "TUC"]) {
+	const campus = { name: "Carnesecca Arena" };
+	await idb.cache.schools.put({ ...(await idb.cache.schools.get(75))!, venue: campus });
+	const league = ["IND", "STO", "OMA", "CHI", "WAS", "MIL", "PRV", "SOR", "MLN", "QCY"];
+	for (const abbrev of [...league, "NRO", "SYR", "TUC"]) {
 		const sid = BUILT_IN_ABBREVS.indexOf(abbrev);
 		assert.isAtLeast(sid, 0);
 		await idb.cache.schools.put({
@@ -224,6 +227,13 @@ test("Queens preserves its split home schedule in the game snapshot", async () =
 			tid: schoolTid(sid),
 			abbrev,
 		});
-		assert.equal((await snapshot(sid))?.gardenHome === true, abbrev !== "TUC");
+		const game = await snapshot(sid);
+		assert.equal(game?.gardenHome === true, ["NRO", "SYR"].includes(abbrev));
+		assert.equal(game?.conferenceHome === true, league.includes(abbrev));
+		assert.equal(game?.named?.name, abbrev === "TUC" ? campus.name : undefined);
+		if (abbrev === "TUC") {
+			await idb.cache.schools.put({ ...(await idb.cache.schools.get(sid))!, cid: 1 });
+			assert.isUndefined((await snapshot(sid))?.conferenceHome);
+		}
 	}
 });

@@ -255,16 +255,25 @@ export const takeArenaLooks = async (
 			) {
 				const sid = sidOfTid(opponentTid);
 				const opponent = await idb.cache.schools.get(sid);
-				if (school.cid !== undefined && opponent?.cid === school.cid) {
+				// The 2026–27 Garden slate follows the opponents even after
+				// realignment. See tools/court3d-arena/msg.md for the dates.
+				if (opponent && BUILT_IN_ABBREVS[sid] === opponent.abbrev) {
+					if (["IND", "STO", "OMA", "CHI", "WAS", "MIL", "PRV", "SOR", "MLN", "QCY"].includes(opponent.abbrev)) {
+						looks.conferenceHome = true;
+					} else if (opponent.abbrev === "NRO" || opponent.abbrev === "SYR") {
+						looks.gardenHome = true;
+					}
+				} else if (school.cid !== undefined && opponent?.cid === school.cid) {
+					// No real schedule for a custom opponent.
 					looks.conferenceHome = true;
-				} else if (
-					(opponent?.abbrev === "NRO" || opponent?.abbrev === "SYR") &&
-					BUILT_IN_ABBREVS[sid] === opponent.abbrev
-				) {
-					looks.gardenHome = true;
 				}
 			}
 			named = school?.venue;
+			// A campus default must not suppress the Garden board and lights.
+			// An explicit game venue below still takes precedence.
+			if ((looks.conferenceHome || looks.gardenHome) && named?.name === "Carnesecca Arena") {
+				named = undefined;
+			}
 			barnPhotos = season === 2026 && school?.abbrev === "MIN" && !school.arena;
 		}
 		if (venue !== undefined) {

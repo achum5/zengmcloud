@@ -4,13 +4,20 @@ Playable shared venue, visual verification open. Resume here before a new build.
 
 [St. John's ticket release](https://redstormsports.com/news/2026/11/5/mens-basketball-big-east-single-game-tickets-on-sale-now)
 identifies all ten Big East home games. [MSG's DePaul listing](https://msg.com/events-tickets/st-johns-red-storm-mens-basketball-depaul-blue-demons-mens-basketball-madison-square-garden-december-2026/3B006530DFD9A7FE)
-is for Dec 19. Use same-conference opponents as a proxy when recording
-a home game. Custom buildings and neutral sites win. No inference for
+is for Dec 19. Use the opponent list below when recording home games.
+Custom buildings and neutral sites win. No inference for
 older snapshots without a venue flag. The official
 [schedule](https://redstormsports.com/sports/mens-basketball/schedule/2026-27)
 puts Iona (Nov 8) and Syracuse (Nov 15) at MSG. Match these by built-in
 school ID and abbreviation. Leave Arizona to the Hall of Fame Series event.
-Conference realignment can affect reconstructed games.
+The league home opponents in schedule order are DePaul (CHI),
+Georgetown (WAS), Providence (PRV), Seton Hall (SOR), Connecticut (STO),
+Creighton (OMA), Xavier (QCY), Marquette (MIL), Villanova (MLN) and
+Butler (IND). Match those schools even after conference changes. Only
+custom opponents use conference membership as a proxy. This cannot
+distinguish repeat visits by the same team. Ignore the default Carnesecca
+Arena name for Garden dates so the board and lighting follow the bowl.
+An explicit game venue still takes precedence for displayed metadata.
 
 [Student tickets](https://redstormsports.com/sports/2026/5/18/studenttix-info)
 specify GA 1–3, excluding any game-specific overflow. Use the game's
