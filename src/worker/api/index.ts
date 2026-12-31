@@ -4385,6 +4385,10 @@ const handleUploadedDraftClass = async ({
 
 const getLeagueDatabaseName = (lid: number) => databaseName(lid);
 
+const noteCourtUp = (ms: number) => {
+	local.courtUpUntil = Date.now() + ms;
+};
+
 const idbCacheFlush = async () => {
 	await idb.cache.flush();
 };
@@ -9799,6 +9803,7 @@ const api = {
 		prefetchRealPlayerStats,
 		handleUploadedDraftClass,
 		getLeagueDatabaseName,
+		noteCourtUp,
 		idbCacheFlush,
 		importPlayers,
 		importPlayersGetReal,

@@ -18,6 +18,7 @@ const getLeagueLocal = (): Omit<Local, AccountKey> => ({
 	fantasyDraftResults: [],
 	minFractionDiffs: undefined,
 	leagueLoaded: false,
+	courtUpUntil: 0,
 	liveSimRatingsStatsPopoverPlayers: undefined,
 	liveSimGid: undefined,
 	phaseText: "",

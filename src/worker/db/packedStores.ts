@@ -13,8 +13,9 @@ import { openFolded } from "./foldedRows.ts";
 // packed and opened: the rest of the game only ever sees the rows themselves
 // (their long lists read when first asked for, foldedRows.ts).
 //
-// A replay is packed as it is saved, a box score once its season is over
-// (packAway.ts), so that nothing about the season being played gets slower.
+// A replay is packed soon after it is saved, a box score once its season is
+// over (packAway.ts), so that nothing about the season being played gets
+// slower.
 export const PACKED_STORES = ["games", "liveGamePlayByPlay"] as const;
 export type PackedStore = (typeof PACKED_STORES)[number];
 
@@ -31,6 +32,13 @@ type Connection = {
 	// Box scores of seasons before this one are packed when they are written.
 	packBefore: number;
 	names: Partial<Record<PackedStore, string[]>>;
+	// Not on a league's server, which has it in memory for a moment and writes
+	// it out whole: what is packed in it stays so, and nothing else is.
+	packs: boolean;
+	// Replays saved as they are, to be packed when nothing is going on: a day's
+	// take longer to pack than to play. Without anybody to do that (undefined),
+	// and with more than a season's waiting, they're packed as they're saved.
+	waiting?: Set<number>;
 	// Told of every store about to be written to, and of rows of the packed
 	// ones that were (undefined: any of them).
 	onWrite?: (stores: string[]) => void;
@@ -69,6 +77,7 @@ const pack = (
 	objectStore: () => any,
 ) => {
 	if (
+		!connection.packs ||
 		// (From another league's store, or a file.)
 		isStoredPacked(row) ||
 		(store === "games" && !(row.season < connection.packBefore))
@@ -77,6 +86,22 @@ const pack = (
 	}
 	connection.names[store] ??= namesKept(objectStore());
 	return packStored(row, connection.names[store]);
+};
+
+const MOST_WAITING = 1300;
+
+const packOrWait: typeof pack = (connection, store, row, objectStore) => {
+	const { waiting } = connection;
+	if (
+		store === "liveGamePlayByPlay" &&
+		waiting &&
+		waiting.size < MOST_WAITING &&
+		!isStoredPacked(row)
+	) {
+		waiting.add(row.gid);
+		return row;
+	}
+	return pack(connection, store, row, objectStore);
 };
 
 // The same thing, but for a few things of its own.
@@ -137,7 +162,7 @@ const likeCursor = (
 		update(value: any) {
 			connection.onRow?.(store, cursor.primaryKey);
 			return cursor.update(
-				pack(
+				packOrWait(
 					connection,
 					store,
 					value,
@@ -196,7 +221,7 @@ const likeStore = (connection: Connection, store: PackedStore, source: any) => {
 	const write = (method: "add" | "put") => (row: any, key?: unknown) => {
 		connection.onRow?.(store, row.gid);
 		return source[method](
-			pack(connection, store, row, () => source),
+			packOrWait(connection, store, row, () => source),
 			key,
 		);
 	};
@@ -237,7 +262,13 @@ const likeTransaction = (connection: Connection, tx: any): any => {
 // rows themselves too.
 export const openTransaction = <T extends object>(lid: number, tx: T): T =>
 	likeTransaction(
-		{ lid, db: undefined as any, packBefore: -Infinity, names: {} },
+		{
+			lid,
+			db: undefined as any,
+			packBefore: -Infinity,
+			names: {},
+			packs: true,
+		},
 		tx,
 	);
 
@@ -253,6 +284,7 @@ export const openConnection = (
 		db,
 		packBefore,
 		names: {},
+		packs: true,
 	};
 	const transaction = (
 		stores: string | string[],

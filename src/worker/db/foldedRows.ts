@@ -1,4 +1,4 @@
-import { openRowFirst } from "../../common/packedRow/packRow.ts";
+import { openRowFirst, sumOfPacked } from "../../common/packedRow/packRow.ts";
 import {
 	LIKE_BYTES,
 	likeOf,
@@ -135,11 +135,67 @@ const askedFor = (part: string) => {
 	return descriptor;
 };
 
+// THE BOX SCORES OPENED LAST, as text a hundred times quicker to read than
+// their packed rows (a season's: some 8 MB). A page about a season over goes
+// through all of its games, and so does the next one. They are found by the
+// packed rows themselves, so that one that was changed is never taken for what
+// it was.
+const MOST_LATELY_BYTES = 10_000_000;
+const lately = new Map<number, { packed: Uint8Array; text: Uint8Array }>();
+let latelyBytes = 0;
+let latelyLike: Like | undefined;
+// (A replay is watched by itself.)
+const LARGEST_BOX_SCORE = 5000;
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) =>
+	a.length === b.length && a.every((byte, i) => byte === b[i]);
+
+const forgetLately = (key: number) => {
+	const had = lately.get(key);
+	if (had) {
+		latelyBytes -= had.packed.length + had.text.length;
+		lately.delete(key);
+	}
+};
+
+const openedLately = (packed: Uint8Array, open: () => unknown[]) => {
+	if (packed.length > LARGEST_BOX_SCORE) {
+		return open();
+	}
+	const key = sumOfPacked(packed);
+	let had = lately.get(key);
+	if (had && sameBytes(had.packed, packed)) {
+		// (Now the last one again.)
+		lately.delete(key);
+		lately.set(key, had);
+		return JSON.parse(openText(had.text, latelyLike!.bytes)) as unknown[];
+	}
+	const values = open();
+	if (saidByJson(values)) {
+		const text = JSON.stringify(values);
+		latelyLike ??= likeOf(text);
+		forgetLately(key);
+		had = { packed, text: packText(text, latelyLike) };
+		lately.set(key, had);
+		latelyBytes += packed.length + had.text.length;
+		for (const first of lately.keys()) {
+			if (latelyBytes <= MOST_LATELY_BYTES) {
+				break;
+			}
+			forgetLately(first);
+		}
+	}
+	return values;
+};
+
 // A row as it is packed in the database, its long lists folded.
 export const openFolded = (packed: Uint8Array): any => {
 	const { row, missing, open } = openRowFirst(packed);
 	if (missing.length > 0) {
-		const together: Together = { parts: missing, open };
+		const together: Together = {
+			parts: missing,
+			open: () => openedLately(packed, open),
+		};
 		for (const { parent, key } of missing) {
 			Object.defineProperty(parent, key, askedFor(key));
 			folded.set(parent, together);

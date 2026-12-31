@@ -131,8 +131,9 @@ const clone = async (lidOld: number, { boxScores = true } = {}) => {
 			dbOld.close();
 			dbNew?.close();
 		}
-		const { replaysThrough, gamesThrough } = await aboutDatabase(lidOld);
-		await noteDatabase(lid, { replaysThrough, gamesThrough });
+		const { replaysThrough, replaysBefore, gamesThrough } =
+			await aboutDatabase(lidOld);
+		await noteDatabase(lid, { replaysThrough, replaysBefore, gamesThrough });
 
 		await idb.meta.add("leagues", {
 			lid,

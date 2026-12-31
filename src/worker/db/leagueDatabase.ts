@@ -7,12 +7,14 @@ export type LeagueDatabase = {
 	name?: string;
 	// The one it moved out of, till the league has been opened from there.
 	old?: string;
-	// How far its rows are packed (packAway.ts): its replays through this one,
-	// its box scores through this season. Only so that they needn't be gone
-	// through again: the rows say for themselves whether they are packed.
+	// How far its rows are packed (packAway.ts): the replays it had through this
+	// one, and since then those of the seasons before this one; its box scores
+	// through this season. Only so that they needn't be gone through again: the
+	// rows say for themselves whether they are packed.
 	replaysThrough?: number;
+	replaysBefore?: number;
 	gamesThrough?: number;
-	// The room packing has freed in it, in bytes, about.
+	// The room there is in it that nothing takes, in bytes, about.
 	freed?: number;
 };
 export type LeagueDatabases = Record<number, LeagueDatabase>;

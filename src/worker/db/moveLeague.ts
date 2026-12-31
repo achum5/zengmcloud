@@ -2,6 +2,7 @@ import { deleteDB, openDB, type IDBPDatabase } from "@dumbmatter/idb";
 import { LEAGUE_DATABASE_VERSION } from "../../common/constants.ts";
 import { isWhole } from "../../common/packedRow/packRow.ts";
 import { isStoredPacked } from "../../common/packedRow/storedRow.ts";
+import { local } from "../util/index.ts";
 import type Cache from "./Cache.ts";
 import type { LeagueDB, LeagueDBStoreNames } from "./connectLeague.ts";
 import { openLeague } from "./connectLeague.ts";
@@ -36,7 +37,15 @@ const neverGetsSmaller = () => {
 	return /AppleWebKit/.test(agent) && !/Chrom(e|ium)\//.test(agent);
 };
 
-const WORTH_IT_BYTES = 100 * 1024 * 1024;
+// Room that's worth it: so much, and a fifth of all the game takes here.
+const worthIt = async (freed: number) => {
+	if (freed < 100 * 1024 * 1024 || !neverGetsSmaller()) {
+		return false;
+	}
+	const { usage = 0 } =
+		(await globalThis.navigator.storage?.estimate?.().catch(() => {})) ?? {};
+	return freed > usage / 5;
+};
 
 const FIRST_BATCH_ROWS = 20;
 const MOST_ROWS = 1000;
@@ -46,12 +55,12 @@ const copyRows = async (
 	from: Db,
 	to: Db,
 	store: LeagueDBStoreNames,
-	goOn: () => void,
+	goOn: () => void | Promise<void>,
 ) => {
 	let range: IDBKeyRange | undefined;
 	let count = FIRST_BATCH_ROWS;
 	while (true) {
-		goOn();
+		await goOn();
 		const start = performance.now();
 		const tx = from.transaction(store);
 		const [keys, rows] = await Promise.all([
@@ -106,7 +115,7 @@ export const moveLeague = async ({
 	cache,
 	league,
 	freed,
-	needed = neverGetsSmaller() && freed >= WORTH_IT_BYTES,
+	needed,
 }: {
 	cache: Cache;
 	league: Db;
@@ -115,10 +124,14 @@ export const moveLeague = async ({
 }): Promise<boolean> => {
 	const connection = connectionOf(league);
 	const { lid, db: from } = connection;
-	if (!needed || under.has(lid)) {
+	if (under.has(lid)) {
 		return false;
 	}
 	under.add(lid);
+	if (!(needed ?? (await worthIt(freed)))) {
+		under.delete(lid);
+		return false;
+	}
 
 	const rowsAgain = new Map<PackedStore, Set<number>>(
 		PACKED_STORES.map((store) => [store, new Set()]),
@@ -145,6 +158,16 @@ export const moveLeague = async ({
 			throw new Error("The league was closed");
 		}
 	};
+	// (A 3D game goes first.)
+	const goOnInPeace = async () => {
+		goOn();
+		while (Date.now() < local.courtUpUntil) {
+			await new Promise<void>((resolve) => {
+				setTimeout(resolve, 1000);
+			});
+			goOn();
+		}
+	};
 
 	const name = otherName(lid, from.name);
 	let to: Db | undefined;
@@ -158,7 +181,7 @@ export const moveLeague = async ({
 			throw new Error("The databases have different stores");
 		}
 		for (const store of stores) {
-			await copyRows(from, to, store, goOn);
+			await copyRows(from, to, store, goOnInPeace);
 		}
 
 		moved = await cache.whileNotSaving(async () => {

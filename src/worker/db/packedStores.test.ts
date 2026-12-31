@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 import packedRows from "../../common/packedRow/packedRows.test.json" with { type: "json" };
+import { COLLEGE_GID_MIN } from "../../common/college.ts";
 import { isStoredPacked } from "../../common/packedRow/storedRow.ts";
 import { g, local } from "../util/index.ts";
 import Cache from "./Cache.ts";
@@ -75,7 +76,7 @@ afterEach(() => {
 });
 
 describe("a league's connection", () => {
-	test("replays are packed as they're saved, box scores once their season is over", async () => {
+	test("without anybody to do it later, replays are packed as they're saved, box scores once their season is over", async () => {
 		const league = await makeLeague();
 		connectionOf(league).packBefore = SEASON;
 		const now = game(1, SEASON);
@@ -120,6 +121,27 @@ describe("a league's connection", () => {
 		teams[1].players = [];
 		assert.deepStrictEqual(teams[1].players, []);
 		assert.strictEqual(teams[0].players[0].name, "Somebody Else");
+	});
+
+	test("opened again and again: always whole, never somebody else's copy", async () => {
+		const league = await makeLeague();
+		const was = game(3, 2020);
+		await league.put("games", copy(was));
+		for (let i = 0; i < 3; i++) {
+			const got = await league.get("games", 3);
+			assert.deepStrictEqual(got, was);
+			got.teams[0].players[0].pts = -5;
+			got.teams[1].players.length = 0;
+		}
+
+		// Changed: never what it was.
+		const now = copy(was);
+		now.teams[0].players[0].pts += 1;
+		await league.put("games", copy(now));
+		assert.deepStrictEqual(await league.get("games", 3), now);
+		await league.put("games", copy(was));
+		assert.deepStrictEqual(await league.get("games", 3), was);
+		league.close();
 	});
 
 	test("found by every index, one at a time or all at once", async () => {
@@ -270,6 +292,52 @@ describe("a league from before", () => {
 		await packAll(cache);
 		assert.deepStrictEqual(await packedIn(league, "games"), [1, 2, 3, 4, 5]);
 		await holds(league);
+		league.close();
+	});
+
+	test("a new replay waits till nothing is going on", async () => {
+		const league = await makeLeague(rows);
+		let cache = await openQuietly(league);
+		await packAll(cache);
+		connectionOf(league).waiting = new Set();
+		const now = [
+			{ ...game(6, SEASON), playByPlay: undefined },
+			{ ...game(COLLEGE_GID_MIN + 1, SEASON), playByPlay: undefined },
+		];
+		const saved = [replay(6), replay(COLLEGE_GID_MIN + 1)];
+		for (const i of [0, 1]) {
+			await league.put("games", copy(now[i]));
+			await league.put("liveGamePlayByPlay", copy(saved[i]));
+		}
+		const packed = async () =>
+			(await packedIn(league, "liveGamePlayByPlay")).filter(
+				(gid: number) => gid >= 6,
+			);
+		const whole = async () => {
+			for (const row of saved) {
+				assert.deepStrictEqual(
+					copy(await league.get("liveGamePlayByPlay", row.gid)),
+					row,
+				);
+			}
+		};
+		assert.deepStrictEqual(await packed(), []);
+		await whole();
+		await packAll(cache);
+		assert.deepStrictEqual(await packed(), [6, COLLEGE_GID_MIN + 1]);
+		await whole();
+
+		// Closed while one was waiting, and opened again a season later
+		await league.put("liveGamePlayByPlay", copy(saved[0]));
+		assert.deepStrictEqual(await packed(), [COLLEGE_GID_MIN + 1]);
+		connectionOf(league).waiting = undefined;
+		cache = await openQuietly(league);
+		g.setWithoutSavingToDB("season", SEASON + 1);
+		await packAll(cache);
+		assert.deepStrictEqual(await packed(), [6, COLLEGE_GID_MIN + 1]);
+		await whole();
+		const { replaysBefore } = await aboutDatabase(lid);
+		assert.strictEqual(replaysBefore, SEASON + 1);
 		league.close();
 	});
 

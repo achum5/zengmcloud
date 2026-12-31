@@ -160,12 +160,15 @@ export const packRow = (row: object): Uint8Array<ArrayBuffer> | undefined => {
 	}
 };
 
+// The sum written in it.
+export const sumOfPacked = (packed: Uint8Array): number =>
+	new DataView(packed.buffer, packed.byteOffset).getUint32(1);
+
 const check = (packed: Uint8Array) => {
 	if (packed[0] !== FORMAT) {
 		throw new PackedRowError(`of a format this game doesn't know`);
 	}
-	const sum = new DataView(packed.buffer, packed.byteOffset).getUint32(1);
-	if (sum !== sumOf(packed)) {
+	if (sumOfPacked(packed) !== sumOf(packed)) {
 		throw new PackedRowError("damaged");
 	}
 };

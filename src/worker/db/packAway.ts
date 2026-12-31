@@ -12,7 +12,8 @@ import { connectionOf, rowsAsKept, type PackedStore } from "./packedStores.ts";
 
 // WHAT IS IN A LEAGUE AND NOT PACKED YET (packedStores.ts) is packed a few rows
 // at a time while nothing else is going on: all of it, for a league from before
-// rows were packed, and each season's box scores once the season is over.
+// rows were packed; then each replay soon after it's saved, and each season's
+// box scores once the season is over.
 //
 // A row is read, packed, opened again to see that it is the same, and saved in
 // one transaction. So wherever this stops - the page closed halfway, the phone
@@ -33,7 +34,9 @@ export const isQuiet = (cache: Cache) =>
 	local.leagueLoaded &&
 	!sim.isActive() &&
 	!lock.get("newPhase") &&
-	!local.autoPlayUntil;
+	!local.autoPlayUntil &&
+	// (A 3D game needs all that a phone has.)
+	!(Date.now() < local.courtUpUntil);
 
 const rest = (ms: number) =>
 	new Promise<void>((resolve) => {
@@ -73,6 +76,11 @@ export const packRows = async (
 };
 
 class NotNow extends Error {}
+
+// Leagues whose latest replays have been looked through since they were opened.
+const checked = new WeakSet<Cache>();
+// And those not to be moved till they're next opened.
+const stays = new WeakSet<Cache>();
 
 export const packAll = async (cache: Cache) => {
 	const { league } = idb;
@@ -127,7 +135,24 @@ export const packAll = async (cache: Cache) => {
 		}
 	};
 
-	let replaysThrough = about.replaysThrough ?? -Infinity;
+	const packReplays = async (gids: number[]) => {
+		// (They were written where there was room, so that much of it is there
+		// again, and only what they took on top of that is more.)
+		const before = freed;
+		freed = 0;
+		try {
+			await packThese("liveGamePlayByPlay", gids, { counts: true });
+		} finally {
+			freed = Math.max(freed, before);
+		}
+	};
+
+	let { replaysThrough = -Infinity, replaysBefore } = about;
+	if (replaysBefore === undefined) {
+		// (From now on, those of this season may be saved as they are.)
+		replaysBefore = season;
+		await noteDatabase(connection.lid, { replaysBefore });
+	}
 	if (replaysThrough < Infinity) {
 		const gids = (await league.getAllKeys(
 			"liveGamePlayByPlay",
@@ -138,9 +163,42 @@ export const packAll = async (cache: Cache) => {
 			note: (gid) =>
 				noteDatabase(connection.lid, { replaysThrough: gid, freed }),
 		});
-		// (Those saved since were packed as they were.)
 		replaysThrough = Infinity;
 		await noteDatabase(connection.lid, { replaysThrough, freed });
+	}
+	if (!checked.has(cache)) {
+		// Those still waiting when the league was closed.
+		const [games, replays] = await Promise.all([
+			league.getAllKeysFromIndex(
+				"games",
+				"season",
+				IDBKeyRange.lowerBound(replaysBefore),
+			),
+			league.getAllKeys("liveGamePlayByPlay"),
+		]);
+		const has = new Set(replays);
+		await packReplays((games as number[]).filter((gid) => has.has(gid)));
+		checked.add(cache);
+		await noteDatabase(connection.lid, { replaysBefore: season, freed });
+	}
+	const { waiting } = connection;
+	if (waiting && waiting.size > 0) {
+		// (One saved again meanwhile waits again.)
+		const gids = [...waiting];
+		waiting.clear();
+		const had = freed;
+		try {
+			await packReplays(gids);
+		} catch (error) {
+			for (const gid of gids) {
+				waiting.add(gid);
+			}
+			throw error;
+		} finally {
+			if (freed !== had) {
+				await noteDatabase(connection.lid, { freed });
+			}
+		}
 	}
 
 	let gamesThrough = about.gamesThrough ?? -Infinity;
@@ -165,11 +223,14 @@ export const packAll = async (cache: Cache) => {
 		await noteDatabase(connection.lid, { gamesThrough, freed });
 	}
 
-	try {
-		await moveLeague({ cache, league, freed });
-	} catch (error) {
-		// (No room for both, or the league was closed: when it's next opened.)
-		console.log("Moving the league to a new database was cut off", error);
+	if (!stays.has(cache)) {
+		try {
+			await moveLeague({ cache, league, freed });
+		} catch (error) {
+			// (No room for both, or the league was closed: when it's next opened.)
+			stays.add(cache);
+			console.log("Moving the league to a new database was cut off", error);
+		}
 	}
 };
 
@@ -182,11 +243,16 @@ export const keepPacked = async (cache: Cache) => {
 		return;
 	}
 	kept.add(cache);
+	const connection = connectionOf(idb.league);
+	connection.waiting ??= new Set();
 	// The season it was last done in.
 	let done: number | undefined;
 	while (cache === idb.cache) {
 		await rest(LOOK_EVERY_MS);
-		if (!isQuiet(cache) || g.get("season") === done) {
+		if (
+			!isQuiet(cache) ||
+			(g.get("season") === done && connection.waiting.size === 0)
+		) {
 			continue;
 		}
 		const season = g.get("season");

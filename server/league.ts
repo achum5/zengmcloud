@@ -27,6 +27,12 @@ import Cache from "../src/worker/db/Cache.ts";
 import { changeTracker } from "../src/worker/db/changeTracker.ts";
 import { type Layout, layOut, layoutOf } from "../src/worker/db/layout.ts";
 import { connectLeague, connectMeta, idb } from "../src/worker/db/index.ts";
+import { connectionOf, rowsAsKept } from "../src/worker/db/packedStores.ts";
+import {
+	isStoredPacked,
+	storedFromText,
+	storedToText,
+} from "../src/common/packedRow/storedRow.ts";
 import { allStar, freeAgents, game, league } from "../src/worker/core/index.ts";
 import {
 	autoPlayStopsAt,
@@ -282,9 +288,10 @@ const emptyDatabase = async () => {
 // as well.
 export const packCopy = async (version: number) => {
 	await idb.cache.flush();
-	const lines = [JSON.stringify(layoutOf(idb.league as any))];
+	const db: any = rowsAsKept(idb.league);
+	const lines = [JSON.stringify(layoutOf(db))];
 	for (const store of stores()) {
-		const tx = (idb.league as any).transaction(store);
+		const tx = db.transaction(store);
 		const inline = tx.store.keyPath !== null;
 		const rows = await tx.store.getAll();
 		if (rows.length === 0) {
@@ -293,7 +300,11 @@ export const packCopy = async (version: number) => {
 		const keys = inline ? undefined : await tx.store.getAllKeys();
 		lines.push(JSON.stringify({ store, rows: rows.length, inline }));
 		for (const [i, row] of rows.entries()) {
-			lines.push(serializeChangeset(keys ? [keys[i], row] : row));
+			lines.push(
+				serializeChangeset(
+					keys ? [keys[i], row] : isStoredPacked(row) ? storedToText(row) : row,
+				),
+			);
 		}
 	}
 	lines.push(JSON.stringify({ version }));
@@ -319,7 +330,9 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 		const tx = old.transaction(head.store, "readwrite");
 		for (const end = at + head.rows; at < end; at += 1) {
 			const row = deserializeChangeset(lines[at]!);
-			void (head.inline ? tx.store.put(row) : tx.store.put(row[1], row[0]));
+			void (head.inline
+				? tx.store.put(storedFromText(row))
+				: tx.store.put(row[1], row[0]));
 			lines[at] = "";
 		}
 		await tx.done;
@@ -375,6 +388,7 @@ export const packDevicesCopy = async (
 // The database is there: the league in it, at this version.
 const openUp = async (version: number) => {
 	const db: any = await connectLeague(SERVER_LID);
+	connectionOf(db).packs = false;
 	const tx = db.transaction("gameAttributes", "readwrite");
 	void tx.store.put({ key: APPLIED_VERSION_KEY, value: version });
 	await tx.done;
