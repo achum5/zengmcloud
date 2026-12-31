@@ -2575,15 +2575,12 @@ const clothTold = (
 	}
 };
 export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
-	const m = meshData();
-	if (!m) {
-		return undefined;
-	}
 	if (unable.has(gl)) {
 		return undefined;
 	}
 	// (His programs made while the card goes on drawing - under black, at
-	// first: see Court3D's warming - nobody drawn till they are.)
+	// first: see Court3D's warming - nobody drawn till they are. Asked for
+	// before he is in: they go by nothing of him.)
 	let soon = making.get(gl);
 	if (!soon) {
 		soon = [
@@ -2598,7 +2595,8 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		unable.add(gl);
 		return undefined;
 	}
-	if (!prog || !plain || !hands) {
+	const m = meshData();
+	if (!prog || !plain || !hands || !m) {
 		return undefined;
 	}
 	const shineSoon = compileSoon(gl, menVert("shine"), owned(SHINE_FRAG), LOCS);

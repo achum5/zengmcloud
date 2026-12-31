@@ -7,6 +7,7 @@ import {
 	type CardFrame,
 	type CardHere,
 	type CardSays,
+	type CardTold,
 	type ScreenSays,
 } from "./cardWire.ts";
 import { makeNearCard, type Words, wordsOn } from "./nearCard.ts";
@@ -124,8 +125,16 @@ export const doneWith = (what: unknown) => {
 	}
 };
 
+// (What was made on the card before there was a picture asked after this often,
+// till all of it is.)
+const EARLY_ASKED_MS = 30;
+
 export type OnScreen = {
 	here: CardHere;
+	// The canvas it is seen on, come after the card (see nearCard.ts `onto`).
+	onto: (canvas: OffscreenCanvas) => boolean;
+	// The card told something before it has a picture to show.
+	early: (f: CardTold) => void;
 	frame: (f: CardFrame, says: CourtSays[]) => void;
 	// Said between frames: heard after what those in hand say.
 	says: (m: CourtSays[]) => void;
@@ -152,7 +161,7 @@ export type Shows = {
 // Those that come on this line from the court's thread (and what is to be said
 // back of them, on it).
 export const showFrames = (
-	canvas: PicCanvas,
+	canvas: PicCanvas | undefined,
 	frames: MessagePort,
 	how: Shows,
 ): OnScreen | undefined => {
@@ -173,16 +182,22 @@ export const showFrames = (
 			const m = e.data;
 			if (m.t === "frame") {
 				onScreen.frame(m.f, m.says);
-			} else {
+			} else if (m.t === "says") {
 				onScreen.says(m.says);
+			} else {
+				onScreen.early(m.f);
 			}
 		};
+		if (!canvas) {
+			say({ t: "here", card: onScreen.here });
+		}
 	}
 	return onScreen;
 };
 
 export const makeOnScreen = (
-	canvas: PicCanvas,
+	// (None yet: see `onto`.)
+	canvas: PicCanvas | undefined,
 	{
 		forced,
 		swaps,
@@ -209,6 +224,7 @@ export const makeOnScreen = (
 	const queue: Kept[] = [];
 	const spare = makeSpare<Kept>();
 	let stopped = false;
+	let seenOn = !!canvas;
 	let turnAt = -Infinity;
 	let shownAt = -Infinity;
 	// (How many of the screen's turns since the frame shown last.)
@@ -342,8 +358,17 @@ export const makeOnScreen = (
 		k.work = performance.now() - began;
 		looks?.own(k.work);
 	};
+	// (Asked after between turns, there being none yet.)
+	let askedEarly: ReturnType<typeof setTimeout> | undefined;
+	const askEarly = () => {
+		clearTimeout(askedEarly);
+		askedEarly =
+			!stopped && shownAt === -Infinity && near.ask()
+				? setTimeout(askEarly, EARLY_ASKED_MS)
+				: undefined;
+	};
 	turns.run((now, on, lateBy) => {
-		if (stopped) {
+		if (stopped || !seenOn) {
 			return;
 		}
 		turnAt = now;
@@ -445,6 +470,21 @@ export const makeOnScreen = (
 
 	return {
 		here: near.here,
+		onto: (on) => {
+			seenOn = near.onto(on);
+			return seenOn;
+		},
+		early: ({ words, n, big }) => {
+			if (stopped) {
+				return;
+			}
+			try {
+				near.tell({ words: wordsOn(words), n, big }, true);
+				askEarly();
+			} catch (error) {
+				failed(error);
+			}
+		},
 		frame: (f, says) => {
 			if (stopped) {
 				return;
@@ -509,6 +549,7 @@ export const makeOnScreen = (
 		},
 		stop: () => {
 			stopped = true;
+			clearTimeout(askedEarly);
 			turns.stop();
 			looks?.stop();
 			queue.length = 0;

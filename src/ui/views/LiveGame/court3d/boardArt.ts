@@ -42,6 +42,7 @@ const FACES = {
 	{ font: BannerFont; weight: number; caps: number }
 >;
 export type BoardFace = keyof typeof FACES;
+export const BOARD_FACES = Object.keys(FACES) as BoardFace[];
 
 export type Letters = { face: BoardFace; italic?: boolean };
 

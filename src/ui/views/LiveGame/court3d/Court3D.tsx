@@ -122,7 +122,13 @@ import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
 import { DEFAULT_PAD, type LooksOf, sameLooks } from "./courtLooks.ts";
 import { type GameOf, sameGame } from "./courtGame.ts";
 import { makeCourt } from "./court.ts";
-import { courtThreadHere, openCourtThread, threadBroke } from "./courtHost.ts";
+import {
+	buildingComing,
+	courtComing,
+	courtThreadHere,
+	openCourtThread,
+	threadBroke,
+} from "./courtHost.ts";
 import { buildHere, coarseHere } from "./here.ts";
 import { glReport } from "./sculptGl.ts";
 import { registerCaptureExtra } from "../../../util/syncDebugStore.ts";
@@ -2138,7 +2144,7 @@ const useBuiltFirst = (
 		}
 		setSt({ gid, at: 0 });
 		// (The line idle meanwhile, but for this.)
-		buildingAhead(p.boxScore);
+		buildingAhead(p.boxScore, buildingComing);
 		const theCourtUp = courtUp(gid);
 		const somethingUp = nothingUpYet();
 		const up = () => {
@@ -2186,9 +2192,13 @@ const useBuiltFirst = (
 			// SIDE.)
 			const stopMemory = watchMemory();
 			const stopNote = watchFirstBuilt(`game ${gid}`);
+			// (Its court's threads made ready meanwhile: see courtHost.ts A COURT
+			// ON ITS WAY.)
+			const stopComing = whole ? () => {} : courtComing();
 			unwatch = () => {
 				stopMemory();
 				stopNote();
+				stopComing();
 			};
 			let far = through;
 			void stageFirst(
@@ -2493,6 +2503,11 @@ const Court3D = (props: Props) => {
 };
 
 export default Court3D;
+
+// Its threads made ready before its game is here (see courtHost.ts A COURT ON
+// ITS WAY): the call that comes back, once it is, or will not be.
+export const court3DComing = (): (() => void) =>
+	buildsBesideHere() ? courtComing() : () => {};
 
 // What the first court of a visit sets up for itself, done ahead of it (the
 // Nightly Recap's, while its poster is up): the crowd's faces made, a face
