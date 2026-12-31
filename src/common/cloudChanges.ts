@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2505,
+		date: "2026-12-31",
+		text: "The Trading Block now comes back exactly as you left it. Going to a player's page and back used to check players you had unchecked or picked on an earlier visit. Your players, picks, what you're looking for and the offers are all saved as you change them, and every other page you go back to now updates itself fully if something changed while you were away.",
+	},
+	{
+		n: 2504,
+		date: "2026-12-31",
+		text: "In 3D, players now push off hard when they take off: the back foot stays down until the leg is nearly straight, like a real player's first steps. Players running upright also stand a little taller, and feet slide less when players stand still. Only how it looks changed, not results.",
+	},
+	{
+		n: 2503,
+		date: "2026-12-31",
+		text: "Players look more like real people in 3D games. Light skin is no longer chalky white or gray, and combed hair now thins out at the hairline strand by strand, with no hard edge or bare gaps between the locks.",
+	},
+	{
 		n: 2502,
 		date: "2026-12-31",
 		text: "What teams say about their trades (on each trade's page) has been rebuilt. Every team now has its own way of talking, and says what really drove that deal: who it got and what he did last season, why he fits, the contract, the price, how many teams were interested, the players it's thanking, and its other moves that year. Teams no longer repeat each other's lines.",

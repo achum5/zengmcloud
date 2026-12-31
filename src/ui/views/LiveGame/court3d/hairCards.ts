@@ -542,7 +542,7 @@ export const scalpUnder = (
 	if (!cardsSolid(id)) {
 		return roots * (0.85 + 0.45 * fair);
 	}
-	return cardsCombed(id) ? 0.7 : 0.94;
+	return cardsCombed(id) ? 0.78 : 0.94;
 };
 // WHERE SHORT HAIR GROWS OUT FROM: the way to his crown out of the middle of
 // his skull (as tools/hair/groom.py's `whorl` has it), and how much of the
@@ -984,6 +984,162 @@ export type ScalpCards = Pick<
 	// headWear.ts).
 	under?: readonly Strap[];
 };
+const mixTo = (a: number, b: number, t: number) => a + (b - a) * t;
+const joined = <T extends Uint8Array | Uint16Array>(
+	out: T,
+	parts: readonly T[],
+) => {
+	let n = 0;
+	for (const part of parts) {
+		out.set(part, n);
+		n += part.length;
+	}
+	return out;
+};
+// THE BODY OF COMBED HAIR, UNDER ITS LOCKS: they lie on hair, not on air. A
+// cut combed up off his head is a shell of cards, his scalp a finger's width
+// under it: looked in at between two of them - at his crown, where they all
+// lie away from each other, down his part - there was a dark hole in his
+// hair, or, over the top of his head, the wall behind him. So under them one
+// sheet of the same hair, all round him out from his crown (so many round
+// him, so many down him, each so many degrees), so much of the way as high
+// off his scalp as the cards there are - down in his part where they are
+// low - and into his scalp toward his hairline, where his hair thins out.
+// (Only close: where it is no more than so much of all that is drawn of his
+// hair. Further off there is no looking in between them.)
+const BODY = {
+	share: 0.3,
+	round: 16,
+	down: 11,
+	step: 10.5,
+	high: [1, 0.5],
+	sinks: 4,
+	from: [0.7, 1],
+} as const;
+// (How much more the higher of the cards over a point of it count.)
+const HIGHEST = 8;
+const bodyOfHair = (
+	{ C }: Pick<ScalpCards, "C">,
+	cards: Uint8Array,
+	at: (dx: number, dy: number, dz: number) => [number, number],
+) => {
+	const { round, down, step } = BODY;
+	const F = new Float32Array(
+		cards.buffer,
+		cards.byteOffset,
+		cards.byteLength / 4,
+	);
+	// (Out from his crown, and two ways across from it.)
+	const [, ay, az] = CROWN;
+	const al = Math.hypot(ay, az);
+	const A = [0, ay / al, az / al] as const;
+	const B = [0, -A[2], A[1]] as const;
+	// How high the cards lie off him, all round (each point's to the four
+	// of the sheet's round it).
+	const sum = new Float32Array(round * down);
+	const wt = new Float32Array(round * down);
+	for (let w = 0; w < F.length; w += CARD_WORDS) {
+		const x = F[w]! - C[0];
+		const y = F[w + 1]! - C[1];
+		const z = F[w + 2]! - C[2];
+		const r = Math.hypot(x, y, z) || 1;
+		const h = Math.max(0, r - at(x / r, y / r, z / r)[0]);
+		const a = (y * A[1] + z * A[2]) / r;
+		const b = (y * B[1] + z * B[2]) / r;
+		const i = (Math.acos(Math.max(-1, Math.min(1, a))) * 180) / Math.PI / step;
+		const j = ((Math.atan2(x / r, b) / (2 * Math.PI) + 1) % 1) * round;
+		const i0 = Math.floor(i);
+		const j0 = Math.floor(j);
+		for (const [ii, wi] of [
+			[i0, 1 - (i - i0)],
+			[i0 + 1, i - i0],
+		] as const) {
+			if (ii >= down) {
+				continue;
+			}
+			for (const [jj, wj] of [
+				[j0, 1 - (j - j0)],
+				[j0 + 1, j - j0],
+			] as const) {
+				const k = ii * round + (jj % round);
+				// (The highest of them the most.)
+				sum[k]! += h ** HIGHEST * wi * wj;
+				wt[k]! += wi * wj;
+			}
+		}
+	}
+	// (Each as those round it too; at his crown, all of them one.)
+	const high = (i: number, j: number) => {
+		let s = 0;
+		let n = 0;
+		for (let di = -1; di <= 1; di++) {
+			for (let dj = -1; dj <= 1; dj++) {
+				const ii = i + di;
+				if (ii >= 0 && ii < down) {
+					const all = ii === 0 || i === 0;
+					for (let q = 0; q < (all ? round : 1); q++) {
+						const k = ii * round + ((j + dj + q + round) % round);
+						s += sum[k]!;
+						n += wt[k]!;
+					}
+				}
+			}
+		}
+		return n > 0 ? (s / n) ** (1 / HIGHEST) : 0;
+	};
+	// (A strip down from his crown for each way round him, a lock's picture
+	// across it.)
+	const points = new ArrayBuffer(round * 2 * down * CARD_POINT);
+	const P32 = new Float32Array(points);
+	const U32 = new Uint32Array(points);
+	const I16 = new Int16Array(points);
+	const idx: number[] = [];
+	let n = 0;
+	for (let j = 0; j < round; j++) {
+		for (let i = 0; i < down; i++) {
+			const t = (i * step * Math.PI) / 180;
+			for (let e = 0; e < 2; e++) {
+				const f = ((j + e) / round) * 2 * Math.PI;
+				const s = Math.sin(t);
+				const c = Math.cos(t);
+				const sf = Math.sin(f);
+				const cf = Math.cos(f);
+				const dx = s * sf;
+				const dy = c * A[1] + s * cf * B[1];
+				const dz = c * A[2] + s * cf * B[2];
+				const [r, d] = at(dx, dy, dz);
+				const grows = sm(BODY.from[0], BODY.from[1], d);
+				const out =
+					r +
+					high(i, (j + e) % round) *
+						mixTo(BODY.high[0], BODY.high[1], sm(35, 80, i * step)) *
+						grows -
+					BODY.sinks * (1 - grows);
+				const w = n * CARD_WORDS;
+				P32[w] = C[0] + dx * out;
+				P32[w + 1] = C[1] + dy * out;
+				P32[w + 2] = C[2] + dz * out;
+				U32[w + 3] = way(
+					c * sf,
+					-s * A[1] + c * cf * B[1],
+					-s * A[2] + c * cf * B[2],
+				);
+				U32[w + 4] = way(cf, -sf * B[1], -sf * B[2]);
+				U32[w + 5] = way(dx, dy, dz);
+				const h = w * 2 + 12;
+				I16[h] = sixteen(((j % 8) + 0.2 + 0.6 * e) / 8);
+				I16[h + 1] = sixteen(0.6 - (0.4 * i) / (down - 1));
+				I16[h + 2] = sixteen(0.5 / 2);
+				I16[h + 3] = sixteen(d / 2);
+				n += 1;
+			}
+			if (i > 0) {
+				idx.push(n - 4, n - 3, n - 1, n - 4, n - 1, n - 2);
+			}
+		}
+	}
+	return { points: new Uint8Array(points), idx: Uint16Array.from(idx) };
+};
 // One of his cards' meshes, off one of its kit's (see cardsBuild).
 export const cardsLod = (
 	scalp: ScalpCards,
@@ -1216,9 +1372,24 @@ export const cardsLod = (
 				}
 			}
 		}
+		const points = new Uint8Array(bytes, 0, nPts * CARD_POINT);
+		const faces = idx.subarray(0, nIdx);
+		const body =
+			combed && BODY.round * (BODY.down - 1) * 6 <= BODY.share * nIdx
+				? bodyOfHair(scalp, points, at)
+				: undefined;
+		if (!body || nPts + cardPoints(body.points) > 0xffff) {
+			return { points: points.slice(), idx: faces.slice(), reach };
+		}
 		return {
-			points: new Uint8Array(bytes.slice(0, nPts * CARD_POINT)),
-			idx: idx.slice(0, nIdx),
+			points: joined(new Uint8Array(points.length + body.points.length), [
+				points,
+				body.points,
+			]),
+			idx: joined(new Uint16Array(nIdx + body.idx.length), [
+				faces,
+				body.idx.map((i) => i + nPts),
+			]),
 			reach,
 		};
 	}

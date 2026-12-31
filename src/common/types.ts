@@ -6595,6 +6595,10 @@ export type SavedTradingBlock = {
 		dpids: number[];
 		pids: number[];
 		tid: number;
+
+		// What it was an offer for, when it was asked for: the block may have changed since. (Not in older ones, where it's what's on the block.)
+		dpidsUser?: number[];
+		pidsUser?: number[];
 	}[];
 	lookingFor?: LookingForState;
 };

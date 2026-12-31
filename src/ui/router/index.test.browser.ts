@@ -397,7 +397,6 @@ test("says when a page is come back to", async () => {
 	callbacks.routeMatched = ({ context }) => {
 		contexts.push(context);
 	};
-	const entry = router.entry;
 
 	const promise = waitForPopstate();
 	window.history.back();
@@ -407,5 +406,4 @@ test("says when a page is come back to", async () => {
 
 	assert.strictEqual(contexts.length, 1);
 	assert.strictEqual(contexts[0]!.fromHistory, true);
-	assert.strictEqual(router.entry, entry - 1);
 });

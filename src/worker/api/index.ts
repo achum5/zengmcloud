@@ -56,6 +56,7 @@ import type {
 	GamesOut,
 	PlayerStatAttr,
 	ScoreBugStyle,
+	SavedTradingBlock,
 } from "../../common/types.ts";
 import { cleanHelmet, cleanStadium } from "../../common/stadiumLook.ts";
 import {
@@ -549,6 +550,7 @@ import {
 	isTradeDeadline,
 } from "../../common/specialGames.ts";
 import { augmentOffers } from "../views/trade.ts";
+import { addMissingAssets } from "../views/savedTrades.ts";
 import { getTeamColors } from "../util/getTeamColors.ts";
 import { setAutoSave } from "../core/league/setAutoSave.ts";
 import {
@@ -4099,6 +4101,18 @@ const getTradeMood = async ({
 	return await getTradeMoodCore({ breakdown, pidsAway: pids, tid, toTid });
 };
 
+// The trading block as it is on the page, every time it changes: what going
+// away from it and back finds.
+const saveTradingBlock = async (
+	block: Omit<SavedTradingBlock, "rid" | "tid">,
+) => {
+	await idb.cache.savedTradingBlock.put({
+		...block,
+		rid: 0,
+		tid: g.get("userTid"),
+	});
+};
+
 const getTradingBlockOffers = async (
 	{
 		pids,
@@ -4126,14 +4140,11 @@ const getTradingBlockOffers = async (
 		progress.end();
 	}
 
-	let saveLookingFor;
 	let positionAndNotDraftPicks = false;
 	let draftPicksAndNothingElse = lookingFor.assets.draftPicks;
 	for (const [type, obj] of helpers.entries(lookingFor)) {
 		for (const [key, value] of Object.entries(obj)) {
 			if (value) {
-				saveLookingFor = true;
-
 				if (!lookingFor.assets.draftPicks && type === "positions") {
 					positionAndNotDraftPicks = true;
 				}
@@ -4195,23 +4206,28 @@ const getTradingBlockOffers = async (
 		offers = kept;
 	}
 
-	const savedTradingBlock = {
-		rid: 0 as const,
-		dpids,
-		pids,
-		tid: g.get("userTid"),
-		offers: offers.map((offer) => {
-			return {
-				dpids: offer[1].dpids,
-				pids: offer[1].pids,
-				tid: offer[1].tid,
-			};
-		}),
-		lookingFor: saveLookingFor ? lookingFor : undefined,
-	};
-	await idb.cache.savedTradingBlock.put(savedTradingBlock);
+	// (Changed while the offers were being made: it stays as changed.)
+	const saved = await idb.cache.savedTradingBlock.get(0);
+	const block =
+		saved?.tid === g.get("userTid") ? saved : { dpids, lookingFor, pids };
+	await saveTradingBlock({
+		dpids: block.dpids,
+		lookingFor: block.lookingFor,
+		offers: offers.map((offer) => ({
+			dpids: offer[1].dpids,
+			dpidsUser: offer[0].dpids,
+			pids: offer[1].pids,
+			pidsUser: offer[0].pids,
+			tid: offer[1].tid,
+		})),
+		pids: block.pids,
+	});
 
-	return augmentOffers(offers);
+	// (As the page gets them when it loads them.)
+	return (await addMissingAssets(await augmentOffers(offers))).map((offer) => ({
+		...offer,
+		willing: true,
+	}));
 };
 
 const ping = () => {
@@ -9704,6 +9720,7 @@ const api = {
 		getTeamDay,
 		getTeamDayScene,
 		saveReplayShots,
+		saveTradingBlock,
 		liveSimBlocksDaySim,
 		getGoatBreakdown,
 		getNegotiationProps,
