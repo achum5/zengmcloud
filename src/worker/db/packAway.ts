@@ -19,7 +19,7 @@ import { connectionOf, rowsAsKept, type PackedStore } from "./packedStores.ts";
 // put away - every row is whole, packed or not, and it goes on from there the
 // next time.
 
-// About how long it goes on at once, and then rests as long.
+// About how long it goes on at once, and then rests half as long.
 const SLICE_MS = 40;
 const MOST_ROWS_AT_ONCE = 20;
 // How often it's noted how far it is: what was done since is gone through
@@ -122,7 +122,7 @@ export const packAll = async (cache: Cache) => {
 				noted = i;
 			}
 			if (now > 0) {
-				await rest(Math.min(took, 5 * SLICE_MS));
+				await rest(Math.min(took / 2, 3 * SLICE_MS));
 			}
 		}
 	};
@@ -165,7 +165,12 @@ export const packAll = async (cache: Cache) => {
 		await noteDatabase(connection.lid, { gamesThrough, freed });
 	}
 
-	await moveLeague({ cache, league, freed });
+	try {
+		await moveLeague({ cache, league, freed });
+	} catch (error) {
+		// (No room for both, or the league was closed: when it's next opened.)
+		console.log("Moving the league to a new database was cut off", error);
+	}
 };
 
 const LOOK_EVERY_MS = 5000;

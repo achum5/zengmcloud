@@ -177,11 +177,11 @@ export const moveLeague = async ({
 				throw new Error("The databases have different rows");
 			}
 			// (On disk, before anything goes by it.)
+			const row = await from.get("gameAttributes", "season");
 			const last = to!.transaction("gameAttributes", "readwrite", {
 				durability: "strict",
 			});
-			const lidRow = await from.get("gameAttributes", "season");
-			await last.store.put(lidRow!);
+			await last.store.put(row!);
 			await last.done;
 			to!.close();
 			to = await openLeague(lid, false, name);
