@@ -5,6 +5,7 @@ import {
 	beforeEach,
 	describe,
 	test,
+	vi,
 } from "vitest";
 import { repairAwardLabels } from "./repairAwardLabels.ts";
 import { idb } from "../../db/index.ts";
@@ -14,47 +15,49 @@ import type { AwardSettings } from "../../../common/types.ts";
 import { relabelAwardsFromSettings } from "../../../common/awards.ts";
 
 // A league database small enough to read at a glance, and real enough for the
-// sweep: it walks every awards row and reads back each player it names.
+// sweep: it walks every awards row and every player. (What it changes goes
+// through the cache: `row` is the league's as it is now.)
 const fakeLeague = (data: { awards: any[]; players: any[] }) => {
 	const stores: Record<string, Map<any, any>> = {
 		awards: new Map(data.awards.map((row) => [row.season, row])),
 		players: new Map(data.players.map((p) => [p.pid, p])),
 	};
-
-	let writes = 0;
-
-	const save = (store: string, value: any) => {
-		writes += 1;
-		stores[store]!.set(store === "awards" ? value.season : value.pid, value);
-	};
+	const cached = async (store: string) =>
+		(await (idb.cache as any)[store].getAllByKey()) as Record<string, any>;
 
 	return {
-		writes: () => writes,
 		stores,
+		row: async (store: string, key: number) =>
+			(await cached(store))[key] ?? stores[store]!.get(key),
+		all: async (store: string) => {
+			const inCache = await cached(store);
+			return [...stores[store]!].map(([key, row]) => inCache[key] ?? row);
+		},
+		// The cache as it is saved.
+		save: async () => {
+			for (const store of Object.keys(stores)) {
+				for (const row of Object.values(await cached(store))) {
+					stores[store]!.set(store === "awards" ? row.season : row.pid, row);
+				}
+			}
+		},
 		league: {
 			getAll: async (store: string) => [...stores[store]!.values()],
-			get: async (store: string, key: any) => stores[store]!.get(key),
-			put: async (store: string, value: any) => {
-				save(store, value);
-			},
-			// The players are swept with a cursor, so the fake has to hand out
-			// one that can write back.
+			getAllKeys: async (store: string) => [...stores[store]!.keys()],
 			transaction: (store: string) => ({
-				store: {
-					async *[Symbol.asyncIterator]() {
-						for (const value of stores[store]!.values()) {
-							yield {
-								value,
-								update: async (updated: any) => {
-									save(store, updated);
-								},
-							};
-						}
-					},
-				},
+				store: { get: async (key: any) => stores[store]!.get(key) },
 			}),
 		} as any,
 	};
+};
+
+// How many rows were changed.
+const countPuts = () => {
+	const puts = [
+		vi.spyOn(idb.cache.awards, "put"),
+		vi.spyOn(idb.cache.players, "put"),
+	];
+	return () => puts.reduce((sum, put) => sum + put.mock.calls.length, 0);
 };
 
 const allLeague: AwardSettings[number] = {
@@ -136,12 +139,12 @@ describe("repairAwardLabels", () => {
 		assert.strictEqual(result?.seasons, 2);
 		assert.strictEqual(result?.players, 2);
 
-		for (const row of db.stores.awards!.values()) {
+		for (const row of await db.all("awards")) {
 			assert.strictEqual(row.awards[0].name, "All-NBA");
 			// The abbrev identifies the award and never moves.
 			assert.strictEqual(row.awards[0].shortName, "ALL");
 		}
-		for (const p of db.stores.players!.values()) {
+		for (const p of await db.all("players")) {
 			for (const award of p.awards) {
 				assert.strictEqual(award.name, "All-NBA");
 				assert.strictEqual(award.shortName, "ALL");
@@ -161,9 +164,9 @@ describe("repairAwardLabels", () => {
 		g.setWithoutSavingToDB("awards", [{ ...allLeague, name: "All-NBA" }]);
 
 		await repairAwardLabels();
-		const after = db.writes();
+		const puts = countPuts();
 		await repairAwardLabels();
-		assert.strictEqual(db.writes(), after);
+		assert.strictEqual(puts(), 0);
 	});
 
 	test("a league that was never renamed is not touched at all", async () => {
@@ -174,8 +177,9 @@ describe("repairAwardLabels", () => {
 		idb.league = db.league;
 		g.setWithoutSavingToDB("awards", [allLeague]);
 
+		const puts = countPuts();
 		await repairAwardLabels();
-		assert.strictEqual(db.writes(), 0);
+		assert.strictEqual(puts(), 0);
 	});
 
 	// A player's own copy can be stale on its own - an interrupted sweep, a
@@ -195,7 +199,7 @@ describe("repairAwardLabels", () => {
 		db.stores.players!.get(1)!.awards.push(playerAward(2006, "All-League"));
 
 		await repairAwardLabels();
-		for (const award of db.stores.players!.get(1)!.awards) {
+		for (const award of (await db.row("players", 1)).awards) {
 			assert.strictEqual(award.name, "All-NBA");
 		}
 	});
@@ -235,10 +239,11 @@ describe("repairAwardLabels", () => {
 		// All-League is gone; All-Defensive has shifted up into its slot.
 		g.setWithoutSavingToDB("awards", [allDefensive]);
 
+		const puts = countPuts();
 		await repairAwardLabels();
-		assert.strictEqual(db.writes(), 0);
+		assert.strictEqual(puts(), 0);
 		assert.strictEqual(
-			db.stores.awards!.get(2005)!.awards[0].name,
+			(await db.row("awards", 2005)).awards[0].name,
 			"All-League",
 		);
 	});
@@ -260,10 +265,10 @@ describe("repairAwardLabels", () => {
 		assert.strictEqual(result?.seasons, 1);
 		assert.strictEqual(result?.players, 1);
 
-		const award = db.stores.awards!.get(2005)!.awards[0];
+		const award = (await db.row("awards", 2005)).awards[0];
 		assert.strictEqual(award.name, "All-NBA");
 		assert.strictEqual(award.shortName, "ANBA");
-		const own = db.stores.players!.get(1)!.awards[0];
+		const own = (await db.row("players", 1)).awards[0];
 		assert.strictEqual(own.name, "All-NBA");
 		assert.strictEqual(own.shortName, "ANBA");
 	});
@@ -285,8 +290,9 @@ describe("repairAwardLabels", () => {
 			} as any,
 		]);
 
+		const puts = countPuts();
 		await repairAwardLabels();
-		assert.strictEqual(db.writes(), 0);
+		assert.strictEqual(puts(), 0);
 	});
 });
 
@@ -315,7 +321,7 @@ describe("a stale player copy with no stale season", () => {
 		await repairAwardLabels();
 
 		assert.strictEqual(
-			db.stores.players!.get(1)!.awards[0].name,
+			(await db.row("players", 1)).awards[0].name,
 			"All-NBA",
 			"the stored copy",
 		);
@@ -343,17 +349,18 @@ describe("a stale player copy with no stale season", () => {
 
 		assert.strictEqual(result!.players, 2, "players relabeled");
 		for (const pid of [1, 2]) {
-			for (const award of db.stores.players!.get(pid)!.awards) {
+			for (const award of (await db.row("players", pid)).awards) {
 				assert.strictEqual(award.name, "All-NBA", `player ${pid}`);
 			}
 		}
 
 		// And having been fixed, it stays fixed: the next load finds nothing.
-		const writesBefore = db.writes();
+		await db.save();
 		await resetCache();
 		await idb.cache.players.add(db.stores.players!.get(1) as any);
+		const puts = countPuts();
 		await repairAwardLabels();
-		assert.strictEqual(db.writes(), writesBefore, "a second load writes");
+		assert.strictEqual(puts(), 0, "a second load writes");
 	});
 
 	test("nobody in memory, so the stored copy waits for a read", async () => {
@@ -369,7 +376,7 @@ describe("a stale player copy with no stale season", () => {
 		// Nothing detectable, so nothing written - and nothing needs to be,
 		// because this is what every page will show him as.
 		assert.strictEqual(
-			relabelAwardsFromSettings(db.stores.players!.get(1)!.awards, [
+			relabelAwardsFromSettings((await db.row("players", 1)).awards, [
 				{ ...allLeague, name: "All-NBA" },
 			])![0]!.name,
 			"All-NBA",

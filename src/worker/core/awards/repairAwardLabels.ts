@@ -14,8 +14,10 @@ import { isCollegeAwardsRow } from "../../../common/college.ts";
 // that repairs it is only paid the once.
 
 import { idb } from "../../db/index.ts";
+import { everyRow } from "../../db/changeRows.ts";
 import { g, logEvent } from "../../util/index.ts";
 import { normalizeAwardsRow } from "../../db/normalizeAwardsRow.ts";
+import type { Awards } from "../../../common/types.ts";
 import {
 	applyAwardRenames,
 	awardLabelsOutOfDate,
@@ -29,12 +31,14 @@ export const repairAwardLabels = async () => {
 		return;
 	}
 
-	// Straight from the database, because this has to see every season and the
-	// cache only holds the current one.
+	// As they are stored, not idb.merged, which gives them their current names.
 	// (Pro seasons: the college level's are named its own way.)
-	const rows = (await idb.league.getAll("awards"))
-		.filter((row) => !isCollegeAwardsRow(row))
-		.map((row) => normalizeAwardsRow(row));
+	const rows: Awards[] = [];
+	for await (const row of everyRow("awards")) {
+		if (!isCollegeAwardsRow(row)) {
+			rows.push(normalizeAwardsRow(row));
+		}
+	}
 
 	// A player's own copy can be stale on its own, with every season already
 	// agreeing - an interrupted sweep, or a copy that a rename never reached.

@@ -1,10 +1,14 @@
 import {
 	facingOf,
 	feetHeld,
+	goesRound,
 	N3,
+	ownSide,
 	pivotHeld,
 	POINTS,
+	comesDown,
 	quickSteps,
+	turnsRound,
 } from "./body.ts";
 import { carried, type Carriage, easedIn, newCarriage } from "./carriage.ts";
 import { ARMS_TOLD } from "./arms.ts";
@@ -1012,11 +1016,15 @@ const finish = (net: Net): void => {
 		return (Math.sqrt(x * x + y * y) / (j - i)) * HZ;
 	};
 	if (!says.floor) {
+		turnsRound(X, n, PAST, last, HZ);
 		const most = halfUp(LEAP_MOST);
 		const leaps = says.leaps?.(ms(0) - most, ms(n) + most) ?? [];
-		quickSteps(X, DOWN, n, PAST, last, HZ, pace, (t) =>
-			leaps.some((l) => Math.abs(l.t - ms(t)) < halfUp(l.high) + FRAME_MS),
-		);
+		const up = (t: number) =>
+			leaps.some((l) => Math.abs(l.t - ms(t)) < halfUp(l.high) + FRAME_MS);
+		comesDown(X, DOWN, n, PAST, last, HZ, pace, up, (t, s) => v(t, NX - 2 + s));
+		quickSteps(X, DOWN, n, PAST, last, HZ, pace, up);
+		ownSide(X, DOWN, n, PAST, last);
+		goesRound(X, DOWN, n, PAST, last);
 	}
 	if (says.floor) {
 		// (Nobody in it: it is under a man lying on it.)

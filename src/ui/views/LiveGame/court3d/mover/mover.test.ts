@@ -15,8 +15,19 @@ import {
 import type { Staged } from "../parts.ts";
 import { bodyOf, skeleton } from "../poses.ts";
 import { compile } from "../testGame.ts";
-import { feetHeld, LEG, N3, pivotHeld, quickSteps } from "./body.ts";
-import { jointsOf, setNet } from "./men.ts";
+import {
+	comesDown,
+	facingOf,
+	feetHeld,
+	goesRound,
+	LEG,
+	N3,
+	ownSide,
+	pivotHeld,
+	quickSteps,
+	turnsRound,
+} from "./body.ts";
+import { jointsOf, legWhole, setNet } from "./men.ts";
 import {
 	framesIn,
 	newStretch,
@@ -706,6 +717,161 @@ describe("a man moving by himself", () => {
 			const { X, own, off } = stepped(0.15, 13, 1);
 			assert.strictEqual(off, 0);
 			assert.strictEqual(x(X, 20), x(own, 10));
+		});
+	});
+
+	describe("legs a real man could have", () => {
+		const n = 40;
+		const stands = (hips: (i: number) => number) => {
+			const X = new Float64Array(n * N3);
+			for (let i = 0; i < n; i++) {
+				X.set(at(hips(i), 0), i * N3);
+			}
+			return { X, down: new Uint8Array(n * 2).fill(1) };
+		};
+		const LEFT = [10, 12, 14];
+
+		test("caught between two frames his leg is as long as it is, bent the way it was", () => {
+			const long = (X: Float64Array, p: number, q: number) =>
+				Math.hypot(...[0, 1, 2].map((c) => X[p * 3 + c]! - X[q * 3 + c]!));
+			// (The knee halfway from one bent one to another, and a foot too far off.)
+			for (const [knee, foot] of [
+				[[-0.3, 0, 0], 0],
+				[[0, 0, 0], 0.6],
+			] as const) {
+				const X = at(0, 0);
+				const [thigh, shin] = [long(X, 6, 8), long(X, 8, 10)];
+				knee.forEach((by, c) => {
+					X[24 + c] = X[24 + c]! + by;
+				});
+				X[30] = X[30]! - foot;
+				legWhole(X, [8, 10, 12, 14], thigh, shin);
+				assert.closeTo(long(X, 6, 8), thigh, 0.02);
+				assert.closeTo(long(X, 8, 10), shin, 0.02);
+				assert.isAbove(X[24]!, X[18]!);
+			}
+		});
+
+		test("nobody turns round in a frame, and he is where he was going to be round", () => {
+			const { X } = stands(() => 0);
+			for (let i = 20; i < n; i++) {
+				for (let p = i * N3; p < (i + 1) * N3; p += 3) {
+					X[p] = -X[p]!;
+					X[p + 1] = -X[p + 1]!;
+				}
+			}
+			const own = X.slice();
+			turnsRound(X, n, 8, n, 15);
+			for (let i = 9; i < n; i++) {
+				const by = facingOf(X, i * N3) - facingOf(X, (i - 1) * N3);
+				const turned = Math.abs(Math.atan2(Math.sin(by), Math.cos(by)));
+				assert.isBelow((turned * 180 * 15) / Math.PI, 625, `${i}`);
+			}
+			for (const i of [8, 12, 28, 39]) {
+				for (let p = i * N3; p < (i + 1) * N3; p++) {
+					assert.closeTo(X[p]!, own[p]!, 1e-6);
+				}
+			}
+		});
+
+		test("on the go he comes down on a step; up in a leap he does not", () => {
+			for (const leaps of [false, true]) {
+				const { X, down } = stands((i) => i * 0.6);
+				// (His left foot half as fast as he goes about frame 20, neither down.)
+				for (let i = 0; i < n; i++) {
+					for (const p of LEFT) {
+						const q = i * N3 + p * 3;
+						X[q] = X[q]! - Math.max(-0.6, Math.min(0.6, (i - 20) * 0.3));
+					}
+					if (i > 14 && i < 26) {
+						down[i * 2] = 0;
+						down[i * 2 + 1] = 0;
+					}
+				}
+				comesDown(
+					X,
+					down,
+					n,
+					8,
+					n,
+					15,
+					() => 9,
+					() => leaps,
+					(t, s) => (s ? 0.4 : 0.1) - Math.abs(t - 20) * 0.01,
+				);
+				assert.strictEqual(down[20 * 2 + 1], leaps ? 0 : 1);
+				assert.strictEqual(down[20 * 2], 0);
+			}
+		});
+
+		test("a foot comes down on its own side, not across the other", () => {
+			const { X, down } = stands(() => 0);
+			for (let i = 10; i < n; i++) {
+				const u = Math.min(1, (i - 10) / 6);
+				down[i * 2 + 1] = u > 0 && u < 1 ? 0 : 1;
+				for (const p of LEFT) {
+					X[i * N3 + p * 3 + 1] = X[i * N3 + p * 3 + 1]! - 1.1 * u;
+				}
+			}
+			assert.isBelow(X[20 * N3 + 31]!, X[20 * N3 + 34]!);
+			ownSide(X, down, n, 8, n);
+			for (let i = 16; i < n; i++) {
+				assert.isAtLeast(X[i * N3 + 31]! - X[i * N3 + 34]!, 0.29, `${i}`);
+			}
+		});
+
+		test("a foot swings round the other leg, not through it, to the same place", () => {
+			const { X, down } = stands(() => 0);
+			// (From behind to ahead of him, right over where the other stands.)
+			for (let i = 0; i < n; i++) {
+				const u = Math.max(0, Math.min(1, (i - 12) / 8));
+				down[i * 2 + 1] = u > 0 && u < 1 ? 0 : 1;
+				for (const p of LEFT) {
+					const q = i * N3 + p * 3;
+					X[q] = X[q]! - 1.4 + 2.8 * u;
+					X[q + 1] = X[q + 1]! - 0.8 * Math.sin(Math.PI * u);
+				}
+			}
+			const own = X.slice();
+			goesRound(X, down, n, 8, n);
+			let near = Infinity;
+			for (let i = 12; i < 21; i++) {
+				const q = i * N3;
+				near = Math.min(
+					near,
+					Math.hypot(X[q + 30]! - X[q + 33]!, X[q + 31]! - X[q + 34]!),
+				);
+			}
+			assert.isAbove(near, 0.3);
+			for (const i of [11, 12, 20, 30]) {
+				assert.strictEqual(X[i * N3 + 31], own[i * N3 + 31], `${i}`);
+			}
+		});
+
+		test("no foot darts to where it comes down", () => {
+			// (Four feet in seven frames: quicker by the film, and there no faster than a foot goes.)
+			const { X, down } = stands((i) => i * 0.2);
+			for (let i = 0; i < n; i++) {
+				const u = Math.max(0, Math.min(1, (i - 10) / 7));
+				down[i * 2 + 1] = u > 0 && u < 1 ? 0 : 1;
+				for (const p of LEFT) {
+					X[i * N3 + p * 3] = STOOD[p]![0]! + 1.6 + 4 * u;
+				}
+			}
+			quickSteps(
+				X,
+				down,
+				n,
+				8,
+				n,
+				15,
+				() => 3,
+				() => false,
+			);
+			for (let i = 11; i < n; i++) {
+				const went = X[i * N3 + 30]! - X[(i - 1) * N3 + 30]!;
+				assert.isBelow(went * 15, 26, `${i}`);
+			}
 		});
 	});
 
