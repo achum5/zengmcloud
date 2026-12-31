@@ -1,3 +1,4 @@
+import { gardenPadFor } from "./gardenPad.ts";
 import { gardenMark } from "./gardenCourt.ts";
 import { msgStudents } from "./msgStudents.ts";
 import { expect, test } from "vitest";
@@ -102,4 +103,12 @@ test("the Garden mark follows the real school name only", () => {
 	expect(gardenMark("Queens")).toBe(false);
 	expect(gardenMark("New York")).toBe(false);
 	expect(gardenMark()).toBe(false);
+});
+
+test("Garden sponsor stays on St. John's 2026-27 home setup", () => {
+	expect(gardenPadFor("newyork", 2027, "St. John's", "QNS")).toBe(true);
+	expect(gardenPadFor("newyork", 2027, "Queens", "QNS")).toBe(false);
+	expect(gardenPadFor("newyork", 2027, "New York", "NYK")).toBe(false);
+	expect(gardenPadFor("newyork", 2026, "St. John's", "QNS")).toBe(false);
+	expect(gardenPadFor("barn", 2027, "St. John's", "QNS")).toBe(false);
 });

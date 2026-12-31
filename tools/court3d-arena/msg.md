@@ -54,3 +54,15 @@ Only the real display name receives the fallback mark. Queens, custom
 courts and supplied logos keep their identities. No verified same-season
 overhead or readable complete banner sequence. The DePaul highlight
 player remained unavailable. Do not infer current sponsors from February.
+
+## Home basket signage
+
+[St. John's sponsor announcement](https://redstormsports.com/news/2025/2/22/general-sullivan-papain-joins-st-johns-red-storm-as-official-sponsor)
+confirms the spelling. The Getty Images Nov 15 2026 Syracuse v St. John's
+frame of Quinn Ellis facing Ryan Moesch shows the white flame and Sullivan
+Papain on the red support at left. The lettering and flame are approximations.
+The small line below is indistinct and omitted. The default paired baskets
+share one front texture, so the other end repeats this panel without independent
+confirmation. Keep the arm and any explicitly configured sponsor separate.
+The overhead banner order remains unresolved. The DePaul highlights again
+failed to load, and earlier season views cannot establish 2026–27 assignments.

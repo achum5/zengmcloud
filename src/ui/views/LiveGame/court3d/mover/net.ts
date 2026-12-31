@@ -17,8 +17,9 @@ export const NC = 102;
 export const NC_MEETS = 17;
 // (And whose arms he has, his hands free: see arms.ts.)
 export const NC_ARMS = 15;
-// (And how low he is, how wide he stands, how far he leans, which foot is ahead.)
-export const NC_LOW = 5;
+// (And how low he is, how wide he stands, how far he leans, which foot is ahead, how
+// far he leans to a side.)
+export const NC_LOW = 6;
 const TOKENS = FRAMES / 2;
 
 type Head = {

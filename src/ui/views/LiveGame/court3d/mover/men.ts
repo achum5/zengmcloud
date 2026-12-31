@@ -75,6 +75,12 @@ export type Game = {
 		| undefined;
 	// How far off him the nearest other man on the floor is (feet).
 	apart: (tl: CourtTimeline, tr: Track, t: number) => number;
+	// (And where that man is.)
+	beside?: (
+		tl: CourtTimeline,
+		tr: Track,
+		t: number,
+	) => { x: number; y: number } | undefined;
 	// How long his legs are (feet).
 	leg: (tl: CourtTimeline, pid: number) => number;
 	// (No baskets, on a field.)
@@ -1571,6 +1577,12 @@ const begun = (
 			const x = Math.max(0, Math.min(1, u));
 			return x * x * (3 - 2 * x);
 		},
+		...(game.beside && {
+			beside: (t: number) => {
+				const s = game.beside!(c.tl, c.tr, t);
+				return s && [X(s.x), Y(s.y)];
+			},
+		}),
 		...(net?.arms ? { arms: (t: number) => armsAt(net!.arms!, arms, t) } : {}),
 		seed: (tr.pid * 7919 + Math.round(t0)) | 0,
 	};

@@ -182,7 +182,8 @@ describe("whose arms a man has", () => {
 			number,
 		];
 		assert.isBelow(stood, 0.16);
-		assert.isAbove(walks, 0.015);
+		// (These have nobody by them: more of those who do are low.)
+		assert.isAbove(walks, 0.01);
 		assert.isAbove(runs, walks);
 		assert.isAbove(runs, 0.2);
 		assert.isAbove(guarding, 0.3);
@@ -243,6 +244,71 @@ describe("whose arms a man has", () => {
 			);
 		}
 		assert.isAbove(on / n, 0.85);
+	});
+
+	test("with another man by him they are a man's who had one there, his hands up", () => {
+		const by = (far: number) => {
+			let had = 0;
+			let n = 0;
+			let up = 0;
+			let told = 0;
+			for (let pid = 1; pid <= 30; pid++) {
+				const round = pid * 2.4;
+				const says: Says = {
+					...going(1 + (pid % 5)),
+					beside: (t: number) => {
+						const x = (t / 1000) * (1 + (pid % 5));
+						return far > 6
+							? undefined
+							: [x + far * Math.cos(round), far * Math.sin(round)];
+					},
+				};
+				const arms = newArms(says, pid, 0, hang, 0);
+				for (let t = 0; t < 8000; t += 200) {
+					const p = [...(armsAt(book, arms, t) as Float64Array)];
+					up += wrist(p, 0)[2]! + wrist(p, 1)[2]!;
+					told += 2;
+				}
+				for (const { k, at } of arms.pieces) {
+					const o =
+						book.at[k]! + book.head.long[k]! * 8 + (at / 2) * book.doing;
+					had += book.is[o + 6]! >= 0 && book.is[o + 6]! < 90 ? 1 : 0;
+					n++;
+				}
+			}
+			return { had: had / n, up: up / told };
+		};
+		const near = by(2);
+		const alone = by(99);
+		assert.isAbove(near.had, 0.5);
+		assert.isBelow(alone.had, 0.2);
+		assert.isAbove(near.up, alone.up + 0.03);
+	});
+
+	test("he leans into a turn, and to either side out of one", () => {
+		const leans = (says: Says) => {
+			const out: number[] = [];
+			for (let pid = 1; pid <= 20; pid++) {
+				for (const p of seen(pid, says)) {
+					out.push(p[ARMS_TOLD + 4]!);
+				}
+			}
+			out.sort((a, b) => a - b);
+			return [0.1, 0.5, 0.9].map((q) => out[Math.floor(q * out.length)]!);
+		};
+		// (Round to his left, ten feet of a circle, at nine feet a second; and straight on.)
+		const w = 0.9 / 1000;
+		const round = leans({
+			...going(0),
+			spot: (t: number) => [10 * Math.sin(w * t), -10 * Math.cos(w * t)],
+			facing: (t: number) => w * t,
+		});
+		const on = leans(going(4));
+		assert.isAbove(round[1]!, 3);
+		assert.isBelow(round[1]!, 10);
+		assert.isBelow(Math.abs(on[1]!), 1.5);
+		assert.isBelow(on[0]!, -1.5);
+		assert.isAbove(on[2]!, 1.5);
 	});
 
 	test("those arms are a man's who did what he does", () => {

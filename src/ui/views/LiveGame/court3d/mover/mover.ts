@@ -57,9 +57,10 @@ const TOLD_OUT = 420;
 // (And free again, so many frames either side of a ball in them.)
 const ARMS_EASE = 5;
 // (How low he is and how wide he stands, in legs; how far over he leans, degrees; his
-// left foot ahead of his right, legs: from here, and what one of each is told in.)
-const LOW_FROM = [0.88, 0.5, 12, 0] as const;
-const LOW_ONE = [0.08, 0.25, 12, 0.25] as const;
+// left foot ahead of his right, legs; how far he leans to his left, degrees: from here,
+// and what one of each is told in.)
+const LOW_FROM = [0.88, 0.5, 12, 0, 0] as const;
+const LOW_ONE = [0.08, 0.25, 12, 0.25, 8] as const;
 
 // What the game says of him: feet of his own body's size from the middle of the
 // floor (see body.ts), at a moment (ms).
@@ -147,6 +148,8 @@ export type Says = {
 	leaps?: (t0: number, t1: number) => readonly Leap[];
 	// UP AGAINST ANOTHER MAN: each time he is from `t0` on, before `t1`.
 	meets?: (t0: number, t1: number) => readonly Contact[];
+	// Where another man is, as near him as anybody (nobody by him: none).
+	beside?: (t: number) => readonly [number, number] | undefined;
 	// NOTHING IN HIS HANDS: whose arms he has then, and how they are; how low that man is
 	// and how wide he stands (see arms.ts).
 	arms?: (t: number) => ArrayLike<number>;

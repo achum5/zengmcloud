@@ -1,3 +1,4 @@
+import { gardenPadFor, paintGardenPad } from "./gardenPad.ts";
 import { msgStudents } from "./msgStudents.ts";
 import { capitalStudents } from "./capitalStudents.ts";
 import { fedexStudents } from "./fedexStudents.ts";
@@ -1081,7 +1082,7 @@ export const makeCourtLooks = ({
 					.concat(old ? OLD_FACES : [])
 					.join(" ");
 		const signs = signsOf(
-			[gid, ads, crests[1], facesIn, bare, empty, fronts],
+			[gid, ads, crests[1], facesIn, bare, empty, fronts, bowlKey, season, home?.region],
 			(): SignsPaint => {
 				if (bare && !empty) {
 					return {
@@ -1101,13 +1102,21 @@ export const makeCourtLooks = ({
 				const stanchion = paintStanchionPanel(b, b.colors?.[0] ?? "#8c1d40");
 				// (A school's own two, where they aren't its first color.)
 				const pads = host ? undefined : of.arena?.own?.pads;
+				const basketPrint = paintBasketPrint(
+					pads?.map((color) => paintStanchionPanel(b, color)) ?? [stanchion],
+					plan.pad,
+					plan.arm,
+				);
+				if (
+					!host && !site && !practiceGym && !of.arena?.own && !plan.pad &&
+					schoolSid !== undefined &&
+					gardenPadFor(bowlKey, season, home?.region, home?.abbrev)
+				) {
+					paintGardenPad(basketPrint);
+				}
 				return {
 					stanchion,
-					basketPrint: paintBasketPrint(
-						pads?.map((color) => paintStanchionPanel(b, color)) ?? [stanchion],
-						plan.pad,
-						plan.arm,
-					),
+					basketPrint,
 					basketPads: pads,
 					adPlan: plan,
 					boards: empty
