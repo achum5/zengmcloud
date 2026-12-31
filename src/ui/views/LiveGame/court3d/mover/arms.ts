@@ -10,23 +10,33 @@ import type { Says } from "./mover.ts";
 // the man who has it or not - and how that man had his arms, moment by moment; and after a
 // few seconds of another, going on from how he has them. What goes with his own steps is
 // not in it, only how much of that there is: the network has his legs, and swings them in
-// time. (Off NBA film, 25 minutes of it, only numbers: the project files,
-// threads/body-physics/arms.)
+// time. (Off NBA film, 39 minutes of it, only numbers: the project files,
+// threads/body-physics/arms and low.)
 //
 // Each stretch of a real man: how he has his arms every fifth of a second, and every
 // second one of those what he was doing. An arm is two ways it points, from the shoulder
 // and from the elbow, as he faces: ahead, out to its own side, up.
+//
+// AND HOW LOW HE IS: that same man's hips over his feet, and how wide he stands. One goes
+// by on straight legs, the next down in his knees with his feet spread, more of them the
+// harder they go and turn; the mean of them all is a man who never gets down. How he gets
+// that low - his knees, how far he leans over them - is the network's.
 export type ArmsHead = {
 	// How many poses each stretch is.
 	long: number[];
 	// How much each arm goes with his steps, hundredths of what men in a laboratory have.
 	swings: number[];
+	// (Told how low and how wide they are too: two bytes more each time.)
+	lows?: 1;
 };
 export type Book = {
 	is: Int8Array;
 	head: ArmsHead;
 	at: number[];
-	// (How they have them on average, one arm's: men differ from that.)
+	// How many bytes what he was doing is, and how low and wide he was with it.
+	doing: number;
+	// (How they have them on average, one arm's, and how low and wide they are: men
+	// differ from that.)
 	mid: Float64Array;
 	// (Each stretch's ways, all within: slowest and quickest ahead, most to a side; and
 	// whether he is on the man with the ball at any of it, or not at any of it.)
@@ -36,19 +46,24 @@ export type Book = {
 // outside of.)
 const POSE = 8;
 const DOING = 5;
+const LOWS = 2;
+// (His hips over a foot he stands on, his feet apart, in legs of his.)
+const HIGH = [0.85, 1 / 400] as const;
+const WIDE = 1 / 100;
 const doings = (long: number) => Math.ceil(long / 2);
 export const readBook = (head: ArmsHead, bytes: Uint8Array): Book => {
 	const at: number[] = [];
+	const doing = DOING + (head.lows ? LOWS : 0);
 	let k = 0;
 	for (const long of head.long) {
 		at.push(k);
-		k += long * POSE + doings(long) * DOING;
+		k += long * POSE + doings(long) * doing;
 	}
 	if (bytes.length < k) {
 		throw new Error(`mover: ${bytes.length} of arms, not ${k}`);
 	}
 	const is = new Int8Array(bytes.buffer, bytes.byteOffset, k);
-	const mid = new Float64Array(6);
+	const mid = new Float64Array(6 + LOWS);
 	const way = new Float64Array(3);
 	let n = 0;
 	for (const [i, long] of head.long.entries()) {
@@ -65,7 +80,7 @@ export const readBook = (head: ArmsHead, bytes: Uint8Array): Book => {
 		const w = within.subarray(i * 5, i * 5 + 5);
 		w.set([127, -127, 0, 1, 0]);
 		for (let d = 0; d < doings(long); d++) {
-			const o = at[i]! + long * POSE + d * DOING;
+			const o = at[i]! + long * POSE + d * doing;
 			w[0] = Math.min(w[0]!, is[o]!);
 			w[1] = Math.max(w[1]!, is[o]!);
 			w[2] = Math.max(w[2]!, Math.abs(is[o + 1]!));
@@ -73,17 +88,32 @@ export const readBook = (head: ArmsHead, bytes: Uint8Array): Book => {
 			w[4] = Math.max(w[4]!, is[o + 4]!);
 		}
 	}
-	return { is, head, at, mid: mid.map((v) => v / n), within };
+	const book = { is, head, at, doing, mid: mid.map((v) => v / n), within };
+	if (head.lows) {
+		n = 0;
+		for (const [i, long] of head.long.entries()) {
+			for (let q = 0; q < long; q += 2) {
+				lowIn(book, i, q, way);
+				mid[6]! += way[0]!;
+				mid[7]! += way[1]!;
+				n++;
+			}
+		}
+		book.mid[6] = mid[6]! / n;
+		book.mid[7] = mid[7]! / n;
+	}
+	return book;
 };
 
-// Told of him: four ways (his left arm's two, his right one's), and how much each arm
-// swings.
+// Told of him: four ways (his left arm's two, his right one's), how much each arm
+// swings; then how low he is and how wide he stands.
 export const ARMS_TOLD = 14;
+export const LOW_TOLD = 2;
 const POSE_MS = 200;
 const DOES_MS = 2 * POSE_MS;
 // A stretch is looked at so many of what he does ahead, and gone on with as long as it
 // is as he does, no longer than so many of them.
-const LOOKS = 5;
+const LOOKS = 4;
 const MOST = 10;
 // How far off counts one: his way (feet a second, more of it the quicker he is), the ball
 // round from him (as a part of a circle's half), how far it is (of itself).
@@ -91,6 +121,9 @@ const OFF_PACE = [1.1, 0.14] as const;
 const OFF_ROUND = 0.3;
 const OFF_FAR = 0.6;
 const COUNTS = { way: 1, ball: 0.35, guards: 6, arms: 0.9, own: 1.6 } as const;
+// (So much of a leg lower or higher than he is, and wider or narrower, is as much as an
+// arm the other way.)
+const OFF_LOW = [8, 1.5] as const;
 // (Whoever is nearest to how he has them is likelier near the mean of them all, and men
 // would drift to it one after the other: so much of how far off that a man is, is
 // taken off again.)
@@ -143,6 +176,28 @@ const waysOf = (X: ArrayLike<number>, at: number, out: Float64Array): void => {
 	}
 };
 
+// (How low and how wide he is, off them too.)
+const FOOT = 0.32;
+const lowOf = (X: ArrayLike<number>, at: number, out: Float64Array): void => {
+	const p = (k: number, c: number) => X[at + k * 3 + c]!;
+	const f = facingOf(X, at);
+	let leg = 0;
+	for (const [a, b] of [
+		[6, 8],
+		[7, 9],
+		[8, 10],
+		[9, 11],
+	] as const) {
+		leg += Math.hypot(...[0, 1, 2].map((c) => p(a, c) - p(b, c))) / 2;
+	}
+	leg = Math.max(1e-6, leg);
+	out[0] = ((p(6, 2) + p(7, 2)) / 2 - FOOT) / leg;
+	out[1] =
+		Math.abs(
+			(p(10, 1) - p(11, 1)) * Math.cos(f) - (p(10, 0) - p(11, 0)) * Math.sin(f),
+		) / leg;
+};
+
 const wayOf = (is: Int8Array, o: number, out: Float64Array, k: number) => {
 	let x = is[o]! / 127;
 	let y = is[o + 1]! / 127;
@@ -160,6 +215,23 @@ const wayOf = (is: Int8Array, o: number, out: Float64Array, k: number) => {
 };
 const A = new Float64Array(12);
 const B = new Float64Array(12);
+// (How low and how wide he is at a pose of it.)
+const lowIn = (
+	{ is, head, at, doing }: Pick<Book, "is" | "head" | "at" | "doing">,
+	k: number,
+	pose: number,
+	out: Float64Array,
+	c = 0,
+): void => {
+	const long = head.long[k]!;
+	const last = doings(long) - 1;
+	const p = Math.max(0, Math.min(last, pose / 2));
+	const i = Math.min(Math.floor(p), last - 1);
+	const o = at[k]! + long * POSE + i * doing + DOING;
+	const u = p - i;
+	out[c] = HIGH[0] + HIGH[1] * (is[o]! * (1 - u) + is[o + doing]! * u);
+	out[c + 1] = WIDE * (is[o + 1]! * (1 - u) + is[o + 1 + doing]! * u);
+};
 export const poseIn = (
 	{ is, head, at }: Book,
 	k: number,
@@ -253,6 +325,8 @@ const atLeast = (within: Float64Array, k: number): number => {
 // (Those his dice are kindest to first: most of the rest are out of it at once.)
 const KIND = 0.35;
 const P = new Float64Array(12);
+const LP = new Float64Array(LOWS);
+const LB = new Float64Array(LOWS);
 const next = (
 	book: Book,
 	{ says, pid, t0, pieces, X, at: X0 }: Arms,
@@ -267,10 +341,20 @@ const next = (
 	} else {
 		waysOf(X, X0, B);
 	}
-	const { is, head, at, mid, within } = book;
+	const { is, head, at, doing, mid, within } = book;
 	let far = 0;
 	for (let c = 0; c < 12; c++) {
 		far += (B[c]! - mid[c % 6]!) ** 2;
+	}
+	if (head.lows) {
+		if (last) {
+			lowIn(book, last.k, poseAt(last, from), LB);
+		} else {
+			lowOf(X, X0, LB);
+		}
+		for (let c = 0; c < LOWS; c++) {
+			far += ((LB[c]! - mid[6 + c]!) * OFF_LOW[c]!) ** 2;
+		}
 	}
 	const seed = pid * 131 + Math.round(from / 50);
 	let best = Infinity;
@@ -292,7 +376,7 @@ const next = (
 			for (let m = 1; m >= -1; m -= 2) {
 				let cost = own * COUNTS.own;
 				for (let i = 0; i < LOOKS && cost < best; i++) {
-					cost += unlike(is, o0 + (d + i) * DOING, m, i) / LOOKS;
+					cost += unlike(is, o0 + (d + i) * doing, m, i) / LOOKS;
 				}
 				if (cost < best) {
 					poseIn(book, k, d * 2, m < 0, P);
@@ -300,6 +384,14 @@ const next = (
 					let off = (far * MEAN) / (1 - MEAN);
 					for (let c = 0; c < 12; c++) {
 						off += (P[c]! - B[c]!) ** 2 - MEAN * (P[c]! - mid[c % 6]!) ** 2;
+					}
+					if (head.lows) {
+						lowIn(book, k, d * 2, LP);
+						for (let c = 0; c < LOWS; c++) {
+							off +=
+								((LP[c]! - LB[c]!) ** 2 - MEAN * (LP[c]! - mid[6 + c]!) ** 2) *
+								OFF_LOW[c]! ** 2;
+						}
 					}
 					cost += COUNTS.arms * off;
 				}
@@ -318,7 +410,7 @@ const next = (
 	let long = LOOKS - 1;
 	while (long + 1 < MOST && d + long + 1 < n) {
 		lookedAt(says, from, long + 1);
-		const o = o0 + (d + long + 1) * DOING;
+		const o = o0 + (d + long + 1) * doing;
 		if (unlike(is, o, mirror ? -1 : 1, long + 1) >= ELSE) {
 			break;
 		}
@@ -328,7 +420,7 @@ const next = (
 };
 const poseAt = (p: Piece, t: number): number => p.at + (t - p.from) / POSE_MS;
 
-const TOLD = new Float64Array(ARMS_TOLD);
+const TOLD = new Float64Array(ARMS_TOLD + LOW_TOLD);
 export const armsAt = (
 	book: Book,
 	arms: Arms,
@@ -367,6 +459,15 @@ export const armsAt = (
 	for (const s of [0, 1] as const) {
 		TOLD[12 + s] =
 			swings(p, s) * u + (was && u < 1 ? swings(was, s) * (1 - u) : 0);
+	}
+	if (book.head.lows) {
+		lowIn(book, p.k, poseAt(p, t), TOLD, ARMS_TOLD);
+		if (was && u < 1) {
+			lowIn(book, was.k, poseAt(was, t), LB);
+			for (let c = 0; c < LOWS; c++) {
+				TOLD[ARMS_TOLD + c] = TOLD[ARMS_TOLD + c]! * u + LB[c]! * (1 - u);
+			}
+		}
 	}
 	return TOLD;
 };

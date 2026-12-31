@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2489,
+		date: "2026-12-31",
+		text: "In 3D, players without the ball get low like real ones. They sit down in their knees when they guard, cut and change speed, one man lower than the next, where everyone used to run around nearly upright at the same height. Only how it looks changed, not results.",
+	},
+	{
 		n: 2488,
 		date: "2026-12-30",
 		text: "In 3D, players without the ball use their arms like real ones. They point, call for it with a hand up, put a hand in the passing lane, rest their hands on their hips or let them hang, and no two do the same thing, where everyone used to hold their arms bent by their sides. Only how it looks changed, not results.",
