@@ -214,7 +214,8 @@ describe("packRow", () => {
 		const row = { gid: 1, season: 2026, list: [1.5, "a", { b: 2 }] };
 		const stored = packStored(row, ["gid", "season"]);
 		assert(isStoredPacked(stored));
-		const text = JSON.parse(JSON.stringify(storedToText(stored)));
+		const text = storedToText(stored);
+		assert.strictEqual(typeof text.packedRow, "string");
 		assert.deepStrictEqual(storedFromText(text), stored);
 		assert.throws(() =>
 			storedFromText({ ...text, packedRow: text.packedRow.slice(4) }),

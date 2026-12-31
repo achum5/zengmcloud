@@ -1,5 +1,13 @@
 import "fake-indexeddb/auto";
-import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	assert,
+	beforeEach,
+	describe,
+	test,
+	vi,
+} from "vitest";
 import packedRows from "../../common/packedRow/packedRows.test.json" with { type: "json" };
 import { COLLEGE_GID_MIN } from "../../common/college.ts";
 import { isStoredPacked } from "../../common/packedRow/storedRow.ts";
@@ -52,6 +60,16 @@ const makeLeague = async (rows: { games?: any[]; replays?: any[] } = {}) => {
 	}
 	return league;
 };
+
+// (Other tests share these databases, and count them.)
+afterAll(async () => {
+	idb.league?.close();
+	for (const { name } of await indexedDB.databases()) {
+		if (/^league5\d{3}(moved)?$/.test(name!)) {
+			indexedDB.deleteDatabase(name!);
+		}
+	}
+});
 
 const packedIn = async (league: any, store: string) =>
 	(await (rowsAsKept(league) as any).getAll(store))
