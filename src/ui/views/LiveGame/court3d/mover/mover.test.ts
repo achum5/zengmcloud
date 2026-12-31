@@ -7,13 +7,14 @@ import {
 	evalPlayer,
 	holdOf,
 	inOnePicture,
+	movedSelf,
 	poseOf,
 	selvesAhead,
 	shownAt,
 	toBody,
 } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
-import { bodyOf, skeleton } from "../poses.ts";
+import { bodyOf, poseAt, skeleton } from "../poses.ts";
 import { compile } from "../testGame.ts";
 import {
 	comesDown,
@@ -1356,6 +1357,28 @@ describe("a man moving by himself", () => {
 			0.633 * Math.sin((78 * Math.PI) / 180) - 0.2,
 			0.001,
 		);
+	});
+
+	test("a foot turned round from his shin past what an ankle does is bent back, and not through the floor", () => {
+		const X = at(0, 0);
+		// (Stood on his right, his toes back behind him.)
+		const put = (p: number, x: number, y: number, z: number) => {
+			X.set([x, y, z], p * 3);
+		};
+		put(7, 0, -0.35, 2.95);
+		put(9, 0.52, -0.65, 1.6);
+		put(11, 0.08, -1.48, 0.33);
+		put(13, -0.5, -1.17, 0.1);
+		put(15, 0.2, -1.55, 0.16);
+		const body = bodyOf();
+		const drawn = skeleton(body, {
+			...poseAt("ready", 0),
+			moved: { ...movedSelf(jointsOf(X, 0, 0, 0), 1), x: 0, y: 0, yaw: 0 },
+		});
+		const floor = Math.min(drawn.legR.end.u, drawn.legL.end.u) - body.ankleH;
+		for (const leg of [drawn.legR, drawn.legL]) {
+			assert.isAbove(leg.tip!.u - floor, 0, "his toes");
+		}
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {

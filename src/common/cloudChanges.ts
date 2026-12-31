@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2514,
+		date: "2026-12-31",
+		text: "Two more 3D glitches are gone. When a player had the ball poked away right after a rebound, it could shoot 15 feet across the floor in an instant; now it's knocked loose right where he has it. And players' toes no longer dip through the floor when they turn. Results don't change.",
+	},
+	{
 		n: 2513,
 		date: "2026-12-31",
 		text: "In online leagues, when two devices play the All-Star Game at the same moment, the first one counts for everybody, like any other game.",
