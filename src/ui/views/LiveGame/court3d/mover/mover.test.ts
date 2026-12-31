@@ -1016,6 +1016,56 @@ describe("a man moving by himself", () => {
 		}
 	});
 
+	test("a runner's foot hangs off his ankle in the air, his toes down behind him, and he comes down on his heel", () => {
+		// (Real men's points 67 to 90 degrees further down than it stands, going 8 to 16
+		// ft/s, off film and men with markers; ours was held up at 43.)
+		const net = readNet(
+			new Uint8Array(gunzipSync(readFileSync("public/img/moves/mover.bin"))),
+		);
+		const hangs: number[] = [];
+		for (const seed of [3, 11, 19]) {
+			const n = framesIn(6000);
+			const st = newStretch(0, n);
+			const way = (t: number) => [t * 0.012, 0] as const;
+			for (let i = 0; i < PAST; i++) {
+				putFrame(st, i, at(...way((i * 1000) / 15)), true, true);
+				const k = n - PAST + i;
+				putFrame(st, k, at(...way((k * 1000) / 15)), true, true);
+			}
+			const says = {
+				spot: way,
+				facing: () => 0,
+				ball: (t: number) => [t * 0.012 + 20, 6, 4] as const,
+				hoop: (side: number) => (side > 0 ? 90 : -10),
+				seed,
+			} as unknown as Says;
+			while (st.n < st.most) {
+				windowMade(net, st, says);
+			}
+			for (const [ank, toe] of [
+				[10, 12],
+				[11, 13],
+			] as const) {
+				const down: number[] = [];
+				for (let i = PAST + 15; i < n - PAST - 15; i++) {
+					const c = (q: number, k: number) => st.X[i * N3 + q * 3 + k]!;
+					down.push(
+						(Math.atan2(c(ank, 2) - c(toe, 2), c(toe, 0) - c(ank, 0)) * 180) /
+							Math.PI,
+					);
+				}
+				const stands = [...down].sort((a, b) => a - b)[down.length >> 1]!;
+				assert.isBelow(Math.min(...down), stands - 5);
+				// (The most of every second or so.)
+				for (let i = 0; i + 15 <= down.length; i += 15) {
+					hangs.push(Math.max(...down.slice(i, i + 15)));
+				}
+			}
+		}
+		hangs.sort((a, b) => a - b);
+		assert.isAbove(hangs[hangs.length >> 1]!, 18 + 55);
+	});
+
 	test("the game's men without the ball, and only they; none once it is let go of", () => {
 		const { tl } = compile("mover", 24);
 		const pids = [...tl.tracks.keys()];

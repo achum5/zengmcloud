@@ -1061,6 +1061,7 @@ export type ArenaPaint = {
 	still?: { of: Still; look: StillLook };
 	bowl?: {
 		data: Bowl;
+		gardenRed?: boolean;
 		// Its baskets hang from the ceiling (see bowlData.ts).
 		hung?: boolean;
 		clock?: HungClock;
@@ -3106,6 +3107,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 	}
 	const screen = boardsNow(f).ribbon;
 	return {
+		gardenRed: !!arena.bowl.gardenRed,
 		crowd: arena.bowl.crowd,
 		seatColor: arena.bowl.seatColor,
 		...(arena.bowl.seatDark ? { seatDark: arena.bowl.seatDark } : {}),

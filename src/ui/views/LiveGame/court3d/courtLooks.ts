@@ -1345,6 +1345,12 @@ export const makeCourtLooks = ({
 			);
 			return {
 				data: bowlData,
+				gardenRed:
+					!host && !site && !practiceGym && !h.own &&
+					gardenBoardFor(bowlKey, season, {
+						...h,
+						...(venueName ? { arena: venueName } : {}),
+					}),
 				hung: !!collegeBuilding(bowlKey)?.hung,
 				clock: collegeBuilding(bowlKey)?.clock,
 				old,

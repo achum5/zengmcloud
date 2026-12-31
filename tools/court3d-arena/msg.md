@@ -159,3 +159,17 @@ as a projected fit. The intervening space is unresolved. This is
 a screen-space comparison, not a measurement of suspension points.
 The photo verifies the color groups, not the fine print. Neither the
 Syracuse nor DePaul video player returned inspectable footage on retry.
+
+## Event roof light, 2026–27
+
+In the November 15 Syracuse baseline photo above (Monroe dunk), at
+500 px image width successive red spots on the left fall near (40,19),
+(65,35), (87,51) and (110,66), with matching spots on the right.
+They illuminate the wood between dark ribs, inside a dotted white ring.
+Model this as additive spill on the existing FAN woodLight surface.
+The 48 divisions and 104 ft joint are from the New York Blender model.
+A peak 5 ft inward, falloff, intensity and repeating the visible pattern
+around the hidden side are visual approximations. No fixture locations
+or measured photometry inferred. Keep the shared pro lightmap intact.
+Only the 2027 St. John's home configuration enables this shader pass.
+Video timing and whether colors change during play remain unresolved.

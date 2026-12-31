@@ -389,6 +389,7 @@ in vec2 aLmUv;
 uniform mat4 uM;
 uniform float uUnit;
 uniform float uRound;
+out vec3 vRoof;
 out vec2 vUv;
 out vec3 vLight;
 out vec3 vLm;
@@ -398,6 +399,7 @@ ${ROW_LIGHT_GLSL}
 ${houseShellGlsl(BOWL_MATERIALS)}
 void main() {
 	vec3 p = aPos * uUnit;
+	vRoof = p - vec3(47.0, 25.0, 0.0);
 	gl_Position = uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
 	vUv = aUv;
@@ -424,6 +426,8 @@ uniform sampler2D uWall;
 uniform sampler2D uRibbon;
 uniform sampler2D uLight;
 uniform float uLmOn;
+uniform bool uGardenRed;
+in vec3 vRoof;
 uniform int uClear;
 in vec3 vAir;
 out vec4 o;
@@ -452,6 +456,13 @@ void main() {
 		return;
 	}
 	c = uAlbedo[vMat] * lit + uEmit[vMat];
+	// FAN in arenas.py. Soft red spill on wood just inside the outer joint.
+	if (uGardenRed && vMat == ${BOWL_MATERIALS.indexOf("woodLight")} && vRoof.z > 70.0) {
+		float radius = length(vRoof.xy);
+		float panel = fract(atan(vRoof.y, vRoof.x) * (48.0 / 6.2831853));
+		vec2 d = vec2((radius - 99.0) / 5.0, (panel - 0.5) * 4.0);
+		c += vec3(0.42, 0.006, 0.012) * exp(-dot(d, d));
+	}
 	if (uClear == 1) {
 		// (Glass: a little light on it, and what is behind through it.)
 		a = uGlass[vMat];
@@ -2072,6 +2083,7 @@ export type BowlStand = {
 	still?: boolean;
 };
 export type BowlLook = {
+	gardenRed?: boolean;
 	crowd: SeatedCrowd;
 	// The seats' own color (see ArenaSpec.stands); and the home team's,
 	// for what in the building is in it (the "trim").
@@ -2766,6 +2778,7 @@ const shellOn = (
 		works.shell.u("uRound"),
 		bowl.anchors.ribbonRound ? bowl.anchors.ribbonRound / RIBBON_PIC_FT : 1,
 	);
+	gl.uniform1i(works.shell.u("uGardenRed"), look.gardenRed ? 1 : 0);
 	gl.uniform1i(works.shell.u("uClear"), 0);
 	gl.uniform3fv(
 		works.shell.u(`uAlbedo[${TRIM}]`),
