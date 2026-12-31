@@ -21,7 +21,7 @@ import {
 import {
 	expandPatches,
 	isDeviceLocal,
-	preserveLocalWatch,
+	preserveOwnMarks,
 	sweepPhantomScheduleRows,
 } from "../changeset.ts";
 import { noteInjuryApply, recordInjuryForensics } from "../injuryForensics.ts";
@@ -784,7 +784,7 @@ export const stageVersion = async (
 	}
 	for (const change of incoming) {
 		if (change.store === "players" && change.type === "put" && change.value) {
-			await preserveLocalWatch(change.value, local);
+			await preserveOwnMarks(change.value, local);
 			if (run.aside) {
 				continue;
 			}
@@ -891,7 +891,7 @@ export const commitAside = async (run: VersionRun): Promise<Change[]> => {
 		}
 		if (store === "players") {
 			// (He may have been put on the watch list meanwhile.)
-			await preserveLocalWatch(change.value, localRecord);
+			await preserveOwnMarks(change.value, localRecord);
 		}
 		if (!deepEqual(here, change.value)) {
 			changes.push(change);
