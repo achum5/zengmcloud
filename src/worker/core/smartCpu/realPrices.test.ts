@@ -2,11 +2,11 @@ import { assert, test } from "vitest";
 import { RealPrices, settle, type Listing } from "./realPrices.ts";
 
 const listing = (
-	pid: number,
+	id: number,
 	own: number,
 	nets: Record<number, number>,
 ): Listing => ({
-	pid,
+	id,
 	own,
 	nets: Object.entries(nets).map(([tid, net]) => ({ tid: Number(tid), net })),
 });
@@ -54,7 +54,7 @@ test("a bid is what a team can pay his team, not what he would gain it", () => {
 	// Seven would gain more, with nothing the seller has a use for.
 	const poor = { tid: 7, net: 0.4, pays: () => 0.06, costs: () => 0.1 };
 	const real = new RealPrices(
-		[{ pid: 1, own: 0.05, nets: [poor, { tid: 8, net: 0.2 }] }],
+		[{ id: 1, own: 0.05, nets: [poor, { tid: 8, net: 0.2 }] }],
 		1 / 3,
 	);
 	// Eight's, less Seven's.

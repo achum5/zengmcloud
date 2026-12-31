@@ -14,7 +14,10 @@ import setGameAttributes from "../league/setGameAttributes.ts";
 import summary from "../trade/summary.ts";
 import { contractOf } from "../realisticFrontOffice/contractOf.ts";
 import { currentOutlook, gamesPlayed } from "../realisticFrontOffice/market.ts";
-import { ensureRetention } from "../realisticFrontOffice/outlook.ts";
+import {
+	classReadOf,
+	ensureRetention,
+} from "../realisticFrontOffice/outlook.ts";
 import { timed, timedSync } from "./clock.ts";
 import {
 	coolOff,
@@ -24,7 +27,6 @@ import {
 } from "./tradeRules.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { viewFor } from "./signing.ts";
-import { readTheClock } from "./draft.ts";
 import { noteVanillaPool } from "./vanilla.ts";
 import {
 	nearestPicks,
@@ -34,7 +36,7 @@ import {
 	type SmartView,
 } from "./worth.ts";
 import { marginShare, mustMove, plansOf, type Plan } from "./plans.ts";
-import { RealPrices, type Listing, type Want } from "./realPrices.ts";
+import { pieceId, RealPrices, type Listing, type Want } from "./realPrices.ts";
 import { Purse, type Piece } from "./purse.ts";
 import { tradeReasons } from "./tradeReasons.ts";
 import { beginTalks, endTalks, noteTalk, tellRumors } from "./rumors.ts";
@@ -266,6 +268,8 @@ export const marketStats = {
 export type SmartDeal = {
 	seller: number;
 	buyer: number;
+	// What was shopped, and all that goes with it (SmartView.sweetened).
+	x: Player | DraftPick;
 	out: Holdings;
 	offer: Holdings;
 	sellerGain: number;
@@ -316,10 +320,11 @@ export const teamsOf = (
 // tradable player on another (the scan), and each player some team would
 // trade for - its use for him past his own team's - those their teams must
 // move before the deadline first (plans.ts), those shopped last moment
-// without a taker after the rest, then the most a deal could make.
+// without a taker after the rest, then the most a deal could make. On draft
+// night the same of the draft's own pieces, its picks among them (tonight).
 export type Candidate = {
 	seller: number;
-	p: Player;
+	x: Player | DraftPick;
 	// The keenest team's use for him past his own team's.
 	surplus: number;
 	// His team must move him before the deadline (plans.ts).
@@ -332,8 +337,21 @@ export type Candidate = {
 	rested: boolean;
 };
 
-// Each player's use to each other team, by the scan.
+// Each player's use to each other team, by the scan (pieceId).
 type Reads = Map<number, Map<number, number>>;
+
+// THE FIRST LOOK (marketSettings.firstLook): a player below a team's tenth man
+// by the game's own value, by more than `firstLookBelow`, is read as worth
+// nothing to it - he would not play. The least it reads any further.
+const firstLookOf = (view: SmartView, tid: number) => {
+	const values = view
+		.heldNow(tid)
+		.players.map((x) => x.value)
+		.sort((a, b) => b - a);
+	return marketSettings.firstLook && values.length >= 10
+		? values[9]! - marketSettings.firstLookBelow
+		: Number.NEGATIVE_INFINITY;
+};
 
 export const candidates = async (
 	view: SmartView,
@@ -342,28 +360,20 @@ export const candidates = async (
 	// Players each team shopped last moment without a taker: behind the rest.
 	rested: ReadonlyMap<number, ReadonlySet<number>> = new Map(),
 	plans: ReadonlyMap<number, Plan> = new Map(),
-	// Only these players shopped (laterGains: the ones in a cool-off).
-	only?: (p: Player) => boolean,
+	// Only these shopped (laterGains: the players in a cool-off).
+	only?: (x: Player | DraftPick) => boolean,
 	// Every team's rough read of every player, kept as it is made.
 	reads: Reads = new Map(),
 ): Promise<Candidate[]> => {
 	const buyers = [...cpu].filter((k) => !dealt.has(k));
-	// The first look (marketSettings.firstLook): a player below a team's
-	// tenth man by the game's own value, by more than `firstLookBelow`, is
-	// read as worth nothing to it - he would not play.
-	const rotation = new Map<number, number>();
-	for (const k of buyers) {
-		const values = view
-			.heldNow(k)
-			.players.map((x) => x.value)
-			.sort((a, b) => b - a);
-		rotation.set(
+	const tonight = draftNight();
+	// (One taken tonight is read in full, as the pick he was taken with is.)
+	const rotation = new Map(
+		buyers.map((k) => [
 			k,
-			marketSettings.firstLook && values.length >= 10
-				? values[9]! - marketSettings.firstLookBelow
-				: Number.NEGATIVE_INFINITY,
-		);
-	}
+			tonight ? Number.NEGATIVE_INFINITY : firstLookOf(view, k),
+		]),
+	);
 	const season = g.get("season");
 	const restsNow = (p: Player) =>
 		marketSettings.restExpiring ||
@@ -377,8 +387,12 @@ export const candidates = async (
 		await holdRoomForAdvance();
 		const held = view.heldNow(seller);
 		await ensureRetention(view.outlook, held.players, seller);
-		for (const p of held.players) {
-			if (!smartTradable(p) || (only && !only(p))) {
+		const players = held.players.filter(smartTradable);
+		const block = tonight
+			? [...held.picks, ...players].filter(tonight)
+			: players;
+		for (const x of block) {
+			if (only && !only(x)) {
 				continue;
 			}
 			// Read roughly - rosters not cut to the limit, a third of the work
@@ -386,38 +400,41 @@ export const candidates = async (
 			// and the real offers.
 			const read = (tid: number) =>
 				marketSettings.roughRanking
-					? view.roughUseOfNow(tid, one(p))
-					: view.useOfNow(tid, one(p));
+					? view.roughUseOfNow(tid, one(x))
+					: view.useOfNow(tid, one(x));
 			const own = read(seller);
 			const bids: { k: number; bid: number }[] = [];
 			for (const k of buyers) {
 				if (k !== seller) {
-					if (p.value < rotation.get(k)!) {
-						bids.push({ k, bid: 0 });
-						continue;
+					if ("pid" in x) {
+						if (x.value < rotation.get(k)!) {
+							bids.push({ k, bid: 0 });
+							continue;
+						}
+						await ensureRetention(view.outlook, [x], k);
 					}
-					await ensureRetention(view.outlook, [p], k);
 					bids.push({ k, bid: read(k) });
 				}
 			}
-			reads.set(p.pid, new Map(bids.map(({ k, bid }) => [k, bid])));
+			reads.set(pieceId(x), new Map(bids.map(({ k, bid }) => [k, bid])));
 			bids.sort((a, b) => b.bid - a.bid || a.k - b.k);
 			const top = bids[0];
 			if (top && top.bid - own > marketSettings.minGain) {
 				found.push({
 					seller,
-					p,
+					x,
 					surplus: top.bid - own,
-					mustMove: mustMove(view, plans, p, seller),
+					mustMove: "pid" in x && mustMove(view, plans, x, seller),
 					buyer: top.k,
 					bids,
-					rested: !!rested.get(seller)?.has(p.pid) && restsNow(p),
+					rested: "pid" in x && !!rested.get(seller)?.has(x.pid) && restsNow(x),
 				});
 			}
 		}
 	}
 	return found.sort(
-		(a, b) => inTurn(a, b) || b.surplus - a.surplus || a.p.pid - b.p.pid,
+		(a, b) =>
+			inTurn(a, b) || b.surplus - a.surplus || pieceId(a.x) - pieceId(b.x),
 	);
 };
 
@@ -429,26 +446,60 @@ const inTurn = (a: Candidate, b: Candidate) =>
 // What each team has to pay each other team with (purse.ts), as the league
 // stands: its players it can trade and its nearest picks, each at what giving
 // it up costs it and what it is worth to the other, by the scan's rough reads.
+// Each kept while neither team has changed, nor the race.
 class Purses {
-	private purses = new Map<string, Purse>();
+	private purses = new Map<string, { purse: Purse; at: string }>();
 	private view: SmartView;
-	private reads: Reads;
-	constructor(view: SmartView, reads: Reads) {
+	// The scan's.
+	reads: Reads = new Map();
+	constructor(view: SmartView) {
 		this.view = view;
-		this.reads = reads;
 	}
-	// What a player is worth to a team that would get him, as the scan read it.
+	private standsAt(tid: number) {
+		return `${this.view.race}:${this.view.changesOf(tid)}`;
+	}
+	// What a player is worth to a team that would get him, as the scan read it;
+	// one it left out (draft night's scans the draft's own pieces only), read
+	// now.
 	private worthTo(tid: number, p: Player) {
-		return this.reads.get(p.pid)?.get(tid) ?? 0;
+		const read = this.reads.get(p.pid)?.get(tid);
+		if (read !== undefined) {
+			return read;
+		}
+		if (!smartTradable(p)) {
+			return 0;
+		}
+		const at = this.standsAt(tid);
+		let own = this.owns.get(tid);
+		if (own?.at !== at) {
+			own = { at, least: firstLookOf(this.view, tid), worths: new Map() };
+			this.owns.set(tid, own);
+		}
+		return own!.worths.getOrInsertComputed(p.pid, () =>
+			p.value < own!.least ? 0 : this.view.roughUseOfNow(tid, one(p)),
+		);
 	}
-	of(buyer: number, seller: number) {
-		const key = `${buyer}:${seller}`;
-		let purse = this.purses.get(key);
+	private owns = new Map<
+		number,
+		{ at: string; least: number; worths: Map<number, number> }
+	>();
+	// What a team has to pay another for a player with, or for a pick: what is
+	// still to come of the picks it pays for a pick with counts no more to it
+	// than to the other, as the deal leaves neither with fewer (comingCounts).
+	of(buyer: number, seller: number, forPick: boolean) {
+		const key = `${buyer}:${seller}${forPick ? ":pick" : ""}`;
+		const at = `${this.standsAt(buyer)}:${this.standsAt(seller)}`;
+		const had = this.purses.get(key);
+		let purse = had?.at === at ? had.purse : undefined;
 		if (!purse) {
 			const h = this.view.heldNow(buyer);
 			const pieces: Piece[] = [];
 			for (const p of h.players) {
-				if (smartTradable(p)) {
+				// (A pick has no salary to send for his.)
+				if (
+					smartTradable(p) &&
+					(!forPick || this.view.salariesWork(seller, none, one(p)))
+				) {
 					pieces.push({
 						cost: this.view.costNear(buyer, seller, p),
 						worth: this.worthTo(seller, p),
@@ -457,23 +508,34 @@ class Purses {
 			}
 			for (const dp of nearestPicks(h.picks)) {
 				pieces.push({
-					cost: this.view.costNear(buyer, seller, dp),
+					cost: this.view.costNear(
+						buyer,
+						seller,
+						dp,
+						forPick ? smartSettings.upsideGot : smartSettings.upsideKept,
+					),
 					worth: this.view.worthNear(seller, buyer, dp),
 				});
 			}
 			purse = new Purse(pieces);
-			this.purses.set(key, purse);
+			this.purses.set(key, { purse, at });
 		}
 		return purse;
 	}
-	// A team's want for another's player: what it gains past the salary it
-	// sends, and what it has to pay with.
-	want(buyer: number, seller: number, p: Player, use: number) {
-		const near = this.view.netNear(buyer, p, use);
+	// A team's want for another's player or pick: what it gains past the salary
+	// it sends, and what it has to pay with. What is still to come of a pick is
+	// worth as much to both, on top of what each would do with it (`use`), and
+	// no part of its price.
+	want(buyer: number, seller: number, x: Player | DraftPick, use: number) {
+		const near = this.view.netNear(buyer, x, use);
 		if (!near) {
 			return undefined;
 		}
-		const purse = this.of(buyer, seller);
+		const isPick = !("pid" in x);
+		const purse = this.of(buyer, seller, isPick);
+		const comes = isPick
+			? smartSettings.upsideGot * this.view.upsideOf(x, buyer, seller)
+			: 0;
 		// The players it sends for the salary count for something too - or
 		// against, on a contract the seller would rather not have.
 		let sent = 0;
@@ -482,9 +544,11 @@ class Purses {
 		}
 		return {
 			tid: buyer,
-			net: near.net,
-			pays: (budget: number) => Math.min(budget, purse.pays(budget) + sent),
-			costs: (price: number) => Math.max(price, purse.costs(price - sent)),
+			net: near.net + comes,
+			pays: (budget: number) =>
+				Math.min(budget, purse.pays(budget) + sent) - comes,
+			costs: (price: number) =>
+				Math.max(price + comes, purse.costs(price + comes - sent)),
 		};
 	}
 }
@@ -498,28 +562,38 @@ const realPricesNow = (
 	wanted: readonly Candidate[],
 	purses: Purses,
 ) => {
-	const bidsFor = new Map(wanted.map((c) => [c.p.pid, c.bids]));
+	const bidsFor = new Map(wanted.map((c) => [pieceId(c.x), c.bids]));
 	const listings: Listing[] = [];
+	const tonight = draftNight();
 	for (const seller of cpu) {
 		const h = view.heldNow(seller);
-		for (const p of h.players) {
-			// (One who can't be traded now has no bids: in the look past the
-			// cool-off he is priced by the league's, as before.)
-			if (!smartTradable(p)) {
+		// (One who can't be traded now has no bids: in the look past the
+		// cool-off he is priced by the league's, as before. So are players on
+		// draft night, when only the draft's pieces are for sale.)
+		const listed = tonight
+			? [...h.picks, ...h.players].filter(tonight)
+			: h.players;
+		for (const x of listed) {
+			if ("pid" in x && !smartTradable(x)) {
 				continue;
 			}
-			const own = Math.max(0, view.costNear(seller, -1, p));
+			const own = Math.max(
+				0,
+				"pid" in x
+					? view.costNear(seller, -1, x)
+					: view.roughUseOfNow(seller, one(x)),
+			);
 			const nets: Want[] = [];
-			for (const { k, bid } of bidsFor.get(p.pid) ?? []) {
+			for (const { k, bid } of bidsFor.get(pieceId(x)) ?? []) {
 				if (bid <= own) {
 					break;
 				}
-				const want = purses.want(k, seller, p, bid);
+				const want = purses.want(k, seller, x, bid);
 				if (want) {
 					nets.push(want);
 				}
 			}
-			listings.push({ pid: p.pid, own, nets });
+			listings.push({ id: pieceId(x), own, nets });
 		}
 	}
 	return new RealPrices(listings, marketSettings.sellerShare);
@@ -532,14 +606,14 @@ const realPricesNow = (
 // what his team needs for him (his use to it, and his price past that as far
 // as it can still get it) - the one with the most left first.
 const biddersFor = async (view: SmartView, c: Candidate, purses: Purses) => {
-	await view.price(one(c.p), [c.seller]);
-	const needs = -view.dealWorthNow(c.seller, -1, one(c.p), none);
+	await view.price(one(c.x), [c.seller]);
+	const needs = view.needsNow(c.seller, -1, one(c.x));
 	const bidders: Bidder[] = [];
 	for (const { k, bid } of c.bids) {
 		if (bid <= 0) {
 			break;
 		}
-		const want = purses.want(k, c.seller, c.p, bid);
+		const want = purses.want(k, c.seller, c.x, bid);
 		if (want) {
 			bidders.push({
 				tid: k,
@@ -771,6 +845,24 @@ const trimmed = (
 	}
 };
 
+// Each player of the teams that want a piece of the draft, by his chance of
+// staying with the team that has it: he may be what they pay it with (Purses).
+const stayingWith = async (view: SmartView, wanted: readonly Candidate[]) => {
+	const seen = new Set<string>();
+	for (const { seller, bids } of wanted) {
+		for (const { k, bid } of bids) {
+			if (bid <= 0) {
+				break;
+			}
+			const pair = `${k}:${seller}`;
+			if (!seen.has(pair)) {
+				seen.add(pair);
+				await ensureRetention(view.outlook, view.heldNow(k).players, seller);
+			}
+		}
+	}
+};
+
 // Every deal the market has at this moment, best for the seller first (by
 // its best real offer, before it is trimmed to beat the next): each
 // candidate put to the best real offer from the keen CPU teams (layer 1:
@@ -788,10 +880,14 @@ const openDeals = async (
 	cpu: ReadonlySet<number>,
 	rested: ReadonlyMap<number, ReadonlySet<number>> = new Map(),
 	// Told which players were shopped.
-	onShopped?: (shopped: readonly { seller: number; p: Player }[]) => void,
-	only?: (p: Player) => boolean,
+	onShopped?: (
+		shopped: readonly { seller: number; x: Player | DraftPick }[],
+	) => void,
+	only?: (x: Player | DraftPick) => boolean,
 	// What came of each ask earlier in the moment (Asked).
 	before: Map<string, Asked> = new Map(),
+	// What the teams have to pay each other with, from earlier in the night.
+	purses = new Purses(view),
 ) => {
 	await view.prime();
 	const deals: SmartDeal[] = [];
@@ -801,7 +897,10 @@ const openDeals = async (
 		candidates(view, cpu, new Set(), rested, plansNow, only, reads),
 	);
 	readsNow = reads;
-	const purses = new Purses(view, reads);
+	purses.reads = reads;
+	if (draftNight()) {
+		await stayingWith(view, all);
+	}
 	// (The look past the cool-off is at the same teams, so the same prices.)
 	if (smartSettings.realPrices && !only) {
 		view.realPrices = timedSync("market: prices", () =>
@@ -841,7 +940,7 @@ const openDeals = async (
 			(a, b) =>
 				Number(a.of.c.rested) - Number(b.of.c.rested) ||
 				b.gain - a.gain ||
-				a.of.c.p.pid - b.of.c.p.pid,
+				pieceId(a.of.c.x) - pieceId(b.of.c.x),
 		);
 		for (const [turn, x] of own.entries()) {
 			x.turn = turn;
@@ -862,13 +961,14 @@ const openDeals = async (
 		(a, b) =>
 			a.turn - b.turn ||
 			b.gain - a.gain ||
-			a.of.c.p.pid - b.of.c.p.pid ||
+			pieceId(a.of.c.x) - pieceId(b.of.c.x) ||
 			a.buyer - b.buyer,
 	);
 	let asked = 0;
 	const open = new Map<number, number>();
-	const askedKey = (of: Shopped, buyer: number) =>
-		`${of.c.p.pid}:${buyer}.${view.changesOf(buyer)}:${view.changesOf(of.c.seller)}`;
+	// (A pick of the draft is whoever the buyer would take with it.)
+	const askedKey = ({ c: { x, seller } }: Shopped, buyer: number) =>
+		`${pieceId(x)}:${buyer}.${view.changesOf(buyer)}:${view.changesOf(seller)}:${"pid" in x ? "" : (classReadOf(view.outlook, x, buyer)?.pid ?? "")}`;
 	const test = testOfDeal(view);
 	const passes = (
 		tid: number,
@@ -890,14 +990,14 @@ const openDeals = async (
 		// renewed as it goes, not only as it starts (a no-op while the mark
 		// has more than half its time left).
 		await holdRoomForAdvance();
-		const out = one(c.p);
+		const out = one(c.x);
 		if (of.asked.size === 0) {
 			marketStats.candidates += 1;
 			trace(
 				{
 					stage: "shopped",
 					seller: c.seller,
-					p: c.p,
+					x: c.x,
 					buyers: of.bidders.map((b) => b.tid),
 					mustMove: c.mustMove,
 				},
@@ -919,7 +1019,7 @@ const openDeals = async (
 				: of.needs > had.needs - ASK_AGAIN)
 		) {
 			made = had;
-			view.realPrices?.offered(c.p.pid, buyer, had.pays);
+			view.realPrices?.offered(pieceId(c.x), buyer, had.pays);
 		} else {
 			asked += 1;
 			made = {
@@ -995,6 +1095,7 @@ const openDeals = async (
 		return {
 			seller: of.c.seller,
 			buyer: best!.buyer,
+			x: of.c.x,
 			out: best!.out,
 			offer: best!.offer,
 			sellerGain: best!.worth,
@@ -1016,7 +1117,7 @@ const openDeals = async (
 		const [best] = ranked(of);
 		if (!best) {
 			marketStats.noOffer += 1;
-			trace({ stage: "no offer", seller: c.seller, p: c.p, buyers }, view);
+			trace({ stage: "no offer", seller: c.seller, x: c.x, buyers }, view);
 			continue;
 		}
 		if (!(best.worth > marketSettings.minGain)) {
@@ -1026,7 +1127,7 @@ const openDeals = async (
 					stage: "seller says no",
 					seller: c.seller,
 					buyer: best.buyer,
-					p: c.p,
+					x: c.x,
 					sellerGain: best.worth,
 					offer: best.offer,
 				},
@@ -1048,7 +1149,7 @@ const openDeals = async (
 		// seconds, and Detroit, two firsts and a prospect ahead, was never asked
 		// (the owner's league, 2026-12-29).
 		shopAround: async (deal: SmartDeal, dealt: ReadonlySet<number>) => {
-			const of = wanted.find((x) => x.c.p.pid === deal.out.players[0]?.pid);
+			const of = wanted.find((x) => pieceId(x.c.x) === pieceId(deal.x));
 			if (!of) {
 				return undefined;
 			}
@@ -1163,7 +1264,7 @@ export type MarketTrace = {
 		| "made";
 	seller: number;
 	buyer?: number;
-	p: Player;
+	x: Player | DraftPick;
 	buyers?: readonly number[];
 	// Shopped: his team must move him before the deadline (plans.ts).
 	mustMove?: boolean;
@@ -1250,7 +1351,13 @@ const laterGains = async (
 	tracing = false;
 	try {
 		const ahead = await timed("market: after the cool-off", () =>
-			dealsNow(view, cpu, new Map(), undefined, (p) => cooling.has(p.pid)),
+			dealsNow(
+				view,
+				cpu,
+				new Map(),
+				undefined,
+				(x) => "pid" in x && cooling.has(x.pid),
+			),
 		);
 		const add = (tid: number, gain: number) => {
 			if (gain > (later.get(tid) ?? 0)) {
@@ -1280,7 +1387,10 @@ const laterGains = async (
 export const marketMoment = () => timed("market", marketMomentNow);
 
 const marketMomentNow = async () => {
-	beginTalks();
+	// (Nobody is told of the talks between picks: the draft is the story.)
+	if (!draftNight()) {
+		beginTalks();
+	}
 	try {
 		const made = await marketMomentDeals();
 		await tellRumors(made);
@@ -1295,35 +1405,45 @@ const marketMomentNow = async () => {
 // moment in the draft (Draft Trades on: as it opens, before each pick)
 // makes only deals that move a piece of the draft - one of its picks still to
 // be made, or a player taken with one tonight (his rights, as NBA teams trade
-// them) - by shopping only those (draftNightDeals). Anything else waits for
-// the summer's windows.
-const ofTheDraft = (season: number) => (x: Player | DraftPick) =>
-	"pid" in x
-		? x.tid >= 0 && x.draft.year === season
-		: x.season === season && x.pick > 0;
-const draftNight = () =>
-	g.get("phase") === PHASE.DRAFT ? g.get("season") : undefined;
+// them) - by shopping only those. Anything else waits for the summer's windows.
+// Those are shopped, priced and paid for as players are on any other day: a pick
+// is whoever each team would take with it (classReadsOf), so a team trades up
+// for a prospect it wants more than the next one does, or trades out for a
+// veteran or picks further off, by what they do for it. Undefined with no draft
+// under way.
+const draftNight = () => {
+	if (g.get("phase") !== PHASE.DRAFT) {
+		return undefined;
+	}
+	const season = g.get("season");
+	return (x: Player | DraftPick) =>
+		"pid" in x
+			? x.tid >= 0 && x.draft.year === season
+			: x.season === season && x.pick > 0;
+};
 
 const marketMomentDeals = async () => {
 	// A moment can hold the worker for minutes: the room's busy mark renewed
 	// first (sync/advanceLease.ts).
 	await holdRoomForAdvance();
-	const draft = draftNight();
 	// In free agency, what each team's room still buys, as of today.
 	await noteVanillaPool();
 	const outlook = await currentOutlook();
 	const view = viewFor(outlook);
+	const tonight = draftNight();
+	if (!tonight) {
+		tonightSoFar = undefined;
+	}
 	await timed("market: race", () => view.raceNow());
 	const cpu = new Set(
 		(await idb.cache.teams.getAll())
 			.filter((t) => !t.disabled && !view.humans.has(t.tid))
 			.map((t) => t.tid),
 	);
-	if (draft !== undefined) {
-		return draftNightDeals(view, cpu, draft);
-	}
 	try {
-		return await openMarketDeals(view, cpu);
+		return await (tonight
+			? draftNightDeals(view, cpu)
+			: openMarketDeals(view, cpu));
 	} finally {
 		view.realPrices = undefined;
 	}
@@ -1361,6 +1481,27 @@ const openMarketDeals = async (view: SmartView, cpu: ReadonlySet<number>) => {
 	return made;
 };
 
+// What came of each ask so far tonight (Asked), and what the teams have to pay
+// each other with: between two picks most teams stand as they did, and so do
+// their answers.
+let tonightSoFar:
+	| { view: SmartView; before: Map<string, Asked>; purses: Purses }
+	| undefined;
+
+// A moment on draft night, once round: the next is before the next pick. No
+// waiting for a cool-off to end, as the piece will be gone by then.
+const draftNightDeals = (view: SmartView, cpu: ReadonlySet<number>) => {
+	if (tonightSoFar?.view !== view) {
+		tonightSoFar = { view, before: new Map(), purses: new Purses(view) };
+	}
+	return marketRound(view, cpu, {
+		rested: new Map(),
+		shopped: new Map(),
+		...tonightSoFar,
+		later: async () => new Map(),
+	});
+};
+
 // EACH TEAM TAKES THE BEST DEAL IT HAS OPEN, by what it can be sure of gaining:
 // the next one made is the best open to both its teams, the one its buyer gains
 // most from first (`queue` is in that order), and where every deal has a team
@@ -1394,6 +1535,7 @@ const marketRound = async (
 		rested: ReadonlyMap<number, ReadonlySet<number>>;
 		shopped: Map<number, Set<number>>;
 		before: Map<string, Asked>;
+		purses?: Purses;
 		later: (open: readonly SmartDeal[]) => Promise<Map<number, number>>;
 	},
 ) => {
@@ -1404,14 +1546,17 @@ const marketRound = async (
 		cpu,
 		moment.rested,
 		(shopped) => {
-			for (const c of shopped) {
-				const set = moment.shopped.get(c.seller) ?? new Set();
-				set.add(c.p.pid);
-				moment.shopped.set(c.seller, set);
+			for (const { seller, x } of shopped) {
+				if ("pid" in x) {
+					const set = moment.shopped.get(seller) ?? new Set();
+					set.add(x.pid);
+					moment.shopped.set(seller, set);
+				}
 			}
 		},
 		undefined,
 		moment.before,
+		moment.purses,
 	);
 	const later = await moment.later(deals);
 	const open = marketSettings.buyersChoose
@@ -1486,7 +1631,7 @@ const marketRound = async (
 		const at = {
 			seller: found.seller,
 			buyer: found.buyer,
-			p: found.out.players[0]!,
+			x: found.x,
 			offer: found.offer,
 		};
 		if (dealt.has(found.seller) || dealt.has(found.buyer)) {
@@ -1805,7 +1950,7 @@ export const smartTradeOnDemand = async () => {
 // setting under Smart CPU, smartCpuDraftTrades, off until he is confident in
 // it), a market moment before each pick the sim makes, as well as as the
 // draft opens (smartWindowPhase), that shops the draft's own pieces
-// (draftNightDeals).
+// (draftNight).
 export const draftMoment = async () => {
 	if (
 		!g.get("smartCpuDraftTrades") ||
@@ -1815,270 +1960,4 @@ export const draftMoment = async () => {
 		return [];
 	}
 	return marketMoment();
-};
-
-// Where the pick on the clock got to at a moment (tests and probes).
-export type DraftLookTrace = {
-	dp: DraftPick;
-	stage: string;
-	// The prospect each team reads the pick as (readTheClock).
-	choices?: ReadonlyMap<number, Player>;
-	own?: number;
-	top?: { k: number; bid: number };
-	buyers?: readonly number[];
-	buyer?: number;
-	sellerGain?: number;
-	buyerGain?: number;
-	offer?: Holdings;
-	why?: string;
-};
-export const smartDraftLookWatchers: ((t: DraftLookTrace) => void)[] = [];
-const lookTrace = (t: DraftLookTrace) => {
-	for (const watch of smartDraftLookWatchers) {
-		watch(t);
-	}
-};
-
-// A piece of the draft (a pick, or a player taken with one tonight) shopped
-// to the CPU teams: what its team needs for it, each team keener than that,
-// and the best real offer of theirs. Each team's want as a deal counts it
-// (dealWorthNow): its use, the price past that a pick carries to whoever
-// holds it, and a first's buff - got as well as given. A player's bidders are
-// read by their use alone at a moment (biddersFor: a player is bought at his
-// use, smartSettings.boughtAtUse), but read so a pick's seller, who needs its
-// price and the buff, never found a bidder: in the owner's 2025 draft
-// Detroit's use for #2 was 0.80 of a title, Utah needed 0.85 (a price of 0.68
-// and the buff), and Detroit's want counted whole was 0.93.
-const shopPiece = async (
-	view: SmartView,
-	seller: number,
-	out: Holdings,
-	cpu: Iterable<number>,
-) => {
-	await ensureRetention(view.outlook, out.players, seller);
-	await view.price(out, [seller]);
-	const needs = -view.dealWorthNow(seller, -1, out, none);
-	const bidders: { tid: number; want: number }[] = [];
-	for (const k of cpu) {
-		if (k !== seller) {
-			await ensureRetention(view.outlook, out.players, k);
-			const want = view.dealWorthNow(k, seller, none, out);
-			if (want - needs > marketSettings.minGain) {
-				bidders.push({ tid: k, want });
-			}
-		}
-	}
-	bidders.sort((a, b) => b.want - a.want || a.tid - b.tid);
-	const real =
-		bidders.length > 0
-			? await view.bestRealOffer(
-					seller,
-					out,
-					-1,
-					new Set(),
-					bidders,
-					testOfDeal(view),
-				)
-			: undefined;
-	return { needs, bidders, real };
-};
-
-const foundFrom = (
-	seller: number,
-	out: Holdings,
-	real: { buyer: number; worth: number; offer: Holdings; second: number },
-): SmartDeal => ({
-	seller,
-	buyer: real.buyer,
-	out,
-	offer: real.offer,
-	sellerGain: real.worth,
-	buyerGain: Number.NaN,
-	bar: Math.max(marketSettings.minGain, real.second),
-});
-
-// A draft night deal found, made if it still stands once trimmed, under the
-// market's tests: both sides past minGain and their margins of error, the
-// seller its share, legal under the trade rules.
-const closeDraftDeal = async (
-	view: SmartView,
-	found: SmartDeal,
-	motivation: string,
-	trace?: (t: {
-		stage: string;
-		buyer: number;
-		sellerGain: number;
-		buyerGain: number;
-		offer: Holdings;
-		why?: string;
-	}) => void,
-) => {
-	const { seller, buyer, out } = found;
-	const offer = await trimDeal(view, found);
-	const sellerGain = await view.dealWorth(seller, buyer, out, offer);
-	const buyerGain = await view.dealWorth(buyer, seller, offer, out);
-	const at = { buyer, sellerGain, buyerGain, offer };
-	if (
-		!(sellerGain > marketSettings.minGain) ||
-		!(buyerGain > marketSettings.minGain)
-	) {
-		trace?.({ ...at, stage: "changed" });
-		return undefined;
-	}
-	if (
-		marketSettings.margins &&
-		!(
-			sureOfDeal(view, seller, buyer, out, offer) &&
-			sureOfDeal(view, buyer, seller, offer, out)
-		)
-	) {
-		trace?.({
-			...at,
-			stage: "within margin",
-			why: `seller sure ${view.sureWorthNow(seller, buyer, out, offer).toFixed(4)} margin ${marginFor(view, seller, out, offer).toFixed(4)}; buyer sure ${view.sureWorthNow(buyer, seller, offer, out).toFixed(4)} margin ${marginFor(view, buyer, offer, out).toFixed(4)}`,
-		});
-		return undefined;
-	}
-	if (!fairToSeller(sellerGain, buyerGain)) {
-		trace?.({ ...at, stage: "unfair" });
-		return undefined;
-	}
-	const teams = teamsOf(seller, buyer, out, offer);
-	if ((await summary(teams)).warning) {
-		trace?.({ ...at, stage: "illegal" });
-		return undefined;
-	}
-	trace?.({ ...at, stage: "made" });
-	const deal = { ...found, offer, sellerGain, buyerGain };
-	for (const watch of smartDealWatchers) {
-		watch(deal, view);
-	}
-	await processTrade(
-		teams,
-		undefined,
-		{
-			initiatorTid: buyer,
-			tiers: [standing(view, seller), standing(view, buyer)],
-			dv: Math.round(Math.min(sellerGain, buyerGain) * 10_000) / 10_000,
-			motivation,
-		},
-		await tradeReasons(view, seller, buyer, out, offer),
-	);
-	return deal;
-};
-
-// A MOMENT ON DRAFT NIGHT: every piece of the draft a CPU team holds - its
-// picks still to be made, the one on the clock among them, and the players it
-// took tonight - shopped to the other CPU teams for any kind of offer (a later
-// pick and more to trade up, a veteran for a team out of the race's pick,
-// picks in later drafts to trade out), best for the seller first, each team
-// dealing at most once. The pick on the clock is read by every team as the
-// prospect it would take there (smartCpu/draft.ts readTheClock: every team
-// reads the prospects exactly, and they differ by what each needs), the picks
-// after it by the class board - so no team pays to move down to a pick it
-// could have used its own on. Nothing scripted: a piece moves only when
-// another team gains more from it than its owner does. Every deal moves a
-// piece of the draft by how it is found, and only the draft's pieces are
-// priced: a moment of the whole league's players, paid for with a piece of
-// the draft, was nine seconds before each pick, and the owner's draft took 11
-// minutes, not 2.3.
-const draftNightDeals = async (
-	view: SmartView,
-	cpu: ReadonlySet<number>,
-	season: number,
-) => {
-	await view.prime();
-	const isPiece = ofTheDraft(season);
-	const clock = (
-		await idb.cache.draftPicks.indexGetAll("draftPicksBySeason", season)
-	)
-		.filter((dp) => dp.pick > 0)
-		.sort((a, b) => a.round - b.round || a.pick - b.pick)[0];
-	try {
-		const choices =
-			clock && cpu.has(clock.tid)
-				? timedSync("market: clock read", () =>
-						readTheClock(view, clock, [...cpu]),
-					)
-				: undefined;
-		await view.prime();
-		plansNow = plansOf(view, view.outlook.teams.keys());
-		const found: {
-			deal: SmartDeal;
-			trace?: (t: Omit<DraftLookTrace, "dp">) => void;
-		}[] = [];
-		for (const seller of [...cpu].sort((a, b) => a - b)) {
-			const h = view.heldNow(seller);
-			const pieces: Holdings[] = [
-				...h.picks
-					.filter(isPiece)
-					.map((dp): Holdings => ({ players: [], picks: [dp] })),
-				...h.players.filter(isPiece).map((p) => one(p)),
-			];
-			for (const out of pieces) {
-				await holdRoomForAdvance();
-				const { needs, bidders, real } = await timed(
-					"market: draft pieces",
-					() => shopPiece(view, seller, out, cpu),
-				);
-				const onClock = clock && out.picks[0]?.dpid === clock.dpid;
-				const top = bidders[0] && { k: bidders[0].tid, bid: bidders[0].want };
-				const trace = onClock
-					? (t: Omit<DraftLookTrace, "dp">) =>
-							lookTrace({
-								dp: clock,
-								choices,
-								own: needs,
-								top,
-								buyers: bidders.map((b) => b.tid),
-								...t,
-							})
-					: undefined;
-				if (real && real.worth > marketSettings.minGain) {
-					found.push({ deal: foundFrom(seller, out, real), trace });
-				} else {
-					trace?.({
-						stage: !top
-							? "no keener team"
-							: real
-								? "seller says no"
-								: "no offer",
-						buyer: real?.buyer,
-						sellerGain: real?.worth,
-						offer: real?.offer,
-					});
-				}
-			}
-		}
-		found.sort(
-			(a, b) =>
-				b.deal.sellerGain - a.deal.sellerGain || a.deal.seller - b.deal.seller,
-		);
-		const dealt = new Set<number>();
-		const made: SmartDeal[] = [];
-		for (const { deal: f, trace } of found) {
-			if (dealt.has(f.seller) || dealt.has(f.buyer)) {
-				trace?.({ stage: "dealt first", buyer: f.buyer, offer: f.offer });
-				continue;
-			}
-			await holdRoomForAdvance();
-			const deal = await closeDraftDeal(
-				view,
-				f,
-				trace ? "on the clock" : "draft night",
-				trace,
-			);
-			if (deal) {
-				dealt.add(deal.seller);
-				dealt.add(deal.buyer);
-				made.push(deal);
-			}
-		}
-		return made;
-	} finally {
-		const board = view.outlook.classBoard;
-		if (board) {
-			board.clock = undefined;
-		}
-	}
 };

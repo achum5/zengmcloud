@@ -8,7 +8,7 @@ import {
 	withAlternatives,
 	type SmartDeal,
 } from "./market.ts";
-import type { SmartView } from "./worth.ts";
+import { byPlace, type SmartView } from "./worth.ts";
 
 // THE BUYER'S NEXT BEST (marketSettings.buyerAlternatives): a seller keeps its
 // share of what a deal makes past the buyer's best deal elsewhere, not of all
@@ -35,6 +35,7 @@ const deal = (
 ): SmartDeal => ({
 	seller,
 	buyer,
+	x: { pid: 0 } as any,
 	out: { players: [], picks: [] },
 	offer: { players: [], picks: [] },
 	sellerGain,
@@ -197,6 +198,37 @@ test("a gain in price counts at the share a team can be sure of, a cost in full"
 
 // A PACKAGE NOBODY COULD TAKE WHOLE (SmartView.packagePriceNow): priced piece
 // by piece, so a first sent with salary filler still costs its team its price.
+test("a class of players who may not be in it fills its places by their chances", () => {
+	const worth = (x: { worth: number }) => x.worth;
+	// All of them sure to be in it: one a place.
+	assert.deepStrictEqual(
+		byPlace(
+			[
+				{ chance: 1, worth: 3 },
+				{ chance: 1, worth: 2 },
+				{ chance: 1, worth: 1 },
+			],
+			worth,
+			2,
+		),
+		[3, 2],
+	);
+	// The best even money to be in it: the first pick is him or the next, and
+	// the second whoever is left.
+	const at = byPlace(
+		[
+			{ chance: 0.5, worth: 4 },
+			{ chance: 1, worth: 2 },
+			{ chance: 1, worth: 1 },
+		],
+		worth,
+		3,
+	);
+	assert.closeTo(at[0]!, 3, 1e-9);
+	assert.closeTo(at[1]!, 1.5, 1e-9);
+	assert.closeTo(at[2]!, 0.5, 1e-9);
+});
+
 test("a package is priced piece by piece, a piece nobody would take at its use", async () => {
 	const { SmartView } = await import("./worth.ts");
 	const filler = { pid: 1 } as any;

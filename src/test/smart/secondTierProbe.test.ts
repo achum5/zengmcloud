@@ -70,7 +70,7 @@ test.skipIf(!env.ST_LEAGUE)(
 				return;
 			}
 			log(
-				`TRACE ${t.stage}: ${name(t.p)} of ${who(t.seller)}${t.buyer !== undefined ? ` to ${who(t.buyer)}` : ""}${t.sellerGain !== undefined ? ` seller ${t.sellerGain.toFixed(4)}` : ""}${t.buyerGain !== undefined ? ` buyer ${t.buyerGain.toFixed(4)}` : ""}${t.why ? ` | ${t.why}` : ""}${t.offer ? ` for [${[...t.offer.players, ...t.offer.picks].map(name).join("; ")}]` : ""}`,
+				`TRACE ${t.stage}: ${name(t.x)} of ${who(t.seller)}${t.buyer !== undefined ? ` to ${who(t.buyer)}` : ""}${t.sellerGain !== undefined ? ` seller ${t.sellerGain.toFixed(4)}` : ""}${t.buyerGain !== undefined ? ` buyer ${t.buyerGain.toFixed(4)}` : ""}${t.why ? ` | ${t.why}` : ""}${t.offer ? ` for [${[...t.offer.players, ...t.offer.picks].map(name).join("; ")}]` : ""}`,
 			);
 		});
 		market.smartDealWatchers.push((d) => {
