@@ -459,6 +459,9 @@ export const feetHeld = (
 			}
 		}
 	}
+	// (How much of him each foot carries, a frame: all while it is held, less and less
+	// as it is longer gone.)
+	const bears = new Float64Array(n * 2);
 	const goes = SIDES.map(([, , ank, toe, heel], s) => {
 		const pts = [ank, toe, heel];
 		// (Where each of the three is held or goes to, a frame.)
@@ -582,6 +585,7 @@ export const feetHeld = (
 		}
 		for (let t = past; t < last; t++) {
 			if (held[t]) {
+				bears[t * 2 + s] = 1;
 				continue;
 			}
 			for (const step of [-1, 1]) {
@@ -591,6 +595,7 @@ export const feetHeld = (
 						break;
 					}
 					if (held[k]) {
+						bears[t * 2 + s] = Math.max(bears[t * 2 + s]!, eased(g));
 						const w = eased(g) / 3;
 						for (let c = 0; c < 3; c++) {
 							let off = 0;
@@ -618,7 +623,9 @@ export const feetHeld = (
 		}
 		return Q;
 	});
-	// (His hips down as far as the longer reach asks.)
+	// (His hips down as far as the longer reach asks, to a foot he stands on: one in the
+	// air comes along with him instead. Else the leg swinging behind a runner, and both
+	// feet of a man up for a ball, pull him down.)
 	const need = new Float64Array(n);
 	const full = ((THIGH + SHIN) * 0.985) ** 2;
 	for (const [s, [hip]] of SIDES.entries()) {
@@ -631,7 +638,8 @@ export const feetHeld = (
 			if (z > 0) {
 				need[t] = Math.max(
 					need[t]!,
-					z - Math.sqrt(Math.max(full - x * x - y * y, 0.01)),
+					(z - Math.sqrt(Math.max(full - x * x - y * y, 0.01))) *
+						bears[t * 2 + s]!,
 				);
 			}
 		}

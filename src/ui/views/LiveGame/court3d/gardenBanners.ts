@@ -16,8 +16,84 @@ const titles = [
 	["1993-94", "EASTERN CONFERENCE"],
 ] as const;
 
+// Opposite baseline, from the St. John's anthem photograph.
+const sweaters = [
+	["GIACOMIN", "1"], ["LEETCH", "2"], ["HOWELL", "3"], ["GILBERT", "7"],
+	["BATHGATE", "9"], ["GRAVES", "9"], ["HADFIELD", "11"], ["MESSIER", "11"],
+	["RATELLE", "19"], ["LUNDQVIST", "30"], ["RICHTER", "35"],
+] as const;
+const hockey = [
+	["1927-28", "STANLEY CUP"], ["1932-33", "STANLEY CUP"],
+	["1939-40", "STANLEY CUP"], ["1993-94", "STANLEY CUP"],
+	["1926-27", "AMERICAN DIVISION"], ["1931-32", "AMERICAN DIVISION"],
+	["1941-42", "REGULAR SEASON"], ["1989-90", "PATRICK DIVISION"],
+	["1991-92", "PATRICK DIVISION"], ["1991-92", "REGULAR SEASON"],
+	["1993-94", "ATLANTIC DIVISION"], ["1993-94", "REGULAR SEASON"],
+	["2011-12", "ATLANTIC DIVISION"], ["2013-14", "EASTERN CONFERENCE"],
+	["2014-15", "METROPOLITAN DIVISION"], ["2014-15", "REGULAR SEASON"],
+	["2023-24", "METROPOLITAN DIVISION"], ["2023-24", "REGULAR SEASON"],
+] as const;
+
+const rangersEnd = (): BannerFace[] =>
+	Array.from({ length: sweaters.length + hockey.length }, (_, i) => {
+		const angle = Math.PI + ((i - 14) * 7) / 110;
+		const jersey = sweaters[i];
+		const back = jersey ? "#faf8ee" : "#113d89";
+		return {
+			shape: "rect",
+			scale: 1,
+			back,
+			mount: {
+				x: 47 - 110 * Math.cos(angle),
+				y: 25 - 110 * Math.sin(angle),
+				z: 73.5,
+				yaw: angle - Math.PI / 2,
+			},
+			paint(ctx, px) {
+				ctx.scale(px, px);
+				ctx.fillStyle = back;
+				ctx.fillRect(0, 0, 100, 150);
+				if (jersey) {
+					ctx.fillStyle = "#113d89";
+					ctx.font = "bold 18px sans-serif";
+					ctx.fillText(jersey[0], 50, 22, 92);
+					ctx.font = "bold 78px sans-serif";
+					ctx.fillText(jersey[1], 53, 78, 86);
+					ctx.fillStyle = "#c62242";
+					ctx.fillText(jersey[1], 49, 74, 86);
+					for (const y of [120, 130, 140]) {
+						ctx.fillStyle = y === 130 ? "#c62242" : "#113d89";
+						ctx.fillRect(0, y, 100, 7);
+					}
+					return;
+				}
+				const [season, honor] = hockey[i - sweaters.length]!;
+				ctx.fillStyle = "#fff";
+				ctx.beginPath();
+				ctx.moveTo(23, 6);
+				ctx.lineTo(77, 6);
+				ctx.lineTo(77, 45);
+				ctx.lineTo(50, 54);
+				ctx.lineTo(23, 45);
+				ctx.fill();
+				ctx.fillStyle = "#c62242";
+				ctx.fillRect(26, 9, 48, 12);
+				ctx.fillStyle = back;
+				ctx.font = "bold 10px sans-serif";
+				ctx.fillText("RANGERS", 50, 33, 46);
+				ctx.fillStyle = "#fff";
+				ctx.font = "bold 21px sans-serif";
+				ctx.fillText(season, 50, 70, 92);
+				ctx.font = "bold 15px sans-serif";
+				[...honor.split(" "), "CHAMPIONS"].forEach((word, n) =>
+					ctx.fillText(word, 50, 94 + 18 * n, 92),
+				);
+			},
+		};
+	});
+
 export const gardenBanners = (): BannerFace[] =>
-	Array.from({ length: retired.length + titles.length + 6 }, (_, i) => {
+	Array.from({ length: retired.length + titles.length + 6 }, (_, i): BannerFace => {
 		const jersey = retired[i];
 		const title = titles[i - retired.length];
 		const slot = i + (i >= retired.length + 8 ? 1 : 0);
@@ -87,4 +163,4 @@ export const gardenBanners = (): BannerFace[] =>
 				}
 			},
 		};
-	});
+	}).concat(rangersEnd());

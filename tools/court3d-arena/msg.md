@@ -119,10 +119,29 @@ Use November 15 Syracuse for the college configuration. The historic
 photo alone cannot establish the 2026 layout. Grouping the third title
 beside the first two is an estimate. Leave one interval open after
 1971–72 for the flag seen in the row photo. Stop the transcription
-where the board obscures the rest. Opposite end, exact modern order,
+where the board obscures the rest. Exact modern order,
 flag dimensions and small college captions remain unverified.
 The orange ball and type simplify the different era marks.
 
 Reuse the baked cloth and existing radius, with 28 positions at 7 ft
 pitch (189 ft along the arc between outer centers). These are model
 dimensions. No change to the shared Knicks bowl or lightmap.
+
+## Opposite baseline, Rangers end
+
+The [St. John's anthem photo](https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/redstormsports.com/images/2026/3/1/0Y9A5691.JPG)
+shows the opposite run above the suites, with the retired sweaters at
+viewer left followed by blue championship cloths. This March 1 2026
+image is from the prior season. Use only for the permanent house display.
+Compare [Rangers history](https://www.nhl.com/rangers/team/history/),
+[Messier ceremony retrospective](https://www.nhl.com/rangers/news/a-celebration-of-the-captain)
+and the [NHL awards guide, p. 51](https://media.nhl.com/site/asset/public/ext/2023-24/2024AwardsGuide.pdf#page=51).
+The Ottawa at New York Getty retired jersey photograph resolves the
+red numerals with blue shadows, doubled 9 and 11, and striped hems.
+Keep 11 sweaters and 18 team honors including four Stanley Cups.
+The November Syracuse angle verifies the other end only. Exact 2026–27
+spacing, changes since March, neighboring concert signs, and rotation
+of the display for individual games remain unverified. The shield is
+simplified. The 29 mounts span 196 model feet at the same 110 ft radius
+and 73.5 ft pole elevation as the opposite bank. Reuse the Blender cloth
+and the shipped New York bowl. These are model fits, not survey values.

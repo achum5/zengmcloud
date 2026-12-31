@@ -120,7 +120,9 @@ test("Garden sponsor stays on St. John's 2026-27 home setup", () => {
 
 test("the Garden banks keep their positions without crowding saved honors", () => {
 	const faces = gardenBanners();
-	expect(faces).toHaveLength(27);
+	expect(faces).toHaveLength(56);
+	expect(faces.filter(f => f.mount!.x > 47)).toHaveLength(29);
+	expect(faces.filter(f => f.back === "#113d89")).toHaveLength(18);
 	expect(faces.filter(f => f.back === "#153778")).toHaveLength(12);
 	const row = [{ x: 47, y: -60, z: 60, dx: 1, dy: 0, length: 20, yaw: 0 }];
 	const honor = { w: 6, variants: 2 };
