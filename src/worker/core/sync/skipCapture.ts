@@ -306,8 +306,11 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// creates no new deltas, and it must neither steal a running sim's pending
 	// changes nor be refused mid-catch-up (which would silently export stale
 	// data).
-	"getLeagueDatabaseName",
 	"idbCacheFlush",
+	// What the league's database on this device is called, for the export.
+	"getLeagueDatabaseName",
+	// A 3D picture is up on this device.
+	"noteCourtUp",
 ]);
 
 export const isChangesetSuppressedCall = (
