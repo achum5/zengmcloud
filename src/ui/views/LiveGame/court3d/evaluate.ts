@@ -14466,10 +14466,12 @@ const plainNow = (
 	}
 	// (Real movement on him, as staged - see moves/: up and down as the
 	// captured man went, not as his stride's picture has him.)
+	// (Coming round it, or off it, as by himself: see byHimself.)
+	const round = self > 0 && !hands ? roundIt(tl, pid, t) : undefined;
 	const mv = !st.shown
 		? undefined
 		: self > 0
-			? himselfOn(tl, st, t, hands, his)
+			? himselfOn(tl, st, t, hands, round === undefined ? his : 1)
 			: movedAt(
 					(tl as CourtTimeline & { moves?: Moves }).moves,
 					libraryNow(),
@@ -14497,6 +14499,13 @@ const plainNow = (
 		if (hands && st.dribble !== undefined && st.grip !== undefined) {
 			const g = st.grip * Math.max(1 - mv.w, ...hands);
 			st.grip = g > 0 ? g : undefined;
+		}
+		// (In his own two hands already, they are on it: only as much as he is the
+		// game's do they still come to it, for his shot or his pass.)
+		else if (his > 0 && st.grip !== undefined) {
+			st.grip += (1 - st.grip) * mv.w;
+		} else if (round !== undefined && !st.holding) {
+			st.grip = (st.grip ?? 0) * (1 - mv.w) + round * mv.w;
 		}
 	}
 	return st;
@@ -22767,9 +22776,17 @@ const playerAt = (
 	// own man as near him and on the same side - see moves/handler.ts: not up
 	// between the two of them over that. As the game is staged off him, it is.)
 	const handled = shown && !plain ? handlerAt(tl, tr, t) : undefined;
+	// (Nor one up against his man or in his way as he moves by himself: that one is in
+	// how he moves.)
 	const eased =
 		shown && free > 0
-			? easedArm(tl, tr, t, handled ? 1 - howHandled(handled, t) : 1)
+			? easedArm(
+					tl,
+					tr,
+					t,
+					(handled ? 1 - howHandled(handled, t) : 1) *
+						(bare ? 1 : 1 - selfShare(tl, pid, t)),
+				)
 			: undefined;
 	const said =
 		eased?.hand === now.dribbleHand
