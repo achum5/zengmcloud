@@ -82,3 +82,39 @@ test("Keady Court leaves the restricted area visible on black paint", async () =
 	expect(courtInk(ink, "key")).toBe("#ffffff");
 	expect(courtInk(ink, "inner")).toBeUndefined();
 });
+test("Mackey honors fit the far batten without repeating simulated title years", async () => {
+	const { mackeyBanners } = await import("./mackeyBanners.ts");
+	const { parseBanners, hangBanners } = await import("./bannerData.ts");
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const read = (name: string) =>
+		Uint8Array.from(fs.readFileSync("public/img/arena/" + name)).buffer;
+	const a = parseBowl(read("bowl-college3.bin")).anchors;
+	const rect = parseBanners(read("banners.bin")).shapes.find(
+		(s) => s.shape === "rect",
+	)!;
+	const faces = mackeyBanners([]);
+	expect(faces).toHaveLength(4);
+	expect(mackeyBanners([1932, 2024, 2026])).toHaveLength(2);
+	const run = {
+		x: 47,
+		y: a.y0 - a.balcony - 18,
+		z: a.catwalk + 10,
+		dx: 1,
+		dy: 0,
+		yaw: 0,
+		length: 150,
+	};
+	const hung = hangBanners(
+		faces.map((f) => ({
+			w: rect.w * f.scale,
+			variants: rect.variants,
+		})),
+		[run, { ...run, y: 25 }],
+	);
+	expect(hung).toHaveLength(4);
+	for (const [i, h] of hung.entries()) {
+		expect(h.y).toBeCloseTo(run.y);
+		expect(Math.abs(h.x - run.x) + rect.w / 2).toBeLessThan(run.length / 2);
+		if (i) expect(h.x - hung[i - 1]!.x).toBeGreaterThan(rect.w);
+	}
+});

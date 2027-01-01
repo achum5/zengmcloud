@@ -50,3 +50,22 @@ The photograph's season and typeface remain uncertain. The GPU draws
 its own lines after the SVG is rasterized, so use the same line style
 for both paths. Leave custom courts and generic college3 games alone.
 This change needs no rebake of the shared dome or seating.
+
+### Men's national banners, 2025–26
+
+[Sports Illustrated](https://www.si.com/college/purdue/basketball/look-purdue-boilermakers-update-men-final-four-banners-inside-mackey-arena-college-basketball)
+documents the redesign before the November 4, 2024 unveiling.
+[Purdue](https://purduesports.com/news/2024/04/17/purdue-celebrates-record-breaking-season-ending-in-final-four-run)
+confirms the two title game appearances. The [unveiling still](https://sports.yahoo.com/watch-purdue-basketball-raise-2024-230627845.html)
+shows the adjacent 1980 and 2024 black fields, gold date strips, the
+orange 1980 emblem and the extra finalist line for 2024. The 1932
+championship predates the NCAA tournament. Keep it separate.
+
+The game uses the existing Blender rectangular cloth on the shared
+far rail. Emblems are simplified type. The 1932 and 1969 layouts,
+rail position and sizes are approximations. February 2026 Indiana
+game photos show groups high on the dome but do not resolve each
+inscription. Full video playback and exact 2025–26 mounting order
+remain unverified. Player and conference panels are outside this
+group. User banner designs override it and simulated titles suppress
+duplicate years. No change to neutral college3 geometry or seat count.

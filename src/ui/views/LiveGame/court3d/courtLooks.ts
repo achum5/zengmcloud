@@ -1,3 +1,4 @@
+import { mackeyBanners } from "./mackeyBanners.ts";
 import { mackeyCrest } from "./mackeyMark.ts";
 import { ruppBanners } from "./ruppBanners.ts";
 import { ruppCrest } from "./ruppMark.ts";
@@ -1195,6 +1196,11 @@ export const makeCourtLooks = ({
 						}
 					: undefined,
 			);
+			if (bowlKey === "college3" && atMackey(home, schoolSid, season) &&
+				home?.region === "Purdue" && !host && !site && !practiceGym &&
+				!building?.own && !building?.bannerStyle) {
+				return paintBanners([...mackeyBanners(building?.titles ?? []), ...faces]);
+			}
 			if (bowlKey === "college1" && atRupp(home, schoolSid, season) &&
 				home?.region === "Kentucky" && !host && !site && !practiceGym &&
 				!building?.own && !building?.bannerStyle) {
