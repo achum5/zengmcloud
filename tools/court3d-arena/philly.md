@@ -44,3 +44,23 @@ existing sponsor rotation. Exact stats layout and placement of each mark
 during the broadcast are unresolved. In scoreboard.py the BOW model
 spans 56 ft, with a 9.6 ft inward curve and screens from 42 to 70.5 ft
 above the court. These are inherited Blender dimensions.
+
+## House banners
+
+The upward Wisconsin game photo above shows white 76ers cloth at the
+near edge and red lettering panels behind the board. The earlier
+[section 207 view](https://aviewfrommyseat.com/venue/Xfinity%2BMobile%2BArena/207/)
+shows the player number sequence. The [angled rafters photo](https://boards.sportslogos.net/topic/58350-arena-rafters-banners/page/58/)
+shows blue NBA championships between red conference groups. Use those
+older photos only for details unresolved in December's view. Cross-check
+the ten player numbers with the [NBA list](https://www.nba.com/team/1610612755/philadelphia-76ers)
+and titles with [team history](https://www.nba.com/sixers/history/76ers-team-history).
+The unnumbered broadcaster tribute and other tenants are omitted.
+The current order across the full width is uncertain. The lettering
+and 76 emblem are approximations for the cloth atlas.
+
+Use the two existing 108 ft runs at Blender x = −75 and −14 ft,
+both 103.5 ft up. The renderer spaces the cloth using the production
+rectangular mesh width. Keep each number flagged for the inner run.
+Append game honors separately and skip house artwork for custom styles,
+neutral sites and campus dates. No change to the shared NBA bake.

@@ -48,3 +48,29 @@ test("Philadelphia preserves provided scoreboard art", async () => {
 	const uploaded = {} as HTMLCanvasElement;
 	expect(phillyCrest(uploaded)).toBe(uploaded);
 });
+
+test("Philadelphia house honors fit separate Blender runs", async () => {
+	const { phillyBanners } = await import("./phillyBanners.ts");
+	const { hangBanners, parseBanners } = await import("./bannerData.ts");
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const read = (name: string) =>
+		Uint8Array.from(fs.readFileSync("public/img/arena/" + name)).buffer;
+	const a = parseBowl(read("bowl-philadelphia.bin")).anchors;
+	const rect = parseBanners(read("banners.bin")).shapes.find(s => s.shape === "rect")!;
+	const faces = phillyBanners();
+	expect(faces.filter(f => f.number)).toHaveLength(10);
+	expect(faces.filter(f => !f.number)).toHaveLength(8);
+	const row = { y: 25, z: a.bannersEndZ, dx: 0, dy: -1, yaw: -Math.PI / 2, length: a.bannersLong };
+	const hung = hangBanners(faces.map(f => ({
+		number: !!f.number, w: rect.w * f.scale, variants: rect.variants,
+	})), [
+		{ ...row, x: a.bannersEnd, titles: true },
+		{ ...row, x: a.bannersNext },
+	]);
+	expect(new Set(hung.map(h => [h.x, h.y].join(","))).size).toBe(18);
+	for (const [i, h] of hung.entries()) {
+		expect(h.x).toBe(faces[i]!.number ? -14 : -75);
+		expect(h.z).toBe(103.5);
+		expect(Math.abs(h.y - 25) + rect.w * h.scale / 2).toBeLessThanOrEqual(54.001);
+	}
+});

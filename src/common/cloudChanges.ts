@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2547,
+		date: "2026-12-31",
+		text: "3D: players push off harder when they take off from a standstill, with the back foot well behind them like real players. Runners now take real steps where they used to float over the floor for a moment, and their legs swing past each other instead of through each other.",
+	},
+	{
 		n: 2546,
 		date: "2026-12-31",
 		text: "3D games are up about half a second sooner again on newer iPhones. The jerseys' names and numbers, the building, its crowd and its scoreboard are all put in place while your game is still being built, not in the black before the arena. And on any phone, a game whose opening you skip no longer sometimes waits a whole extra second.",

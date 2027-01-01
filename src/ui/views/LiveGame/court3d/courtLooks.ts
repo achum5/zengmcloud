@@ -1,3 +1,4 @@
+import { phillyBanners } from "./phillyBanners.ts";
 import { phillyCrest } from "./phillyMark.ts";
 import { gardenBoardCrest, gardenBoardFor } from "./gardenBoard.ts";
 import { gardenBanners } from "./gardenBanners.ts";
@@ -1187,6 +1188,11 @@ export const makeCourtLooks = ({
 						}
 					: undefined,
 			);
+			if (of.arena?.phillyHome && season === 2027 && bowlKey === "philadelphia" &&
+				home?.region === "Villanova" && home.abbrev === "MLN" && schoolSid !== undefined &&
+				!host && !site && !of.arena.own && !of.arena.bannerStyle) {
+				return paintBanners([...phillyBanners(), ...faces]);
+			}
 			const flag = bowlKey === "barn" && season === 2026 &&
 				schoolSid !== undefined && !building?.own && !building?.site &&
 				!of.arena?.bannerStyle;

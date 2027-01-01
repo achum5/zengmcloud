@@ -1763,6 +1763,8 @@ const LEGS = [
 	[9, 11, 13, 15],
 	[8, 10, 12, 14],
 ] as const;
+// (Where in those his toes are.)
+const TOES_OF = 2;
 // HIS SHOE IS LONGER THAN THE FOOT THE NETWORK KNOWS, and his ankle lower in it: hung
 // down in the swing by as much, its toes were two inches further down than he had them,
 // and as he left the floor they skimmed along it for a tenth of a second (real men's are
@@ -2020,18 +2022,22 @@ export const selfAt = (
 		if (!from && !to) {
 			continue;
 		}
-		const long = from && to ? 1 : 1 - STAYS;
-		const v = Math.max(0, Math.min(1, (u - (from ? 1 - long : 0)) / long));
-		const at = v * v * (3 - 2 * v);
 		// (Before it and after it down as well: his heel on its way up, see feetHeld.)
 		const was = i > 0 && !!st.down[(i - 1) * 2 + s];
 		const then = i + 2 < st.n && !!st.down[(i + 2) * 2 + s];
-		const out = v * (1 - v) * (1 - v) * long;
-		const into = -v * v * (1 - v) * long;
 		const leg = LEGS[s]!;
 		const knee = leg[0] * 3;
 		// (His foot's points: his ankle's first, half of what it moves his knee's.)
 		for (let k = 1; k < leg.length; k++) {
+			// (Leaving it, only his toes stay that long: his heel, and his ankle over it, are
+			// on their way up by then. Held as well, they had what was left of the frame to get
+			// there in, his leg out straight behind him before it and bent again after.)
+			const stays = (from && to) || (from && k !== TOES_OF) ? 0 : STAYS;
+			const long = 1 - stays;
+			const v = Math.max(0, Math.min(1, (u - (from ? stays : 0)) / long));
+			const at = v * v * (3 - 2 * v);
+			const out = v * (1 - v) * (1 - v) * long;
+			const into = -v * v * (1 - v) * long;
 			for (let q = leg[k]! * 3, c = 0; c < 3; c++, q++) {
 				const goes = st.X[d + q]! - st.X[b + q]!;
 				const came = st.X[b + q]! - st.X[a + q]!;
