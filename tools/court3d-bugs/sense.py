@@ -9,7 +9,7 @@ from scan import _runs, det, flag, live_min
 
 BAD = dict(
     layup_passed_up=3, man_left_alone=3, runs_in_circles=2, crowd_round_nobody=2, under_own_rim=2, sprints_in_a_set=1, back_and_forth=2, far_heave=2,
-    nobody_back=2, three_on_the_ball=2, stands_out_of_it=2, holds_it=2,
+    nobody_back=2, three_on_the_ball=2, stands_out_of_it=2, holds_it=2, ball_sky_high=2,
 )
 
 
@@ -218,6 +218,20 @@ def _(G):
             if y - x >= 40:
                 fl.append(flag(G, a + x, (s,), f"{(y - x) / 10:.1f} s"))
                 break
+    return fl, live_min(G)
+
+
+
+
+@det("ball_sky_high", "live10", "Ball goes up into the lights",
+     "The ball over 19 ft up, off a shot or the rim.")
+def _(G):
+    fl = []
+    last = -99
+    for a, b in _runs(G["ball"][:, 2] > 19):
+        if a - last > 10 and b - a >= 2 and G["L"][max(0, a - 10) : b].any():
+            fl.append(flag(G, a, (), f"{G['ball'][a:b, 2].max():.0f} ft"))
+        last = b
     return fl, live_min(G)
 
 
