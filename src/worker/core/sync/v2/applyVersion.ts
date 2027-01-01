@@ -1063,6 +1063,48 @@ export const applyVersionedChangeset = async (
 	return outcome;
 };
 
+// THIS DEVICE'S OWN WAITING CHANGES LAID ON A LEAGUE THAT DOESN'T HAVE THEM: a
+// checkpoint just restored, or the league as the app finds it when an earlier
+// start of it closed before saving them. Each lands here as it lands on everybody
+// else (an edit's own fields, on the record as it is), under what this device
+// has queued to the same records since.
+//
+// (They used to be written back whole. The record as it was when the change was
+// made took every newer field of it back out, on this device only: a GM who
+// reopened the game and placed a bet while a sim held his earlier budget change
+// back lost the bet from his own league, and his next edit went up without it.)
+export const layWaiting = async (
+	entry: PendingEntry,
+	since?: PendingRebase,
+): Promise<void> => {
+	// Queued before this device updated, they can be in the old shape too
+	const changes = await upgradeLegacyChanges(entry.changeset.changes);
+	const patches = new Map<string, PatchSet[]>();
+	for (const change of changes) {
+		if (change.type === "put" && change.patch) {
+			patches.set(recordKey(change.store, change.id), change.patch);
+		}
+	}
+	changeTracker.beginApply();
+	let laid;
+	try {
+		laid = await resolveWrites(
+			changes,
+			false,
+			ownChangesOf(since),
+			patches,
+			new Set(),
+			localRecord,
+		);
+	} finally {
+		changeTracker.endApply();
+	}
+	await reapplyOwnChangesLocally(laid.writes);
+	for (const waiting of laid.rewritten) {
+		await since!.save(waiting);
+	}
+};
+
 // Put this device's OWN not-yet-published changes back after a checkpoint
 // restore.
 //

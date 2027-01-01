@@ -48,10 +48,12 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	memorialColiseum90: [0.14, 0.05],
 	// (Off a still of the 1995 playoffs.)
 	marketSquare: [0.15, 0.045],
+	mcnichols: [0.15, 0.05],
 	summit: [0.15, 0.05],
 	// (As the Summit's: its stills are of the floor.)
 	mecca: [0.14, 0.05],
 	richfield: [0.13, 0.045],
+	capitalCentre: [0.13, 0.045],
 	phoenixColiseum: [0.14, 0.05],
 	sunsColiseum: [0.14, 0.05],
 	omni: [0.14, 0.05],
@@ -185,6 +187,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	carver: [0.034, 0.08],
 	// (College: Matthew Knight Arena, 268 pictures of 9 home games, 2025 to 2026.)
 	knight: [0.032, 0.055],
+	// (College: Hinkle Fieldhouse, 34 pictures of 11 home games, 2025 to 2026.)
+	hinkle: [0.048, 0.058],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -386,9 +390,11 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	memorialColiseum: [0.1, 1.02],
 	memorialColiseum90: [0.1, 1.02],
 	marketSquare: [0.1, 1.02],
+	mcnichols: [0.1, 1.02],
 	summit: [0.1, 1.02],
 	mecca: [0.1, 1.02],
 	richfield: [0.1, 1.02],
+	capitalCentre: [0.1, 1.02],
 	phoenixColiseum: [0.1, 1.02],
 	sunsColiseum: [0.1, 1.02],
 	omni: [0.1, 1.02],
@@ -466,6 +472,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	schott: [0.05, 1.03],
 	carver: [0.05, 1.05],
 	knight: [0.05, 1.05],
+	hinkle: [0.05, 0.91],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

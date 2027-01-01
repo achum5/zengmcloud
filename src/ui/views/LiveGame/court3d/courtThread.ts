@@ -3,6 +3,7 @@ import { uncarried } from "./carry.ts";
 import { makeCourt } from "./court.ts";
 import { makeScreen } from "./far/aheadOfScreen.ts";
 import { type FarCard, makeFarCard, WORDS_GIVEN } from "./far/farCard.ts";
+import { type CourtCard, courtCardComing } from "./courtReady.ts";
 import { loadFilm } from "./film/load.ts";
 import { filmHere } from "./film/setting.ts";
 import type { FromScreen, ToScreen } from "./far/screenWire.ts";
@@ -33,6 +34,8 @@ import type { CourtSays, End, PageSays } from "./wall.ts";
 // worker has no localStorage of its own: those the page had as the court
 // was made, the court's own kept written back) - both set before anything
 // of the court is loaded here (see src/court).
+
+export { buildingReady, getCourtReady } from "./courtReady.ts";
 
 // THE COURT HERE, made as the page said (`make`): hears the page from now
 // on, and says what it says a frame's worth at a time. (`post`: to the page.)
@@ -114,7 +117,10 @@ export const serveCourt = (
 	// it is seen - see far/aheadOfScreen.ts.)
 	let framed: CourtSays[] | undefined;
 	let far: FarCard | undefined;
-	const screen = makeScreen();
+	// (Its card up already: see courtReady.ts.)
+	const ready = courtCardComing();
+	const frames = (make.frames ?? ready?.frames)!;
+	const screen = ready?.screen ?? makeScreen();
 	const court: End<CourtSays, PageSays> = {
 		say: (m) => {
 			if (m.k === "sound") {
@@ -156,6 +162,48 @@ export const serveCourt = (
 	const hearParts = partsHearer((tl) => {
 		hears?.({ k: "staged", tl });
 	});
+	// Its frames worked out ahead of the screen, on that card.
+	const drawsAhead = ({ canvas, card }: CourtCard, place: string) => {
+		far = card;
+		framed = [];
+		stopLooks = made.looks.start();
+		stopGame = made.game.start();
+		stopFrames = made.frames({
+			canvas: { current: new OffscreenCanvas(1, 1) },
+			gpuCanvas: { current: canvas },
+			place: { current: place },
+			cardOnly: true,
+			ahead: {
+				screen,
+				send: (at, gap) => {
+					const says = framed ?? [];
+					framed = [];
+					if (at === undefined || gap === undefined) {
+						if (says.length > 0) {
+							frames.postMessage({
+								t: "says",
+								says,
+							} satisfies ToScreen);
+						}
+						return;
+					}
+					const f = {
+						...card.take(),
+						at: at - fromPage,
+						gap,
+						asks: screen.beat.asking !== undefined,
+					};
+					const over: Handed[] = WORDS_GIVEN ? [f.words] : [];
+					for (const x of f.big) {
+						if (ArrayBuffer.isView(x)) {
+							over.push(x.buffer as ArrayBuffer);
+						}
+					}
+					frames.postMessage({ t: "frame", f, says } satisfies ToScreen, over);
+				},
+			},
+		});
+	};
 	// (Told to stop both ways - the page's line and the worker's own: once.)
 	let stopped = false;
 	const hear = (m: ToThread) => {
@@ -187,49 +235,19 @@ export const serveCourt = (
 				hearParts(m);
 				return;
 			case "ahead": {
-				const { canvas, card } = makeFarCard(m.card, () => screen.ready);
-				far = card;
-				framed = [];
-				stopLooks = made.looks.start();
-				stopGame = made.game.start();
-				stopFrames = made.frames({
-					canvas: { current: new OffscreenCanvas(1, 1) },
-					gpuCanvas: { current: canvas },
-					place: { current: m.place },
-					cardOnly: true,
-					ahead: {
-						screen,
-						send: (at, gap) => {
-							const says = framed ?? [];
-							framed = [];
-							if (at === undefined || gap === undefined) {
-								if (says.length > 0) {
-									make.frames.postMessage({
-										t: "says",
-										says,
-									} satisfies ToScreen);
-								}
-								return;
-							}
-							const f = {
-								...card.take(),
-								at: at - fromPage,
-								gap,
-								asks: screen.beat.asking !== undefined,
-							};
-							const over: Handed[] = WORDS_GIVEN ? [f.words] : [];
-							for (const x of f.big) {
-								if (ArrayBuffer.isView(x)) {
-									over.push(x.buffer as ArrayBuffer);
-								}
-							}
-							make.frames.postMessage(
-								{ t: "frame", f, says } satisfies ToScreen,
-								over,
-							);
-						},
-					},
-				});
+				const { place } = m;
+				if (m.card) {
+					drawsAhead(
+						makeFarCard(m.card, () => screen.ready),
+						place,
+					);
+				} else {
+					ready?.take((card) => {
+						if (!stopped) {
+							drawsAhead(card, place);
+						}
+					});
+				}
 				return;
 			}
 			case "beside":
@@ -308,7 +326,7 @@ export const serveCourt = (
 				svgBy(undefined);
 				headsLineBy(undefined);
 				make.line.close();
-				make.frames.close();
+				frames.close();
 				post({ t: "stopped" });
 				return;
 			case "probe":
@@ -322,15 +340,17 @@ export const serveCourt = (
 		hear(e.data);
 	};
 	// (And from whoever shows its frames: of each frame, and of the card.)
-	make.frames.onmessage = (e: MessageEvent<FromScreen>) => {
+	frames.onmessage = (e: MessageEvent<FromScreen>) => {
 		const m = e.data;
 		if (stopped) {
 			return;
 		}
 		if (m.t === "screen") {
 			screen.hear(m.m, fromPage);
+		} else if (m.t === "card" && far) {
+			far.hear(m.m);
 		} else {
-			far?.hear(m.m);
+			ready?.hear(m);
 		}
 	};
 	return (m) => {

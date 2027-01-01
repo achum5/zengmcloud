@@ -737,6 +737,112 @@ export const goesRound = (
 	}
 };
 
+// AN ARM GOES ROUND HIM, not through him. Men with markers on them never have a forearm
+// nearer the middle of themselves than ROUND_HIM (feet, from the line between his hips and
+// his neck): on its way from behind him to ahead, or with one real man's arms giving over
+// to the next's, his went straight through. That near, it is out where it is already, and
+// the more on its own side the nearer it was to right through the middle. His arm as long
+// as it is, and his fingers with it.
+const ROUND_HIM = 0.4;
+const TRUNK = new Float64Array(6);
+const FROM_HIM = new Float64Array(7);
+// (Where his forearm - its elbow at e, its wrist at w - and TRUNK, its foot and the way up
+// it, are nearest: how far apart; and the point of that on the trunk, the way off it, how
+// far down the forearm.)
+const nearHim = (X: Float64Array, e: number, w: number): number => {
+	const u = TRUNK;
+	let [dd, du, dr, ur, uu] = [0, 0, 0, 0, 0];
+	for (let c = 0; c < 3; c++) {
+		const d = X[w + c]! - X[e + c]!;
+		const r = X[e + c]! - u[c]!;
+		const v = u[3 + c]!;
+		dd += d * d;
+		du += d * v;
+		dr += d * r;
+		ur += v * r;
+		uu += v * v;
+	}
+	const den = dd * uu - du * du;
+	const first =
+		den > 1e-9 ? Math.max(0, Math.min(1, (du * ur - dr * uu) / den)) : 0;
+	const h = Math.max(0, Math.min(1, (du * first + ur) / Math.max(1e-6, uu)));
+	const b = Math.max(0, Math.min(1, (du * h - dr) / Math.max(1e-9, dd)));
+	let near = 0;
+	for (let c = 0; c < 3; c++) {
+		const at = u[c]! + u[3 + c]! * h;
+		const off = X[e + c]! + (X[w + c]! - X[e + c]!) * b - at;
+		FROM_HIM[c] = at;
+		FROM_HIM[3 + c] = off;
+		near += off * off;
+	}
+	FROM_HIM[6] = b;
+	return Math.sqrt(near);
+};
+const apart = (X: Float64Array, p: number, q: number): number =>
+	Math.sqrt(
+		(X[p]! - X[q]!) ** 2 +
+			(X[p + 1]! - X[q + 1]!) ** 2 +
+			(X[p + 2]! - X[q + 2]!) ** 2,
+	);
+// (The point at p as far from the one at q as it is to be, the way it is.)
+const setApart = (X: Float64Array, p: number, q: number, l: number): void => {
+	const k = l / Math.max(1e-6, apart(X, p, q));
+	for (let c = 0; c < 3; c++) {
+		X[p + c] = X[q + c]! + (X[p + c]! - X[q + c]!) * k;
+	}
+};
+export const armsRound = (
+	X: Float64Array,
+	past: number,
+	last: number,
+): void => {
+	const u = TRUNK;
+	const from = FROM_HIM;
+	for (let t = past; t < last; t++) {
+		const f = t * N3;
+		for (let c = 0; c < 3; c++) {
+			u[c] = (X[f + 18 + c]! + X[f + 21 + c]!) / 2;
+			u[3 + c] = X[f + 48 + c]! - u[c]!;
+		}
+		for (let s = 0; s < 2; s++) {
+			const [a, o] = [f + s * 3, f + (1 - s) * 3];
+			const [e, w, g] = [a + 6, a + 12, a + 54];
+			for (let go = 0; go < 4; go++) {
+				const near = nearHim(X, e, w);
+				if (near >= ROUND_HIM - 1e-3) {
+					break;
+				}
+				// (Out to his own side, square to his trunk.)
+				const side = [0, 1, 2].map((c) => X[a + c]! - X[o + c]!);
+				const uu = Math.max(1e-6, u[3]! ** 2 + u[4]! ** 2 + u[5]! ** 2);
+				const on =
+					(side[0]! * u[3]! + side[1]! * u[4]! + side[2]! * u[5]!) / uu;
+				const flat = side.map((x, c) => x - u[3 + c]! * on);
+				const wide = Math.max(1e-3, Math.hypot(...flat));
+				const own = 1 - near / ROUND_HIM;
+				const way = flat.map(
+					(x, c) => from[3 + c]! / ROUND_HIM + (x / wide) * own,
+				);
+				const much = ROUND_HIM / Math.max(1e-3, Math.hypot(...way));
+				const b = from[6]!;
+				const share = b * b + (1 - b) * (1 - b);
+				const [upper, fore] = [apart(X, e, a), apart(X, w, e)];
+				const was = [X[w]!, X[w + 1]!, X[w + 2]!];
+				for (let c = 0; c < 3; c++) {
+					const by = (way[c]! * much - from[3 + c]!) / share;
+					X[e + c] = X[e + c]! + by * (1 - b);
+					X[w + c] = X[w + c]! + by * b;
+				}
+				setApart(X, e, a, upper);
+				setApart(X, w, e, fore);
+				for (let c = 0; c < 3; c++) {
+					X[g + c] = X[g + c]! + X[w + c]! - was[c]!;
+				}
+			}
+		}
+	}
+};
+
 // HIS FEET STAY WHERE THEY COME DOWN. The network says when each is down, and
 // has it stand still but for an inch or so: held where it stands, his leg bent
 // to it - his hips a little lower where it wouldn't reach - and let go over so

@@ -19745,7 +19745,9 @@ const legWithin = (
 	return l.tip
 		? footLaid(
 				b,
-				ankleWithin(b, offSole(b, l, floor), floor, step),
+				// (Bent only as far as an ankle goes, his toes may be in through
+				// the floor again: the floor has the last of it.)
+				offSole(b, ankleWithin(b, offSole(b, l, floor), floor, step), floor),
 				floor,
 				step,
 			)

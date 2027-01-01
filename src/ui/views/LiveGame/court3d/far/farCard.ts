@@ -1,5 +1,5 @@
 import type { PicCanvas } from "../canvases.ts";
-import { pen2d, workCanvas } from "../canvases.ts";
+import { allReadBack, pen2d, workCanvas } from "../canvases.ts";
 import { gl2Of } from "../glOf.ts";
 import { logFailed } from "../runLog.ts";
 import {
@@ -130,6 +130,7 @@ export const makeFarCard = (
 	// (Whether there is time to see how far a list has moved on: see follow.ts.)
 	follows?: () => boolean,
 ): { canvas: PicCanvas; card: FarCard } => {
+	allReadBack();
 	// ---- what is written -------------------------------------------------
 	let I = new Int32Array(ROOM);
 	let F = new Float32Array(I.buffer);
