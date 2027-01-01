@@ -2272,6 +2272,13 @@ export const stageFirst = async (
 	whole = false,
 	// (Which of its parts are to be seen, if not all: see Wants.)
 	seen?: readonly boolean[],
+	// ITS PICTURE BEGUN MEANWHILE: told it is there as soon as those parts are
+	// in, their men's strides a moment behind them (a second of an iPhone's, of
+	// the three and more its first part took: every log of 2026-12-25 to 29).
+	// The court has a second of its own to do by then that asks nothing of the
+	// game - its men made - and waits for the game so far with that done, which
+	// no part is of till its strides are in, as ever (see STRIDES AHEAD).
+	stridesAfter = false,
 ): Promise<"saved" | "staged" | undefined> => {
 	const full = fullOf(input);
 	const key = keyOf(full);
@@ -2309,6 +2316,7 @@ export const stageFirst = async (
 			input,
 			whole,
 			seen,
+			stridesAfter,
 		);
 	} finally {
 		buildingFirst -= 1;
@@ -2346,6 +2354,7 @@ const builtFirst = async (
 	input: CourtInput,
 	whole: boolean,
 	seen: readonly boolean[] | undefined,
+	stridesAfter: boolean,
 ): Promise<"staged" | undefined> => {
 	let far = 0;
 	const inSoFar = (n: number) => {
@@ -2360,6 +2369,14 @@ const builtFirst = async (
 		signal.addEventListener("abort", () => resolve(undefined), {
 			once: true,
 		});
+	});
+	// (Each of them in, as its builder has staged it.)
+	const wanted = partsOf(full.events).filter(
+		(part) => part.from >= from && part.to < to,
+	);
+	let allIn!: (is: "in") => void;
+	const inHere = new Promise<"in">((resolve) => {
+		allIn = resolve;
 	});
 	try {
 		const first = await Promise.race([
@@ -2376,6 +2393,12 @@ const builtFirst = async (
 							THROUGH_SHARE *
 								linesOf(through.filter((part) => !parts.includes(part))),
 					);
+					if (
+						stridesAfter &&
+						wanted.every(({ from }) => parts.some((p) => p.from === from))
+					) {
+						allIn("in");
+					}
 				},
 				signal,
 				wants: () => ({
@@ -2386,9 +2409,13 @@ const builtFirst = async (
 				}),
 			}),
 			letGo,
+			inHere,
 		]);
 		if (!first) {
 			return undefined;
+		}
+		if (first === "in") {
+			return signal.aborted || kept?.key !== key ? undefined : "staged";
 		}
 		inSoFar((first.upTo ?? full.events.length) - from);
 	} catch {

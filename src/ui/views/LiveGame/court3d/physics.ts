@@ -982,6 +982,18 @@ export const shotTurns = (play: ShotPlay) => {
 	const turns = turnsOf(play.ws, play.spinChanges, impactTurns);
 	return impactTurns.length ? { turns, impactTurns } : { turns };
 };
+// A play at the rim as the ball has it, from `t0` on: where it goes, where it is
+// as it hits the iron or the glass between two of those points, and how it turns
+// (one play's, all of it - never one's points with another's hits).
+export const ballInPlay = (play: ShotPlay, t0: number) => ({
+	kind: "path" as const,
+	t0,
+	t1: t0 + (play.pts.length / 3 - 1) * SAMPLE_MS,
+	pts: play.pts,
+	impacts: play.impacts,
+	...shotTurns(play),
+	w1: play.end.w,
+});
 
 export const turnsOf = (
 	ws: number[],
