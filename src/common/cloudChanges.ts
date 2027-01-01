@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2527,
+		n: 2531,
 		date: "2026-12-31",
 		text: "The Hornets' first home is in 3D: the Charlotte Coliseum on Tyvola Road, where they played from 1988 to 2002, with its 23,000 teal seats all the way round, the white cloth roof over the steel, the eight-sided scoreboard and the signs of the time. The Bobcats' first season, 2004-05, is played there too.",
+	},
+	{
+		n: 2530,
+		date: "2026-12-31",
+		text: "3D games on phones run smoother right after the tip-off. The picture could stop for a second or two there, because every layup and dunk a player makes in that whole part of the game was worked out in one go the first time he moved; now each one is worked out when it is coming up. Everyone moves the same as before, and results don't change.",
+	},
+	{
+		n: 2529,
+		date: "2026-12-31",
+		text: "3D games on iPhones are up about a second sooner again. A mix-up between two of tonight's updates had the picture thrown away and started over while your game was being built. A single highlight's picture gets ready while its play is built now too.",
+	},
+	{
+		n: 2528,
+		date: "2026-12-31",
+		text: "In online leagues, closing or reloading the game in the middle of simming a week, a month or a playoff round no longer leaves the league unable to sim. It said the league had already played past that day, to everybody, for good.",
+	},
+	{
+		n: 2527,
+		date: "2026-12-31",
+		text: "In online leagues, the note that a change goes up as soon as the sim finishes is a plain one now and goes away by itself. It was red and stayed until you closed it, as if something had gone wrong.",
 	},
 	{
 		n: 2526,

@@ -448,7 +448,7 @@ describe("the day's open claims", () => {
 		assert.deepEqual(d.gids, [408]);
 		assert.isFalse("grant" in claim(d, "simmer", [407]));
 		assert.isTrue("grant" in claim(d, "simmer", [408]));
-		// The day is still the newest there has been.
+		// The day before is done all the same.
 		assert.deepInclude(claim(d, "simmer", [300], { day: 31 }), {
 			reason: "day-already-run",
 		});
@@ -514,5 +514,160 @@ describe("the day's open claims", () => {
 	test("a claim stamped by a clock hours ahead isn't held till then", () => {
 		const d = granted(undefined, "ben", [407], { now: NOW + 1e8 });
 		assert.isFalse("grant" in claim(d, "dom", [407]));
+	});
+});
+
+// A week, a month, a round simmed in one go: every day of it is claimed before
+// any of it is in the room.
+describe("a sim of several days", () => {
+	type Over = {
+		now?: number;
+		day?: number;
+		goneRuns?: string[];
+		heard?: Record<string, number>;
+		hasResult?: boolean;
+		renewal?: boolean;
+	};
+	const claim = (
+		existing: SimDayClaimDoc | undefined,
+		who: string,
+		day: number,
+		gids: number[],
+		over: Over = {},
+	) => {
+		const result = claimSimDaySlice(existing, {
+			...ask(day, gids, over),
+			...over,
+			id: `${who}:${day}`,
+			holderId: who.split("/")[0]!,
+			holderRun: who,
+		});
+		return "doc" in result ? result.doc : result.refused;
+	};
+	const granted = (...args: Parameters<typeof claim>): SimDayClaimDoc => {
+		const result = claim(...args);
+		assert.notProperty(result, "grant");
+		return result as SimDayClaimDoc;
+	};
+	const reason = (...args: Parameters<typeof claim>) => {
+		const result = claim(...args);
+		return "grant" in result ? result.reason : "granted";
+	};
+	const done = (d: SimDayClaimDoc, who: string, day: number, gids: number[]) =>
+		completeSimDayGames(d, {
+			stageKey: "sim:2000",
+			day,
+			gids,
+			holderId: who.split("/")[0]!,
+			holderRun: who,
+			oldLeaseMs: LEASE,
+		})!;
+	// Day 31 is in the room, and ann sims from day 32 on.
+	const week = () => {
+		let d = done(
+			granted(undefined, "ann/1", 31, [310, 311]),
+			"ann/1",
+			31,
+			[310, 311],
+		);
+		for (const day of [32, 33, 34]) {
+			d = granted(d, "ann/1", day, [day * 10]);
+		}
+		return d;
+	};
+
+	test("REGRESSION: one that came to nothing doesn't end the league", () => {
+		const d = week();
+		// While it may go on, its days are its.
+		assert.strictEqual(reason(d, "ben/1", 32, [320]), "lease-held");
+		assert.strictEqual(reason(d, "ann/2", 32, [320]), "lease-held");
+		// Its page was closed: gone for the device itself at once, and for the
+		// others once it has been quiet.
+		const back = granted(d, "ann/2", 32, [320], { goneRuns: ["ann/1"] });
+		assert.deepInclude(back, { day: 32, maxDay: 32, gids: [320] });
+		assert.deepEqual(
+			back.slices!.map(({ id }) => id),
+			["ann/2:32"],
+		);
+		assert.strictEqual(
+			reason(d, "ben/1", 32, [320], {
+				now: NOW + 80_000,
+				heard: { "ann/1": NOW },
+			}),
+			"granted",
+		);
+		assert.strictEqual(
+			reason(d, "ben/1", 32, [320], { now: NOW + LEASE }),
+			"granted",
+		);
+		// The same run, its sim having failed.
+		assert.strictEqual(reason(d, "ann/1", 32, [320]), "granted");
+		// And it goes on from there as ever.
+		const on = done(back, "ann/2", 32, [320]);
+		assert.strictEqual(
+			reason(on, "ben/1", 32, [320], { now: NOW + 1e9 }),
+			"games-already-simmed",
+		);
+		assert.strictEqual(reason(on, "ben/1", 33, [330]), "granted");
+	});
+
+	test("what the room has stays done, however far the sim went", () => {
+		const late = { now: NOW + 1e9 };
+		const d = week();
+		assert.strictEqual(
+			reason(d, "ben/1", 31, [310], late),
+			"games-already-simmed",
+		);
+		assert.strictEqual(reason(d, "ben/1", 30, [300], late), "day-already-run");
+		// Gone back to, the day keeps its marks.
+		const back = granted(d, "ben/1", 31, [312], late);
+		assert.deepEqual(back.verifiedGids, [310, 311]);
+		assert.strictEqual(
+			reason(back, "ann/1", 31, [311], late),
+			"games-already-simmed",
+		);
+		// The whole of it arrived: its last day's mark says so.
+		const all = done(d, "ann/1", 34, [340]);
+		for (const day of [32, 33]) {
+			assert.strictEqual(
+				reason(all, "ben/1", day, [day * 10], late),
+				"day-already-run",
+			);
+		}
+	});
+
+	test("a game of an earlier day that arrives late counts", () => {
+		const late = { now: NOW + 1e9 };
+		const d = done(week(), "ben/1", 32, [321]);
+		assert.strictEqual(d.day, 34);
+		assert.strictEqual(
+			reason(d, "cat/1", 32, [321], late),
+			"games-already-simmed",
+		);
+		assert.strictEqual(reason(d, "cat/1", 31, [312], late), "day-already-run");
+		assert.strictEqual(reason(d, "cat/1", 32, [320], late), "granted");
+		// Nothing to note: later days are in the room, or it is the newest.
+		assert.isUndefined(done(done(d, "ann/1", 34, [340]), "ben/1", 33, [331]));
+		assert.isUndefined(done(d, "ben/1", 31, [312]));
+	});
+
+	test("only a sim about to begin goes back: a claim made anew and a result waiting don't", () => {
+		const late = { now: NOW + 1e9 };
+		for (const more of [{ renewal: true }, { hasResult: true }]) {
+			assert.strictEqual(
+				reason(week(), "ann/1", 32, [320], { ...late, ...more }),
+				"day-already-run",
+			);
+		}
+	});
+
+	test("an older build's document can't tell, and is believed for ten minutes", () => {
+		const d = doc({ day: 34, maxDay: 34, at: NOW });
+		const at = (now: number) => reason(d, "ben/1", 32, [320], { now });
+		assert.strictEqual(
+			at(NOW + SIM_DAY_UNPROVEN_GRACE_MS - 1),
+			"day-already-run",
+		);
+		assert.strictEqual(at(NOW + SIM_DAY_UNPROVEN_GRACE_MS), "granted");
 	});
 });
