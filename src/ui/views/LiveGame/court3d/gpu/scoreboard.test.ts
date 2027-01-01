@@ -74,6 +74,7 @@ const NAMES = new Set([
 	"badgeRound",
 	"sheen",
 	"glow",
+	"neon",
 	"rim",
 	// (Levien Gymnasium's: the old scoreboard on its wall.)
 	"digits",
@@ -385,6 +386,9 @@ const NAMES = new Set([
 	"omniMural",
 	"omniStripA",
 	"omniStripB",
+	"telFace",
+	"telScore",
+	"telRow",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how
@@ -517,6 +521,7 @@ describe("the boards over center court built in Blender", () => {
 		"convex",
 		"facet",
 		"hollow",
+		"cameo",
 		"sails",
 		"taper",
 		"billow",

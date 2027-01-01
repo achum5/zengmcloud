@@ -16,6 +16,51 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2526,
+		date: "2026-12-31",
+		text: "3D games on phones are up almost a second sooner again when you skip the opening. The picture now gets ready while the players' steps are still being worked out, instead of after.",
+	},
+	{
+		n: 2525,
+		date: "2026-12-31",
+		text: "In 3D, a missed shot bounces off the rim the way it should. On about one in four shots off the rim, the ball used to skip to the other side of the hoop for a split second as it touched the iron. Results don't change.",
+	},
+	{
+		n: 2524,
+		date: "2026-12-31",
+		text: "3D games are lighter still while you watch, phones above all. Each frame leaves about half as much throwaway memory behind, so the phone stops less to clear it, and finding what has moved since the last frame takes half the time. They look the same, and results don't change.",
+	},
+	{
+		n: 2523,
+		date: "2026-12-31",
+		text: "3D highlights start clean now. Right after the cut into a clip, some players used to slide across the floor, even off the court, before the play got going; now everyone is where he should be from the first moment. This goes for single highlights, player reels and recaps.",
+	},
+	{
+		n: 2522,
+		date: "2026-12-31",
+		text: "3D games come up sooner still on phones. The picture now gets ready while the opening's doors are still shutting, so the arena is up right as they are due to open. Skip the opening, and the game is up over a second sooner than before.",
+	},
+	{
+		n: 2521,
+		date: "2026-12-31",
+		text: "Butler's arena is in 3D: Hinkle Fieldhouse in Indianapolis as it is this season, with the ten steel arches and the pale ceiling between them, the tall windows at each end, the balconies over the baskets with their long lit boards, and the big scoreboard with the name on top, all at their real sizes. Other schools with arenas its size can play in one like it too.",
+	},
+	{
+		n: 2520,
+		date: "2026-12-31",
+		text: "After a play-in, the first games of the playoffs' first round always count in their series. In leagues with numbered days (no real calendar), closing the league right after the play-in could leave them out. A trade also always shows in a player's transactions, and new draft prospects' values are always saved.",
+	},
+	{
+		n: 2519,
+		date: "2026-12-31",
+		text: "In online leagues, when whoever is simming closes the game for good in the middle of a sim, everybody else can go on after about a minute. It used to take up to ten.",
+	},
+	{
+		n: 2518,
+		date: "2026-12-31",
+		text: "In 3D, the Bullets' home games from 1973 to 1997 are now played in the Capital Centre in Landover, built to its real size: the blue seats below and red ones above, the dipping roof, the Sky Suites, the row of signs behind the basket, and the Telscreen, the first arena scoreboard with a video screen.",
+	},
+	{
 		n: 2517,
 		date: "2026-12-31",
 		text: "Two more 3D glitches are gone. When a player had the ball poked away right after a rebound, it could shoot 15 feet across the floor in an instant; now it's knocked loose right where he has it. And players' toes no longer dip through the floor when they turn. Results don't change.",

@@ -1,3 +1,4 @@
+import type { Bowl } from "./bowlData.ts";
 import { MAIN_RIG, type Rig, type Shot } from "./camera.ts";
 import type { CourtPlayer } from "./director.ts";
 import { COURT_H, COURT_W, type Pt3, type Side } from "./geometry.ts";
@@ -189,6 +190,7 @@ export const showAim = (
 	t: number,
 	narrow: boolean,
 	m?: Moment,
+	bowl?: Bowl,
 ): LeadInAim => {
 	if (plan.leadIn && m) {
 		return leadInAim(
@@ -197,6 +199,7 @@ export const showAim = (
 			Math.max(0, t - plan.leadIn.from),
 			narrow,
 			m,
+			bowl,
 		);
 	}
 	const i = Math.floor(Math.max(0, t) / LOOK_MS);

@@ -15,7 +15,9 @@ import {
 } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
 import { bodyOf, poseAt, skeleton } from "../poses.ts";
-import { compile } from "../testGame.ts";
+import { compile, fakeGame } from "../testGame.ts";
+import { compileCourt } from "../director.ts";
+import { filterPlayerHighlights } from "../../../../util/filterPlayerHighlights.ts";
 import {
 	armsRound,
 	comesDown,
@@ -1438,6 +1440,58 @@ describe("a man moving by himself", () => {
 		setNet(stood());
 		try {
 			assert.isAbove(watch(), 200);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (A highlight begins on a cut, and a reel goes from one to the next.)
+	test("cut to, he is himself from there on: nothing of where he was before it", () => {
+		const { events, players } = fakeGame("hl1", 120);
+		const tl = compileCourt({
+			events: filterPlayerHighlights(events, 1),
+			players,
+			gid: 1,
+		});
+		assert.isAbove(tl.clips!.length, 1);
+		setNet(stood());
+		try {
+			let self = 0;
+			for (const c of tl.clips!) {
+				let was = new Map<number, { x: number; y: number }>();
+				let cut = true;
+				for (let t = c - 700; t < c + 1500; t += 1000 / 30) {
+					// (Over the cut he may be anywhere: a new picture.)
+					const first = was.size === 0 || (cut && t > c + 5);
+					if (first && t > c + 5) {
+						cut = false;
+						was = new Map();
+					}
+					const on = [...tl.tracks.keys()].filter((p) => shownAt(tl, p, t));
+					for (const bit of selvesAhead(tl, on, t, first)) {
+						bit();
+					}
+					inOnePicture(() => {
+						for (const pid of on) {
+							const st = evalPlayer(tl, pid, t);
+							const a = was.get(pid);
+							was.set(pid, { x: st.x, y: st.y });
+							if (!st.moved) {
+								continue;
+							}
+							self += 1;
+							if (a) {
+								assert.isBelow(
+									Math.hypot(st.x - a.x, st.y - a.y),
+									1.5,
+									`${pid}, ${Math.round(t - c)} ms from the cut`,
+								);
+							}
+						}
+					});
+				}
+			}
+			assert.isAbove(self, 200);
 		} finally {
 			setNet(undefined);
 		}

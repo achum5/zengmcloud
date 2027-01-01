@@ -185,7 +185,8 @@ export const chairsFor = (
 				return undefined;
 			}
 			let chair: number | undefined;
-			for (const e of list) {
+			for (let i = 0; i < list.length; i++) {
+				const e = list[i]!;
 				if (e.t > t) {
 					break;
 				}

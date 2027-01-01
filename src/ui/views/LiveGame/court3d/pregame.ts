@@ -28,7 +28,7 @@ import {
 	shotFlightMs,
 	type ShotKind,
 	touchHeard,
-	turnsOf,
+	ballInPlay,
 } from "./physics.ts";
 import { quickPass } from "./passHands.ts";
 import { JUMPER, releaseAt, type Body } from "./poses.ts";
@@ -276,16 +276,11 @@ class Part {
 		const pts = found.play.pts;
 		const t1 = t0 + (pts.length / 3 - 1) * SAMPLE_MS;
 		this.ball.push({
-			kind: "path",
-			t0,
-			t1,
-			pts,
+			...ballInPlay(found.play, t0),
 			v0: found.v,
 			roll0: (spin * found.handoff) / 1000,
 			spin,
 			way: Math.atan2(found.p.y - from.y, found.p.x - from.x),
-			turns: turnsOf(found.play.ws),
-			w1: found.play.end.w,
 		});
 		const play = found.play;
 		for (const h of play.touches) {

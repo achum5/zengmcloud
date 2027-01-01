@@ -24,13 +24,8 @@ import {
 	OWN,
 } from "./cardWire.ts";
 import { isFar } from "./farOf.ts";
-import {
-	keepWhole,
-	makeFollowed,
-	mostWords,
-	putMoved,
-	viewsOf,
-} from "./follow.ts";
+import { mostWords, viewsOf } from "./follow.ts";
+import { followedBy } from "./quickFollow.ts";
 import { attribsIn, type Block, blocksIn, wordsIn } from "./shaderWords.ts";
 
 // THE CARD, FROM A THREAD OF THE COURT'S OWN: a canvas and its card as far as
@@ -105,6 +100,19 @@ const WHAT_IS_BOUND: Record<number, number> = {
 // still be written in again: numbers.)
 const ROOM = 1 << 16;
 const ROOM_MOST = 1 << 18;
+// WHAT A FRAME'S WORDS GO OUT IN: in Safari kept, one for every so many (`BOX`),
+// and written over by the next frame that fits - sent as they are, for whoever
+// hears them to have a copy of. New memory for each frame, 100 to 300 KB of it,
+// goes into what Safari counts till it next stops this thread to clear up, handed
+// over or not - and it was that had most of the long stops, through all of the
+// thread's memory (tried alone in its engine on a computer: 12 of those in 1800
+// frames, 2 so; 2026-12-31). Chrome counts none of it, and has a list handed over
+// in less time than a copy takes: new ones there, each its hearer's own
+// (`WORDS_GIVEN`).
+export const WORDS_GIVEN = /Chrome\//.test(
+	globalThis.navigator?.userAgent ?? "",
+);
+const BOX = 1 << 14;
 
 export type FarCard = {
 	// What was asked since the last of these.
@@ -134,7 +142,7 @@ export const makeFarCard = (
 		B = new Uint8Array(I.buffer);
 		W = viewsOf(I.buffer);
 	};
-	const followed = makeFollowed(follows);
+	const { followed, keep, put } = followedBy(follows);
 	let n = 0;
 	let big: unknown[] = [];
 	const room = (words: number): number => {
@@ -172,9 +180,9 @@ export const makeFarCard = (
 			I[at + 2] = FOLLOWED - place * 2 - (begins ? 0 : 1);
 			if (begins) {
 				F.set(k === list.length ? list : list.subarray(0, k), at + 3);
-				keepWhole(kept, W, at + 3, k);
+				keep(kept, W, at + 3, k);
 			} else {
-				n = putMoved(kept, v as Float32Array, k, W, at + 3);
+				n = put(kept, v as Float32Array, k, W, at + 3);
 			}
 			return;
 		}
@@ -984,12 +992,28 @@ export const makeFarCard = (
 	Object.defineProperty(gl, "drawingBufferWidth", { get: () => width });
 	Object.defineProperty(gl, "drawingBufferHeight", { get: () => height });
 
+	const boxes = new Map<number, Int32Array<ArrayBuffer>>();
+	const boxed = (): ArrayBuffer => {
+		const size = Math.ceil(n / BOX);
+		let box = boxes.get(size);
+		if (!box) {
+			box = new Int32Array(size * BOX);
+			if (box.length <= ROOM_MOST) {
+				boxes.set(size, box);
+			}
+		}
+		box.set(I.subarray(0, n));
+		return box.buffer;
+	};
+
 	const card: FarCard = {
 		drawIds: here.drawIds,
 		any: () => n > 0,
 		take: () => {
 			const frame: CardTold = {
-				words: I.buffer.slice(0, n * 4) as ArrayBuffer,
+				words: WORDS_GIVEN
+					? (I.buffer.slice(0, n * 4) as ArrayBuffer)
+					: boxed(),
 				n,
 				big,
 			};

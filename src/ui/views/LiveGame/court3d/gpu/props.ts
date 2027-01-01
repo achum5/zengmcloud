@@ -1108,14 +1108,17 @@ const levelOf = (
 // (Whether what is in this box stands in that one: the middle of it does, no
 // piece and no lot part in and part out - see propsPieces.mjs.)
 type Box = ArrayLike<number>;
+const middleIn = (box: Box, of: Box): boolean => {
+	for (let k = 0; k < 3; k++) {
+		const mid = (of[k]! + of[k + 3]!) / 2;
+		if (!(mid > box[k]! && mid < box[k + 3]!)) {
+			return false;
+		}
+	}
+	return true;
+};
 const standsIn = (boxes: readonly Box[] | undefined, of: Box) =>
-	boxes !== undefined &&
-	boxes.some((box) =>
-		[0, 1, 2].every((k) => {
-			const mid = (of[k]! + of[k + 3]!) / 2;
-			return mid > box[k]! && mid < box[k + 3]!;
-		}),
-	);
+	boxes !== undefined && boxes.some((box) => middleIn(box, of));
 
 // (A foot across, this many px of the picture where it is a foot away.)
 export const pxOf = (m: Float32Array, viewH: number) =>

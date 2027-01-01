@@ -900,7 +900,7 @@ const bounceAt = (
 	if (over >= on && cut >= on) {
 		return off === b.off ? b : { ...b, off };
 	}
-	const has =
+	const takes =
 		cut < over
 			? cut
 			: over > floor
@@ -908,13 +908,25 @@ const bounceAt = (
 				: over > floor - NOT_DOWN_MS
 					? Math.min(on, over + TAKES_MS[1])
 					: off;
-	const kept = has < floor + NOT_DOWN_MS;
+	// (And thrown on, he has it in them by then - with no time for it to come up to
+	// them, he never put it down: it jumped up off the floor into the pass.)
+	const goes = letGoBy(ball, i, seg.pid);
+	const has = Math.min(takes, goes);
+	const kept = has < floor + (goes < takes ? TAKES_MS[0] : NOT_DOWN_MS);
 	return {
 		...b,
 		off: kept ? Math.min(off, cut) : off,
 		on: kept ? Math.min(off, cut) : has,
 		over: Math.min(over, cut),
 	};
+};
+// (When it goes from the man who has it in piece i to anything else.)
+const letGoBy = (ball: readonly BallSeg[], i: number, pid: number): number => {
+	let k = i;
+	while (ball[k]?.kind === "hold" && (ball[k] as { pid: number }).pid === pid) {
+		k++;
+	}
+	return ball[k]?.t0 ?? Infinity;
 };
 // (Straight into another move with it, back in his hand for that whatever this bounce
 // of it was at: when. Mostly it is on into that one as it comes up into his hand.)

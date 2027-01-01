@@ -332,8 +332,12 @@ const MEN_SLICE_MS = 40;
 // on top of everything else it sends the card - Alex's friend's iPhone 15,
 // 2026-12-10, the page closed by the phone there, short of memory.)
 const MEN_WAIT_MOST_MS = 6000;
-// (And on the game itself, on a thread of the court's own, from as it began.)
+// (And on the game itself, on a thread of the court's own, from as it began -
+// longer while the lead-in is over it, its doors not opened before the game is
+// in: a phone's comes a second behind its court - see stageCourt.ts ITS PICTURE
+// BEGUN MEANWHILE.)
 const GAME_COMES_MS = 700;
+const GAME_COMES_COVERED_MS = 6000;
 // A court up, with no frame drawn on it this long (ms): told the log, with
 // what holds it back - each time it has been this long again.
 const NO_FRAME_SAY_MS = 5000;
@@ -1078,8 +1082,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				on: Map<string, number>;
 		  }
 		| undefined = gpu ? { onTime: 0, on: new Map() } : undefined;
-	// (The lead-in before the arena still moving over them - see tick.)
-	const frontMoving = () => heard.controls.cover === "moving";
+	// (The lead-in before the arena still moving over them, and held up by them:
+	// the page shows them itself - see tick.)
+	const frontMoving = () => {
+		const { cover } = heard.controls;
+		return (
+			(cover === "moving" || cover === "shutting") && !f.ahead?.screen.apart
+		);
+	};
 	// (Their heads' pictures first meanwhile: see faces.ts.)
 	const headsLet = pictureHeldOnHeads(() => !!warming && !frontMoving());
 	// (The men made ahead in the page's spare moments, just after each
@@ -1502,6 +1512,20 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			: [];
 	const letterTurns = betweenFrames();
 	let lettersAt = -Infinity;
+	// (Both teams' starters', a man a turn, while the game itself is still on
+	// its way: theirs are wanted first whatever comes of it.)
+	let startersAsked = false;
+	const startersLettered = () => {
+		if (startersAsked) {
+			return;
+		}
+		startersAsked = true;
+		for (const pid of game.starters.flat()) {
+			if (lk.looks.has(pid)) {
+				letterTurns(letterOf(pid));
+			}
+		}
+	};
 	const lettersSoon = (tl: CourtTimeline, t: number) => {
 		const now = performance.now();
 		// (Not with the frames only just in time as it is.)
@@ -2167,7 +2191,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						!p.timeline &&
 						!p.preview &&
 						!p.authored &&
-						now - begunAt < GAME_COMES_MS));
+						now - begunAt <
+							(pc.cover ? GAME_COMES_COVERED_MS : GAME_COMES_MS)));
+			if (toCome) {
+				startersLettered();
+			}
 			if (moving || toCome || (menDue && !menWaited)) {
 				const going = menAhead(menIdle, menUntil.signal);
 				if (!menAsked) {
@@ -2620,7 +2648,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const view = replay
 			? undefined
 			: staging && p.authored
-				? p.authored.aim(s.t, pc.narrow, moment)
+				? p.authored.aim(s.t, pc.narrow, moment, lk.paint.bowl?.data)
 				: stageCam
 					? shotOf(stageCam.cam)
 					: (arenaView ?? closeView ?? introAim(tl, moment, pc.narrow));

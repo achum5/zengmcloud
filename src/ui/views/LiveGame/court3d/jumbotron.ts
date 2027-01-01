@@ -2485,6 +2485,25 @@ export const boardPicture = (
 					ctx.fillRect(0, 0, w, h);
 				},
 			};
+		case "neon": {
+			// A line of light in the home team's own color, as deep as a lamp's
+			// can be (round the foot of Hinkle Fieldhouse's: Butler's navy lit is
+			// a clear blue); the brighter one's where that is all but gray.
+			const rgb = rgbOf(home.main);
+			const least = Math.min(...rgb) * 0.7;
+			const most = Math.max(...rgb) - least;
+			const gray = Math.max(...rgb) - Math.min(...rgb) < 24;
+			const light = gray
+				? home.accent
+				: `rgb(${rgb.map((c) => Math.round(((c - least) / most) * 255)).join(",")})`;
+			return {
+				key: `neon|${light}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = light;
+					ctx.fillRect(0, 0, w, h);
+				},
+			};
+		}
 		case "sheen": {
 			// Bare metal in a light of the home team's color, washed from below and
 			// from above (the O's of Matthew Knight Arena's): its faces dim on the
