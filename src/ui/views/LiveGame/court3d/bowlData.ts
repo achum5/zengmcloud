@@ -740,6 +740,22 @@ const MCNICHOLS = {
 	ceiling: "#3c3b39",
 };
 const MCNICHOLS_FLOOR = { side: 8, end: 8, color: "#7f7d77" };
+const HEMISFAIR = {
+	trim: "#d8d3c6",
+	plaster: "#c9c7c0",
+	cream: "#8d8b86",
+	gold: "#39406a",
+	leather: "#4a3a52",
+	boxFront: "#8a2620",
+	brick: "#9c5a62",
+	tread: "#77746e",
+	riser: "#5b5854",
+	slab: "#7d7a73",
+	tunnelWall: "#3a3734",
+	steel: "#4a4845",
+	ceiling: "#a39d90",
+};
+const HEMISFAIR_FLOOR = { side: 8, end: 8, color: "#7f7d77" };
 const COMPAQ = { ...SUMMIT, concreteL: "#9a8d62" };
 const SUMMIT_FLOOR = { side: 6, end: 8, color: "#8a8983" };
 const MECCA = {
@@ -847,6 +863,9 @@ const bucksFrom = (from: number, to: number) => [
 const nuggetsFrom = (from: number, to: number) => [
 	{ abbrev: "DEN", region: "Denver", from, to },
 	{ abbrev: "DNN", region: "Denver", from, to },
+];
+const spursFrom = (from: number, to: number) => [
+	{ abbrev: "SAS", region: "San Antonio", from, to },
 ];
 const rocketsFrom = (from: number, to: number) => [
 	{ abbrev: "HOU", region: "Houston", from, to },
@@ -1920,6 +1939,37 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		colors: MIAMI_ARENA,
 		floor: MIAMI_ARENA_FLOOR,
 		board: "miamiCube",
+	},
+	// HemisFair Arena, San Antonio (1973 to the spring of 1993): under its first roof, two
+	// small scores over each side's last rows; with the roof raised and the upper level under it, in
+	// the summer of 1978; then the eight-sided board, and boards along both ends.
+	hemisfair: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: spursFrom(1974, 1978),
+		colors: HEMISFAIR,
+		floor: HEMISFAIR_FLOOR,
+		board: "hemisfairPair",
+	},
+	hemisfair79: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: spursFrom(1979, 1986),
+		colors: HEMISFAIR,
+		floor: HEMISFAIR_FLOOR,
+		board: "hemisfairLamps",
+	},
+	hemisfair87: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "hemisfair79",
+		homes: spursFrom(1987, 1993),
+		colors: HEMISFAIR,
+		floor: HEMISFAIR_FLOOR,
+		board: "hemisfairVideo",
 	},
 	// The Charlotte Coliseum on Tyvola Road (1988): the Hornets' to 2002, the Bobcats'
 	// first season's.

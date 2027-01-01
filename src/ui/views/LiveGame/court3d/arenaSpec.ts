@@ -679,6 +679,23 @@ const MCNICHOLS96 = {
 		seatFifth: "#6a0a26",
 	},
 } as const;
+// HemisFair Arena, San Antonio: dark red ones round the floor, dull blue ones behind
+// them, pale ones along the top; orange at the ends once it had its upper level.
+const HEMISFAIR = {
+	stands: {
+		seat: "#7c2226",
+		seatShell: "#7c2226",
+		seatDark: "#26282d",
+		seatThird: "#b5a983",
+		seatUpper: "#454f68",
+		seatFourth: "#94927a",
+		seatFifth: "#ff7c10",
+		trim: "#8a8371",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
 const COMPAQ = {
 	...SUMMIT,
 	stands: {
@@ -919,6 +936,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"PHX|Phoenix|sunsColiseum82": SUNS_COLISEUM,
 	"PHX|Phoenix|phoenixColiseum": SUNS_COLISEUM,
 	"MIA|Miami|miamiArena": MIAMI_ARENA,
+	"SAS|San Antonio|hemisfair": HEMISFAIR,
+	"SAS|San Antonio|hemisfair79": HEMISFAIR,
+	"SAS|San Antonio|hemisfair87": HEMISFAIR,
 	"CHA|Charlotte|charlotteColiseum": CHARLOTTE_COLISEUM,
 	"CHQ|Charlotte|charlotteColiseum": CHARLOTTE_COLISEUM,
 	"CHH|Charlotte|charlotteColiseum": CHARLOTTE_COLISEUM,

@@ -119,6 +119,9 @@ class ViewManager {
 	// Callers of refreshes that are waiting for a load that handles their updateEvents
 	refreshResolves: (() => void)[];
 
+	// The user is being asked if they want to leave this page for another one, and lose what isn't saved on it
+	private leaving: { action: Action; done: Promise<void> } | undefined;
+
 	// The last pages shown, for going back to one: see showPageLeft
 	private pagesLeft = createPagesLeft();
 
@@ -209,21 +212,64 @@ class ViewManager {
 
 		// raw is passed to the page through the navigation, so that needs a navigation even for the same URL
 		if (sameURL && !action.raw) {
-			// Return a promise because sometimes we want to wait for an update to process before continuing. For example, when simming multiple games, we want to update the UI between each day.
-			const { promise, resolve } = Promise.withResolvers<void>();
-			this.refreshResolves.push(resolve);
-			if (this.loadingNavigationId === undefined && !this.refreshing) {
-				void this.refresh();
-			}
-			await promise;
+			await this.updatePage();
 			return;
 		}
 
+		if (router.shouldBlock && !action.refresh) {
+			void this.updatePage();
+			await this.askToLeave(action);
+			return;
+		}
+
+		await this.navigate(action);
+	}
+
+	private async updatePage() {
+		// Return a promise because sometimes we want to wait for an update to process before continuing. For example, when simming multiple games, we want to update the UI between each day.
+		const { promise, resolve } = Promise.withResolvers<void>();
+		this.refreshResolves.push(resolve);
+		if (this.loadingNavigationId === undefined && !this.refreshing) {
+			void this.refresh();
+		}
+		await promise;
+	}
+
+	// The answer can take as long as the user likes, and until then it's still this page, so it's not a navigation yet: updates to this page would wait for it. If another page is asked for meanwhile, the question is the same, and only the last one counts.
+	private askToLeave(action: Action) {
+		if (this.leaving) {
+			this.leaving.action = action;
+			return this.leaving.done;
+		}
+
+		const leaving = { action, done: Promise.resolve() };
+		this.leaving = leaving;
+		leaving.done = (async () => {
+			let stay = true;
+			try {
+				stay = await router.shouldBlock!(false);
+			} finally {
+				this.leaving = undefined;
+			}
+			if (!stay) {
+				await this.navigate(leaving.action, true);
+			}
+		})();
+		return leaving.done;
+	}
+
+	isAskingToLeave() {
+		return this.leaving !== undefined;
+	}
+
+	private async navigate(action: Action, mayLeave = false) {
 		this.startNavigation();
 		const navigationId = this.navigationId;
 
+		const { pathname, search } = router.location;
+
 		try {
-			await router.navigate(action.url ?? currentURL, {
+			await router.navigate(action.url ?? pathname + search, {
 				state: {
 					noTrack: action.refresh || action.replace,
 					updateEvents: action.updateEvents,
@@ -231,6 +277,7 @@ class ViewManager {
 					...action.raw,
 				},
 				refresh: action.refresh,
+				mayLeave,
 
 				// Would like to make this `replace: replace || url === undefined,` so it doesn't add a history entry on refreshes, but then Safari errors "Attempt to use history.replaceState() more than 100 times per 30 seconds"
 				replace: action.replace,
