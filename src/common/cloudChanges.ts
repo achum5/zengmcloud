@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2552,
+		date: "2027-01-01",
+		text: "Players in 3D games now speed up the way real ones do: the back leg pushes until it is all but straight and the hips rise with it, where it used to leave the floor still bent. A player who turns with the ball in his hands now turns on his planted foot, where the foot used to stay behind and bend his knee the wrong way.",
+	},
+	{
 		n: 2551,
 		date: "2027-01-01",
 		text: "3D games now play whole possessions the way NBA teams do. All ten players move together from the moment a team has the ball until the shot, learned from 631 real NBA games: better spacing, fewer players bunched up in the same spot, and passes, cuts and help defense that go together. Results and box scores don't change, and games take a little less time to build.",
