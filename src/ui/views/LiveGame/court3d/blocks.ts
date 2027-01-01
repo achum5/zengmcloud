@@ -31,7 +31,7 @@ const RIM_UP = 10.3;
 const MET_MS: [number, number] = [5, 60];
 // HIS HAND ON IT: so far under his fingers, all the way up (ft). His middle from
 // the ball, the nearest and the farthest; and from the shooter's middle.
-const PALM = 0.3;
+export const PALM = 0.3;
 const ARM: [number, number] = [0.7, 1.6];
 const ARM_MOST = 1.9;
 const BODIES = 1.75;
@@ -39,13 +39,13 @@ const OTHERS = 1.7;
 // (His shoulder so much nearer it than his middle is, his arm and hand so long: the
 // farther off it is, the lower he reaches.)
 const SHOULDER = 0.45;
-const ARM_LONG = 0.355;
-const lowerBy = (off: number, long: number): number => {
+export const ARM_LONG = 0.355;
+export const lowerBy = (off: number, long: number): number => {
 	const h = Math.min(long * 0.95, Math.max(0, off - SHOULDER));
 	return long - Math.sqrt(long * long - h * h);
 };
 // How high he can go (ft: a poor and a great leaper), and the least it takes.
-const UP_MOST: [number, number] = [1.7, 1.2];
+export const UP_MOST: [number, number] = [1.7, 1.2];
 const UP_LEAST = 0.45;
 // (The top of it, before or after his hand is on it, ms.)
 const TOP: [number, number] = [-45, 55];
@@ -76,11 +76,47 @@ const HAND_ON = 30;
 const HAND_OFF = 170;
 
 const len = (x: number, y: number): number => Math.sqrt(x * x + y * y);
+// HIS RUN UP TO IT: at U by then (ms), going V - off the way he is on no sooner
+// than `from`, whichever of them asks the least of him.
+export type RunUp = { t0: number; way: Way; cost: number };
+// (Where he is and how he is going, so long before he goes up at `up`.)
+export type From = { ago: number; P: Pt; V: Pt };
+export const startsFor = (tr: Track, up: number, from: number): From[] => {
+	const out: From[] = [];
+	for (const ago of RUN_UPS) {
+		const t0 = up - ago;
+		if (t0 < from) {
+			break;
+		}
+		out.push({ ago, P: runSpotOf(tr, t0), V: goingAt(tr, t0) });
+	}
+	return out;
+};
+export const runsUpTo = (
+	starts: readonly From[],
+	U: Pt,
+	V: Pt,
+	up: number,
+): RunUp | undefined => {
+	let run: RunUp | undefined;
+	for (const { ago, P, V: V0 } of starts) {
+		const way = wayTo(P, V0, U, V, ago / 1000);
+		const cost =
+			Math.max(0, way.fast - RUN_MOST) * 0.6 +
+			Math.max(0, way.hard - HOLDS) * 0.12 +
+			way.hard * 0.02 +
+			ago * 0.0003;
+		if (!run || cost < run.cost) {
+			run = { t0: up - ago, way, cost };
+		}
+	}
+	return run;
+};
 type Fly = BallSeg & { kind: "fly" };
 
 // Where he stands for a ball at Q, coming to P by himself: no farther from there than
 // it takes.
-const standsAt = (P: Pt, Q: Pt, S: Pt, rim: Pt): Pt => {
+export const standsAt = (P: Pt, Q: Pt, S: Pt, rim: Pt, apart = BODIES): Pt => {
 	let { x, y } = P;
 	const off = (C: Pt, r: number, nearer: boolean) => {
 		let dx = x - C.x;
@@ -100,7 +136,7 @@ const standsAt = (P: Pt, Q: Pt, S: Pt, rim: Pt): Pt => {
 	for (let k = 0; k < 24; k++) {
 		off(Q, ARM[1], true);
 		off(Q, ARM[0], false);
-		off(S, BODIES, false);
+		off(S, apart, false);
 	}
 	return { x, y };
 };
@@ -245,6 +281,7 @@ const meets = (
 		run: Way;
 		on: { till: number; at: Pt[] };
 	};
+	const starts = startsFor(tr, up, from);
 	let best: Pick | undefined;
 	for (const { M, cost: there } of spots) {
 		for (const keep of KEEPS) {
@@ -270,28 +307,7 @@ const meets = (
 					continue;
 				}
 				const U = spot(up);
-				let run: { t0: number; way: Way; cost: number } | undefined;
-				for (const ago of RUN_UPS) {
-					const t0 = up - ago;
-					if (t0 < from) {
-						break;
-					}
-					const way = wayTo(
-						runSpotOf(tr, t0),
-						goingAt(tr, t0),
-						U,
-						V,
-						ago / 1000,
-					);
-					const c =
-						Math.max(0, way.fast - RUN_MOST) * 0.6 +
-						Math.max(0, way.hard - HOLDS) * 0.12 +
-						way.hard * 0.02 +
-						ago * 0.0003;
-					if (!run || c < run.cost) {
-						run = { t0, way, cost: c };
-					}
-				}
+				const run = runsUpTo(starts, U, V, up);
 				if (!run || (best && cost + run.cost >= best.cost)) {
 					continue;
 				}

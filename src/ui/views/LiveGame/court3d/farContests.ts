@@ -28,6 +28,9 @@ const CONTEST_REACH = 8;
 // after.)
 const UP_BEFORE = 1200;
 const UP_AFTER = 1000;
+// (And no hand goes up at one that is gone: off the floor later than this after it
+// left, ms, he would be up for it as it comes down on the rim.)
+const GONE = 300;
 
 export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 	const shots: { t: number; pid: number }[] = [];
@@ -73,6 +76,9 @@ export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 				if (!shot || Math.abs(s.t - up) < Math.abs(shot.t - up)) {
 					shot = s;
 				}
+			}
+			if (shot && up > shot.t + GONE && a.anim !== "block") {
+				return false;
 			}
 			const str = shot && tl.tracks.get(shot.pid);
 			const S = str && floorSpotOf(str, shot!.t);

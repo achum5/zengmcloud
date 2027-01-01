@@ -20,8 +20,13 @@ const man = (pid: number, team: 0 | 1, at: Pt, acts: Act[]): Track => ({
 });
 // A dunk thrown down at 2000, him off the floor at 1650; one of theirs up at
 // it at `at`, and the ball off his hand or not.
-const upAt = (at: Pt, gets = false): Act[] => {
-	const up: Act = { t0: 1500, t1: 2500, anim: "block", jump: [0.2, 0.8, 2] };
+const upAt = (at: Pt, gets = false, late = 0, anim: Act["anim"] = "block") => {
+	const up: Act = {
+		t0: 1500 + late,
+		t1: 2500 + late,
+		anim,
+		jump: [0.2, 0.8, 2],
+	};
 	const dunk: Act = { t0: 1400, t1: 2400, anim: "dunk", jump: [0.25, 0.9, 2] };
 	const him = man(2, 1, at, [up]);
 	const ball: BallSeg[] = [
@@ -50,6 +55,12 @@ test("nobody goes up to block a dunk from way off it", () => {
 test("whoever gets to the ball keeps his block", () => {
 	assert.lengthOf(upAt({ x: 87, y: 28 }, true), 1);
 	assert.lengthOf(upAt({ x: 80, y: 36 }, true), 1);
+});
+
+test("no hand up at a shot that is gone", () => {
+	const near = { x: 84, y: 28 };
+	assert.lengthOf(upAt(near, false, 400, "contest"), 1);
+	assert.lengthOf(upAt(near, false, 800, "contest"), 0);
 });
 
 // Nor a hand at what is not there.
