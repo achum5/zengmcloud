@@ -121,7 +121,16 @@ test("a screen that gets to one in a while: hardly any worked out for nothing, a
 	const from = at;
 	expect(shown(40, 300)).toBeLessThan(30);
 	expect((at - from) / 40).toBeLessThan(300 * 1.6);
-	shown(80, 1);
+	// (Soon, by the clock: not so many frames on, each as long after the last
+	// as on the slow one.)
+	const quick = at;
+	while (taken.every > 0) {
+		show(1);
+	}
+	expect(at - quick).toBeLessThan(2000);
+	shown(4, 300);
+	expect(taken.every).toBeGreaterThan(200);
+	taken.afresh();
 	expect(taken.every).toBe(0);
 });
 

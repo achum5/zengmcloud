@@ -81,7 +81,10 @@ const SENT_UNSEEN_MOST = 3;
 // slower for it. So once most of the last few seen had others gone by before
 // them, the next are only as often as they are seen - and a little oftener each
 // time none was missed, till they are as often as ever again. (One stop now and
-// then: nothing to go by.)
+// then: nothing to go by.) Each time in a row by twice as much: by so much a
+// frame and no more, what had held the screen up long over, a recap's first play
+// came at three to six pictures a second for eight seconds - the further apart
+// they are, the longer a frame's worth of it takes.
 const TAKEN_LAST = 4;
 const TAKEN_MISSED = 3;
 const TAKEN_MOST_MS = 1000;
@@ -89,6 +92,7 @@ const TAKEN_SOONER = 0.95;
 export const makeTaken = () => {
 	const missed: boolean[] = [];
 	let was = Number.NaN;
+	let sooner = TAKEN_SOONER;
 	const taken = {
 		// How far apart they are to be (ms), so the screen gets to each: 0, as
 		// often as ever.
@@ -106,15 +110,26 @@ export const makeTaken = () => {
 				missed.shift();
 			}
 			if (unseen === 0) {
-				taken.every *= TAKEN_SOONER;
+				taken.every *= sooner;
+				sooner *= sooner;
 				if (taken.every < USUAL_BEAT_MS) {
 					taken.every = 0;
 				}
-			} else if (taken.every > 0) {
+				return;
+			}
+			sooner = TAKEN_SOONER;
+			if (taken.every > 0) {
 				taken.every += (on - taken.every) / 2;
 			} else if (missed.filter(Boolean).length >= TAKEN_MISSED) {
 				taken.every = on;
 			}
+		},
+		// (Nothing drawn for a while: what held it up before tells of nothing.)
+		afresh: () => {
+			missed.length = 0;
+			was = Number.NaN;
+			sooner = TAKEN_SOONER;
+			taken.every = 0;
 		},
 	};
 	return taken;
@@ -164,7 +179,7 @@ export type Screen = {
 	// `came`, of the one being worked out.)
 	sent: { at: number; came?: Came }[];
 	came: Came | undefined;
-	taken: { readonly every: number };
+	taken: { readonly every: number; afresh: () => void };
 	// (The last one worked out as good as black.)
 	dark: boolean;
 	// (The same, one of the first: see UNSEEN.)
@@ -354,6 +369,7 @@ export const runAhead = ({
 			wasHeld = true;
 			inHand.afresh();
 			screen.low.afresh();
+			screen.taken.afresh();
 			send();
 			turnGiven(now + HELD_EVERY_MS / 2);
 			again(HELD_EVERY_MS);
