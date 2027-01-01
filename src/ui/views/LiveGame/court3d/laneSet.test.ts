@@ -4,7 +4,7 @@ import { compileCourt } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { COURT_H, COURT_W, endX, FT_LINE_DEPTH } from "./geometry.ts";
 import { setNets } from "./learned/load.ts";
-import { parseNets } from "./learned/nets.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
 // EVERYBODY SET ON THE LANE BEFORE THE SHOOTER HAS IT (see laneSet.ts).
@@ -17,18 +17,8 @@ import { fakeGame, gidOf } from "./testGame.ts";
 // the elbows beside the shooter, not out past the arc, on a trip of one
 // (Alex 2026-12-17): run in to the glass before the official had it.
 
-const importNode = (name: string) => import(/* @vite-ignore */ name);
 beforeAll(async () => {
-	const fs = await importNode("node:fs");
-	const buf: Uint8Array = fs.readFileSync("public/img/possessions/engine.bin");
-	setNets(
-		parseNets(
-			buf.buffer.slice(
-				buf.byteOffset,
-				buf.byteOffset + buf.byteLength,
-			) as ArrayBuffer,
-		),
-	);
+	setNets(await netsForTests());
 });
 afterAll(() => {
 	setNets(undefined);

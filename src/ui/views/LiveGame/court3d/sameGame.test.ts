@@ -8,7 +8,7 @@ import {
 import { filmBytes, filmForTests } from "./film/forTests.ts";
 import { setFilm } from "./film/load.ts";
 import { setNets } from "./learned/load.ts";
-import { parseNets } from "./learned/nets.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { withEndsAt } from "./geometry.ts";
 import {
@@ -37,10 +37,6 @@ import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGame
 // (that, told from the code alone in seconds: sameMathOnly.test.ts).
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
-let readFileSync: (file: URL | string, as?: "utf8") => any;
-beforeAll(async () => {
-	({ readFileSync } = await importNode("node:fs"));
-});
 // A game the real sim played (the same every time), played once for the
 // tests below.
 let played: ReturnType<typeof simRealGame> | undefined;
@@ -57,15 +53,7 @@ describe("3D: the same game staged on every device", () => {
 	// (The learned engine's weights in, as the game has them, and the film.)
 	beforeAll(async () => {
 		await filmForTests();
-		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
-		setNets(
-			parseNets(
-				buf.buffer.slice(
-					buf.byteOffset,
-					buf.byteOffset + buf.byteLength,
-				) as ArrayBuffer,
-			),
-		);
+		setNets(await netsForTests());
 	});
 	afterAll(() => {
 		setFilm(undefined);
@@ -367,16 +355,7 @@ describe("3D: the same game staged on every device", () => {
 			// (The film in there too, as every builder has it: see film/load.ts.)
 			const F = await import("./film/load.ts");
 			F.setFilm(await filmBytes());
-			const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
-			const { parseNets: parse } = await import("./learned/nets.ts");
-			L.setNets(
-				parse(
-					buf.buffer.slice(
-						buf.byteOffset,
-						buf.byteOffset + buf.byteLength,
-					) as ArrayBuffer,
-				),
-			);
+			L.setNets(await netsForTests());
 			try {
 				let goOn: HandOn | undefined = straight[0]!.handOn;
 				for (let k = 1; k < parts.length; k++) {
@@ -441,28 +420,19 @@ describe("3D: the same game staged on every device", () => {
 			const asked = partsOf(game.events)
 				.slice(0, 2)
 				.map((part) => ({ ...game, part, last: false }));
-			const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
 			const film = await filmBytes();
 			const staged = async (draw: boolean) => {
 				vi.resetModules();
-				const [D, S, ST, L, N, E, F] = await Promise.all([
+				const [D, S, ST, L, E, F] = await Promise.all([
 					import("./director.ts"),
 					import("./shotSpots.ts"),
 					import("./starts.ts"),
 					import("./learned/load.ts"),
-					import("./learned/nets.ts"),
 					import("./evaluate.ts"),
 					import("./film/load.ts"),
 				]);
 				F.setFilm(film);
-				L.setNets(
-					N.parseNets(
-						buf.buffer.slice(
-							buf.byteOffset,
-							buf.byteOffset + buf.byteLength,
-						) as ArrayBuffer,
-					),
-				);
+				L.setNets(await netsForTests());
 				return asked.map((input) => {
 					const tl = S.withSpots(D.compileStaged(structuredClone(input)));
 					const starts = structuredClone(ST.startsOf(tl));
@@ -532,29 +502,20 @@ describe("3D: the same game staged on every device", () => {
 				.map((part, k) => ({ ...game, part, last: k === 2, handOn: true }));
 			const own = ({ handOn: _handOn, goneOn: _goneOn, ...piece }: Staged) =>
 				piece;
-			const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
 			const film = await filmBytes();
 			const fresh = async (nets: boolean) => {
 				vi.resetModules();
-				const [D, S, R, L, N, T, F] = await Promise.all([
+				const [D, S, R, L, T, F] = await Promise.all([
 					import("./director.ts"),
 					import("./shotSpots.ts"),
 					import("./runs.ts"),
 					import("./learned/load.ts"),
-					import("./learned/nets.ts"),
 					import("./stagingTick.ts"),
 					import("./film/load.ts"),
 				]);
 				F.setFilm(film);
 				if (nets) {
-					L.setNets(
-						N.parseNets(
-							buf.buffer.slice(
-								buf.byteOffset,
-								buf.byteOffset + buf.byteLength,
-							) as ArrayBuffer,
-						),
-					);
+					L.setNets(await netsForTests());
 				}
 				return { ...D, ...S, ...R, ...T };
 			};

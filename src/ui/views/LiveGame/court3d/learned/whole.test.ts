@@ -9,10 +9,10 @@ const importNode = (name: string) => import(/* @vite-ignore */ name);
 const FILE = "public/img/possessions/whole.bin";
 const fs = await importNode("node:fs");
 let W: Whole;
-beforeAll(() => {
+beforeAll(async () => {
 	if (fs.existsSync(FILE)) {
 		const buf: Uint8Array = fs.readFileSync(FILE);
-		W = openWhole(
+		W = await openWhole(
 			buf.buffer.slice(
 				buf.byteOffset,
 				buf.byteOffset + buf.byteLength,

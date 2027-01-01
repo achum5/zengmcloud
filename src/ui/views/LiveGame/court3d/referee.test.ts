@@ -1,7 +1,7 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { compileStaged } from "./director.ts";
 import { setNets } from "./learned/load.ts";
-import { parseNets } from "./learned/nets.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { type Broken, refereed } from "./referee.ts";
 import { gidOf } from "./testGame.ts";
@@ -17,7 +17,6 @@ import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGame
 // A few minutes of a game by default, from all through it. All of one, or of any
 // other: REFEREE=<seed> (some ten minutes).
 
-const importNode = (name: string) => import(/* @vite-ignore */ name);
 const env = (globalThis as { process?: { env: Record<string, string> } })
 	.process?.env;
 const whole = env?.REFEREE;
@@ -45,16 +44,7 @@ const game = await simRealGame(SEED);
 
 describe("3D: a referee has nothing to call", () => {
 	beforeAll(async () => {
-		const { readFileSync } = await importNode("node:fs");
-		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
-		setNets(
-			parseNets(
-				buf.buffer.slice(
-					buf.byteOffset,
-					buf.byteOffset + buf.byteLength,
-				) as ArrayBuffer,
-			),
-		);
+		setNets(await netsForTests());
 	});
 	afterAll(() => {
 		setNets(undefined);

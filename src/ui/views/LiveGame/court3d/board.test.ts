@@ -11,26 +11,16 @@ import {
 import { type BallSeg, compileCourt } from "./director.ts";
 import { evalBall, floorSpotOf } from "./evaluate.ts";
 import { shotWindows, withFloor } from "./floor/inGame.ts";
-import { setNets } from "./learned/load.ts";
-import { type Nets, parseNets } from "./learned/nets.ts";
+import { type Engine, setNets } from "./learned/load.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { ballInPlay, findShot, playAt } from "./physics.ts";
 import { bodyOf } from "./poses.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
 describe("3D game: THE BOARD, a miss off the rim to where the rebounder is", () => {
-	const importNode = (name: string) => import(/* @vite-ignore */ name);
-	let N: Nets;
+	let N: Engine;
 	beforeAll(async () => {
-		const fs = await importNode("node:fs");
-		const buf: Uint8Array = fs.readFileSync(
-			"public/img/possessions/engine.bin",
-		);
-		N = parseNets(
-			buf.buffer.slice(
-				buf.byteOffset,
-				buf.byteOffset + buf.byteLength,
-			) as ArrayBuffer,
-		);
+		N = await netsForTests();
 		setNets(N);
 	});
 	afterAll(() => {

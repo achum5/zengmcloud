@@ -5,7 +5,7 @@ import { fromCut, inOnePicture, stepsUnkept } from "./evaluate.ts";
 import { filmForTests } from "./film/forTests.ts";
 import { setFilm } from "./film/load.ts";
 import { setNets } from "./learned/load.ts";
-import { parseNets } from "./learned/nets.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { bodyOf } from "./poses.ts";
 import { cutAhead, momentAt } from "./scene.ts";
@@ -17,7 +17,6 @@ import { fakeGame, gidOf } from "./testGame.ts";
 // evaluate.ts's keptSteps). Planned again with the picture on - a minute and
 // more of them at a time - they were its longest stops of all.
 
-const importNode = (name: string) => import(/* @vite-ignore */ name);
 const SEED = "stepsKept";
 
 describe("3D: a man's steps, kept with the game", () => {
@@ -25,16 +24,7 @@ describe("3D: a man's steps, kept with the game", () => {
 	let staged: { tl: Staged; starts: ReturnType<typeof startsOf> }[];
 	beforeAll(async () => {
 		await filmForTests();
-		const { readFileSync } = await importNode("node:fs");
-		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
-		setNets(
-			parseNets(
-				buf.buffer.slice(
-					buf.byteOffset,
-					buf.byteOffset + buf.byteLength,
-				) as ArrayBuffer,
-			),
-		);
+		setNets(await netsForTests());
 		const game = fakeGame(SEED, 40);
 		// (Rated, as the possession sim's men are: each his own way of going.)
 		game.players = game.players.map((p, i) => ({

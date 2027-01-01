@@ -3,7 +3,7 @@ import { compileStaged } from "./director.ts";
 import { evalPlayer, floorSpotOf, poseOf, whereIs } from "./evaluate.ts";
 import { withEndsAt } from "./geometry.ts";
 import { setNets } from "./learned/load.ts";
-import { parseNets } from "./learned/nets.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import {
 	mergeCourt,
 	partsOf,
@@ -23,7 +23,6 @@ import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGame
 // it is between two of them - nobody hopping, nobody spun round, no foot
 // dragged over - and a few seconds on he is the very man the piece staged on
 // its own (a clip of it) has, drawn on the very same steps.
-const importNode = (name: string) => import(/* @vite-ignore */ name);
 const FRAME = 1000 / 60;
 // Looked at this long (ms) before a join and after it - and as long, this
 // far on from it, for how the same men go between joins.
@@ -36,16 +35,7 @@ const SAME_FOR = 12_000;
 describe("3D: a game's pieces going on into each other", () => {
 	let game: Parameters<typeof compileStaged>[0];
 	beforeAll(async () => {
-		const { readFileSync } = await importNode("node:fs");
-		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
-		setNets(
-			parseNets(
-				buf.buffer.slice(
-					buf.byteOffset,
-					buf.byteOffset + buf.byteLength,
-				) as ArrayBuffer,
-			),
-		);
+		setNets(await netsForTests());
 		const real = await simRealGame(11);
 		pickShotSpots(real.events, 4242);
 		game = {

@@ -210,3 +210,155 @@ export const pullUpShort = (
 	p.vx = s * most;
 	return true;
 };
+
+// A PLAY DRAWN ALL AT ONCE (learned/whole.ts) is drawn as NBA men went, lines
+// and counts and all - only not always to the foot, nor to the tenth. What is
+// left of it is kept to here. `way`: where the ten are, a tenth at a time;
+// `has`: who has the ball (-1: in the air).
+type Way = readonly Float32Array[];
+type Has = (k: number) => number;
+
+// Theirs with the ball stay on the floor (see ON_THE_FLOOR), and the one who has
+// it in off the lines (HANDLER_ROOM), from a little before he gets it: nearer a
+// line than GIVES more than that, the nearer the less he gets to it.
+const GIVES = 0.5;
+const ROOM_OVER = 5;
+export const keepOnFloor = (
+	way: Way,
+	off: readonly boolean[],
+	has: Has,
+): void => {
+	const inFrom = (ft: number, room: number): number =>
+		ft >= room + GIVES ? ft : room + GIVES / (1 + (room + GIVES - ft) / GIVES);
+	for (let m = 0; m < off.length; m++) {
+		if (!off[m]) {
+			continue;
+		}
+		for (const [k, xy] of way.entries()) {
+			const x = xy[2 * m]!;
+			const y = xy[2 * m + 1]!;
+			if (Math.min(x, y, 50 - y) >= HANDLER_ROOM + GIVES) {
+				continue;
+			}
+			let w = 0;
+			for (let t = -ROOM_OVER; t <= ROOM_OVER; t++) {
+				if (k + t >= 0 && k + t < way.length && has(k + t) === m) {
+					w = Math.max(w, 1 - Math.abs(t) / (ROOM_OVER + 1));
+				}
+			}
+			const room = ON_THE_FLOOR + (HANDLER_ROOM - ON_THE_FLOOR) * w;
+			// (From where he is as it starts.)
+			const on = Math.min(1, k / ROOM_OVER);
+			const Y = y < 25 ? inFrom(y, room) : 50 - inFrom(50 - y, room);
+			xy[2 * m] = x + (inFrom(x, room) - x) * on;
+			xy[2 * m + 1] = y + (Y - y) * on;
+		}
+	}
+};
+
+// And NBA men stay in the lane past the count now and then, no whistle blown: a
+// defender with nobody to guard over four seconds in 17-24 of their plays in 100,
+// an attacker over five in 4-7 (900 plays, SportVU). But a man does clear his
+// count: a step out of it, or up to somebody, and back. So whoever would be in it
+// too long - an attacker STAYS_MOST, a defender ALONE_MOST (Rule 10 VI, VII) -
+// takes that step where he is nearest to it in his last two seconds or so, no
+// faster than STEP_OUT ft/s on top of how he goes: eased out to it and back again.
+// (`so`: how long each has been in there by then.)
+const ALONE_MOST = 30;
+const FROM_ON = 10;
+const STEP_OUT = 6;
+const STEP_LEAST = 8;
+const PAUSE = 1;
+export const clearCounts = (
+	way: Way,
+	off: readonly boolean[],
+	has: Has,
+	so: readonly number[],
+): void => {
+	const n = way.length - 1;
+	const x = (k: number, m: number) => way[k]![2 * m]!;
+	const y = (k: number, m: number) => way[k]![2 * m + 1]!;
+	const apart = (k: number, a: number, b: number) =>
+		Math.hypot(x(k, a) - x(k, b), y(k, a) - y(k, b));
+	let over = 0;
+	while (over <= n && !(has(over) >= 0 && x(over, has(over)) < OVER_HALF)) {
+		over++;
+	}
+	// (The man on the ball may stand off him anywhere.)
+	const onBall: number[] = [];
+	for (let k = 0; k <= n; k++) {
+		const h = has(k);
+		let on = h < 0 ? (onBall.at(-1) ?? -1) : -1;
+		for (let m = 0; h >= 0 && m < off.length; m++) {
+			if (!off[m] && (on < 0 || apart(k, m, h) < apart(k, on, h))) {
+				on = m;
+			}
+		}
+		onBall.push(on);
+	}
+	// (From where he is then to where nobody would count: out of the lane, or,
+	// a defender, by the nearest of theirs.)
+	const step = (k: number, m: number): [number, number] => {
+		if (toLeaveLane(x(k, m), y(k, m)) === 0 || onBall[k] === m) {
+			return [0, 0];
+		}
+		const [ox, oy] = outOfLane(x(k, m), y(k, m), x(k, m), y(k, m));
+		let to: [number, number] = [ox - x(k, m), oy - y(k, m)];
+		for (let a = 0; !off[m] && a < off.length; a++) {
+			if (off[a]) {
+				const ft = apart(k, a, m);
+				const u = Math.max(0, ft - WELL_WITHIN) / Math.max(ft, 1e-6);
+				if (ft < ARMS_LENGTH) {
+					return [0, 0];
+				}
+				if (u * ft < Math.hypot(to[0], to[1])) {
+					to = [(x(k, a) - x(k, m)) * u, (y(k, a) - y(k, m)) * u];
+				}
+			}
+		}
+		return to;
+	};
+	for (let m = 0; m < off.length; m++) {
+		const most = off[m] ? STAYS_MOST : ALONE_MOST;
+		let since = over - (over === 0 ? (so[m] ?? 0) : 0);
+		for (let k = over; k <= n; k++) {
+			const now = step(k, m);
+			if (now[0] === 0 && now[1] === 0) {
+				since = k + 1;
+				continue;
+			}
+			if (k - since < most) {
+				continue;
+			}
+			let best: { j: number; h: number; by: [number, number] } | undefined;
+			let least = Infinity;
+			for (let j = Math.max(0, since + FROM_ON); j <= k; j++) {
+				const by = step(j, m);
+				const ft = Math.hypot(by[0], by[1]);
+				const h = Math.max(STEP_LEAST, Math.ceil((15 * ft) / STEP_OUT));
+				if (ft >= least || j - h - PAUSE < 0 || j + h + PAUSE > n) {
+					continue;
+				}
+				let his = false;
+				for (let t = j - h - PAUSE; t <= j + h + PAUSE; t++) {
+					his ||= has(t) === m;
+				}
+				if (!his) {
+					best = { j, h, by };
+					least = ft;
+				}
+			}
+			if (best) {
+				const { j, h, by } = best;
+				for (let t = j - h - PAUSE; t <= j + h + PAUSE; t++) {
+					const u = Math.min(1, (h + PAUSE - Math.abs(t - j)) / h);
+					const w = u * u * (3 - 2 * u);
+					way[t]![2 * m]! += by[0] * w;
+					way[t]![2 * m + 1]! += by[1] * w;
+				}
+				k = j + PAUSE;
+			}
+			since = k + 1;
+		}
+	}
+};

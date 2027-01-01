@@ -803,6 +803,8 @@ const ballWas = (
 };
 // (Tries at the whole of it, another draw each.)
 const WHOLE_TRIES = 4;
+// (Nobody runs faster, ft/s: a play somebody would have to is not played.)
+const TOP_RUN = 30;
 
 // The window's start put on the tenth before the shot, so the engine's
 // frames fall on it.
@@ -1087,7 +1089,13 @@ export const learnedFrames = (
 			hisAt ? { ...result, onAt: hisAt } : result,
 			seed * 7 + (hisAt ? 0 : k),
 		);
-		if (g.endHolder === shooter && g.passed && !g.caughtLate && near(g)) {
+		if (
+			g.endHolder === shooter &&
+			g.passed &&
+			!g.caughtLate &&
+			g.fastest <= TOP_RUN &&
+			near(g)
+		) {
 			got = g.frames;
 		} else if (onTo !== shooter) {
 			const { xy } = g.frames.at(-1)!;
