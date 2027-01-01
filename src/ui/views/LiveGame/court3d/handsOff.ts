@@ -465,6 +465,25 @@ const offTo = (arm: Limb, end: V3, mid: V3): ArmOff => {
 		(bent / (bent + ROUND_BENT ** 2));
 	return [a * w * ROUND, 0, 0, end.f, end.s, end.u];
 };
+// His elbow goes round no further than so many times as far as his arm was in
+// the other man, and the less the more the way out of him is straight across
+// the way it goes round: then there is as good a way out either side, and it
+// was the one and, a frame later, the other.
+const ROUND_DEEP = 3;
+// (The way his elbow goes round the line of his arm.)
+const roundOf = (S: Pt3, M: Pt3, E: Pt3): Pt3 => {
+	const kx = E.x - S.x;
+	const ky = E.y - S.y;
+	const kz = E.z - S.z;
+	const mx = M.x - S.x;
+	const my = M.y - S.y;
+	const mz = M.z - S.z;
+	const x = ky * mz - kz * my;
+	const y = kz * mx - kx * mz;
+	const z = kx * my - ky * mx;
+	const n = Math.hypot(x, y, z) || 1e-6;
+	return { x: x / n, y: y / n, z: z / n };
+};
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 export const armOff = (
 	st: PlayerState,
@@ -525,6 +544,11 @@ export const armOff = (
 		ey += dy * w * we * free;
 	};
 	let moved = false;
+	// (How far in him it was to begin with, and how much of the way out of him
+	// is the way his elbow goes round.)
+	const round = roundOf(S, M, E);
+	let deep = 0;
+	let way = 0;
 	let mine: ReturnType<typeof offOwn> | undefined;
 	for (let go = 0; go < GOES; go++) {
 		let any = false;
@@ -571,6 +595,10 @@ export const armOff = (
 					continue;
 				}
 				any = true;
+				if (go === 0 && far > deep) {
+					deep = far;
+					way = Math.abs(dx * round.x + dy * round.y);
+				}
 				push(dx, dy, far);
 			}
 		}
@@ -621,7 +649,7 @@ export const armOff = (
 	const e0 = ex - E.x;
 	const e1 = ey - E.y;
 	const { mid } = arm;
-	return offTo(
+	const [round0, ...rest] = offTo(
 		arm,
 		{ f: e0 * c + e1 * sn, s: e0 * sn - e1 * c, u: ez - E.z },
 		{
@@ -630,6 +658,8 @@ export const armOff = (
 			u: mid.u + mz - M.z,
 		},
 	);
+	const most = ROUND_DEEP * deep * way || 1e-6;
+	return [round0 / Math.hypot(1, round0 / most), ...rest];
 };
 // How much an arm's elbow is out from the line of it (shoulder to wrist) the
 // same way as another's: all, about the same way; none, a quarter of the way

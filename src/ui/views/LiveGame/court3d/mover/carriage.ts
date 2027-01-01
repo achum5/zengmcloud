@@ -101,8 +101,8 @@ const LEGS = [
 	[6, 8, 10, 12, 14],
 	[7, 9, 11, 13, 15],
 ] as const;
-const UPPER_ARM = 1.0056;
-const FOREARM = 0.9272;
+export const UPPER_ARM = 1.0056;
+export const FOREARM = 0.9272;
 const HAND = 0.288;
 
 // (An arm of his as it is worked out - its two bones, the way each goes: ahead, out to
