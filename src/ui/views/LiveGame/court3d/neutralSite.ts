@@ -1,3 +1,4 @@
+import { atMackey } from "./mackey.ts";
 import { atRupp } from "./rupp.ts";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import type {
@@ -166,6 +167,9 @@ export const gameVenueName = (
 ): ArenaLooks["named"] => {
 	if (arena?.site || arena?.named || arena?.own) {
 		return arena?.named;
+	}
+	if (atMackey(home, schoolSideSid(home), season)) {
+		return { name: "Mackey Arena", city: "West Lafayette", state: "IN" };
 	}
 	if (atRupp(home, schoolSideSid(home), season)) {
 		return { name: "Rupp Arena", city: "Lexington", state: "KY" };

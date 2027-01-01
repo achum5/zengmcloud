@@ -1,3 +1,4 @@
+import { blockP } from "./court3d/mackey.ts";
 import { RuppFloor } from "./court3d/RuppFloor.tsx";
 import { ruppPaths } from "./court3d/ruppMark.ts";
 import { novaPath, novaEdges } from "./court3d/phillyMark.ts";
@@ -1003,6 +1004,7 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 
 const LiveCourt = ({
 	barnVenue,
+	mackeyVenue,
 	ruppVenue,
 	phillyVenue,
 	gardenVenue,
@@ -1016,6 +1018,7 @@ const LiveCourt = ({
 	sceneMs,
 }: {
 	barnVenue?: boolean;
+	mackeyVenue?: boolean;
 	ruppVenue?: boolean;
 	phillyVenue?: boolean;
 	gardenVenue?: boolean;
@@ -1842,13 +1845,14 @@ const LiveCourt = ({
 	const floorWide = useWideFloor(floorImageURL);
 	const floorEnd = floorWide ? WIDE_END : RAIL_W;
 	const floorSide = floorWide ? WIDE_SIDE : APRON;
+	const mackey = !!mackeyVenue && college && !home?.court && home?.region === "Purdue";
 	const rupp = !!ruppVenue && college && !home?.court && home?.region === "Kentucky";
 	const nova = !!phillyVenue && college && !home?.court && home?.region === "Villanova";
-	const ink = courtInkOf(nova ? { lines: "#00205b" } : court);
+	const ink = courtInkOf(mackey ? { lines: "#111" } : nova ? { lines: "#00205b" } : court);
 	const inkKey = JSON.stringify(ink);
 	const woodFill = court?.floor || "#c9a165";
 	const floorPattern = court?.floorPattern ?? "hardwood";
-	const paintColor = nova ? undefined : gardenVenue && college && !home?.court
+	const paintColor = mackey ? "#111" : nova ? undefined : gardenVenue && college && !home?.court
 		? "#1d428a"
 		: court?.paint || undefined; // undefined = no painted key
 	const paintTrim = court?.paintTrim || undefined;
@@ -2164,7 +2168,7 @@ const LiveCourt = ({
 	const homeText = court?.apronText || teamColor(home, 1, "#ffffff");
 	const centerTextColor = court?.centerTextColor || homeRail;
 	const benchTextColor = court?.benchTextColor || homeText;
-	const railName = rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
+	const railName = mackey ? "PURDUE" : rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
 		.toUpperCase()
 		.slice(0, 24);
 	// [the left rail's, the right's]
@@ -2286,7 +2290,7 @@ const LiveCourt = ({
 			<g
 				transform={`translate(${left ? -RAIL_W / 2 : COURT_W + RAIL_W / 2} 25) rotate(${turn})`}
 			>
-				{written(label, 3.2 * CAPITAL, barnLettering ? 21 : rupp ? 27.5 : COURT_H - 6, homeText)}
+				{written(label, 3.2 * CAPITAL, barnLettering ? 21 : mackey || rupp ? 27.5 : COURT_H - 6, homeText)}
 			</g>
 		);
 	};
@@ -2697,6 +2701,16 @@ const LiveCourt = ({
 					</g>
 				) : null}
 				{fiserv ? <FiservFloor real={marquette} team={home?.name ?? ""} word={home?.region ?? ""} center={marquette && !centerLogoURL && !floorTrophy} /> : null}
+				{mackey ? (
+					<g fill="#cfb991" fillRule="evenodd">
+						{[0, 180].map(angle => (
+							<g key={angle} transform={`rotate(${angle} 47 25) translate(9.5 25) rotate(90)`}>
+								<path d="M-4.5-2H-2Q0-2-1 0Q0 2-2 2H-4.5Z M-3.3-1.2V-.45H-2V-1.2Z M-3.3.4V1.2H-2V.4Z" />
+								<path d="M-.8-.8L0-2H1V2H-.25V-.8Z M4.7-.7H3.5V-1H2.5V1H3.5V.5H3V-.3H4.7V2H1.4V-2H4.7Z" />
+							</g>
+						))}
+					</g>
+				) : null}
 				{rupp ? <RuppFloor /> : null}
 				{barnFloor ? <BarnFloor apron={APRON} /> : null}
 				{centerCircle ? (
@@ -2736,6 +2750,16 @@ const LiveCourt = ({
 							const color = courtInk(ink, part);
 							return color ? <path key={part} d={d} stroke={color} /> : null;
 						})}
+						{mackey ? (
+							<>
+								<clipPath id={`${clipId}-keys`}>
+									<path d="M0 19H19V31H0Z M75 19H94V31H75Z" />
+								</clipPath>
+								<g clipPath={`url(#${clipId}-keys)`} stroke="white">
+									{linePaths(college).map(([part, d]) => <path key={part} d={d} />)}
+								</g>
+							</>
+						) : null}
 						{basket(false)}
 						{basket(true)}
 					</g>
@@ -2781,6 +2805,9 @@ const LiveCourt = ({
 									opacity: 0.97,
 								}))}
 					/>
+				) : mackey && !floorTrophy && !floorImageURL ? (
+					<path d={blockP} transform="translate(47 25)" fillRule="evenodd"
+						fill="#cfb991" stroke="black" strokeWidth={0.7} />
 				) : rupp && !floorTrophy && !floorImageURL ? (
 					<g transform="translate(47 25) scale(1.23 1.1)" stroke="#fff" strokeWidth={0.4} fill="#0033a0">
 						{ruppPaths.map(d => <path key={d} d={d} />)}
@@ -2974,6 +3001,7 @@ const LiveCourt = ({
 			benchText,
 			benchTextColor,
 			capital,
+			mackey,
 			rupp,
 			nova,
 			johnnies,

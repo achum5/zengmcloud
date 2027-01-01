@@ -1,5 +1,8 @@
+import { mackeyCrest } from "./mackeyMark.ts";
 import { ruppBanners } from "./ruppBanners.ts";
 import { ruppCrest } from "./ruppMark.ts";
+import { mackeyStudents } from "./mackeyStudents.ts";
+import { atMackey } from "./mackey.ts";
 import { ruppStudents } from "./ruppStudents.ts";
 import { atRupp } from "./rupp.ts";
 import { phillyBanners } from "./phillyBanners.ts";
@@ -1266,6 +1269,8 @@ export const makeCourtLooks = ({
 			}
 			const rupp = !host && !site && !practiceGym && !own && !h.own &&
 				bowlKey === "college1" && h.region === "Kentucky" && atRupp(h, h.sid, season);
+			const mackey = !host && !site && !practiceGym && !own && !h.own &&
+				bowlKey === "college3" && h.region === "Purdue" && atMackey(h, h.sid, season);
 			const nova = !host && !site && !practiceGym && !own && !of.arena?.own &&
 				of.arena?.phillyHome && bowlKey === "philadelphia" && season === 2027 &&
 				h.abbrev === "MLN" && h.region === "Villanova";
@@ -1275,10 +1280,11 @@ export const makeCourtLooks = ({
 			return makeJumbotron(
 				spec.style,
 				{
-					home: garden ? { ...h, abbrev: "SJU" } : h,
+					home: mackey ? { ...h, abbrev: "PUR" } : garden ? { ...h, abbrev: "SJU" } : h,
 					away: a,
 					...(host ? { host } : {}),
-					logos: rupp ? [crests[0], ruppCrest(crests[1])]
+					logos: mackey ? [crests[0], mackeyCrest(crests[1])]
+					: rupp ? [crests[0], ruppCrest(crests[1])]
 					: nova ? [crests[0], phillyCrest(crests[1])]
 						: garden ? [crests[0], gardenBoardCrest(crests[1])] : crests,
 					ads,
@@ -1360,6 +1366,8 @@ export const makeCourtLooks = ({
 					!host,
 				h.sid === undefined || h.own || host
 					? undefined
+					: bowlKey === "college3" && atMackey(home, h.sid, season)
+						? mackeyStudents(bowlData)
 					: bowlKey === "college1" && atRupp(home, h.sid, season)
 						? ruppStudents(bowlData)
 					: bowlKey === "newyork" && h.abbrev === "QNS"

@@ -1,0 +1,39 @@
+# Mackey Arena | Purdue men, 2025–26
+
+West Lafayette (WLA) and its Purdue rename use college3 v4 in season
+2026. Keep fictional branding until renamed. Neutral assignments and
+user arenas retain priority. No second copy or new bake of the same bowl.
+
+## Geometry and inventory
+
+The MACKEY fit in arenas.py used two court-calibrated photographs.
+These are estimates in feet from midcourt, not construction drawings.
+Lower rear radius/elevation 88/18, tunnel rail elevation 29, upper rear
+145/50, dome edge/apex 59/92 and light ring radius/elevation 45/67.
+The bowl.py output has 18 lower and 25 upper nominal rows with local
+exceptions in seatRows.ts. The game reads 15,375 positions. Do not
+interpret that as attendance. [Purdue](https://purduesports.com/facilities/mackey-arena)
+lists inconsistent figures of 14,876 seated and 14,804 total. The school
+record uses 14,848. Retain the original assets pending a seat-level audit.
+
+[Purdue student ticket information](https://app.purduesports.com/MBBStudentTicketInfo)
+identifies general admission in 4–5, 13–14, 104–107 and 114–116.
+[Seating chart](https://www.seatingcharthub.com/mackey-arena/?p=945)
+corroborates those ends. The page is undated. Marking whole sections
+selects 4,901 modeled positions, not a claim about memberships or
+student turnout. Test samples a camera in each and two control sections.
+
+## Visual checks and open work
+
+[Wide view](https://seatgeek.com/blog/mackey-arena-complete-guide-to-events-and-visiting-purdues-iconic-arena)
+and [earlier floor view](https://www.si.com/college/purdue/basketball/purdue-boilermakers-basketball-sells-out-every-home-game-in-2024-25-season-mackey-arena)
+show the slanted P, black lanes, gold conference marks and dark apron.
+The vector outlines, placement and lettering are approximations.
+February 2026 Indiana and Michigan game photos show the board, upper
+displays and banner groups from floor level. [NBC, Feb 17](https://www.youtube.com/watch?v=ulSpfNNxyEY)
+was located but playback was not verified. Confirm artwork scale, Keady
+inscription and baseline lettering against dated overhead footage.
+The campus board, game-generated honors, light rig, access openings
+and signage still need a season-specific comparison. No sponsor text
+or banner years inferred. Renderer checks use a staged possession and
+empty title history, not a saved league.
