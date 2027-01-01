@@ -1,3 +1,4 @@
+import { phillyCrest } from "./phillyMark.ts";
 import { gardenBoardCrest, gardenBoardFor } from "./gardenBoard.ts";
 import { gardenBanners } from "./gardenBanners.ts";
 import { gardenPadFor, paintGardenPad } from "./gardenPad.ts";
@@ -1248,6 +1249,9 @@ export const makeCourtLooks = ({
 				boardFetch(board, own);
 				boardFetch("clocks");
 			}
+			const nova = !host && !site && !practiceGym && !own && !of.arena?.own &&
+				of.arena?.phillyHome && bowlKey === "philadelphia" && season === 2027 &&
+				h.abbrev === "MLN" && h.region === "Villanova";
 			const garden =
 				!host && !site && !practiceGym && !of.arena?.own && !own &&
 				gardenBoardFor(bowlKey, season, h);
@@ -1257,7 +1261,8 @@ export const makeCourtLooks = ({
 					home: garden ? { ...h, abbrev: "SJU" } : h,
 					away: a,
 					...(host ? { host } : {}),
-					logos: garden ? [crests[0], gardenBoardCrest(crests[1])] : crests,
+					logos: nova ? [crests[0], phillyCrest(crests[1])]
+						: garden ? [crests[0], gardenBoardCrest(crests[1])] : crests,
 					ads,
 					...(signPicture ? { sign: signPicture } : {}),
 					...(signEndPicture ? { signEnd: signEndPicture } : {}),

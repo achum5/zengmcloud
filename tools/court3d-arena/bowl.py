@@ -899,7 +899,12 @@ HUNG = SPEC.get("HUNG") if SPEC.get("ROOF") == "hung" else None
 # (feet out, how high, how many round it, [(from, to), ...] degrees where there are some),
 # each tipped at the court; `dots`: [(feet out, how many), ...] small bare lamps hung
 # under the trusses; `dotSpokes`: [(how many spokes, from, to, how many along one, how wide a
-# pair), ...] more of them in pairs along lines out from the middle.)
+# pair), ...] more of them in pairs along lines out from the middle. Or a ceiling with its
+# lamps let into it (the Salt Palace's): `bare`: no trusses; `drum`: (feet out, its foot,
+# its side's material, its foot's) hung round the middle; `strips`: [(how many round it, the first's degrees, from,
+# to, how wide), ...] lamps lengthwise out from the middle; `pairs`: [(feet out, how many,
+# the first's degrees), ...]; `ring`: (feet out, how high, how many, the first's degrees,
+# half how wide) in the flat ceiling outside it.)
 SADDLE = SPEC.get("SADDLE") if SPEC.get("ROOF") == "saddle" else None
 
 
@@ -4407,6 +4412,8 @@ def dome_saddle(T, CL, W, spots):
         for (r0, z0), (r1, z1) in zip(T["deck"], T["deck"][1:]):
             q = [at(i, r0, z0), at(i + 1, r0, z0), at(i + 1, r1, z1), at(i, r1, z1)]
             face(CL, q if r0 else [q[0], *q[2:]], (0, 0, -1))
+        if T.get("bare"):
+            continue
         rs = [r for r, _ in T["foot"]]
         ro = sorted({*rs, *((a + b) / 2 for a, b in zip(rs, rs[1:]))})
         lo = [at(i, r, zs["foot"](r)) for r in ro]
@@ -4420,6 +4427,31 @@ def dome_saddle(T, CL, W, spots):
             beam(W, at(i, r, zs["foot"](r)), at(i + 1, r, zs["foot"](r)), chord, chord, step=60.0)
         for r in T.get("hoops", ()):
             beam(W, at(i, r, zs["deck"](r) - 0.7), at(i + 1, r, zs["deck"](r) - 0.7), web, web, step=60.0)
+    under = lambda r: zs["foot"](r) - 0.15
+    if T.get("drum"):
+        # (Its side, its foot: that one lit only off the floor, its own material.)
+        r, z, mat, foot = T["drum"]
+        for i in range(n):
+            face(mat, [at(i, r, z), at(i + 1, r, z), at(i + 1, r, zs["deck"](r)), at(i, r, zs["deck"](r))], (math.cos(turn + 2 * math.pi * (i + 0.5) / n), math.sin(turn + 2 * math.pi * (i + 0.5) / n), 0))
+            face(foot, [(CX, CY, z), at(i, r, z), at(i + 1, r, z)], (0, 0, -1))
+
+    def lamp(a, r0, r1, w, z0, z1):
+        # (One let into the ceiling, along a line out from the middle.)
+        c, t = math.cos(a), math.sin(a)
+        face("glowWhite", [(CX + r * c - u * t, CY + r * t + u * c, z) for r, u, z in ((r0, -w / 2, z0), (r1, -w / 2, z1), (r1, w / 2, z1), (r0, w / 2, z0))], (0, 0, -1))
+
+    for k, a0, r0, r1, w in T.get("strips", ()):
+        for i in range(k):
+            lamp(math.radians(a0) + 2 * math.pi * i / k, r0, r1, w, under(r0), under(r1))
+            r, b = (r0 + r1) / 2, math.radians(a0) + 2 * math.pi * i / k
+            LIGHTS.append((CX + r * math.cos(b), CY + r * math.sin(b), under(r) - 0.5))
+    for r, k, a0 in T.get("pairs", ()):
+        for i in range(k):
+            lamp(math.radians(a0) + 2 * math.pi * i / k, r - 0.5, r + 0.5, 2.6, under(r), under(r))
+    if T.get("ring"):
+        r, z, k, a0, h = T["ring"]
+        for i in range(k):
+            lamp(math.radians(a0) + 2 * math.pi * i / k, r - h, r + h, 2 * h, z, z)
     if T.get("floods"):
         r, z, k, runs_ = T["floods"]
         for i in range(k):

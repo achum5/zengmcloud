@@ -3,7 +3,8 @@ import { crewAt, crewFor } from "./crew.ts";
 import { inOnePicture } from "./evaluate.ts";
 import { forNext, nextBegun } from "./keepRound.ts";
 import { bodyOf } from "./poses.ts";
-import { cutAhead, momentAt } from "./scene.ts";
+import { cutAhead, hoopsAndBalls, momentAt } from "./scene.ts";
+import { makeCamera, MAIN_RIG } from "./camera.ts";
 import { startsOf, withStarts } from "./starts.ts";
 import { compile, gidOf } from "./testGame.ts";
 
@@ -134,5 +135,43 @@ describe("a cut worked out ahead", () => {
 		});
 		assert.isBelow(left[0]!, 0.15);
 		assert.isAbove(left[1]!, 2 * left[0]!);
+	});
+
+	// (Between two key plays - see lapse.ts: nothing there is worked out yet, nor
+	// wanted. Whether the ball was hitting the floor was asked of the game itself,
+	// everybody round it worked out from nothing for it: up to 1.4 s of a phone's
+	// thread.)
+	test("run through too fast for anybody to be made out, the ball is drawn with nothing worked out", () => {
+		const { tl, roster } = staged();
+		const cam = makeCamera(
+			{ x: 47, width: 60, y: 24 } as Parameters<typeof makeCamera>[0],
+			390,
+			300,
+			MAIN_RIG,
+		);
+		const ctx = new Proxy(
+			{},
+			{ get: () => () => undefined, set: () => true },
+		) as Parameters<ReturnType<typeof hoopsAndBalls>[number]["draw"]>[0];
+		for (let i = 0; i < 20; i++) {
+			const t = tl.end * (0.2 + 0.03 * i);
+			const moment = momentAt(tl, t, roster, bodyFor, {
+				rate: 30,
+				// (The ball at the floor.)
+				wall: 0,
+				lapse: true,
+			});
+			assert.isBelow(moment.ball.z, 0.45);
+			const f = { cam, tl, moment, bodyFor, venue: {} };
+			const put = putBy(() => {
+				for (const it of hoopsAndBalls(
+					f as unknown as Parameters<typeof hoopsAndBalls>[0],
+					"name",
+				)) {
+					it.draw(ctx);
+				}
+			});
+			assert.isBelow(put, 10);
+		}
 	});
 });

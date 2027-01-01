@@ -4,7 +4,6 @@ import {
 	chooseFocusGame,
 	createFollowerHold,
 	createRoomLiveCheck,
-	createWakeClock,
 	decideFollowAction,
 	followGivenUp,
 	LEFTOVER_OWN_MS,
@@ -19,6 +18,7 @@ import {
 	shouldServeFollowedPayload,
 	type FollowerHoldPatch,
 } from "./liveBroadcastFollow.ts";
+import { createWakeClock } from "./wakeClock.ts";
 
 const live = { startedAt: 1000, gameOver: false };
 const finished = { startedAt: 1000, gameOver: true };

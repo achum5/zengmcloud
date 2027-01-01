@@ -1,3 +1,4 @@
+import { novaPath, novaEdges } from "./court3d/phillyMark.ts";
 import { gardenMark, gardenLetters } from "./court3d/gardenCourt.ts";
 import { FiservFloor } from "./court3d/FiservFloor.tsx";
 import { BarnFloor } from "./court3d/BarnFloor.tsx";
@@ -2776,10 +2777,10 @@ const LiveCourt = ({
 					/>
 				) : nova && !floorTrophy && !floorImageURL ? (
 					<g transform="translate(47 25)" strokeLinejoin="miter">
-						{["#00205b", "#13b5ea", "#fff"].map((stroke, i) => (
+						{novaEdges.map(([stroke, width]) => (
 							<path key={stroke} fill="#00205b" stroke={stroke}
-								strokeWidth={[1.2, 0.85, 0.45][i]}
-								d="M-11 -9H-2V-8H-4L0 2L4 -8H2V-9H11V-8H9L1 10H-1L-9 -8H-11Z" />
+								strokeWidth={width}
+								d={novaPath} />
 						))}
 					</g>
 				) : johnnies && !floorTrophy && !floorImageURL ? (

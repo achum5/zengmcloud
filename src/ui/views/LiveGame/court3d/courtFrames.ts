@@ -78,6 +78,7 @@ import { pictureHeldOnHeads } from "./faces.ts";
 import {
 	cardAhead,
 	dropGpu,
+	gameAhead,
 	gameShown,
 	gameSized,
 	shownDirect,
@@ -254,6 +255,8 @@ import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
 import { LINE_Y, lineSpan } from "./handshake.ts";
+import { warmupLook } from "./warmup.ts";
+import type { Look } from "./figure.ts";
 import {
 	throughLean,
 	tvFoot,
@@ -1380,7 +1383,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		);
 		// (Those who move by themselves, a second or two ahead: see mover/men.ts.)
 		ask(
-			selvesAhead(tl, men, t),
+			cold ? fromCut(() => selvesAhead(tl, men, t)) : selvesAhead(tl, men, t),
 			Math.ceil(ROOM_STEP / perFrame),
 			() => stepFor === wanted,
 		);
@@ -1500,11 +1503,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// on where the picture cuts to with the rest of it - and, a man at a time,
 	// whoever comes on in the next LETTERS_AHEAD_MS of the game.
 	const lettered = new WeakSet<object>();
-	const letterOf = (pid: number) => () => {
+	const letter = (pid: number, look: Look) => {
 		if (gpu) {
-			lettered.add(lookOf(pid));
-			letteredAhead(gpu, lookOf(pid), bodyOfPid(pid));
+			lettered.add(look);
+			letteredAhead(gpu, look, bodyOfPid(pid));
 		}
+	};
+	const letterOf = (pid: number) => () => {
+		letter(pid, lookOf(pid));
 	};
 	const lettersOf = (tl: CourtTimeline, t: number) =>
 		gpu
@@ -1516,17 +1522,32 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			: [];
 	const letterTurns = betweenFrames();
 	let lettersAt = -Infinity;
-	// (Both teams' starters', a man a turn, while the game itself is still on
-	// its way: theirs are wanted first whatever comes of it.)
-	let startersAsked = false;
-	const startersLettered = () => {
-		if (startersAsked) {
-			return;
-		}
-		startersAsked = true;
-		for (const pid of game.starters.flat()) {
+	// (And while the game itself is still on its way, everybody's there is, as its
+	// first picture has them: the starters', then the rest of them in their
+	// warm-up tops - as many a turn as leave it quick to hear the game come. So
+	// where a thread of its own shows the picture, nothing else waiting for this
+	// one; elsewhere the starters', one a turn.)
+	const heldTurns = betweenFrames(undefined, () => !!screen?.apart);
+	const heldAsked = new WeakSet<Look>();
+	// (A clip's: who is on his bench by then, and in what, only it says.)
+	const allLettered = (tops: readonly [string, string], clip: boolean) => {
+		const ask = (pid: number, look: Look) => {
+			if (!heldAsked.has(look)) {
+				heldAsked.add(look);
+				heldTurns(() => {
+					letter(pid, look);
+				});
+			}
+		};
+		const first = new Set(game.starters.flat());
+		for (const pid of first) {
 			if (lk.looks.has(pid)) {
-				letterTurns(letterOf(pid));
+				ask(pid, lookOf(pid));
+			}
+		}
+		for (const { pid, team } of clip || !screen?.apart ? [] : game.roster) {
+			if (!first.has(pid) && lk.looks.has(pid)) {
+				ask(pid, warmupLook(lookOf(pid), tops[team as 0 | 1]));
 			}
 		}
 	};
@@ -1783,12 +1804,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 
 	// What stands on the card whatever the game (see gpu/scene.ts cardAhead), made
 	// while there is nothing to draw on it yet: a step at a time, the card at each
-	// meanwhile - not all at once in the first frame, its game in by then.
+	// meanwhile - not all at once in the first frame, its game in by then. Then
+	// its own building, crowd and board (see gameAhead).
 	let cardSoonAt = -Infinity;
 	let cardSoonDone = false;
+	let gameSoonDone = false;
 	const cardSoon = (now: number) => {
 		if (
-			cardSoonDone ||
+			gameSoonDone ||
 			!gpu ||
 			!warming ||
 			!gpuRef.current ||
@@ -1798,7 +1821,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			return;
 		}
 		cardSoonAt = now;
-		cardSoonDone = cardAhead(gpuRef.current);
+		cardSoonDone ||= cardAhead(gpuRef.current);
+		gameSoonDone = cardSoonDone && (!screen?.apart || gameAhead(gpu, lk.paint));
 	};
 
 	// Each frame drawn with the baskets as they are at the moment shown:
@@ -1808,6 +1832,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// new since the frame before - as the page's component was drawn
 		// again before it: see courtLooks.ts and courtGame.ts.)
 		lk.turn();
+		if (gpu) {
+			gpu.apart = !!screen?.apart;
+		}
 		// (The warm-ups staged there with it: the benches as this building has
 		// them.)
 		withEnds(lk.homeLeft, false, () => {
@@ -2220,7 +2247,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 							(pc.cover ? GAME_COMES_COVERED_MS : GAME_COMES_MS)));
 			if (toCome) {
 				cardSoon(now);
-				startersLettered();
+				allLettered(p.warmups, !!p.clipToCome);
 			}
 			if (moving || toCome || (menDue && !menWaited)) {
 				const going = menAhead(menIdle, menUntil.signal);

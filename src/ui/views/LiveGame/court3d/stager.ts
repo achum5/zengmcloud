@@ -2,6 +2,7 @@ import { setStagedEarly, setStagingTick } from "./stagingTick.ts";
 import {
 	sizedAs,
 	sizeOf,
+	workerAtWork,
 	workerDown,
 	workerReport,
 	workerSaid,
@@ -437,6 +438,7 @@ export const makeStager = <I, T>({
 		on = next[turn].id;
 		pieceFrom = Date.now();
 		const { input, laid: piece } = waiting.get(on)!;
+		workerAtWork(w);
 		w.postMessage(
 			doing === "played"
 				? { id: on, input: shared!.told(input, had), laid: piece }
@@ -668,6 +670,7 @@ export const makeStager = <I, T>({
 	const allBy = (id: number, w: Waiting<I, T>) => {
 		const { laid } = w;
 		w.laid = undefined;
+		workerAtWork(worker!);
 		worker!.postMessage({
 			id,
 			input: shared!.told(w.input, undefined),
@@ -717,6 +720,7 @@ export const makeStager = <I, T>({
 			const [id, w] = next;
 			// (Copied, not handed over: it is still to be had here, if the
 			// second is never heard from again.)
+			workerAtWork(mate.w);
 			mate.w.postMessage({
 				id,
 				input: shared!.told(w.input, mate.had),
@@ -848,7 +852,9 @@ export const makeStager = <I, T>({
 			}
 			if (event.data.practice !== undefined) {
 				const { practice: which, input, laid, handed = [] } = event.data;
+				workerAtWork(up);
 				if (mate) {
+					workerAtWork(mate.w);
 					mate.w.postMessage({ practice: which, input, laid }, handed);
 				} else {
 					// (Nobody's to play out: on to the next - see `inTurns`.)
@@ -953,6 +959,7 @@ export const makeStager = <I, T>({
 			return;
 		}
 		try {
+			workerAtWork(w);
 			w.postMessage({
 				id,
 				input: entry.input,
@@ -1142,6 +1149,7 @@ export const makeStager = <I, T>({
 				continue;
 			}
 			if (entry.laid === undefined) {
+				workerAtWork(w);
 				w.postMessage({
 					id,
 					input: entry.input,

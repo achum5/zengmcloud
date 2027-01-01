@@ -8159,20 +8159,18 @@ class Director {
 	}
 
 	// DOWN FOR A BALL ON THE FLOOR: over [t0, t1], in his hands PICKUP_TAKE of the
-	// way through. (By film he takes his time over it, from as soon as he is done
+	// way through. (He takes his time over it, from as soon as he is done
 	// with what he was doing: in his hands no sooner or later for it.)
 	private stoop(pid: number, t0: number, t1: number, b: Pt) {
-		if (this.film) {
-			const take = t0 + (t1 - t0) * PICKUP_TAKE;
-			const done = Math.max(
-				...(this.track(pid)?.acts ?? [])
-					.filter((a) => a.t0 < t0)
-					.map((a) => a.t1),
-				take - PICKUP_FILM_MS * PICKUP_TAKE,
-			);
-			t0 = Math.min(t0, done);
-			t1 = t0 + (take - t0) / PICKUP_TAKE;
-		}
+		const take = t0 + (t1 - t0) * PICKUP_TAKE;
+		const done = Math.max(
+			...(this.track(pid)?.acts ?? [])
+				.filter((a) => a.t0 < t0)
+				.map((a) => a.t1),
+			take - PICKUP_FILM_MS * PICKUP_TAKE,
+		);
+		t0 = Math.min(t0, done);
+		t1 = t0 + (take - t0) / PICKUP_TAKE;
 		this.act(pid, "pickup", t0, t1, { look: { x: b.x, y: b.y } });
 	}
 

@@ -42,3 +42,9 @@ test("Philadelphia event board and lower and upper seat views", async () => {
 		).toBeDefined();
 	}
 });
+
+test("Philadelphia preserves provided scoreboard art", async () => {
+	const { phillyCrest } = await import("./phillyMark.ts");
+	const uploaded = {} as HTMLCanvasElement;
+	expect(phillyCrest(uploaded)).toBe(uploaded);
+});

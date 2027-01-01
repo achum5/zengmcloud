@@ -33,3 +33,14 @@ bench orientation, exact student allocation, house banner order, board
 content and event sponsors before final visual signoff. No dedicated
 student section is assumed. The broadcast, baseline and wide checks use
 a staged possession in the production renderer.
+
+## Curved scoreboard
+
+The low baseline Getty Images Wisconsin v Villanova photograph (Dec 12,
+2026, white No. 4 at the rim) shows white outlined V graphics on navy
+below the stats. Reuse the court artwork on team identification slides
+when no custom crest is supplied. This preserves the live clock and the
+existing sponsor rotation. Exact stats layout and placement of each mark
+during the broadcast are unresolved. In scoreboard.py the BOW model
+spans 56 ft, with a 9.6 ft inward curve and screens from 42 to 70.5 ft
+above the court. These are inherited Blender dimensions.

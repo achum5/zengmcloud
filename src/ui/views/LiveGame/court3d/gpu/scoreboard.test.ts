@@ -299,6 +299,20 @@ const NAMES = new Set([
 	"summitRed",
 	"summitBlue",
 	"summitDim",
+	// (The Miami Arena's.)
+	"miaHeadA",
+	"miaHeadB",
+	"miaStripA",
+	"miaStripB",
+	"miaFootA",
+	"miaFootB",
+	"miaScreen",
+	"miaLamps",
+	"miaSideA",
+	"miaSideB",
+	"miaSideC",
+	"miaLine",
+	"miaEnd",
 	// (The Charlotte Coliseum's.)
 	"cloFootA",
 	"cloFootB",
@@ -313,6 +327,12 @@ const NAMES = new Set([
 	"cloSignA",
 	"cloSignB",
 	"cloSignC",
+	// (The Salt Palace's.)
+	"saltLamps",
+	"saltScore",
+	"saltStrip",
+	"saltSignA",
+	"saltSignB",
 	// (McNichols Arena's.)
 	"mcnLamps",
 	"mcnVideo",
