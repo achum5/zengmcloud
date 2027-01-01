@@ -42,6 +42,9 @@ jobs:
           lscpu | grep -i "model name" > /tmp/gate/cpu.txt
           git checkout -q $OLD && node --run build > /tmp/gate/build-old.log 2>&1 && mv build /tmp/b-old
           git checkout -q $NEW && node --run build > /tmp/gate/build-new.log 2>&1 && mv build /tmp/b-new
+          # (No page saved by the first build: each plays as itself.)
+          sed -i 's/viewport: { width: 1280, height: 900 },/viewport: { width: 1280, height: 900 }, serviceWorkers: "block",/; s/^\t\t\.\.\.phone,$/\t\t...phone, serviceWorkers: "block",/' tools/court3d-memory/budget.ts
+          [ "$(grep -c 'serviceWorkers: "block"' tools/court3d-memory/budget.ts)" = 2 ]
           pnpm exec playwright install --with-deps webkit > /dev/null 2>&1
           one() {
             rm -rf build; cp -r /tmp/b-$1 build
