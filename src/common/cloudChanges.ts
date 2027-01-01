@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2535,
+		date: "2026-12-31",
+		text: "In 3D, a player's hands go to the ball as it comes to them, on a catch or up off his dribble, instead of jumping to it at the last instant. And a hand on an opponent no longer jerks as the player starts to move. Results don't change.",
+	},
+	{
 		n: 2534,
 		date: "2026-12-31",
 		text: "The Spurs' old home is in 3D: HemisFair Arena, where they played from 1973 to 1993. Up to 1978 it is the small round hall with the low roof, and after that the one with the roof jacked up and a whole upper level built in under it. The scoreboards change with the years too, up to the big one with the video screens, and the row of lit signs along both ends.",
