@@ -433,6 +433,7 @@ import {
 	shootsAt,
 } from "./mover/men.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
+import type { Weight } from "./limbWeight.ts";
 import { isUpAgainst } from "./mover/upAgainst.ts";
 import {
 	type Film,
@@ -812,6 +813,9 @@ export type PlayerState = {
 	easedOff?: boolean;
 	// (How quick his hands go by his own body, feet a second: right, left.)
 	handPace?: readonly [number, number];
+	// (What his arms and legs are on their way out of, and when this is: see
+	// limbWeight.ts.)
+	weight?: { of: Weight; t: number };
 	// The ball his, how far it and his hands on it go to be off the men of
 	// theirs up on him (in his own frame, in steps of KEEP_STEP feet - see
 	// keepBall.ts, keepAt).

@@ -42,6 +42,7 @@ import {
 	legWith,
 } from "./legsApart.ts";
 import { keepIn } from "./keepRound.ts";
+import { bonesOwn, elbowsOn, offOn } from "./limbWeight.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
 	armsDrawn,
@@ -112,6 +113,10 @@ const LEFT_NONE = 0.5;
 // steps have for it is let go as it lands - see handsOnThem - as smoothly as
 // it does.)
 const LEFT_HELD = 0.5;
+// (An arm coming over to where that is with a weight of its own may be this much
+// further in them for it, and not at all this much more, feet.)
+const BACK_IN = 0.35;
+const BACK_IN_ALL = 0.5;
 // (And out of himself - see clearAsDrawn.)
 const LEFT_OWN = 0.1;
 const LEFT_OWN_NONE = 0.3;
@@ -1757,7 +1762,7 @@ export const handsOffBodies = (
 			continue;
 		}
 		const body = bodyFor(p.pid);
-		const sk = armsDrawn(p, body);
+		const sk = bonesOwn(p, body);
 		const off: NonNullable<PlayerState["handsOff"]> = {};
 		for (const [i, hand, arm] of [
 			[0, "R", sk.armR],
@@ -1861,6 +1866,36 @@ export const handsOffBodies = (
 			};
 		}
 	}
+	// (And how far that is with an arm's own weight, as far as it is not back in
+	// anybody for it.)
+	for (const p of players) {
+		if (!p.weight) {
+			continue;
+		}
+		const body = bodyFor(p.pid);
+		const sk = bonesOwn(p, body);
+		for (const [i, hand, arm] of [
+			[0, "R", sk.armR],
+			[1, "L", sk.armL],
+		] as const) {
+			const v = (p.handsOff?.[hand] ?? NONE).map((x) => x * q);
+			const clear = (at: readonly number[]) => {
+				const them = nearOf(p, players, torsoAt);
+				if (!them) {
+					return 1;
+				}
+				const into = (by: readonly number[]) =>
+					offLen(armOff(p, armWith(arm, by), them, torsoAt(p), 1) ?? NONE);
+				return 1 - smooth01((into(at) - into(v) - BACK_IN) / BACK_IN_ALL);
+			};
+			if (offOn(p.weight, i, v, clear)) {
+				p.handsOff = {
+					...p.handsOff,
+					[hand]: v.map((x) => Math.round(x / q)),
+				};
+			}
+		}
+	}
 	legsOffBodies(players, bodyFor, bonesOf);
 };
 
@@ -1886,8 +1921,8 @@ const legsOffBodies = (
 	const legsOf = (p: PlayerState) => {
 		let l = legs.get(p);
 		if (!l) {
-			const sk = bonesOf(p);
 			const body = bodyFor(p.pid);
+			const sk = p.weight ? bonesOwn(p, body) : bonesOf(p);
 			const size = body.H / TALL;
 			const one = ({ root, mid, end, tip }: Limb, k: 0 | 1): LegHere => {
 				const at = [
@@ -1960,10 +1995,22 @@ const legsOffBodies = (
 		const s = Math.sin(p.yaw);
 		for (let k = 0; k < 2; k++) {
 			const { by } = two[k]!;
-			const v0 = Math.round((by[0] * c + by[1] * s) / LEGS_OFF_STEP);
-			const v1 = Math.round((by[0] * s - by[1] * c) / LEGS_OFF_STEP);
-			const v2 = Math.round((by[2] * c + by[3] * s) / LEGS_OFF_STEP);
-			const v3 = Math.round((by[2] * s - by[3] * c) / LEGS_OFF_STEP);
+			const v = [
+				by[0] * c + by[1] * s,
+				by[0] * s - by[1] * c,
+				0,
+				by[2] * c + by[3] * s,
+				by[2] * s - by[3] * c,
+				0,
+			];
+			// (With his leg's own weight.)
+			if (p.weight) {
+				offOn(p.weight, k === 0 ? 2 : 3, v);
+			}
+			const v0 = Math.round(v[0]! / LEGS_OFF_STEP);
+			const v1 = Math.round(v[1]! / LEGS_OFF_STEP);
+			const v2 = Math.round(v[3]! / LEGS_OFF_STEP);
+			const v3 = Math.round(v[4]! / LEGS_OFF_STEP);
 			if (v0 !== 0 || v1 !== 0 || v2 !== 0 || v3 !== 0) {
 				p.legsOff = {
 					...p.legsOff,
@@ -2058,3 +2105,19 @@ export const clearAsDrawn = (
 	const armL = wristGives(clear(wristGives(sk.armL), "L"));
 	return armR === sk.armR && armL === sk.armL ? sk : { ...sk, armR, armL };
 };
+
+// HIS BONES AS THE PICTURE HAS THEM: as he is posed, his arms and legs out of everybody
+// and of himself, none of it thrown.
+export const bonesDrawn = (
+	st: PlayerState,
+	body: Body,
+	q: Pose,
+	held: { sk: Skeleton; ball: V3 } | undefined,
+): Skeleton =>
+	clearAsDrawn(
+		elbowsOn(handsKeptOff(bonesOwn(st, body, q, held), st), st),
+		st,
+		body,
+		q,
+		held?.ball,
+	);

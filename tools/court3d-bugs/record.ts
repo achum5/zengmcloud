@@ -20,7 +20,6 @@ import {
 } from "../../src/ui/views/LiveGame/court3d/clock.ts";
 import { compileStaged } from "../../src/ui/views/LiveGame/court3d/director.ts";
 import {
-	armsDrawn,
 	bodyPoint,
 	holdOf,
 	poseOf,
@@ -32,10 +31,7 @@ import {
 	rimX,
 	withEndsAt,
 } from "../../src/ui/views/LiveGame/court3d/geometry.ts";
-import {
-	clearAsDrawn,
-	handsKeptOff,
-} from "../../src/ui/views/LiveGame/court3d/handsOff.ts";
+import { bonesDrawn } from "../../src/ui/views/LiveGame/court3d/handsOff.ts";
 import { netsForTests } from "../../src/ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../src/ui/views/LiveGame/court3d/learned/load.ts";
 import {
@@ -252,13 +248,7 @@ for (let t = from; t < end; t += FRAME) {
 		const pose = poseOf(st);
 		const held: any =
 			st.holding || st.grip !== undefined ? holdOf(st, body, pose) : undefined;
-		const sk: any = clearAsDrawn(
-			handsKeptOff(armsDrawn(st, body, pose, held), st),
-			st,
-			body,
-			pose,
-			held?.ball,
-		);
+		const sk: any = bonesDrawn(st, body, pose, held);
 		men.push(
 			n,
 			st.pid,
