@@ -325,7 +325,7 @@ describe("the ball goes as a ball goes", () => {
 			}
 		}
 		assert.isAbove(looks, 400);
-		assert.isAtMost(within / looks, 0.01);
+		assert.isAtMost(within / looks, 0.004);
 	});
 });
 
