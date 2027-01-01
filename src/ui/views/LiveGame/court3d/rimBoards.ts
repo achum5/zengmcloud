@@ -26,6 +26,7 @@ import { richfieldBoardPicture } from "./richfieldBoards.ts";
 import { hemisfairBoardPicture } from "./hemisfairBoards.ts";
 import { mcnicholsBoardPicture } from "./mcnicholsBoards.ts";
 import { charlotteBoardPicture } from "./charlotteBoards.ts";
+import { saltBoardPicture } from "./saltBoards.ts";
 import { miamiBoardPicture } from "./miamiBoards.ts";
 import { summitBoardPicture } from "./summitBoards.ts";
 import { telscreenBoardPicture } from "./telscreenBoards.ts";
@@ -339,6 +340,7 @@ export const rimBoardPicture = (
 				mcnicholsBoardPicture(name, teams, logo, live) ??
 				hemisfairBoardPicture(name, teams, logo, live) ??
 				charlotteBoardPicture(name, teams, logo, live) ??
+				saltBoardPicture(name, teams, logo, live) ??
 				miamiBoardPicture(name, teams, logo, live) ??
 				meccaBoardPicture(name, teams, live) ??
 				richfieldBoardPicture(name, teams, live) ??

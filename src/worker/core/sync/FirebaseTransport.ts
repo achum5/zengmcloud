@@ -1604,17 +1604,21 @@ export class FirebaseTransport implements SyncTransport {
 	subscribeAuthority(
 		onChange: (authority: Authority | undefined) => void,
 		onError?: (error: unknown) => void,
+		onLost?: () => void,
 	) {
 		let said: string | undefined;
 		return this.tracked(() =>
 			onSnapshot(
 				doc(this.db, "leagues", this.code, "control", AUTHORITY_DOC_ID),
-				// (Else the server saying there is none, after no answer, goes
-				// unheard.)
+				// (So it says when the connection is gone, and when the server has
+				// confirmed it again.)
 				{ includeMetadataChanges: true },
 				(snapshot) => {
-					// No answer from the server isn't nobody in charge.
-					if (snapshot.metadata.fromCache && !snapshot.exists()) {
+					// Only what the server says counts: no answer isn't nobody in
+					// charge, and what was heard before may be over by now.
+					if (snapshot.metadata.fromCache) {
+						said = undefined;
+						onLost?.();
 						return;
 					}
 					const data = snapshot.data();
