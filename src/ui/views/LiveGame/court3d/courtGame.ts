@@ -408,6 +408,8 @@ export const makeCourtGame = ({
 	let showWanted = false;
 	let showPlan: ShowPlan | undefined;
 	let showOver = false;
+	// (The game it was last planned for, or not.)
+	let plannedFor: number | undefined;
 	let planned = 0;
 	// (Staged far enough to show, as of the last turn: the show's time when
 	// it was - see showScene.)
@@ -559,6 +561,8 @@ export const makeCourtGame = ({
 			cursorSaid = m;
 		},
 		skipShow: () => {
+			// (Before it was so much as planned: there is none, then.)
+			showWanted &&= plannedFor === showGid;
 			showOver = true;
 			dirty = true;
 		},
@@ -916,6 +920,7 @@ export const makeCourtGame = ({
 		) {
 			showPlan = undefined;
 			showOver = false;
+			plannedFor = gid;
 			planned += 1;
 			g.headsPlan = undefined;
 			dirty = true;

@@ -105,10 +105,14 @@ export const pen2d = (
 // canvas on the graphics card unless told so, and each read back waits on all
 // the card has to do. (Safari is left to paint them as it does.)
 export const allReadBack = () => {
-	if (typeof navigator !== "undefined" && "userAgentData" in navigator) {
-		allRead = { willReadFrequently: true };
-	}
+	allRead = readBackHow();
 };
+const readBackHow = (): PenHow | undefined =>
+	typeof navigator !== "undefined" && "userAgentData" in navigator
+		? { willReadFrequently: true }
+		: undefined;
+// (Or the one.)
+export const readBackPen = (c: PicCanvas) => pen2d(c, readBackHow());
 
 // WHETHER A CANVAS OF THIS KIND EDGES A CLIP SMOOTH, as a page canvas does
 // everywhere (and Safari's OffscreenCanvas too) - or cuts it hard, a pixel

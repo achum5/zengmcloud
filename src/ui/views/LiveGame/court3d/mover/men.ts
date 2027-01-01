@@ -1,5 +1,6 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
+import { clipFrom, clipTill } from "../withinShot.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, STAYS, toLength } from "./body.ts";
@@ -903,7 +904,17 @@ const busyIn = (
 	kept.set(piece, out);
 	return out;
 };
+// FROM CUT TO CUT. Just after one he may be anywhere (see the timeline's cuts: a
+// highlight begins on one), so nothing of a stretch is from the other side of it: told
+// he was at the far end of the floor a moment ago, he flew on off the court. (At the
+// very moment of it he is still where he was.)
+const PAST_CUT = 1;
+const shotOf = (tl: CourtTimeline, t: number): Span => [
+	clipFrom(tl.cuts, t) + PAST_CUT,
+	clipTill(tl.cuts, t),
+];
 // From when to when, round `t`, or not at all: no further than a few seconds.
+// (Nor over a cut: see shotOf.)
 const freeAt = (
 	game: Game,
 	tl: CourtTimeline,
@@ -911,8 +922,9 @@ const freeAt = (
 	t: number,
 ): Span | undefined => {
 	const p = Math.floor(t / PIECE_MS);
-	let from = (p - 1) * PIECE_MS;
-	let till = (p + 2) * PIECE_MS;
+	const shot = shotOf(tl, t);
+	let from = Math.max((p - 1) * PIECE_MS, shot[0]);
+	let till = Math.min((p + 2) * PIECE_MS, shot[1]);
 	for (let k = p - 1; k <= p + 1; k++) {
 		for (const [a, b] of busyIn(game, tl, tr, k)) {
 			if (b <= t) {
@@ -2121,6 +2133,7 @@ const wanted = (
 		if (!on) {
 			continue;
 		}
+		const shot = shotOf(tl, q);
 		const was = list.reduce(
 			(m, c) => (endOf(c) <= q ? Math.max(m, endOf(c)) : m),
 			-Infinity,
@@ -2130,12 +2143,15 @@ const wanted = (
 			t + soon,
 			// (Nothing is seen of it yet over so many frames: see shareAt.)
 			was - (handles(game) ? OVER_FROM[1] * FRAME_MS : 0),
+			shot[0],
 		);
 		const next = list.reduce(
 			(m, c) => (c.st.t0 > q ? Math.min(m, c.st.t0) : m),
 			Infinity,
 		);
-		const frames = framesIn(Math.min(on[1] + PAST * FRAME_MS, next) - t0);
+		const frames = framesIn(
+			Math.min(on[1] + PAST * FRAME_MS, next, shot[1]) - t0,
+		);
 		if (frames >= 2 * PAST + LEAST && on[1] - Math.max(t0, on[0]) >= SHORT) {
 			if (list.length >= KEPT || (list[0] && endOf(list[0]) < t - KEPT_MS)) {
 				const old = list.reduce((m, c) => (endOf(c) < endOf(m) ? c : m));

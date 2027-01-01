@@ -236,6 +236,7 @@ export const serveCourt = (
 				return;
 			case "ahead": {
 				const { place } = m;
+				screen.apart = m.apart;
 				if (m.card) {
 					drawsAhead(
 						makeFarCard(m.card, () => screen.ready),

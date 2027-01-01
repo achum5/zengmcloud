@@ -199,9 +199,14 @@ describe("the lead-in up to the arena", () => {
 				seen.push(c);
 			}
 			const still: FrontTurn[] = ["hold", "card"];
-			assert.isTrue(c !== "still" || still.includes(f.turn));
+			// (Or shutting, all that comes in with them landed.)
+			assert.isTrue(
+				c !== "still" ||
+					still.includes(f.turn) ||
+					(f.turn === "shut" && f.at >= 1100),
+			);
 		}
-		assert.deepEqual(seen, ["moving", "still", "none"]);
+		assert.deepEqual(seen, ["moving", "shutting", "still", "none"]);
 	});
 
 	test("nothing over the city; one graphic at a time over the doors, each up and down inside its own turn", () => {
