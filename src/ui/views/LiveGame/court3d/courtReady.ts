@@ -10,6 +10,8 @@ import { menAhead, menMadeAhead } from "./gpu/men.ts";
 import { cardAhead } from "./gpu/scene.ts";
 import { BOARD_FACES, boardFacesIn } from "./boardArt.ts";
 import { loadBowl } from "./bowlData.ts";
+import { bowlPicturesAhead } from "./bowlGl.ts";
+import { qualityHere } from "./quality.ts";
 import { loadMesh } from "./meshBody.ts";
 import { loadFinishes } from "./moves/finish.ts";
 
@@ -132,8 +134,13 @@ export const getCourtReady = (
 	}
 	return body;
 };
-// (Its building, a few MB: asked for as soon as it is known which, before the
-// body is worked out - the court asks for the same one, and has it.)
+// (Its building, a few MB, and the pictures it is drawn with: asked for as soon
+// as it is known which, before the body is worked out - the court asks for the
+// same ones, and has them.)
 export const buildingReady = (key: string) => {
-	void loadBowl(key);
+	void loadBowl(key).then((bowl) => {
+		if (bowl && qualityHere().arena === "all") {
+			bowlPicturesAhead(bowl);
+		}
+	});
 };

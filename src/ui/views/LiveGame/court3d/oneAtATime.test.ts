@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { workerDown, workerUp } from "./held.ts";
+import { workerAtWork, workerDown, workerUp } from "./held.ts";
 import { tellHere } from "./here.ts";
 import { tellMemoryShort } from "./memory.ts";
 import { goesOut, whenAlone } from "./oneAtATime.ts";
@@ -70,9 +70,18 @@ test("its game's builders only just put down: what they held had back first", as
 	expect(await heldFor()).toBe(0);
 	workerDown(fresh);
 	expect(await heldFor()).toBe(0);
+	// (Nor does one started ahead of its game, however long before.)
+	const ahead = {};
+	workerUp(ahead, "builder");
+	await vi.advanceTimersByTimeAsync(30_000);
+	workerAtWork(ahead);
+	await vi.advanceTimersByTimeAsync(4000);
+	workerDown(ahead);
+	expect(await heldFor()).toBe(0);
 	const builders = [{}, {}];
 	for (const b of builders) {
 		workerUp(b, "builder");
+		workerAtWork(b);
 	}
 	await vi.advanceTimersByTimeAsync(20_000);
 	for (const b of builders) {
@@ -87,6 +96,7 @@ test("a computer waits for none", async () => {
 	tellHere({ coarse: false });
 	const b = {};
 	workerUp(b, "builder");
+	workerAtWork(b);
 	await vi.advanceTimersByTimeAsync(20_000);
 	workerDown(b);
 	goesOut(() => {}, 1000);

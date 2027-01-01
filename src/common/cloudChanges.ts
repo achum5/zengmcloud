@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2537,
+		date: "2026-12-31",
+		text: "3D games on phones are up about half a second sooner again. The jerseys' names and numbers, the building, its crowd and its scoreboard are all put in place while your game is still being built, not in the black before the arena. And a game whose opening you skip no longer sometimes waits a whole extra second.",
+	},
+	{
 		n: 2535,
 		date: "2026-12-31",
 		text: "In 3D, a player's hands go to the ball as it comes to them, on a catch or up off his dribble, instead of jumping to it at the last instant. And a hand on an opponent no longer jerks as the player starts to move. Results don't change.",

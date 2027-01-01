@@ -309,6 +309,11 @@ const load = (set: PropSet) => {
 	return l.loading;
 };
 
+// (Its file asked for, before there is anything to draw it on.)
+export const propsFetch = (set: PropSet) => {
+	void load(set);
+};
+
 // HOW THEY LOOK TONIGHT: the home team's pad color, the picture printed on
 // the pads and the one the lit boxes show, how each basket is ringing (the
 // left's, the right's - see arena.ts hoopRing), and whether the lights

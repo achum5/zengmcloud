@@ -27,8 +27,10 @@ const SHORT_LATELY_MS = 5000;
 // (WebKit at an iPhone's size on GitHub's machine, 2026-12-28) - the picture's
 // own start, its heaviest moment, on top of it. An iPhone was short of memory
 // from the first second of one, and its page gone 3 s in (log HEZYTXSM). (Only
-// builders well into their work: up this long, one holds 100 MB and more, a
-// fresh one little. One up since before this was here to see it: taken for one.)
+// builders well into their work: at it this long, one holds 100 MB and more, a
+// fresh one little. Not one started ahead of any game and hardly begun on this
+// one: counted by how long it was up, till 2026-12-31, it kept the picture of a
+// game skipped to waiting a second for next to nothing.)
 const BUILDER_SETTLES_MS = 1000;
 const FULL_BUILDER_MS = 10_000;
 // (Told only when it is a wait to be seen.)
@@ -39,16 +41,9 @@ let going = 0;
 let settledAt = 0;
 let waiting: (() => void)[] = [];
 
-const builderFrom = new WeakMap<object, number>();
 onWorkersUp((went) => {
-	if (went?.role !== "builder") {
-		return;
-	}
-	const now = performance.now();
-	if (went.up) {
-		builderFrom.set(went.w, now);
-	} else if (now - (builderFrom.get(went.w) ?? -Infinity) >= FULL_BUILDER_MS) {
-		settledAt = Math.max(settledAt, now + BUILDER_SETTLES_MS);
+	if (went?.role === "builder" && (went.worked ?? 0) >= FULL_BUILDER_MS) {
+		settledAt = Math.max(settledAt, performance.now() + BUILDER_SETTLES_MS);
 	}
 });
 

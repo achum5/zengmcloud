@@ -37,6 +37,7 @@ import {
 	bowlAhead,
 	bowlComing,
 	bowlOffCard,
+	bowlReadyAhead,
 	nearIn,
 	nearRowsOn,
 	nearShown,
@@ -71,6 +72,7 @@ import {
 	capBy,
 } from "../benchHeld.ts";
 import {
+	type ArenaPaint,
 	benchStates,
 	boardsNow,
 	bowlLookOf,
@@ -162,6 +164,7 @@ import {
 import {
 	propsDraw,
 	propsDrawn,
+	propsFetch,
 	propsReady,
 	propsSend,
 	RIM_MIN_CSS,
@@ -169,14 +172,16 @@ import {
 import {
 	everybody,
 	peopleDraw,
+	peopleFetch,
 	peopleReady,
 	peopleTaken,
 } from "./courtsidePeople.ts";
-import { CORD_MIN_CSS, MAX_KNOTS, netDraw, netReady } from "./net.ts";
+import { CORD_MIN_CSS, MAX_KNOTS, netDraw, netFetch, netReady } from "./net.ts";
 import {
 	boardDraw,
 	boardInSight,
 	boardInTheWay,
+	boardFetch,
 	boardPaint,
 	boardReady,
 	LISTS_MEN,
@@ -574,10 +579,6 @@ type Scene = {
 // (Its first frames, under black: the page's time on them for the men made
 // ready for the first time, ms - see prepGpu.)
 const WARM_MEN_MS = 6;
-// (On a thread of the court's own, that nobody waits on for anything else: most
-// of its time - all of a frame still in well before it would be a late one, see
-// courtFrames.ts WARM_GAP_MS.)
-const WARM_MEN_FAR_MS = 45;
 // (For the log, once a game: the card waited for after each part of a frame
 // as well, at this look.)
 const CARD_PARTS_AT = 2;
@@ -712,8 +713,25 @@ export const cardAhead = (canvas: PicCanvas): boolean => {
 	if (!on || on.lost) {
 		return true;
 	}
+	if (!filesAsked && qualityHere().arena === "all") {
+		filesAsked = true;
+		filesAhead();
+	}
 	const { gl } = on;
 	return AHEAD.every((made) => made(on, gl) && !stillMaking(gl));
+};
+// (Their files all asked for with the first of them: each took its turn on the
+// card and only then asked for its own, one behind another, a second and more of
+// it.)
+let filesAsked = false;
+const filesAhead = () => {
+	for (const set of ["baskets", "sideline", "courtside", "extras"] as const) {
+		propsFetch(set);
+	}
+	netFetch();
+	boardFetch("clocks");
+	peopleFetch();
+	floorLightFetch();
 };
 const AHEAD: ((on: Works, gl: WebGL2RenderingContext) => boolean)[] = [
 	(on, gl) => {
@@ -759,8 +777,32 @@ const AHEAD: ((on: Works, gl: WebGL2RenderingContext) => boolean)[] = [
 		(made) => (_: Works, gl: WebGL2RenderingContext) =>
 			qualityHere().arena !== "all" || made(gl),
 	),
+	(on) => qualityHere().arena !== "all" || floorLightOn(on),
 	(on) => !!on.men,
 ];
+// And what is there for one game: its building, its crowd in it, its board -
+// known before there is any of the game to draw. (Whether that is all, asked
+// again till it is.)
+export const gameAhead = (
+	sc: GpuScene,
+	{
+		bowl,
+		bowlSoon,
+		jumbotron,
+	}: Pick<ArenaPaint, "bowl" | "bowlSoon" | "jumbotron">,
+): boolean => {
+	if (qualityHere().arena !== "all" || gpuLost(sc)) {
+		return true;
+	}
+	const { gl } = sc;
+	turnOn(gl, sc);
+	const board = jumbotron?.board;
+	const boarded = !board || !!boardReady(gl, board, jumbotron.own);
+	const built = bowl
+		? bowlReadyAhead(gl, bowl.data, bowl.crowd.pool)
+		: !bowlSoon;
+	return built && boarded;
+};
 // A SECOND ONE BESIDE A GAME'S, on the same card, never shown: for a picture
 // taken of the game's arena with things it has no more use for once it is taken
 // (see stillTaker.ts) - all of them off the card as this one goes (see dropGpu).
@@ -1062,23 +1104,25 @@ const floorPic = (sc: Scene, which: "around" | "shade", pic: PicSource) => {
 // for the next card, from the browser's own store as a rule.
 const FLOOR_LIGHT_URL = "/img/arena/floor-light.webp?v=1";
 let floorLightImg: Fetched | undefined;
-const floorLightOn = (sc: Scene): boolean => {
-	if (sc.on.lightIn) {
+const floorLightFetch = (): Fetched =>
+	(floorLightImg ??= fetchSource(FLOOR_LIGHT_URL));
+const floorLightOn = (on: Works): boolean => {
+	if (on.lightIn) {
 		return true;
 	}
-	floorLightImg ??= fetchSource(FLOOR_LIGHT_URL);
-	const light = floorLightImg.pic;
+	const img = floorLightFetch();
+	const light = img.pic;
 	if (!light) {
 		return false;
 	}
-	const { gl } = sc;
+	const { gl } = on;
 	gl.activeTexture(gl.TEXTURE0);
-	gl.bindTexture(gl.TEXTURE_2D, sc.on.light);
+	gl.bindTexture(gl.TEXTURE_2D, on.light);
 	// (Light, as smooth as it is: as coarse as the step of detail has the
 	// pictures round the game - see cardSize.ts.)
 	sendPicture(
 		gl,
-		sc.on.light,
+		on.light,
 		light,
 		(pic) => {
 			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
@@ -1090,8 +1134,8 @@ const floorLightOn = (sc: Scene): boolean => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	sc.on.lightIn = true;
-	floorLightImg.drop();
+	on.lightIn = true;
+	img.drop();
 	floorLightImg = undefined;
 	return true;
 };
@@ -1370,7 +1414,11 @@ export const prepGpu = (
 		// the first time, much of the page's work on the frame; all of them
 		// at once, on a phone, a second or more of its thread.)
 		const menFrom = performance.now();
-		const menMost = farOf(gl) ? WARM_MEN_FAR_MS : WARM_MEN_MS;
+		// (On a thread of the court's own, all of them in the one: nobody waits on
+		// it for anything else, and each frame more than that is all of the rest
+		// of a frame again - with a few of them in each, a second of a phone's
+		// black.)
+		const menMost = farOf(gl) ? Infinity : WARM_MEN_MS;
 		// (Nothing of anybody in the floor of a room of its own.)
 		const carpet = !!f.venue?.room && !f.venue.court;
 		let fresh = 0;
@@ -2320,7 +2368,7 @@ export const prepGpu = (
 			// lays it down.
 			const lit =
 				!!bowl && (!!built || stilled) && !!table && !!seats && !!things;
-			const lightIn = lit && floorLightOn(sc);
+			const lightIn = lit && floorLightOn(sc.on);
 			if (lit && !lightIn) {
 				wants("floor light");
 			}
