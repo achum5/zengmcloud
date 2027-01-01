@@ -7362,7 +7362,6 @@ export const spliceFloor = (
 				c.push = { x: (v.x - c.v.x) / dt, y: (v.y - c.v.y) / dt };
 				c.v = v;
 				c.p = q;
-				c.done = false;
 			};
 			const kp = CHASE_W * CHASE_W;
 			const kd = 2 * CHASE_W;
@@ -7449,21 +7448,24 @@ export const spliceFloor = (
 			let across: number | undefined;
 			// (As hard as he pushes, at the most.)
 			let most = CHASE_ACC;
+			// (On the director's way already: off it again from here.)
+			const offAgain = (c: Chaser, k: number): void => {
+				for (let i = c.at.length; i < k; i++) {
+					c.at.push(whereAt(c, i));
+				}
+				const n = c.at.length;
+				const a = c.at[n - 1]!;
+				const b = c.at[Math.max(0, n - 2)]!;
+				c.p = a;
+				c.v = { x: (a.x - b.x) / dt, y: (a.y - b.y) / dt };
+				c.push = { x: 0, y: 0 };
+				c.done = false;
+				c.on = false;
+			};
 			// (Off up the floor, his lane from there: see laneOn.)
 			const offUp = (c: Chaser, t: number, k: number): void => {
-				// (On the director's way already: off it again from here.)
 				if (c.done && t <= c.end) {
-					for (let i = c.at.length; i < k; i++) {
-						c.at.push(whereAt(c, i));
-					}
-					const n = c.at.length;
-					const a = c.at[n - 1]!;
-					const b = c.at[Math.max(0, n - 2)]!;
-					c.p = a;
-					c.v = { x: (a.x - b.x) / dt, y: (a.y - b.y) / dt };
-					c.push = { x: 0, y: 0 };
-					c.done = false;
-					c.on = false;
+					offAgain(c, k);
 				}
 				const away = rim.x < COURT_W / 2 ? 1 : -1;
 				// (Off already as it is won: his lane from there afresh.)
@@ -8202,6 +8204,9 @@ export const spliceFloor = (
 				}
 				for (const [pid, c] of all) {
 					if (onward && t <= onward.till && t > onFromOf(c)) {
+						if (c.done) {
+							offAgain(c, k);
+						}
 						onWard(pid, c, t);
 						continue;
 					}
@@ -9364,17 +9369,17 @@ export const spliceFloor = (
 	forgetTurns(touched);
 	return onward?.till;
 };
-// (How far off where he is to have it the engine may have him by then, ft, and
-// so much more for each second he has to get there; and how soon what he is off
-// it as he takes it up is gone, 1/s.)
-// (A shot blocked is where a miss is at the rim so long after it goes up, ms.)
-const BLOCKED_BY = 600;
-// (So much of their ways past it all the same, ms: what is at it is read off
-// both sides of it.)
-const ONWARD_PAST = 200;
+// ON FROM THE SHOT (see layOn): how far off where he is to have it the engine may
+// have him by then, ft, and so much more for each second he has to get there; and
+// how soon what he is off his way as he takes it up is gone, 1/s.
 const OFF_BALL = 2;
 const OFF_BALL_S = 3;
 const WORN_OFF = 5;
+// (A shot blocked is where a miss is at the rim so long after it goes up, ms.)
+const BLOCKED_BY = 600;
+// (So much of their ways past when he has it all the same, ms: what is at it is
+// read off both sides of it.)
+const ONWARD_PAST = 200;
 
 // THE PASS AHEAD ON THE WAY UP (see hitAhead.ts), thrown or not before the play
 // `first` begins: from the men as they come up the floor, all of them laid there

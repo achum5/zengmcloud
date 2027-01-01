@@ -122,7 +122,7 @@ test("a way laid back over half court with the ball keeps on this side of it", (
 		(_, k) => new Float32Array([44 + 4 * Math.sin((k - 30) / 8), 25]),
 	);
 	const was = way.map((xy) => xy[0]!);
-	const over = was.findIndex((x) => x <= OVER_HALF);
+	const over = was.findIndex((x) => x <= 46);
 	keepOver(way, [true], () => 0);
 	for (const [k, xy] of way.entries()) {
 		if (k <= over) {
@@ -143,6 +143,20 @@ test("he is over half court with it in eight seconds, or it is not played so", (
 	assert.isFalse(keepOver(walk(5), [true], () => 0));
 	// (From when it is thrown in to him.)
 	assert.isTrue(keepOver(walk(5), [true], () => 0, 20));
+});
+
+test("thrown on by a man just over half court, it is not thrown back behind it", () => {
+	const two = (back: number) =>
+		Array.from(
+			{ length: 40 },
+			(_, k) => new Float32Array([48 - k / 4, 30, back, 40]),
+		);
+	const has = (k: number) => (k < 9 ? 0 : k < 16 ? -1 : 1);
+	assert.isFalse(keepOver(two(70), [true, true], has));
+	assert.isTrue(keepOver(two(40), [true, true], has));
+	// (Thrown on before he is over it, it may be.)
+	const soon = (k: number) => (k < 6 ? 0 : k < 16 ? -1 : 1);
+	assert.isTrue(keepOver(two(70), [true, true], soon));
 });
 
 test("he throws it in from behind the line, wherever he was laid by it", () => {

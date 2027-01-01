@@ -657,7 +657,8 @@ loose after a block, a tip or a ball thrown away (`afterWhole`). Told who that i
 and when, and when the ball is at the rim, nobody has it till then. And from the moment
 he has it, with all ten as they are, the next possession is laid: the break, the
 bring-up, or out of the net with it, out behind the line and the throw-in
-(`takesOut`). A dead ball is taken up as much as 4 s before it is caught. So one
+(`takesOut`). A dead ball is taken up as much as 4 s before it is caught, thrown from
+where it was given to him (`throwsFromOut` in rules.ts). So one
 possession runs into the next with no seam, and nobody is sent up the floor by a rule.
 What the game does not play by it: the jump ball, free throws, the last moments before a
 cut, and what the network can't lay within the rules - then the floor's own ways, as

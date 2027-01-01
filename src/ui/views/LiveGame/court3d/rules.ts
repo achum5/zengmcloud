@@ -266,9 +266,11 @@ export const keepOnFloor = (
 // ONCE THEY HAVE IT OVER HALF COURT IT STAYS OVER (Rule 10 IX): whoever has it
 // from then on is over there with it, from a little before he gets it - nearer
 // the line than GIVES more than that, the nearer the less he gets to it. (`from`:
-// since they have it in play.) False if they go back there with it - or are not
-// over it eight seconds after that, its tenths.
+// since they have it in play.) He may be over it just past the line, both feet of
+// his (AT_LINE), if only as he throws it on. False if they go back there with it -
+// or are not well over it eight seconds after that, its tenths.
 const BACK_FAR = 8;
+const AT_LINE = 46;
 const EIGHT = 78;
 export const keepOver = (
 	way: Way,
@@ -276,12 +278,13 @@ export const keepOver = (
 	has: Has,
 	from = 0,
 ): boolean => {
-	const first = way.findIndex(
-		(xy, k) => k >= from && has(k) >= 0 && xy[2 * has(k)]! <= OVER_HALF,
-	);
-	if ((first < 0 ? way.length : first) - from > EIGHT) {
+	const over = (x: number) =>
+		way.findIndex((xy, k) => k >= from && has(k) >= 0 && xy[2 * has(k)]! <= x);
+	const well = over(OVER_HALF);
+	if ((well < 0 ? way.length : well) - from > EIGHT) {
 		return false;
 	}
+	const first = over(AT_LINE);
 	if (first < 0) {
 		return true;
 	}
@@ -322,13 +325,15 @@ export const keepOver = (
 // HE THROWS IT IN FROM BEHIND THE LINE (Rule 8 III): both feet out there as he
 // lets it go at k, and over it as he steps into it. An NBA man is, give or take
 // a foot of tracking: as far on as it takes, all along his way out from where he
-// got it (0) and back in. False if he is nowhere near it. (Out there by the
+// got it (0) and back in. False if he is nowhere near it, or would have to hurry
+// out there (OUT_HURRY on top of how he goes, ft a tenth). (Out there by the
 // line he is at as he throws it - after a basket, the one behind him.) And but
 // after a basket he throws it from where it was given to him, his feet about
 // there till it is gone.
 const LONG = 94;
 const OUT_BY = 2.5;
 const OUT_FAR = 9;
+const OUT_HURRY = 0.8;
 const HIS_SPOT = 1.5;
 export const throwsFromOut = (
 	way: Way,
@@ -364,10 +369,11 @@ export const throwsFromOut = (
 	if (short <= 0) {
 		return true;
 	}
-	if (short > OUT_FAR || k < 3) {
+	const set = Math.max(1, k - 2);
+	// (Sped up and slowed again over it: half as fast again at the most.)
+	if (short > OUT_FAR || k < 3 || (1.5 * short) / set > OUT_HURRY) {
 		return false;
 	}
-	const set = Math.max(1, k - 2);
 	for (const [j, xy] of way.entries()) {
 		const u =
 			j <= set ? j / set : Math.max(0, 1 - Math.max(0, j - k) / (2 * COMES_IN));

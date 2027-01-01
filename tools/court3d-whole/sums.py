@@ -11,7 +11,9 @@ QS=[None]
 _B=ctypes.CDLL(__import__('os').environ.get('BALL','./ball.so'))
 def goes(h,x,b):                   # (B,M) who has it (-1: in the air): the likeliest way it goes round for a ball as the NBA's go, out of what the net says (ball.h, the same in the game)
     B,M=h.shape[:2]; kn=(b['known']|b['pad']); first=kn.long().sum(1).int(); h0=b['ball'][torch.arange(B),(first-1).clamp(min=0).long(),:5,0]; s0=torch.where(h0.amax(1)>0,h0.argmax(1),-1).int(); act=b['A'][:,:,2]; end=torch.where(b['G'][:,:4].sum(1)>0,act.argmax(1),-1).int(); at=b['A'][:,:5,3]; ast=torch.where((at.amax(1)>0)&(end>=0),at.argmax(1),-1).int(); out=torch.full((B,M),-1,dtype=torch.int32)
-    H=h.detach().contiguous().float(); X=x.detach().contiguous().float(); _B.many(B,M,*[ctypes.c_void_p(q.data_ptr()) for q in(H,X,first,s0,end,ast,out)]); return out.long()
+    H=h.detach().contiguous().float(); X=x.detach().contiguous().float(); _B.many(B,M,*[ctypes.c_void_p(q.data_ptr()) for q in(H,X,first,s0,end,ast,out)]); aft=b['G'][:,11:14].sum(1)>0
+    if aft.any(): i=torch.nonzero(aft)[:,0]; out[i]=-1; out[i,-1]=b['A'][i][:,:,4].argmax(1).int()      # (loose from the shot, or his hands, till the man it is told about has it: nobody else's)
+    return out.long()
 def hard(h,x,b):                   # that, one or none (he learns from how much he says so)
     o=(F.one_hot(goes(h,x,b)+1,11)[...,1:].float()*2-1)[...,None]; d=torch.where((h[...,1:]>0)&(o>0),1.,-1.); g=torch.tanh(2*h); return torch.cat([o,d],-1).detach()+g-g.detach()
 def marks(D,rng):                  # where the NBA's stand in each of those: what ours are measured at
@@ -49,7 +51,7 @@ def two(x,h):                      # (B,M,5,F) each man and who is on him, (B,M,
     D_=q(o[:,:,:,None]-d[:,:,None]); near,i=D_.detach().topk(2,dim=3,largest=False); dn,vn=ga(d,i[...,0]),ga(vd,i[...,0]); d2=q(ga(d,i[...,1])-o); F_=[]; dt=lambda a,c:(a*c).sum(-1)
     for a,va in((dn,vn),(d,vd)):
         r=a-o; n=q(r); F_+=[sg(n,[2.,3.2,4.5,6,8,11,15],.35),sg(dt(r,u),[-1.5,0,1.5,3,4.5,6.5,10],.35),sg(r[...,0]*u[...,1]-r[...,1]*u[...,0],[-5.,-2.2,-1,-.35,.35,1,2.2,5],.2),sg(q(va),[1.,2.5,5,8,12],.4),sg(dt(vo-va,r)/n,[-6.,-2.5,-.8,.8,2.5,6],.4),sg(q(vo-va),[1.,2.2,4,7,11],.35),sg(dt(vo,va)/(S*q(va)+1),[-.3,.3,.7,.9],.08)]
-    ac=torch.zeros_like(x); ac[:,1:]=(v[:,1:]-v[:,:-1])/.2; F_+=[sg(S,[1.,2.5,5,8,12],.4),sg(dt(vo,u),[-6.,-2,0,2,6,11],.5),sg(q(ac[:,:,:5]),[2.5,6,12,20],.8),sg(q(ac[:,:,5:]),[2.5,6,12,20],.8),sg(d2,[4.,6,9,13],.5)]; F_=torch.cat(F_,-1)
+    ac=torch.zeros_like(x); ac[:,1:]=(v[:,1:]-v[:,:-1])/.2; F_+=[sg(S,[1.,2.5,5,8,12],.4),sg(dt(vo,u),[-6.,-2,0,2,6,11],.5),sg(q(ac[:,:,:5]),[2.5,6,12,20],.8),sg(q(ac[:,:,5:]),[2.5,6,12,20],.8),sg(d2,[4.,6,9,13],.5),sg(94-o[...,0],[-2.,-1,-.3,.5,2,5,9],.35)]; F_=torch.cat(F_,-1)
     with torch.no_grad():
         w=(h[:,:,:5,0]>0).float(); M=w.shape[1]; r=torch.zeros_like(w); c=torch.zeros_like(w[:,0])
         for m in range(M): c=(c+1)*w[:,m]; r[:,m]=c
@@ -61,6 +63,13 @@ JT=[None]; NJT=1536
 def joint(x,b,h):                  # how all of it goes together: waves over three of them at a time, now and a second before
     if JT[0] is None: return None
     mu,sd,I,W,ph=JT[0]; V=torch.cat([group(x,b),more(x,h)],-1); V=torch.tanh((V-mu)/sd/2.5)*2.5; V=torch.cat([V,torch.cat([V[:,:1].expand(-1,5,-1),V[:,:-5]],1)],-1); return torch.cos((V[:,:,I]*W).sum(-1)+ph)
+def early(b,h):                    # (B,M,16) how it began, and how long ago: off a basket, a board, a steal, a dead ball; the ball loose, and another's
+    c,t=b['cls'][:,None],b['beg'][:,None]+h*.2; return torch.stack([((c==k)&(t>=lo)&(t<hi)).float() for k in range(4) for lo,hi in((0,2.05),(2.05,4.5),(4.5,8))]+[((c==3)&(t<0)).float(),((c==4)&(t<1.05)).float(),((c==4)&(t>=1.05)).float(),((c==5)&(t>-99)).float()],-1)
+def after(x,b,h):                  # (B,M,5,6) the shooter as it leaves his hand, a second on, and later: off a shot at the rim, off any other
+    t=b['beg'][:,None]+h*.2; w=((b['cls']==4)[:,None]&(b['A'][:,:5,2]>0)).float(); r=(b['G'][:,29:31].sum(1)>0)[:,None]; S=torch.stack([((t>=lo)&(t<hi)&(r==q)).float() for q in(True,False) for lo,hi in((-9,.65),(.65,1.25),(1.25,99))],-1); return S[:,:,None]*w[:,None,:,None]
+def throws(x,ball,b,h):            # (B,M,5,2) the one out there with it after a basket or a dead ball, and as he throws it in
+    w=(ball[:,:,:5,0]>0).float(); w=w*(x[:,:,:5,0]>84)*(((b['cls']==0)|(b['cls']==3))[:,None]&(b['beg'][:,None]+h*.2<3.5))[...,None].float(); g=w*torch.cat([(ball[:,1:,:5,0]<=0).float(),w[:,:1]*0],1); return torch.stack([w,g],-1).detach()
+BEK=[torch.tensor([0.]*(NBIN+3)+[.985]*16)[:,None],torch.tensor([0.]*25+[.985]*8)[:,None]]
 class Sums:
     def __init__(s,KS,be=.95): s.be=be; s.S={}; s.KS=KS; s.J=False; s.w=None
     def far(s,n,x,h,b):            # (how it goes round the ball counts for more: few of the sums say it, and it is what one watches)
@@ -71,7 +80,7 @@ class Sums:
             s.w=w/w.mean()
         return s.w
     def tot(s,x,b,un,ball):
-        f=alls(x,b,ball); h=un[:,:,0,0].cumsum(1); w=un[:,:,0,0]; k=((h-1)//10).clamp(0,NBIN-1).long(); e=(x.shape[1]-torch.arange(x.shape[1])); e=(e>5).long()+(e>15).long()+(e>30).long(); O=torch.cat([F.one_hot(k,NBIN).float(),F.one_hot(e[None].expand(len(x),-1),4).float()[...,:3]],-1)*w[...,None]; (j,C)=two(x,ball) if s.J else (None,None); O2=None if C is None else C*w[:,:,None,None]
+        f=alls(x,b,ball); h=un[:,:,0,0].cumsum(1); w=un[:,:,0,0]; k=((h-1)//10).clamp(0,NBIN-1).long(); e=(x.shape[1]-torch.arange(x.shape[1])); e=(e>5).long()+(e>15).long()+(e>30).long(); O=torch.cat([F.one_hot(k,NBIN).float(),F.one_hot(e[None].expand(len(x),-1),4).float()[...,:3],early(b,h)],-1)*w[...,None]; (j,C)=two(x,ball) if s.J else (None,None); C=None if C is None else torch.cat([C,after(x,b,h),throws(x,ball,b,h)],-1); O2=None if C is None else C*w[:,:,None,None]
         S=lambda f,O:(torch.einsum('bmk,bmf->kf',O,f),torch.einsum('bmk,bmf->kf',O,f.detach()**2),O.sum((0,1))[:,None])
         if not s.J: return (S(f,O),)
         fl=lambda a:a.flatten(1,2); return S(f,O),S(fl(j),fl(O2))
@@ -79,6 +88,6 @@ class Sums:
         with torch.no_grad(): R_=s.tot(b['x'],b,un,b['ball'])
         G_=s.tot(x,b,un,ball); L=[]; Off=[]
         for q,((R,R2,N),(G,_,_n),B_) in enumerate(zip(R_,G_,(s.be,s.be))):
-            o=s.S.get((key,q)) or dict(R=R*0,R2=R2*0,G=R*0,N=N*0,NG=N*0,c=0); be=min(B_,1-1/(o['c']+1)); nw=dict(R=be*o['R']+(1-be)*R,R2=be*o['R2']+(1-be)*R2,G=(be*o['G']+(1-be)*G.detach()),N=be*o['N']+(1-be)*N,NG=be*o['NG']+(1-be)*(_n if q else N),c=o['c']+1); s.S[(key,q)]=nw
-            n=nw['N'].clamp(min=1e-3); sd=(nw['R2']/n-(nw['R']/n)**2).clamp(min=1e-4 if q==0 else 6e-3).sqrt(); wt=(n/(n+20.)); ng=nw['NG'].clamp(min=1e-3); gr=((nw['G']/ng-nw['R']/n)/sd).detach(); Off.append((gr.square()*wt).mean()); L.append((2*gr*wt*(G/ng/sd)*(s.far(gr.shape[1],x,ball,b) if q==0 else torch.tensor([2.5]*13+[1.]*12)[:,None]/1.8)).mean()*min(1.,nw['c']/8))      # (its pull: along how far the sums are off now)
+            o=s.S.get((key,q)) or dict(R=R*0,R2=R2*0,G=R*0,N=N*0,NG=N*0,c=0); be=min(B_,1-1/(o['c']+1)); be=torch.maximum(torch.tensor(be),BEK[q].clamp(max=1-1/(o['c']+1))); nw=dict(R=be*o['R']+(1-be)*R,R2=be*o['R2']+(1-be)*R2,G=(be*o['G']+(1-be)*G.detach()),N=be*o['N']+(1-be)*N,NG=be*o['NG']+(1-be)*(_n if q else N),c=o['c']+1); s.S[(key,q)]=nw
+            n=nw['N'].clamp(min=1e-3); sd=(nw['R2']/n-(nw['R']/n)**2).clamp(min=1e-4 if q==0 else 6e-3).sqrt(); wt=(n/(n+20.)); ng=nw['NG'].clamp(min=1e-3); gr=((nw['G']/ng-nw['R']/n)/sd).detach(); Off.append((gr.square()*wt).mean()); L.append((2*gr*wt*(G/ng/sd)*(s.far(gr.shape[1],x,ball,b) if q==0 else torch.tensor([2.5]*13+[1.]*12+[2.5]*8)[:,None]/1.8)).mean()*min(1.,nw['c']/8))      # (its pull: along how far the sums are off now)
         return L,Off
