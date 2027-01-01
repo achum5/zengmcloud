@@ -889,11 +889,21 @@ HUNG = SPEC.get("HUNG") if SPEC.get("ROOF") == "hung" else None
 # joist each `every` ft, `lamps`: how far out the row of floodlights beside it hangs,
 # how far apart; `cross`: a dark slot across each end, x out, `half` as long, small spots
 # in it.)
+#   `dome`: one more, HemisFair Arena's - over a round wall too, a low dome on trusses like
+# a wheel's spokes, one over each of the wall's posts: `n` of them, the first `turn`
+# degrees on from the long axis; `deck`, `foot`: as ROOF_WHEEL's; `chord`, `web`, how thick
+# their bars; `rings`: so far out, bars from one to the next along their feet; `floods`:
+# (feet out, how high, how many round it, [(from, to), ...] degrees where there are some),
+# each tipped at the court; `dots`: [(feet out, how many), ...] small bare lamps under
+# the trusses; `dotSpokes`: [(how many spokes, from, to, how many along one, how wide a
+# pair), ...] more of them in pairs along lines out from the middle.)
 SADDLE = SPEC.get("SADDLE") if SPEC.get("ROOF") == "saddle" else None
 
 
 def saddle_z(x, y):
     # How high its deck is over (x, y).
+    if SADDLE.get("dome"):
+        return float(np.interp(math.hypot(x - CX, y - CY), *zip(*SADDLE["dome"]["deck"])))
     if SADDLE.get("round"):
         z0, up, down = SADDLE["hypar"]
         return z0 + up * (y - CY) ** 2 - down * (x - CX) ** 2
@@ -4384,6 +4394,52 @@ def round_saddle(T, CL, spots):
                 face("fixture", [(x + 0.55 * i, y_ + 0.55 * j, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], down)
 
 
+def dome_saddle(T, CL, W, spots):
+    # A dome on spokes over a round wall: its deck, its trusses, its lamps.
+    n, turn = T["n"], math.radians(T.get("turn", 0.0))
+    at = lambda i, r, z: (CX + r * math.cos(turn + 2 * math.pi * i / n), CY + r * math.sin(turn + 2 * math.pi * i / n), z)
+    zs = {k: (lambda r, k=k: float(np.interp(r, *zip(*T[k])))) for k in ("deck", "foot")}
+    chord, web = T.get("chord", 0.7), T.get("web", 0.45)
+    for i in range(n):
+        for (r0, z0), (r1, z1) in zip(T["deck"], T["deck"][1:]):
+            q = [at(i, r0, z0), at(i + 1, r0, z0), at(i + 1, r1, z1), at(i, r1, z1)]
+            face(CL, q if r0 else [q[0], *q[2:]], (0, 0, -1))
+        rs = [r for r, _ in T["foot"]]
+        ro = sorted({*rs, *((a + b) / 2 for a, b in zip(rs, rs[1:]))})
+        lo = [at(i, r, zs["foot"](r)) for r in ro]
+        hi = [at(i, r, zs["deck"](r) - 0.7) for r in ro]
+        for p, q in zip(lo[::2], lo[2::2]):
+            beam(W, p, q, chord, chord, step=60.0)
+        # (A bar from foot to top and back down again.)
+        for j in range(len(ro) - 1):
+            beam(W, *((lo[j], hi[j + 1]) if j % 2 == 0 else (hi[j], lo[j + 1])), web, web, step=60.0)
+        for r in T.get("rings", ()):
+            beam(W, at(i, r, zs["foot"](r)), at(i + 1, r, zs["foot"](r)), chord, chord, step=60.0)
+        for r in T.get("hoops", ()):
+            beam(W, at(i, r, zs["deck"](r) - 0.7), at(i + 1, r, zs["deck"](r) - 0.7), web, web, step=60.0)
+    if T.get("floods"):
+        r, z, k, runs_ = T["floods"]
+        for i in range(k):
+            a = 360.0 * (i + 0.5) / k
+            if any((a - a0) % 360.0 <= (a1 - a0) % 360.0 for a0, a1 in runs_):
+                spots((CX + r * math.cos(math.radians(a)), CY + r * math.sin(math.radians(a)), z), (0.0, 0.0, 0.0), 0)
+    for r, k in T.get("dots", ()):
+        for i in range(k):
+            a = 2 * math.pi * (i + 0.5) / k
+            x, y, z = CX + r * math.cos(a), CY + r * math.sin(a), zs["foot"](r) - 0.6
+            face("fixture", [(x + 0.45 * u, y + 0.45 * v, z) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+    # (And in pairs along so many of its spokes.)
+    for count, r0, r1, k, apart in T.get("dotSpokes", ()):
+        for i in range(count):
+            a = 2 * math.pi * (i + 0.5) / count
+            c, t = math.cos(a), math.sin(a)
+            for j in range(k):
+                r = r0 + (r1 - r0) * j / (k - 1)
+                for w in (-apart / 2, apart / 2):
+                    x, y, z = CX + r * c - w * t, CY + r * t + w * c, zs["foot"](r) - 0.6
+                    face("fixture", [(x + 0.45 * u, y + 0.45 * v, z) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+
+
 def build_saddle():
     T, CL, W = SADDLE, SPEC.get("ROOF_MAT", "ceiling"), SADDLE.get("mat", "steel")
     h, turned, down = T.get("half", 0.0), [(1, 1), (-1, 1), (-1, -1), (1, -1)], (0, 0, -1)
@@ -4410,11 +4466,13 @@ def build_saddle():
         for i in range(n):
             beam(W, p(i, i % 2), p(i + 1, (i + 1) % 2), web, web)
 
+    if T.get("dome"):
+        dome_saddle(T["dome"], CL, W, spots)
     if T.get("round"):
         round_saddle(T, CL, spots)
     # The deck, bent no more than a square of it can say; its cables.
     n = 10
-    for q in () if T.get("round") else turned:
+    for q in () if T.get("round") or T.get("dome") else turned:
         for i in range(n):
             for j in range(n):
                 p = [under(q, h * a / n, h * b / n) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
