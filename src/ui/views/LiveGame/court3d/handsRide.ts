@@ -6,6 +6,7 @@
 import {
 	type BallDrawn,
 	ballDrawn,
+	type HandsBy,
 	handsBy,
 	handsOver,
 	tookUpAt,
@@ -114,6 +115,53 @@ const both = (a: V3 | undefined, b: V3 | undefined): V3 | undefined =>
 	a && b ? { f: a.f + b.f, s: a.s + b.s, u: a.u + b.u } : (a ?? b);
 // (Nearer than that, feet, it is in them.)
 const OFF_THEM = 0.01;
+// HIS OWN HANDS MEET IT. Moving by himself, his hands go where a real man's went with
+// it about there - not to the ball itself, which comes up off the floor, or to him out
+// of the air, a foot or two from them. They were put on it in the frame it got there.
+// So how far that is, each of them, from just before he takes it to just after, or lets
+// it go (his own frame, feet): on their way there a moment before it, and back out of
+// it a moment after.
+type OffOwn = { at: number; pid: number; R?: V3; L?: V3 };
+const offsOwn = new WeakMap<CourtTimeline, OffOwn[]>();
+const OFFS_KEPT = 8;
+const offOwn = (
+	tl: CourtTimeline,
+	{ pid, at, leaves }: HandsBy,
+	bodyFor: (pid: number) => Body,
+): OffOwn => {
+	let kept = offsOwn.get(tl);
+	if (!kept) {
+		kept = [];
+		offsOwn.set(tl, kept);
+	}
+	const had = kept.find((x) => x.at === at && x.pid === pid);
+	if (had) {
+		return had;
+	}
+	const body = bodyFor(pid);
+	const him = (off: number) =>
+		pictured(withBody(evalPlayer(tl, pid, at + (leaves ? -off : off)), body));
+	const has = him(0.5);
+	const ball = ballDrawn(tl, at + (leaves ? -0.5 : 0.5), bodyFor);
+	const out: OffOwn = { at, pid };
+	if (ball.ride && ball.rider === pid) {
+		handsCarry(tl, at + (leaves ? -0.5 : 0.5), [has], ball, bodyFor);
+		const on = armsDrawn(has, body);
+		const own = armsDrawn(him(-0.5), body);
+		const by = ({ end: a }: Limb, { end: b }: Limb): V3 => ({
+			f: b.f - a.f,
+			s: b.s - a.s,
+			u: b.u - a.u,
+		});
+		out.R = by(own.armR, on.armR);
+		out.L = by(own.armL, on.armL);
+	}
+	kept.push(out);
+	if (kept.length > OFFS_KEPT) {
+		kept.shift();
+	}
+	return out;
+};
 const handsCarry = (
 	tl: CourtTimeline,
 	t: number,
@@ -170,9 +218,18 @@ const handsCarry = (
 		p.withBall = { R: partOf(by, R), L: partOf(by, L) };
 		return;
 	}
-	for (const { pid, by, at } of handsBy(tl, t, bodyFor)) {
+	for (const way of handsBy(tl, t, bodyFor)) {
+		const { pid, by, at } = way;
 		const q = players.find((x) => x.pid === pid);
 		if (!q) {
+			continue;
+		}
+		if (q.moved) {
+			const { R, L } = offOwn(tl, way, bodyFor);
+			q.withBall = {
+				R: both(q.withBall?.R, R && partOf(R, way.near)),
+				L: both(q.withBall?.L, L && partOf(L, way.near)),
+			};
 			continue;
 		}
 		// (As much as each hand was on it as it left them, or will be as it comes.)
