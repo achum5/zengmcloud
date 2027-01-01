@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2569,
+		date: "2027-01-01",
+		text: "Trades can have three teams or more, up to five. On the Trade page, \"Add team\" puts another team in, and every player and pick says which team it goes to. Every CPU team in it has to like its own side, every league mate in it has to agree, and each team has to trade with at least two of the others, as in the NBA.",
+	},
+	{
 		n: 2564,
 		date: "2027-01-01",
 		text: "Missed free throws in 3D games come off the rim for real. Some fell straight down through the rim, and a few even dropped through the hoop as if they had gone in.",

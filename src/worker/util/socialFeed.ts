@@ -509,8 +509,12 @@ export const getFeedSnapshot = async (
 	// ---- Rivalry inputs, once.
 	const swappedPairs: [number, number][] = [];
 	for (const row of rows) {
-		if (row.type === "trade" && row.tids && row.tids.length === 2) {
-			swappedPairs.push([row.tids[0], row.tids[1]]);
+		if (row.type === "trade" && row.tids) {
+			for (const [i, tid] of row.tids.entries()) {
+				for (const other of row.tids.slice(i + 1)) {
+					swappedPairs.push([tid, other]);
+				}
+			}
 		}
 	}
 	const rivalry = {
@@ -1848,12 +1852,7 @@ export const playerReceiptPostFor = async (
 // good: nobody wants more press releases.
 
 export type FeedLane =
-	| "fan"
-	| "beat"
-	| "radio"
-	| "national"
-	| "player"
-	| "team";
+	"fan" | "beat" | "radio" | "national" | "player" | "team";
 
 export const LANE_SHARE: Record<FeedLane, number> = {
 	fan: 0.36,
