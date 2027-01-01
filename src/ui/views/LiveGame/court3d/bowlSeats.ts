@@ -146,7 +146,8 @@ export const mixOf = (parts: SeatParts, mix: number) =>
 // eye): as much of it as is seen from there, by its longest edge from there.
 const thickFrom = ({ n, edges }: Flat, x: number, y: number, z: number) => {
 	let long = 0;
-	for (const e of edges) {
+	for (let i = 0; i < edges.length; i++) {
+		const e = edges[i]!;
 		const along = e[0] * x + e[1] * y + e[2] * z;
 		long = Math.max(
 			long,
@@ -191,7 +192,8 @@ export const seatDrawn = (
 		const along = dy * c - dx * s;
 		const out = dx * c + dy * s;
 		const up = dz / off;
-		for (const [i, f] of flats.entries()) {
+		for (let i = 0; i < flats.length; i++) {
+			const f = flats[i]!;
 			if (
 				mix & (1 << i) ||
 				(f.backed && f.n[0] * along + f.n[1] * out + f.n[2] * up <= 0)
@@ -223,12 +225,13 @@ export const seatsAlong = (
 	n: number,
 	mix: number,
 ) => {
-	const faces = (m: number) => mixOf(parts, m) / 3;
 	const last = runs.at(-1);
 	if (last && last.at + last.n === from) {
 		const both = last.mix | mix;
+		const all = mixOf(parts, both) / 3;
 		const more =
-			(faces(both) - faces(last.mix)) * last.n + (faces(both) - faces(mix)) * n;
+			(all - mixOf(parts, last.mix) / 3) * last.n +
+			(all - mixOf(parts, mix) / 3) * n;
 		if (more <= DRAW_FACES) {
 			last.mix = both;
 			last.n += n;

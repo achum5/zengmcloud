@@ -224,26 +224,26 @@ export const makeScreen = (): Screen => {
 // When the next frame is to be seen, after one seen at `last`: a frame's time
 // on, moved a little to the screen's own turns - or, that gone by already,
 // the screen's next.
+const toTurn = (at: number, beat: number, t: number): number => {
+	if (Number.isNaN(at)) {
+		return 0;
+	}
+	const off = (((at - t) % beat) + beat) % beat;
+	return off > beat / 2 ? off - beat : off;
+};
 export const nextSeen = (
 	last: number,
 	gap: number,
 	{ at, beat }: { at: number; beat: number },
 	now: number,
 ): number => {
-	const on = (t: number) => {
-		if (Number.isNaN(at)) {
-			return 0;
-		}
-		const off = (((at - t) % beat) + beat) % beat;
-		return off > beat / 2 ? off - beat : off;
-	};
 	let t = last + gap;
 	if (!(t >= now)) {
 		t = now;
-		const to = on(t);
+		const to = toTurn(at, beat, t);
 		return t + (to < 0 ? to + beat : to);
 	}
-	t += on(t) * TO_SCREEN;
+	t += toTurn(at, beat, t) * TO_SCREEN;
 	return t;
 };
 

@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2525,
+		date: "2026-12-31",
+		text: "In 3D, a missed shot bounces off the rim the way it should. On about one in four shots off the rim, the ball used to skip to the other side of the hoop for a split second as it touched the iron. Results don't change.",
+	},
+	{
+		n: 2524,
+		date: "2026-12-31",
+		text: "3D games are lighter still while you watch, phones above all. Each frame leaves about half as much throwaway memory behind, so the phone stops less to clear it, and finding what has moved since the last frame takes half the time. They look the same, and results don't change.",
+	},
+	{
+		n: 2523,
+		date: "2026-12-31",
+		text: "3D highlights start clean now. Right after the cut into a clip, some players used to slide across the floor, even off the court, before the play got going; now everyone is where he should be from the first moment. This goes for single highlights, player reels and recaps.",
+	},
+	{
 		n: 2522,
 		date: "2026-12-31",
 		text: "3D games come up sooner still on phones. The picture now gets ready while the opening's doors are still shutting, so the arena is up right as they are due to open. Skip the opening, and the game is up over a second sooner than before.",

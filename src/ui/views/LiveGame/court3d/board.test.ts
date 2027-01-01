@@ -1,10 +1,19 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { type BoardAsk, boardBall, pickBoard, upTo } from "./board.ts";
-import { compileCourt } from "./director.ts";
+import {
+	type BoardAsk,
+	type BoardBall,
+	boardBall,
+	boardOnBall,
+	type BoardPick,
+	pickBoard,
+	upTo,
+} from "./board.ts";
+import { type BallSeg, compileCourt } from "./director.ts";
 import { evalBall, floorSpotOf } from "./evaluate.ts";
 import { shotWindows, withFloor } from "./floor/inGame.ts";
 import { setNets } from "./learned/load.ts";
 import { type Nets, parseNets } from "./learned/nets.ts";
+import { ballInPlay, findShot, playAt } from "./physics.ts";
 import { bodyOf } from "./poses.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
@@ -160,6 +169,66 @@ describe("3D game: the man who gets the board goes up for it on the run", () => 
 	test("not on past the lines", () => {
 		const run = upTo({ x: 9, y: 25 }, { x: 0, y: 0 }, 0, 800, { x: 2, y: 25 });
 		assert.isAtLeast(run.at(3000).x, 1 - 1e-6);
+	});
+});
+
+describe("3D game: a board put on the ball", () => {
+	test("the ball is on its way as it hits the iron, not where the one before it hit", () => {
+		const rim = (seed: number) => {
+			let k = seed;
+			return findShot(
+				0,
+				{ x: 20, y: 12, z: 8.5 },
+				[900, 1100],
+				{ made: false },
+				() => (k = (k * 16807) % 2147483647) / 2147483647,
+			)!;
+		};
+		let hits = 0;
+		for (let i = 1; i < 12; i++) {
+			const was = rim(i);
+			const found = rim(i * 977);
+			const tl = {
+				ball: [
+					{
+						kind: "fly",
+						t0: 0,
+						t1: 900,
+						from: { pid: 1 },
+						to: was.p,
+					},
+					{ ...ballInPlay(was.play, 900), v0: was.v, roll0: 0, spin: 0 },
+					{
+						kind: "fly",
+						t0: 3000,
+						t1: 3300,
+						from: was.play.end.p,
+						to: { pid: 2 },
+					},
+				] as BallSeg[],
+				fx: [],
+			};
+			boardOnBall(
+				tl,
+				{ shot: 0, hold: 3, from: { x: 20, y: 12 } } as BoardBall,
+				{ found, A: 950, out: 950 + found.play.end.t } as BoardPick,
+				0,
+				-20,
+			);
+			const path = tl.ball[1]!;
+			assert(path.kind === "path" && path.pts === found.play.pts);
+			for (let ms = 1; ms < path.t1 - path.t0; ms++) {
+				const a = playAt(path.pts, ms - 1, path.impacts);
+				const b = playAt(path.pts, ms, path.impacts);
+				assert.isBelow(
+					Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z),
+					0.1,
+					`${i}, ${ms}`,
+				);
+			}
+			hits += was.play.impacts ? 1 : 0;
+		}
+		assert.isAtLeast(hits, 5);
 	});
 });
 
