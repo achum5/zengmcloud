@@ -22,7 +22,7 @@
 # corner's fan. A third entry in a station, the D it was measured at.
 # A fourth, there: so many feet on from it toward the side, along the flat it
 # is on.
-#   ("P", 104.8, 53.0), on flats: a point on the plan, so many feet along the
+#   ("P", 104.8, 53.0), on flats and round an oval: a point on the plan, so many feet along the
 # court and across it from the middle of the floor, whichever quarter's.
 # (("P", x, y, None) in late and short: that side of it goes out along the
 # plan's bend, not square to the rows.)
@@ -307,7 +307,7 @@ def build(k, spec):
 
     def sq(u, Da, Db):
         # The u at Db square to the rows from u at Da.
-        if not FLATS or Da == Db:
+        if Da == Db or not (FLATS or PLAN[0]):
             return u
         if PLAN[0]:
             return feet_on(u, Da, 0.0, Db - Da)
@@ -333,11 +333,11 @@ def build(k, spec):
     def under(px, py):
         # The u through a point of the plan, how far out from the path it is.
         if OVAL:
-            # (On the arc it is within the two ends of.)
-            for i, (_, _, ((cx, cy), a0), r) in enumerate(SEGS):
-                t = (math.atan2(py - cy, px - cx) - a0) % (2 * math.pi)
-                if t <= SEGS[i][1] / r + 1e-9:
-                    return SEG_U[i] + t * r, math.hypot(px - cx, py - cy) - r + SB
+            # (On the arc it lies out from.)
+            for i, (_, ln, ((cx, cy), a0), r) in enumerate(SEGS):
+                t = (math.atan2(py - cy, px - cx) - a0 + 1e-9) % (2 * math.pi) - 1e-9
+                if t * r <= ln + 1e-6:
+                    return (SEG_U[i] + t * r) % L, math.hypot(px - cx, py - cy) - r + SB
         out = None
         for i, s in enumerate(SEGS):
             if s[0] == "line":
@@ -528,7 +528,9 @@ def build(k, spec):
     PLAN_BENDS, PLAN_BENDS_AT = [()], [None]
 
     def us_of(ua, ub, step=STEP):
-        pts = {ua, ub} | {c for c in (*BENDS, *PLAN_BENDS[0]) if ua + 1e-6 < c < ub - 1e-6}
+        # (Round an oval a part with a line of its own bends where that does, nowhere else;
+        # its seats are spaced along it piece by piece of the path's.)
+        pts = {ua, ub} | {c for c in (*(() if OVAL and PLAN[0] and step > 2.0 else BENDS), *PLAN_BENDS[0]) if ua + 1e-6 < c < ub - 1e-6}
         pts = sorted(pts)
         out = []
         for a, b in zip(pts, pts[1:]):
@@ -653,6 +655,10 @@ def build(k, spec):
                         for (ax, ay, a), (bx, by, b) in zip(sides, sides[1:]):
                             a, b, w = a + D - D0, b + D - D0, ax * by - ay * bx
                             at_.append(((a * by - b * ay) / w, (ax * b - bx * a) / w))
+                        # (And in a side's or an end's very middle, where it isn't flat.)
+                        for j, (nx, ny, c) in ((1, sides[0]), (0, sides[-1])):
+                            if 1e-6 < abs((nx, ny)[1 - j]) and abs(pts[0 if j else -1][1 - j]) < 1e-6:
+                                at_.append((0.0, (c + D - D0) / ny) if j else ((c + D - D0) / nx, 0.0))
                         bent[D] = {on_plan(q, *p)[0] % L for q in QUARTERS for p in at_}
                     us |= bent[D]
                 return sorted({u + j * L for u in us for j in (-1, 0, 1, 2)})
@@ -914,7 +920,7 @@ def build(k, spec):
                             ln.append((De, u))
                         aisles.append(ln)
                         continue
-                    if FLATS and not isinstance(st, list):
+                    if (FLATS or PLAN[0]) and not isinstance(st, list):
                         aisles.append([(De, at(q, st, De)) for De in D])
                         for i in range(1, len(D)):
                             De, u = aisles[-1][i]
