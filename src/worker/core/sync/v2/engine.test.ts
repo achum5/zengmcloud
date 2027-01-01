@@ -21,6 +21,7 @@ import type { SyncNotification } from "../notifications.ts";
 import { syncRunId } from "../instanceOwner.ts";
 import { SyncEngineV2 } from "./engine.ts";
 import { outbox } from "../outbox.ts";
+import { createWakeClock } from "../wakeClock.ts";
 import { beginEdit, beginQueueing, landBetweenEdits } from "../editTurns.ts";
 import {
 	layWaiting,
@@ -5484,6 +5485,120 @@ describe("SyncEngineV2", () => {
 			}
 		});
 	});
+
+	// 1-1, 8 test devices: a player released without a connection went up the
+	// moment it was back, before this device had heard that a month was being
+	// simmed - and the month, which had played him, was taken back.
+	test("connected again, nothing goes up before it is heard whether the league is being simmed", async () => {
+		const room = new Room();
+		initRoom(room);
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 1, tid: 0 }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+		});
+		const transport = new V2Transport("A", room);
+		let tell: () => void = () => {};
+		const subscribe = transport.subscribeAuthority.bind(transport);
+		transport.subscribeAuthority = (onChange) => {
+			let stop: ReturnType<typeof subscribe> = () => true;
+			tell = () => {
+				stop = subscribe(onChange);
+			};
+			return () => stop();
+		};
+		const engine = new SyncEngineV2(transport, { publishTimeoutMs: 1000 });
+		engine.start();
+		tell();
+
+		// The line breaks; a league mate starts a sim; it is back.
+		(engine as any).subscribeAuthority();
+		room.setAuthority({
+			holderId: "B",
+			holderName: "B",
+			busyUntil: Date.now() + 60_000,
+		});
+		const queued = engine.onLocalChangeset(
+			changesetOf(tradePut(1, 5)),
+			"main.releasePlayer",
+		);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		tell();
+		assert.strictEqual(await queued, "queued");
+		assert.strictEqual(room.state?.version ?? 0, 0, "not into the sim");
+
+		room.setAuthority({ holderId: "B", holderName: "B" });
+		assert.isTrue(await engine.drainOutbox());
+		assert.strictEqual(room.state!.version, 1);
+		// (All of it done before the next test has its own league.)
+		await engine.catchUp();
+		engine.stop();
+	});
+
+	test.each(["asleep", "without a connection"])(
+		"after a while %s, nothing goes up before it is heard whether the league is being simmed",
+		async (how) => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 1, tid: 0 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const transport = new V2Transport("A", room);
+			// What this device hears of who is simming: only while `hears`.
+			let hears = true;
+			let tell: (() => void) | undefined;
+			let lost: (() => void) | undefined;
+			(transport as any).subscribeAuthority = (
+				onChange: (authority: Authority | undefined) => void,
+				_onError?: (error: unknown) => void,
+				onLost?: () => void,
+			) => {
+				tell = () => {
+					onChange(room.authority);
+				};
+				lost = onLost;
+				if (hears) {
+					tell();
+				}
+				return () => {};
+			};
+			const engine = new SyncEngineV2(transport, { publishTimeoutMs: 1000 });
+			let slept = 0;
+			const now = () => Date.now() + slept;
+			(engine as any).awake = createWakeClock(5000, now);
+			engine.start();
+			await engine.probeHead();
+
+			// A league mate starts a sim, which isn't heard here.
+			hears = false;
+			if (how === "asleep") {
+				slept = 20_000;
+			} else {
+				lost!();
+			}
+			room.authority = {
+				holderId: "B",
+				holderName: "B",
+				busyUntil: Date.now() + 60_000,
+			};
+			const queued = engine.onLocalChangeset(
+				changesetOf(tradePut(1, 5)),
+				"main.releasePlayer",
+			);
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			tell!();
+			assert.strictEqual(await queued, "queued");
+			assert.strictEqual(room.state?.version ?? 0, 0, "not into the sim");
+
+			room.authority = { holderId: "B", holderName: "B" };
+			hears = true;
+			tell!();
+			assert.isTrue(await engine.drainOutbox());
+			assert.strictEqual(room.state!.version, 1);
+			await engine.catchUp();
+			engine.stop();
+		},
+	);
 
 	test("an edit never goes up on top of a version this device hasn't applied", async () => {
 		const room = new Room();

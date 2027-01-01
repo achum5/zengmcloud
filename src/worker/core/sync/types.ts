@@ -658,11 +658,13 @@ export interface SyncTransport {
 	// "Sim authority" (advance-authority) support. Optional so the in-memory test
 	// transport can skip it. claimAuthority makes this device the sole holder;
 	// subscribeAuthority watches who currently holds it (undefined until someone
-	// claims). Returns an unsubscribe function.
+	// claims), with onLost when the server isn't there to say so any more (until
+	// it is told again). Returns an unsubscribe function.
 	claimAuthority?(holderId: string, holderName: string): Promise<void>;
 	subscribeAuthority?(
 		onChange: (authority: Authority | undefined) => void,
 		onError?: (error: unknown) => void,
+		onLost?: () => void,
 	): () => void;
 
 	// For the league's own server (leagueServer.ts): an order to it, the answer

@@ -626,3 +626,42 @@ u32 length, a JSON manifest (each array's name, shape and offset, and the
 settings the engine plays with), then the arrays. `nets.fixture.json` holds
 each net's outputs on real held-out states, from where they were fitted, and
 `engine.fixture.json` real held-out starts and results.
+
+## The whole possession
+
+(`whole.ts`, `public/img/possessions/whole.bin`; off till its plays beat the
+engine's: `WHOLE_ON` in `load.ts`.) One network in place of the four above and all
+that has been laid round them: it lays the whole of a possession at once, all ten
+men's ways and who has the ball, from the moment they have it to the shot the game
+has, so what comes last is in it from the first. A man's step is not picked, then the
+next man's to go with it: they are made out together.
+
+**It begins as ten men with nothing in mind.** Each of the five goes on as he goes,
+his pace wearing off, drifting to where his kind stand; the man who guards him is
+drawn to between him and the rim, and goes with him; and pushes at random on all ten
+(`prior.py`, fitted so that they are as far from where they began, and from each
+other, as the NBA's after any time from 0.2 to 14 s). What the network lays is what
+men do beyond that. It does it in three passes over the whole possession: each sees
+the ten as the last left them, with less noise on them each time.
+
+**Told**, the first pass on: who shoots, from where, what kind, made or not, off whose
+pass, who guards him, who gets the board, the shot clock, how they came by the ball,
+each man's position and ratings, and the last 2 s of all ten. The shooter ends on his
+spot by the least more push all along his way (`pin` in `whole.c`).
+
+**Taught** on 631 NBA games of tracking (2015-16, 185,000 stretches of play): first to
+get a play back out of the noise put on it, then to lay one in three passes, by a
+second network taught at the same time to tell its plays from the NBA's, and by what
+the NBA's come to in all: how near mates and guards stand, how they go, who fills the
+corners, every two seconds of a play (`tools/court3d-whole`). Nothing of it is a
+table, and no tracking ships.
+
+**What is the game's own about it** (`whole.ts`, `inGame.ts`): a touch at a time out
+of how much the network has each man having the ball; a pass in the air as long as the
+game's passes are; a last pass caught too late for the shot thrown up to 0.6 s sooner;
+whom each man has, by who is nearest over the whole of it. A play whose last pass is
+another man's than the game has, or which a guard is nowhere near at the shot, is laid
+again from other noise, four times at the most; then the director's stays.
+
+The same sums on every device: all of it is WebAssembly's own single-precision sums,
+which are the same to the bit everywhere, its program in the file with the weights.

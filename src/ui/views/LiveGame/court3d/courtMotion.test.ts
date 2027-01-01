@@ -169,3 +169,40 @@ test(
 		assert.equal(seen.size, 3);
 	},
 );
+
+// Down to a ball on the floor in his own time, from as soon as he is done with
+// what he was doing: his hips never come down faster than they could fall.
+test(
+	"he bends down for a ball on the floor, he does not drop to it",
+	{ timeout: 60_000 },
+	async () => {
+		const { compile } = await import("./testGame.ts");
+		const { evalPlayer, withBody } = await import("./evaluate.ts");
+		const { tl } = compile("b", 70);
+		const body = bodyOf(79, 215);
+		const DT = 1000 / 60;
+		let seen = 0;
+		for (const tr of tl.tracks.values()) {
+			for (const [i, a] of tr.acts.entries()) {
+				// (Free for it a while before.)
+				if (
+					a.anim !== "pickup" ||
+					(tr.acts[i - 1]?.t1 ?? -Infinity) > a.t0 - 100
+				) {
+					continue;
+				}
+				seen++;
+				let was: number | undefined;
+				let most = 0;
+				for (let t = a.t0; t < a.t0 + (a.t1 - a.t0) * 0.6; t += DT) {
+					const st = withBody(evalPlayer(tl, tr.pid, t), body);
+					const hips = st.z + skeleton(body, poseOf(st)).pelvis.u;
+					most = Math.max(most, (((was ?? hips) - hips) / DT) * 1000);
+					was = hips;
+				}
+				assert.isBelow(most, 11, `${tr.pid} at ${Math.round(a.t0)}`);
+			}
+		}
+		assert.isAbove(seen, 1);
+	},
+);

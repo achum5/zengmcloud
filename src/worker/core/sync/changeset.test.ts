@@ -39,6 +39,8 @@ const overTheWire = (changeset: unknown) =>
 
 describe("sync changeset", () => {
 	beforeEach(() => {
+		// (Another file's league, in the same run of tests.)
+		(idb as any).league = undefined;
 		changeTracker.disable();
 		changeTracker.reset();
 	});
