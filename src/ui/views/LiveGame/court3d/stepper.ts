@@ -4527,12 +4527,28 @@ export const stepTimeline = <T extends Stepped>(
 	};
 	// Each man's stepped way as runs the court reads (in place of the play's).
 	// (On the floor of the place, out by the benches, wherever: see
-	// LINE_PULL for the lines themselves.)
-	const onThePlace = (steps: StepRows): Sample[] => {
+	// LINE_PULL for the lines themselves. Further out only as far as the play
+	// itself sends him then: off to the locker room, say, not held walking
+	// on the spot at the edge of it.)
+	const SENT_NOWHERE: Pt = { x: 0, y: 0 };
+	const onThePlace = (steps: StepRows, sent: readonly Move[]): Sample[] => {
 		const samples = steps.list();
+		let k = -1;
 		for (const q of samples) {
-			q.x = Math.min(COURT_W + 3.9, Math.max(-3.9, q.x));
-			q.y = Math.min(COURT_H + 3.9, Math.max(-8.4, q.y));
+			while (k + 1 < sent.length && sent[k + 1]!.t0 <= q.t) {
+				k++;
+			}
+			const m = sent[k];
+			const A = m ? m.from : SENT_NOWHERE;
+			const B = m ? m.to : SENT_NOWHERE;
+			q.x = Math.min(
+				Math.max(COURT_W + 3.9, A.x, B.x),
+				Math.max(Math.min(-3.9, A.x, B.x), q.x),
+			);
+			q.y = Math.min(
+				Math.max(COURT_H + 3.9, A.y, B.y),
+				Math.max(Math.min(-8.4, A.y, B.y), q.y),
+			);
 		}
 		return samples;
 	};
@@ -4541,7 +4557,7 @@ export const stepTimeline = <T extends Stepped>(
 		steps: StepRows,
 		own?: (t: number) => Pick<Move, "anim" | "face"> | undefined,
 	) => {
-		const samples = onThePlace(steps);
+		const samples = onThePlace(steps, tr.moves);
 		const old = tr.moves;
 		const animAt = (t: number) => {
 			// (What he was doing, as he decided it himself: see defendTogether.)
@@ -4798,7 +4814,7 @@ export const stepTimeline = <T extends Stepped>(
 				handsWithHim(
 					tl,
 					pid,
-					onThePlace(samples.get(pid)!),
+					onThePlace(samples.get(pid)!, tr.moves),
 					stretches,
 					tr.team,
 				);

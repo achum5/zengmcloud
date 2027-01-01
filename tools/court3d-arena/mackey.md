@@ -223,3 +223,19 @@ is a visual estimate. Preserve the disc diameter at about 15 ft.
 No construction drawings or dated video frames established the depth.
 The bake uses the existing scoreboard.py command above at 64 samples.
 The shared college3 seating and its lighting stay unchanged.
+
+### Corner display content, 2025–26
+
+The February 26 State News floor view linked above shows a bright
+table on a dark upper screen while the center screen shows action.
+At 512 × 341 the panel near (213, 193) occupies about 28 × 15 pixels,
+consistent with the 20 × 11 ft Daktronics face. This establishes a
+display mode only. Exact headings, rotation and synchronization across
+all four corners cannot be read. Use the game's existing two active
+fives with jersey numbers, fouls and points as a simulation convention.
+Keep the main feed when either lineup is incomplete. No mesh or UV
+change requires a new bake. The existing v4 lightmap remains in use.
+
+Capture fixture uses a staged possession and zeroed starter totals.
+The shared college3 shell still limits row and entrance accuracy.
+Same-season video confirmation and a surveyed seating plan remain open.

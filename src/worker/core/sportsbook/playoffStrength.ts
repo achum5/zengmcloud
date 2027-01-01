@@ -1,4 +1,4 @@
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import teamOvr from "../team/ovr.ts";
@@ -414,7 +414,7 @@ export const measurePlayoffStrengths = async () => {
 			] as const) {
 				const h = sides.get(home)!;
 				const w = sides.get(away)!;
-				const result = new GameSim({
+				const result = createGameSim({
 					gid: -1,
 					day: -1,
 					teams: helpers.deepCopy([h.sim, w.sim]) as any,

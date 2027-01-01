@@ -3518,11 +3518,27 @@ export const settings: Setting[] = (
 					},
 					{
 						category: "Game Simulation",
-						key: "smartLateGame",
-						name: "Smart Late Game",
-						type: "bool",
-						description:
-							"Teams hold for the last shot, go two for one, hurry when they're behind and run the clock when they're ahead, foul and shoot threes when they need to, and lean on their best player in close games.",
+						key: "gameSimEngine",
+						name: "Game Sim Engine",
+						type: "string",
+						values: [
+							{ key: "realistic", value: "Realistic" },
+							{ key: "original", value: "Original BBGM" },
+						],
+						descriptionLong: (
+							<>
+								<p>
+									<b>Realistic:</b> Teams run fast breaks, put back their own
+									misses, hold for the last shot, go two for one, and foul or
+									shoot threes late in games when they need to.
+								</p>
+								<p>
+									<b>Original BBGM:</b> Games play out exactly as in Basketball
+									GM.
+								</p>
+								<p>College games are always realistic.</p>
+							</>
+						),
 					},
 				] as Setting[])
 			: []),

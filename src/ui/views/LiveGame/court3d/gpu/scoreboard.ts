@@ -321,6 +321,7 @@ export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
 export const LISTS_MEN: ReadonlySet<string | undefined> =
 	new Set<BuildingBoard>([
+		"mackey",
 		"matrix",
 		"octagon",
 		"mast",

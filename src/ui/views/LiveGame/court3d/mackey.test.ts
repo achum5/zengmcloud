@@ -177,6 +177,19 @@ test("Mackey medallion and Purdue fascia stay independent of live feeds", async 
 	const purdue = board("PUR", "mackey");
 	const picture = (j: typeof purdue, region: string) =>
 		boardPicture(j, region, "defense", true, undefined).key;
+	const { LISTS_MEN } = await import("./gpu/scoreboard.ts");
+	expect(LISTS_MEN.has("mackey")).toBe(true);
+	const five = Array.from({ length: 5 }, (_, i) => ({ no: String(i), pf: 0, pts: 0 }));
+	const panel = (clock: string, away = five) =>
+		boardPicture(purdue, "mackeyVideo", "defense", true, {
+			clock, period: "1", men: [away, five],
+		}).key;
+	expect(panel("9:00", [])).toBe(picture(purdue, "mackeyVideo"));
+	const initial = panel("9:00");
+	expect(initial).toMatch(/^mackey-five/);
+	expect(panel("8:59")).toBe(initial);
+	five[0]!.pts = 2;
+	expect(panel("8:59")).not.toBe(initial);
 	expect(picture(purdue, "belly")).toBe("mackey-basketball");
 	expect(picture(purdue, "lower")).toBe("mackey-lower-name");
 	expect(picture(board("WLA", "mackey"), "lower")).not.toBe("mackey-lower-name");

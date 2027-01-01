@@ -21,7 +21,7 @@ import { test } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "./loadTeams.ts";
 import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../../common/constants.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
@@ -106,7 +106,7 @@ test.skipIf(!OUT)("sim equivalence audit", { timeout: 1_200_000 }, async () => {
 		let all = "";
 		for (let k = 0; k < N; k++) {
 			Math.random = mulberry32(1000 + k);
-			const result: any = new GameSim({
+			const result: any = createGameSim({
 				gid: k + 1,
 				day: 1,
 				teams: structuredClone(sides),

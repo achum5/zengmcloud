@@ -1628,13 +1628,14 @@ const assistantState = (
 // The coaches at the back of each team's handshake line: the head coach,
 // then his assistants - from where each is as he sets off for it, back
 // after to in front of the chairs at the table end of his bench.
-const staffLines = new WeakMap<HandshakeLine, Map<number, LineMan>>();
+type LineStaff = Map<number, LineMan & { pid: number }>;
+const staffLines = new WeakMap<HandshakeLine, LineStaff>();
 const lineStaff = (
 	tl: CourtTimeline,
 	line: HandshakeLine,
 	crew: CrewMember[],
 	ball: Pt,
-): Map<number, LineMan> => {
+): LineStaff => {
 	let out = staffLines.get(line);
 	if (out) {
 		return out;

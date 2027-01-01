@@ -275,6 +275,7 @@ import {
 	POINT,
 	JUMPER,
 	v3,
+	overheadHeights,
 } from "./poses.ts";
 import type { HandGrip } from "./sculpt.ts";
 import {
@@ -14896,6 +14897,11 @@ const GAME: Game = {
 		return s ? Math.hypot(s.x - me.x, s.y - me.y) : Infinity;
 	},
 	beside: (tl, tr, t) => nearestTo(tl, tr, t),
+	crowd: (tl, t) =>
+		standingAt(tl, t).map((m) => ({
+			...m,
+			top: overheadHeights(bodyFor(tl, m.pid)).crown,
+		})),
 	leg: (tl, pid) => {
 		const b = bodyFor(tl, pid);
 		return b.thigh + b.shin;
@@ -30905,6 +30911,58 @@ export const outOfMen = (
 		: { x: at.x - p.x, y: at.y - p.y };
 };
 const IN_HIM = 2.6;
+
+// A MAN AS HE IS DRAWN, for a ball on its own to come off: where he really is by then,
+// moving by himself or not (the planned man was up to half a foot from him, and it went
+// through the one seen), and all of his body - as wide as his shoulders and his hips
+// are, not a post up the middle of him. Each part from where to where, how thick.
+export type DrawnMan = (readonly [a: Pt3, b: Pt3, thick: number])[];
+export const drawnMan = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	body: Body,
+): DrawnMan => {
+	const st = withBody(selfNow(tl, pid, t) ?? playerAt(tl, pid, t), body);
+	const sk = skeleton(body, poseOf(st));
+	const at = (v: Parameters<typeof bodyPoint>[1]) => bodyPoint(st, v);
+	const thick = body.depth * 0.5;
+	const head = at(sk.head);
+	const out: [Pt3, Pt3, number][] = [[head, head, body.headR]];
+	const sides = [
+		[sk.legR, sk.armR],
+		[sk.legL, sk.armL],
+	] as const;
+	for (const [leg, arm] of sides) {
+		const [hip, knee, ankle, shoulder] = [
+			leg.root,
+			leg.mid,
+			leg.end,
+			arm.root,
+		].map(at) as [Pt3, Pt3, Pt3, Pt3];
+		out.push(
+			[hip, knee, body.thighR],
+			[knee, ankle, body.calfR],
+			[hip, shoulder, thick],
+		);
+	}
+	out.push([at(sk.pelvis), at(sk.chest), thick]);
+	return out;
+};
+// How far a ball at p has to go, across the floor, to be out of him.
+export const outOfDrawn = (p: Pt3, him: DrawnMan): Pt | undefined => {
+	let at = p;
+	for (const [a, b, thick] of him) {
+		const { x, y } = outOfLimb(at, a, b, thick);
+		if (x !== at.x || y !== at.y) {
+			at = { x, y, z: p.z };
+		}
+	}
+	return at === p ? undefined : { x: at.x - p.x, y: at.y - p.y };
+};
+// Who is near enough to p at t for it to come off him.
+export const inReachOf = (tl: CourtTimeline, t: number, p: Pt3): number[] =>
+	menNear(tl, t, p, IN_HIM).map((tr) => tr.pid);
 
 // A LOOSE BALL GOES ROUND A MAN, NOT THROUGH HIM. Off the rim, bouncing
 // or rolling along the floor, a leg, a body or a head that comes through

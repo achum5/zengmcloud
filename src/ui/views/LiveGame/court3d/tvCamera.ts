@@ -65,7 +65,40 @@ const SET_OVER = 16;
 // How far in toward the middle of the men he looks from the play itself.
 const PLAY_SHARE = 0.65;
 
-export type TvPlay = {
+// WHAT HE IS FRAMING: the offense going at this rim (along the floor; none for
+// no offense, the game over), a free throw or the tip.
+type Framing = { attack?: number; at?: "line" | "tip" };
+// ONE SHOT INTO THE NEXT. The last free throw in, the ball the other side's, the
+// game over: what he is framing is another thing from one moment to the next, and
+// he goes over to it as an operator does, easing his camera round and out as play
+// starts up again - not there in half a second. So much of each he still has
+// (`w`, 0 to 1), as of `t`.
+export type TvOver = { t: number; of: (Framing & { w: number })[] };
+// (How long that takes him, ms - and the game gone on further than this since he
+// last had it in his picture, he is there already: a cut.)
+const OVER_MS = 1600;
+const OVER_GAP_MS = 400;
+export const goingOver = (
+	now: Framing,
+	t: number,
+	was: TvOver | undefined,
+): TvOver => {
+	if (!was || t < was.t || t - was.t > OVER_GAP_MS) {
+		return { t, of: [{ ...now, w: 1 }] };
+	}
+	const by = (t - was.t) / OVER_MS;
+	const same = (f: Framing) => f.attack === now.attack && f.at === now.at;
+	const of = was.of.flatMap((f) => {
+		const w = same(f) ? Math.min(1, f.w + by) : f.w - by;
+		return w > 0 ? [{ ...f, w }] : [];
+	});
+	if (!was.of.some(same)) {
+		of.push({ ...now, w: by });
+	}
+	return { t, of };
+};
+
+export type TvPlay = Framing & {
 	// Everybody on the floor (and nobody off it), and the ball.
 	men: readonly { x: number; y: number }[];
 	ball: { x: number; y: number };
@@ -73,11 +106,8 @@ export type TvPlay = {
 	// ball is going (see playAhead).
 	focus: { x: number };
 	ahead: number;
-	// The rim the offense attacks (along the floor); none for no offense
-	// (the game over).
-	attack?: number;
-	// A free throw, or the tip.
-	at?: "line" | "tip";
+	// What he was framing till now, still going over from it (none: all there).
+	over?: TvOver;
 	// The game run through, too quick to go with anybody (see lapse.ts): as much
 	// of the floor as he ever has - or, all but over, on to where the ball is as
 	// it is (along the floor).
@@ -114,7 +144,7 @@ export const tvShot = (
 	// How far in he was, in this same shot (what it said last: `half`).
 	was?: number,
 ): Shot & { half: number } => {
-	const { men, ball, attack, at } = play;
+	const { men, ball, through } = play;
 	const frame = standFrame(st, end);
 	const { pos, mid } = frame;
 	// The way to a point: how far off straight ahead, and how far down, each
@@ -130,96 +160,130 @@ export const tvShot = (
 	const halfOf = (width: number) =>
 		Math.atan((width * closer) / lens / 2 / mid);
 
-	const dir = attack !== undefined && attack > COURT_W / 2 ? 1 : -1;
-	const endward = (x: number) => (dir > 0 ? x : COURT_W - x);
-	const set =
-		attack === undefined
-			? 0
-			: at === "line"
-				? 1
-				: ease((endward(ball.x) - COURT_W / 2) / SET_OVER);
-
-	// Everybody who has to be in it (at the line, only those round the lane).
-	let lo = Infinity;
-	let hi = -Infinity;
-	let sum = 0;
-	let n = 0;
-	let low = -Infinity;
-	const take = (x: number, y: number) => {
-		const a = turn(x, y);
-		lo = Math.min(lo, a);
-		hi = Math.max(hi, a);
-	};
-	for (const m of men) {
-		if (at === "line" && endward(m.x) < COURT_W - 24) {
-			continue;
-		}
-		take(m.x, m.y);
-		low = Math.max(low, down(m.x, m.y, 0));
-		sum += turn(m.x, m.y);
-		n += 1;
-	}
 	const ballTurn = turn(ball.x, ball.y);
-	if (attack !== undefined || n === 0) {
-		take(ball.x, ball.y);
-	}
-	const middle = n > 0 ? sum / n : ballTurn;
-	// On a set, the basket and the baseline behind it too - more and more as
-	// the ball comes up to it.
-	if (set > 0) {
-		const end = turn(dir > 0 ? END_X : COURT_W - END_X, COURT_H / 2);
-		lo -= Math.max(0, lo - end) * set;
-		hi += Math.max(0, end - hi) * set;
-	}
-
-	const { through } = play;
-	// How far in: as far as a real one goes, out for all of them to be in it -
-	// and for the men's feet and the top of the board both to be.
-	const least =
-		at === "line"
-			? LINE_WIDTH
-			: at === "tip"
-				? TIP_WIDTH
-				: RUN_WIDTH + (st.width - RUN_WIDTH) * set;
 	const head = down(COURT_W / 2, 0, MAN_TALL);
-	const board = down(
-		dir > 0 ? BOARD.x : COURT_W - BOARD.x,
-		COURT_H / 2,
-		BOARD.z,
-	);
-	const top = head + (board - head) * set;
-	const tall = Math.max(0, low - top);
-	const halfFor = (side: number) =>
-		between(
-			Math.max(
-				(hi - lo) / 2 / (1 - 2 * side),
-				Math.atan((Math.tan(tall / 2) * aspect) / (1 - HEAD_ROOM - FOOT_ROOM)),
-			),
-			halfOf(least),
-			halfOf(MOST_WIDTH),
+
+	// What one of them asks of him: how far in (and how little of it he can do
+	// with), and from how far in he is which way, and how far tipped.
+	const framing = ({ attack, at }: Framing) => {
+		const dir = attack !== undefined && attack > COURT_W / 2 ? 1 : -1;
+		const endward = (x: number) => (dir > 0 ? x : COURT_W - x);
+		const set =
+			attack === undefined
+				? 0
+				: at === "line"
+					? 1
+					: ease((endward(ball.x) - COURT_W / 2) / SET_OVER);
+
+		// Everybody who has to be in it (at the line, only those round the lane).
+		let lo = Infinity;
+		let hi = -Infinity;
+		let sum = 0;
+		let n = 0;
+		let low = -Infinity;
+		const take = (x: number, y: number) => {
+			const a = turn(x, y);
+			lo = Math.min(lo, a);
+			hi = Math.max(hi, a);
+		};
+		for (const m of men) {
+			if (at === "line" && endward(m.x) < COURT_W - 24) {
+				continue;
+			}
+			take(m.x, m.y);
+			low = Math.max(low, down(m.x, m.y, 0));
+			sum += turn(m.x, m.y);
+			n += 1;
+		}
+		if (attack !== undefined || n === 0) {
+			take(ball.x, ball.y);
+		}
+		const middle = n > 0 ? sum / n : ballTurn;
+		// On a set, the basket and the baseline behind it too - more and more as
+		// the ball comes up to it.
+		if (set > 0) {
+			const end = turn(dir > 0 ? END_X : COURT_W - END_X, COURT_H / 2);
+			lo -= Math.max(0, lo - end) * set;
+			hi += Math.max(0, end - hi) * set;
+		}
+
+		// How far in: as far as a real one goes, out for all of them to be in it -
+		// and for the men's feet and the top of the board both to be.
+		const least =
+			at === "line"
+				? LINE_WIDTH
+				: at === "tip"
+					? TIP_WIDTH
+					: RUN_WIDTH + (st.width - RUN_WIDTH) * set;
+		const board = down(
+			dir > 0 ? BOARD.x : COURT_W - BOARD.x,
+			COURT_H / 2,
+			BOARD.z,
 		);
+		const top = head + (board - head) * set;
+		const tall = Math.max(0, low - top);
+		const halfFor = (side: number) =>
+			between(
+				Math.max(
+					(hi - lo) / 2 / (1 - 2 * side),
+					Math.atan(
+						(Math.tan(tall / 2) * aspect) / (1 - HEAD_ROOM - FOOT_ROOM),
+					),
+				),
+				halfOf(least),
+				halfOf(MOST_WIDTH),
+			);
+
+		// Which way: on the play and on ahead of it, no further round than leaves
+		// all of them in it - or, too strung out for that, somewhere among them -
+		// and never the ball out of it.
+		const lookFor = (half: number) => {
+			const play0 = turn(play.focus.x, ball.y);
+			const lead = turn(play.ahead, COURT_H / 2) - turn(ball.x, COURT_H / 2);
+			const want =
+				attack === undefined
+					? middle
+					: play0 * PLAY_SHARE + middle * (1 - PLAY_SHARE) + lead * (1 - set);
+			const room = half * (1 - 2 * SIDE_ROOM);
+			const look = between(want, hi - room, lo + room);
+			if (attack === undefined) {
+				return look;
+			}
+			const keep = half * (1 - 2 * BALL_ROOM);
+			return between(look, ballTurn - keep, ballTurn + keep);
+		};
+		return {
+			wants: halfFor(SIDE_ROOM),
+			needs: halfFor(HELD_ROOM),
+			lookFor,
+			top,
+			floor: attack !== undefined,
+		};
+	};
+	const all = (
+		play.over?.of ?? [{ attack: play.attack, at: play.at, w: 1 }]
+	).map((f) => ({ ...framing(f), w: ease(f.w) }));
+	const sum = all.reduce((s, f) => s + f.w, 0);
+	// (So much of each of them.)
+	const mixed = (of: (f: (typeof all)[number]) => number) =>
+		all.reduce((s, f) => s + of(f) * (f.w / sum), 0);
+
 	const wants = through
 		? halfOf(through.lands === undefined ? MOST_WIDTH : st.width)
-		: halfFor(SIDE_ROOM);
+		: mixed((f) => f.wants);
 	const half =
 		!through &&
 		was !== undefined &&
-		was >= Math.min(wants, halfFor(HELD_ROOM)) &&
+		was >=
+			Math.min(
+				wants,
+				mixed((f) => f.needs),
+			) &&
 		was <= wants * HELD_WIDE
 			? was
 			: wants;
 
-	// Which way: on the play and on ahead of it, no further round than leaves
-	// all of them in it - or, too strung out for that, somewhere among them -
-	// and never the ball out of it.
-	const play0 = turn(play.focus.x, ball.y);
-	const lead = turn(play.ahead, COURT_H / 2) - turn(ball.x, COURT_H / 2);
-	const want =
-		attack === undefined
-			? middle
-			: play0 * PLAY_SHARE + middle * (1 - PLAY_SHARE) + lead * (1 - set);
-	const room = half * (1 - 2 * SIDE_ROOM);
-	let look = between(want, hi - room, lo + room);
+	let look: number;
 	if (through) {
 		const over =
 			through.lands ??
@@ -227,9 +291,8 @@ export const tvShot = (
 				(ball.x - COURT_W / 2) * throughLean((MOST_WIDTH * closer) / lens);
 		const side = Math.abs(turn(END_X, COURT_H / 2)) - half;
 		look = between(turn(over, COURT_H / 2), -side, side);
-	} else if (attack !== undefined) {
-		const keep = half * (1 - 2 * BALL_ROOM);
-		look = between(look, ballTurn - keep, ballTurn + keep);
+	} else {
+		look = mixed((f) => f.lookFor(half));
 	}
 
 	// How far tipped: the near sideline at the foot of the picture, the bug
@@ -243,17 +306,17 @@ export const tvShot = (
 	const tipFor = (d: number, share: number) =>
 		d - Math.atan((share - cy) / (f * aspect));
 	const line = Math.atan2(pos.z, frame.edge / Math.cos(look));
-	const tip = Math.max(
-		Math.min(
-			tipFor(
-				line,
-				bug ? Math.min(LINE_DOWN, bug.y0 + LINE_UNDER_BUG) : LINE_DOWN,
+	const tip = mixed(({ top, floor }) =>
+		Math.max(
+			Math.min(
+				tipFor(
+					line,
+					bug ? Math.min(LINE_DOWN, bug.y0 + LINE_UNDER_BUG) : LINE_DOWN,
+				),
+				tipFor(top, HEAD_ROOM),
 			),
-			tipFor(top, HEAD_ROOM),
+			floor ? tipFor(down(ball.x, ball.y, 0), 1 - FOOT_ROOM) : -Infinity,
 		),
-		attack === undefined
-			? -Infinity
-			: tipFor(down(ball.x, ball.y, 0), 1 - FOOT_ROOM),
 	);
 
 	const along = Math.tan(look) * mid;
@@ -312,6 +375,8 @@ export const tvPlayAt = (
 	tl: CourtTimeline,
 	span: { lo: number; hi: number } | undefined,
 	through?: TvPlay["through"],
+	// What he was framing as of the last of these, in this same shot.
+	was?: TvOver,
 ): TvPlay => {
 	const { ball } = moment;
 	const play = {
@@ -332,14 +397,18 @@ export const tvPlayAt = (
 	if (through) {
 		return { ...play, men: [] };
 	}
-	return {
-		...play,
-		men: moment.players.filter((p) => p.y > -1.5 && p.y < COURT_H + 1.5),
+	const now = {
 		// (The game over, the men alone.)
 		attack:
 			ballWatchedAt(tl, moment.t) > 0.5
 				? rimX(offenseAt(tl, moment.t))
 				: undefined,
 		at: deadBallAt(tl, moment.t),
+	};
+	return {
+		...play,
+		...now,
+		men: moment.players.filter((p) => p.y > -1.5 && p.y < COURT_H + 1.5),
+		over: goingOver(now, moment.t, was),
 	};
 };

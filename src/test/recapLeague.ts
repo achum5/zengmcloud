@@ -14,7 +14,7 @@ import { idb } from "../worker/db/index.ts";
 import { g, helpers } from "../worker/util/index.ts";
 import { PHASE } from "../common/constants.ts";
 import { player, team } from "../worker/core/index.ts";
-import GameSim from "../worker/core/GameSim.ts";
+import { createGameSim } from "../worker/core/GameSim.ts";
 import { encodeTimeline } from "../worker/util/gameTimeline.ts";
 import { processTeam } from "../worker/core/game/loadTeams.ts";
 import { createRandomPlayers } from "../worker/core/league/create/createRandomPlayers.ts";
@@ -432,7 +432,7 @@ export const simRecapLeague = async ({
 			if (!home || !away) {
 				continue;
 			}
-			const result: any = new GameSim({
+			const result: any = createGameSim({
 				gid,
 				day,
 				teams: helpers.deepCopy([home, away]) as any,
@@ -567,7 +567,7 @@ export const simRecapLeague = async ({
 						continue;
 					}
 					played = true;
-					const result: any = new GameSim({
+					const result: any = createGameSim({
 						gid,
 						day,
 						teams: helpers.deepCopy([home, away]) as any,

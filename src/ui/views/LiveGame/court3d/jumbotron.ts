@@ -1952,6 +1952,28 @@ export const boardPicture = (
 	if (old) {
 		return old;
 	}
+	if (j.board === "mackey" && name === "mackeyVideo" && live?.men?.every(side => side.length === 5)) {
+		const sides = live.men;
+		const labels = [j.teams.away?.abbrev, j.teams.home?.abbrev];
+		const rows = sides.map(side => side.map(({ no, pf, pts }) => [no, String(pf), String(pts)]));
+		return {
+			key: `mackey-five|${JSON.stringify([labels, rows])}`,
+			paint: (ctx, w, h) => {
+				ctx.fillStyle = "#080808";
+				ctx.fillRect(0, 0, w, h);
+				for (const [i, five] of rows.entries()) {
+					const x = w * (0.25 + i * 0.5);
+					fitText(ctx, labels[i] ?? "", x, h * 0.09, h * 0.13, w * 0.44, "#cfb991", { face: home.face });
+					for (const [r, row] of [["#", "PF", "PTS"], ...five].entries()) {
+						for (const [c, value] of row.entries()) {
+							fitText(ctx, value, x + (c - 1) * w * 0.15, h * (0.23 + r * 0.139),
+								h * 0.11, w * 0.135, r === 0 ? "#cfb991" : "#fff", { face: home.face });
+						}
+					}
+				}
+			},
+		};
+	}
 	if (j.board === "mackey" && name === "belly") {
 		// The v4 mesh supplies the rim and recess. Scale the ball to
 		// about 64% of the 23.6 ft base within its 21.9 ft opening.
