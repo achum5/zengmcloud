@@ -12720,7 +12720,9 @@ const hipsCarried = (
 	if (
 		plain ||
 		!st.shown ||
-		st.moved ||
+		// (Partly moving by himself, the rest of him as ever: gone all at once as
+		// that began, his hips dropped an inch or two in a frame.)
+		(st.moved && st.moved.w >= 1) ||
 		!st.feet ||
 		!f?.over ||
 		f.since === undefined
@@ -13422,9 +13424,13 @@ const pushing = (
 			pushOn.set(st, on);
 			return on;
 		}
-		const springs = st.moved ? undefined : pushesUp(tl, tr, t);
+		// (Going up out of moving by himself, the game's own man under him pushes off
+		// from the start: as much of it as there is of that one, not all at once as he
+		// is the last of the way into it, off the floor by then.)
+		const games = !st.moved || st.moved.w < 1;
+		const springs = games ? pushesUp(tl, tr, t) : undefined;
 		const leap =
-			!st.moved && (springs || st.z > 0)
+			games && (springs || st.z > 0)
 				? legsOff(tl, tr, t, !!st.keys)
 				: undefined;
 		// (Coming down into moving by himself, still: out of it only as he is into that.)
