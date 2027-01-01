@@ -1,3 +1,4 @@
+import { nationalSitesFor } from "../../../../common/collegeSites.ts";
 import { expect, test } from "vitest";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { gameBowlKey, gameVenueName } from "./neutralSite.ts";
@@ -73,4 +74,15 @@ test("Philadelphia house honors fit separate Blender runs", async () => {
 		expect(h.z).toBe(103.5);
 		expect(Math.abs(h.y - 25) + rect.w * h.scale / 2).toBeLessThanOrEqual(54.001);
 	}
+});
+
+test("the 2026 Philadelphia tournament uses the house bowl on a neutral floor", () => {
+	const sites = nationalSitesFor(2026, undefined);
+	const site = sites.first.find(s => s.city === "Philadelphia")!;
+	expect(site.building).toBe("philadelphia");
+	expect(gameBowlKey(home, 2026, { ...downtown, site })).toBe("philadelphia");
+	expect(gameVenueName(home, 2026, { ...downtown, site })).toBeUndefined();
+	expect(sites.first.filter(s => s.building === "philadelphia")).toHaveLength(1);
+	const custom = { ...site, building: "newyork" };
+	expect(gameBowlKey(home, 2026, { ...downtown, site: custom })).toBe("newyork");
 });

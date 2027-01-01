@@ -141,7 +141,9 @@ const BUILT_IN_SEASONS: Record<number, Required<NationalSites>> = {
 	// (2026: the First Four in Dayton only.)
 	2026: {
 		opening: [OPENING_POOL[0]!],
-		first: [16, 20, 17, 21, 23, 18, 22, 19].map((i) => FIRST_POOL[i]!),
+		first: [16, 20, 17, 21, 23, 18, 22, 19].map((i) =>
+			i === 18 ? { ...FIRST_POOL[i]!, building: "philadelphia" } : FIRST_POOL[i]!,
+		),
 		regional: [
 			REGIONAL_POOL[0]![2]!,
 			REGIONAL_POOL[1]![3]!,

@@ -64,3 +64,17 @@ both 103.5 ft up. The renderer spaces the cloth using the production
 rectangular mesh width. Keep each number flagged for the inner run.
 Append game honors separately and skip house artwork for custom styles,
 neutral sites and campus dates. No change to the shared NBA bake.
+
+## March 2026 neutral configuration
+
+UConn lists Xfinity Mobile Arena for both [Furman, March 20](https://uconnhuskies.com/game-center/25472)
+and [UCLA, March 22](https://uconnhuskies.com/game-center/25474).
+The [local tournament coverage](https://www.youtube.com/watch?v=ZkfiFqiqP1w)
+identifies the building too. Video frames and tournament-specific seat
+closures remain unverified. Use the existing v2 shell and bow board above
+only on the 2026 first-weekend entry. Preserve the city-only naming rule,
+the supplied site overrides and the shared rotation pool. The 20,500
+figure is the game's site estimate. It does not measure sellable seats.
+Keep the neutral renderer's split crowd, tournament hardwood and house
+banner suppression. Neither the floor graphics nor sponsor inventory
+are an exact March reconstruction. Camera checks use a staged matchup.
