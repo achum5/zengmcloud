@@ -71,17 +71,18 @@ test.runIf(env.CANDIDATE_SCAN === "1")(
 				session = undefined;
 				break;
 			}
-			const out = { players: [c.p] as Player[], picks: [] };
+			const p = c.x as Player;
+			const out = { players: [p], picks: [] };
 			const real = await view.bestRealOffer(c.seller, out, -1);
 			rows.push({
 				rank,
 				seller: c.seller,
 				buyer: c.buyer,
-				pid: c.p.pid,
-				age: g.get("season") - c.p.born.year,
-				ovr: c.p.ratings.at(-1)!.ovr,
-				pot: c.p.ratings.at(-1)!.pot,
-				salary: contractOf(c.p).amount,
+				pid: p.pid,
+				age: g.get("season") - p.born.year,
+				ovr: p.ratings.at(-1)!.ovr,
+				pot: p.ratings.at(-1)!.pot,
+				salary: contractOf(p).amount,
 				surplus: c.surplus,
 				own: view.useOfNow(c.seller, out),
 				price: view.priceNow(out, [c.seller]),

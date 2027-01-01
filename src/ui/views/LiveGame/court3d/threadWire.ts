@@ -33,6 +33,16 @@ export type ToThread =
 	// pixels can be carried (see carry.ts).
 	| { t: "probe"; as: "draws" | "ahead" }
 	| { t: "carry"; c: Carried }
+	// A court on its way: what of it goes by no game made ready (see
+	// courtReady.ts) - `frames` as below, if its card is up there already.
+	| {
+			t: "coming";
+			here: Here;
+			store: Record<string, string>;
+			frames?: MessagePort;
+	  }
+	// And the building it will be in, once that is known (see bowlData.ts).
+	| { t: "building"; key: string }
 	// The court made, before anything else is said it.
 	| {
 			t: "make";
@@ -46,8 +56,8 @@ export type ToThread =
 			// says after this but its canvases comes this way.
 			line: MessagePort;
 			// And one to whoever shows its frames, worked out ahead of the
-			// screen (see far/screenWire.ts).
-			frames: MessagePort;
+			// screen (see far/screenWire.ts) - none, said as it was coming.
+			frames?: MessagePort;
 	  }
 	| { t: "say"; m: PageSays }
 	// The game as far as it is staged, a part at a time (see threadParts.ts).
@@ -69,8 +79,9 @@ export type ToThread =
 			place: string;
 	  }
 	// Or worked out there ahead of the screen, the card elsewhere (see
-	// far/farCard.ts): the card as it is there.
-	| { t: "ahead"; card: CardHere; place: string }
+	// far/farCard.ts): the card as it is there - none, said here by who has
+	// it (see courtReady.ts).
+	| { t: "ahead"; card: CardHere | undefined; place: string }
 	// What is up and held on the page beside it (see far/besides.ts).
 	| { t: "beside"; m: PageBeside }
 	// The nth drawing asked for, painted - its pixels -, or not.

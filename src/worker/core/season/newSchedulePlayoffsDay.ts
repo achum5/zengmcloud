@@ -188,8 +188,12 @@ const scheduleNextNight = async (): Promise<boolean> => {
 			);
 			return false;
 		} else {
-			// playIn is over, so proceed to next round
+			// playIn is over, so proceed to next round. (Saved: with numbered days
+			// nothing below does. A league closed here was still in the play-in
+			// when it was opened again, and the first round's first games didn't
+			// count.)
 			playoffSeries.currentRound = 0;
+			await idb.cache.playoffSeries.put(playoffSeries);
 		}
 	}
 

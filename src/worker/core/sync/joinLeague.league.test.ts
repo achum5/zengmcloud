@@ -17,7 +17,7 @@ import type { ChangesetEntry } from "./types.ts";
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;
 const conditions = {} as any;
-const HERE = 9961;
+const HERE = 9831;
 const CODE = "friends";
 const link = { code: CODE };
 

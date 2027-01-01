@@ -1,5 +1,5 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { boardBall, upTo } from "./board.ts";
+import { type BoardAsk, boardBall, pickBoard, upTo } from "./board.ts";
 import { compileCourt } from "./director.ts";
 import { evalBall, floorSpotOf } from "./evaluate.ts";
 import { shotWindows, withFloor } from "./floor/inGame.ts";
@@ -160,5 +160,47 @@ describe("3D game: the man who gets the board goes up for it on the run", () => 
 	test("not on past the lines", () => {
 		const run = upTo({ x: 9, y: 25 }, { x: 0, y: 0 }, 0, 800, { x: 2, y: 25 });
 		assert.isAtLeast(run.at(3000).x, 1 - 1e-6);
+	});
+});
+
+describe("3D game: a board knocked away off him soon after", () => {
+	test("is one he can bring to where it is knocked away", () => {
+		// (A jumper from the right, long: him either side of the rim.)
+		const ask = (seed: number): BoardAsk => ({
+			side: 0,
+			R: 1000,
+			from: { x: 14, y: 10, z: 8.5 },
+			flight: [900, 1100],
+			kind: "rimOut",
+			style: "long",
+			line: 2100,
+			top: 3000,
+			r: 6,
+			team: 1,
+			P: { x: 10, y: 24 },
+			go: 1150,
+			was: { x: 10, y: 24 },
+			others: [],
+			shooter: 5,
+			seed,
+		});
+		let seen = 0;
+		let farther = 0;
+		for (let i = 0; i < 12; i++) {
+			const own = pickBoard(ask(i / 12));
+			const lost = { at: { x: 9, y: 17 }, far: 5 };
+			const got = pickBoard({ ...ask(i / 12), lost });
+			assert.strictEqual(!own, !got);
+			if (!own || !got) {
+				continue;
+			}
+			const off = (p: { x: number; y: number }) =>
+				Math.hypot(p.x - lost.at.x, p.y - lost.at.y);
+			seen += 1;
+			farther += off(own.spot) > lost.far + 1 ? 1 : 0;
+			assert.isBelow(off(got.spot), lost.far + 1.5, `${i}`);
+		}
+		assert.isAtLeast(seen, 8);
+		assert.isAtLeast(farther, 3);
 	});
 });

@@ -1853,6 +1853,81 @@ const onFloor = (
 			: then
 				? goes
 				: 0;
+// A LEG BETWEEN TWO FRAMES IS A LEG STILL. Each point of it eased on its own, a foot on
+// its way by the other one brings his knee closer to his hip and his ankle than the bones
+// between them are long, and one still stood on as he goes on has it further. Drawn with
+// bones as long as they are, that leg went down through the floor, or fell short of it, and
+// all of him was put up or down by as much for a frame. So a knee too close is out where
+// his thigh and his shin meet (all of that from so much too close on: a hair of it on a leg
+// all but straight is a knee that jumps), and a foot too far comes along with him.
+const SHRUNK = 0.03;
+const boneAt = (
+	X: ArrayLike<number>,
+	b: number,
+	d: number,
+	u: number,
+	p: number,
+	q: number,
+): number => {
+	const at = (f: number) =>
+		Math.sqrt(
+			(X[f + p * 3]! - X[f + q * 3]!) ** 2 +
+				(X[f + p * 3 + 1]! - X[f + q * 3 + 1]!) ** 2 +
+				(X[f + p * 3 + 2]! - X[f + q * 3 + 2]!) ** 2,
+		);
+	return at(b) * (1 - u) + at(d) * u;
+};
+export const legWhole = (
+	X: Float64Array,
+	leg: readonly number[],
+	thigh: number,
+	shin: number,
+): void => {
+	const knee = leg[0]! * 3;
+	const ankle = leg[1]! * 3;
+	const hip = knee - 6;
+	const ax = X[ankle]! - X[hip]!;
+	const ay = X[ankle + 1]! - X[hip + 1]!;
+	const az = X[ankle + 2]! - X[hip + 2]!;
+	const kx = X[knee]! - X[hip]!;
+	const ky = X[knee + 1]! - X[hip + 1]!;
+	const kz = X[knee + 2]! - X[hip + 2]!;
+	const up = Math.max(1e-3, Math.sqrt(kx * kx + ky * ky + kz * kz));
+	const low = Math.max(
+		1e-3,
+		Math.sqrt((ax - kx) ** 2 + (ay - ky) ** 2 + (az - kz) ** 2),
+	);
+	const w = Math.min(1, (1 - (up + low) / (thigh + shin)) / SHRUNK);
+	if (w <= 0) {
+		const [f, g] = [thigh / up, shin / low];
+		const by = [
+			kx * f + (ax - kx) * g - ax,
+			ky * f + (ay - ky) * g - ay,
+			kz * f + (az - kz) * g - az,
+		] as const;
+		for (let c = 0; c < 3; c++) {
+			X[knee + c] = X[hip + c]! + (X[knee + c]! - X[hip + c]!) * f;
+			for (let k = 1; k < leg.length; k++) {
+				X[leg[k]! * 3 + c] = X[leg[k]! * 3 + c]! + by[c]!;
+			}
+		}
+		return;
+	}
+	const d2 = Math.max(1e-3, ax * ax + ay * ay + az * az);
+	const lies = (kx * ax + ky * ay + kz * az) / d2;
+	const ox = kx - ax * lies;
+	const oy = ky - ay * lies;
+	const oz = kz - az * lies;
+	const o = Math.sqrt(ox * ox + oy * oy + oz * oz);
+	if (o < 1e-4) {
+		return;
+	}
+	const along = (d2 + thigh * thigh - shin * shin) / (2 * d2);
+	const out = Math.sqrt(Math.max(0, thigh * thigh - along * along * d2)) / o;
+	X[knee] = X[knee]! + (ax * along + ox * out - kx) * w;
+	X[knee + 1] = X[knee + 1]! + (ay * along + oy * out - ky) * w;
+	X[knee + 2] = X[knee + 2]! + (az * along + oz * out - kz) * w;
+};
 export const selfAt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -1929,6 +2004,15 @@ export const selfAt = (
 			}
 		}
 	}
+	for (const leg of LEGS) {
+		const [knee, ankle] = leg;
+		legWhole(
+			X,
+			leg,
+			boneAt(st.X, b, d, u, knee - 2, knee),
+			boneAt(st.X, b, d, u, knee, ankle),
+		);
+	}
 	const hx = (X[18]! + X[21]!) / 2;
 	const hy = (X[19]! + X[22]!) / 2;
 	const yaw = frame ? -frame.yaw : facingOf(X, 0);
@@ -1953,6 +2037,16 @@ const SHORT = 1000;
 const STEP_MS = 80;
 const BITS_MOST = 16;
 const SOON = 160;
+// (Once begun, made as far on as anybody is asked after - the front of evaluate.ts
+// frontAhead, everybody at a step REACH on from the picture: not there by then, the
+// game's own man is worked out in his place, at three times what it takes to look him
+// up, for the men round him to keep their heads and hands off a man who is never seen.
+// It is the same work, only sooner: what is short of it made up over REACH_STEPS, no
+// more than REACH_BITS a step. How far on at the most, past LEAD, FURTHER.)
+const REACH = 1760;
+const REACH_STEPS = 3;
+const REACH_BITS = 10;
+const FURTHER = 600;
 // How many bits till all of him that is wanted by `t` is made.
 const bitsTill = (c: Chain, t: number): number => {
 	const { st } = c;
@@ -2074,8 +2168,9 @@ export const moverAhead = (
 			}
 		}
 	}
-	const list = alive(tl, pids, t, lead);
+	const list = alive(tl, pids, t, lead + FURTHER);
 	const till = t + lead;
+	const most = till + FURTHER;
 	let all = list.reduce((n, c) => n + bitsTill(c, till), 0);
 	for (const pid of pids) {
 		const c = wanted(game, tl, pid, t, all, cut);
@@ -2102,7 +2197,11 @@ export const moverAhead = (
 			const steps = Math.max(1, (doneAt(c) - needs(c) - t) / STEP_MS - 1);
 			bits = Math.max(bits, Math.ceil(n / steps));
 		}
-		bits = Math.min(BITS_MOST, bits);
+		const short = list.reduce((n, c) => n + bitsTill(c, t + REACH), 0);
+		bits = Math.min(
+			BITS_MOST,
+			Math.max(bits, Math.min(REACH_BITS, Math.ceil(short / REACH_STEPS))),
+		);
 	}
 	return Array.from({ length: bits }, () => () => {
 		if (!net) {
@@ -2110,7 +2209,7 @@ export const moverAhead = (
 		}
 		const c =
 			under ??
-			list.find((x) => doneAt(x) < till && chainsOf(tl, x.tr.pid).includes(x));
+			list.find((x) => doneAt(x) < most && chainsOf(tl, x.tr.pid).includes(x));
 		if (c) {
 			bit(game, c);
 		}

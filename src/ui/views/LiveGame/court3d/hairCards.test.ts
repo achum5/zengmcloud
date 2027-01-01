@@ -290,6 +290,34 @@ describe("hair cards", () => {
 		expect(past).toBeGreaterThan(0);
 	});
 
+	test("combed hair lies on hair, close to: a sheet of it under its locks", async () => {
+		const kit = await kitOf("parted");
+		const s = scalpOf(() => 1);
+		const { lods } = cardsBuild(s, kit, "parted", false);
+		// (Its locks' own triangles, as the cut has them.)
+		const own = kit.lods.map(
+			(l) => l.cards * (l.rows - 1) * (l.across - 1) * 2,
+		);
+		const body = lods.map((l, i) => l.idx.length / 3 - own[i]!);
+		expect(body[0]).toBeGreaterThan(200);
+		expect(body[0]! / own[0]!).toBeLessThan(0.15);
+		// (None of it far off: nothing more to draw.)
+		expect(body.at(-1)).toBeLessThanOrEqual(0);
+		// The sheet, off his scalp as his locks are, all over the top of him.
+		const P = lods[0]!.points;
+		const all = cardPoints(P);
+		const sheet = lods[0]!.idx.subarray(-3 * body[0]!);
+		for (const i of new Set(sheet)) {
+			expect(i).toBeLessThan(all);
+			const p = cardPointAt(P, i);
+			const r = Math.hypot(p.x - C[0], p.y - C[1], p.z - C[2]);
+			if ((p.y - C[1]) / r < -0.7) {
+				expect(r).toBeGreaterThan(R + 2);
+				expect(r).toBeLessThan(R + 80);
+			}
+		}
+	});
+
 	test("a short cut thins and shortens down a fade", async () => {
 		const kit = await kitOf("crop-fade");
 		// (All of it on top, less and less down the sides to none.)

@@ -93,7 +93,12 @@ export const lastName = (name: string) => {
 };
 
 // The numbers a line is remembered for: points, then what else stood out.
-export const bigNumbers = (p: HubLine): [string, string][] => {
+export const bigNumbers = (
+	p: Pick<
+		HubLine,
+		"ast" | "blk" | "fg" | "fga" | "pts" | "reb" | "stl" | "tp" | "tpa"
+	>,
+): [string, string][] => {
 	const out: [string, string][] = [[String(p.pts), "PTS"]];
 	const extra: [number, string, number][] = [
 		[p.reb, "REB", 8],

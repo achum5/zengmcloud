@@ -1,4 +1,4 @@
-import type { Bowl } from "./bowlData.ts";
+import { type Bowl, ceilingOver, overCeiling, roofOver } from "./bowlData.ts";
 import type { Rig, Shot } from "./camera.ts";
 import { COURT_W } from "./geometry.ts";
 
@@ -241,8 +241,10 @@ const inTheWay = (
 	eye: [number, number, number],
 	look: [number, number, number],
 	wide: number,
+	// Only these of its pieces, if so said (see near).
+	index: ArrayLike<number> = bowl.index.subarray(0, bowl.opaque),
 ): boolean => {
-	const { pos, index, unit } = bowl;
+	const { pos, unit } = bowl;
 	const [fx, fy, fz] = [look[0] - eye[0], look[1] - eye[1], look[2] - eye[2]];
 	const flat = Math.hypot(fx, fy);
 	const all = Math.hypot(flat, fz);
@@ -270,7 +272,7 @@ const inTheWay = (
 	}
 	const met = new Set<number>();
 	const v = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-	for (let i = 0; i < bowl.opaque; i += 3) {
+	for (let i = 0; i < index.length; i += 3) {
 		let out = false;
 		for (let k = 0; k < 3 && !out; k++) {
 			for (let c = 0; c < 3; c++) {
@@ -297,26 +299,31 @@ const inTheWay = (
 		];
 		// (How much of the volume from the eye to the piece, and which side of
 		// each of its edges the ray goes by.)
-		const vol =
-			ax * (by * cz - bz * cy) +
-			ay * (bz * cx - bx * cz) +
-			az * (bx * cy - by * cx);
+		// (Each edge's side of the eye once, for all of them.)
+		const [ux0, uy0, uz0] = [
+			by * cz - bz * cy,
+			bz * cx - bx * cz,
+			bx * cy - by * cx,
+		];
+		const [ux1, uy1, uz1] = [
+			cy * az - cz * ay,
+			cz * ax - cx * az,
+			cx * ay - cy * ax,
+		];
+		const [ux2, uy2, uz2] = [
+			ay * bz - az * by,
+			az * bx - ax * bz,
+			ax * by - ay * bx,
+		];
+		const vol = ax * ux0 + ay * uy0 + az * uz0;
 		if (vol === 0) {
 			continue;
 		}
-		for (const [k, [x, y, z]] of rays.entries()) {
-			const ka =
-				x * (by * cz - bz * cy) +
-				y * (bz * cx - bx * cz) +
-				z * (bx * cy - by * cx);
-			const kb =
-				x * (cy * az - cz * ay) +
-				y * (cz * ax - cx * az) +
-				z * (cx * ay - cy * ax);
-			const kc =
-				x * (ay * bz - az * by) +
-				y * (az * bx - ax * bz) +
-				z * (ax * by - ay * bx);
+		for (let k = 0; k < rays.length; k++) {
+			const [x, y, z] = rays[k]!;
+			const ka = x * ux0 + y * uy0 + z * uz0;
+			const kb = x * ux1 + y * uy1 + z * uz1;
+			const kc = x * ux2 + y * uy2 + z * uz2;
 			const sum = ka + kb + kc;
 			// (On ahead of the eye, no further than CLEAR.)
 			if (
@@ -333,6 +340,95 @@ const inTheWay = (
 		}
 	}
 	return false;
+};
+
+// WHERE A CAMERA GOING THROUGH THE BUILDING HAS A CLEAR WAY: one whose way is
+// the same in every building (the lead-in's, craning down from high in a
+// corner - see leadIn.ts), moved along the stands and down, as little as there
+// is to it, till nothing of this one stands close before it - an arch, a
+// truss, a roof that comes down over the corner. Once a way, for each building.
+const ASIDE = [0, 4, -4, 8, -8, 12, -12, 16, -16, 20];
+const DOWN = [0, -4, -8, -12];
+// (Along it, how far apart it is looked from: a post is no wider.)
+const APART = 3;
+type Spot = { x: number; y: number; z: number };
+const ways = new WeakMap<Bowl, Map<string, { y: number; z: number }>>();
+export const clearWay = (
+	bowl: Bowl,
+	from: Spot,
+	to: Spot,
+	look: Spot,
+	wide: number,
+): { y: number; z: number } => {
+	let kept = ways.get(bowl);
+	if (!kept) {
+		kept = new Map();
+		ways.set(bowl, kept);
+	}
+	const key = [from.x, from.y, from.z, to.x, to.y, to.z].join();
+	const had = kept.get(key);
+	if (had) {
+		return had;
+	}
+	let out = { y: 0, z: 0 };
+	// (Over all of a low roof it isn't drawn, nor what hangs from it: nothing
+	// in its way - see bowlData.ts overCeiling.)
+	if (!overCeiling(Math.min(from.z, to.z), ceilingOver(bowl))) {
+		const { pos, unit } = bowl;
+		// (What of it is near enough to that way to be in it, once.)
+		const reach = [
+			[from.x, to.x, 0, 0],
+			[from.y, to.y, Math.min(...ASIDE), Math.max(...ASIDE)],
+			[from.z, to.z, Math.min(...DOWN), 0],
+		].map(([a, b, less, more]) => [
+			(Math.min(a!, b!) + less! - CLEAR) / unit,
+			(Math.max(a!, b!) + more! + CLEAR) / unit,
+		]);
+		const near: number[] = [];
+		for (let i = 0; i < bowl.opaque; i += 3) {
+			const a = bowl.index[i]!;
+			const b = bowl.index[i + 1]!;
+			const c = bowl.index[i + 2]!;
+			let inReach = true;
+			for (let k = 0; k < 3 && inReach; k++) {
+				const [p, q, r] = [pos[a * 3 + k]!, pos[b * 3 + k]!, pos[c * 3 + k]!];
+				const [least, most] = reach[k] as [number, number];
+				inReach =
+					(p >= least || q >= least || r >= least) &&
+					(p <= most || q <= most || r <= most);
+			}
+			if (inReach) {
+				near.push(a, b, c);
+			}
+		}
+		const n = Math.ceil(
+			Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / APART,
+		);
+		const over = roofOver(bowl);
+		const tries = DOWN.flatMap((z) => ASIDE.map((y) => ({ y, z }))).sort(
+			(a, b) => Math.abs(a.y) + Math.abs(a.z) - Math.abs(b.y) - Math.abs(b.z),
+		);
+		out =
+			tries.find(({ y, z }) => {
+				for (let i = 0; i <= n; i++) {
+					const at = (a: number, b: number) => a + ((b - a) * i) / n;
+					const [ex, ey, ez] = [
+						at(from.x, to.x),
+						at(from.y, to.y) + y,
+						at(from.z, to.z) + z,
+					];
+					if (
+						ez > over(ex, ey) ||
+						inTheWay(bowl, [ex, ey, ez], [look.x, look.y, look.z], wide, near)
+					) {
+						return false;
+					}
+				}
+				return true;
+			}) ?? out;
+	}
+	kept.set(key, out);
+	return out;
 };
 
 // How far in a take is moved in this building, and how far up or down: once

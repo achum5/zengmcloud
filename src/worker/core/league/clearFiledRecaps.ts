@@ -12,7 +12,7 @@
 // Irreversible: filed recaps are the user's own text and are not backed up
 // anywhere, which is why this lives in the Danger Zone behind a confirmation.
 
-import { idb } from "../../db/index.ts";
+import { changeRows } from "../../db/changeRows.ts";
 import { COLLEGE_GID_MIN } from "../../../common/college.ts";
 
 export type ClearedRecapCounts = {
@@ -21,47 +21,25 @@ export type ClearedRecapCounts = {
 };
 
 export const clearFiledRecaps = async (): Promise<ClearedRecapCounts> => {
-	// A cursor, not idb.merged: a long league holds tens of thousands of full
-	// box scores and this only needs one row in memory at a time. There is an
-	// index on noteBool but none on dayNoteBool, so the sweep has to see every
-	// game anyway.
-	//
-	// Written straight to the database rather than through idb.cache, so flush
-	// first (or pending cache writes would land on top of the clean rows
-	// afterwards) and refill after (or the in-memory copies of this season's
-	// games would still carry the notes and write them back on the next flush).
-	await idb.cache.flush();
-
 	const counts: ClearedRecapCounts = { games: 0, days: 0 };
 
-	const transaction = idb.league.transaction("games", "readwrite");
 	// (Pro games: college game notes are the college Notes page's.)
-	for await (const cursor of transaction.store.iterate(
+	await changeRows(
+		"games",
+		(game) => {
+			const { note, noteBool, dayNote, dayNoteBool, ...rest } = game;
+			const filedGame = note !== undefined || noteBool !== undefined;
+			const filedDay = dayNote !== undefined || dayNoteBool !== undefined;
+			if (filedGame) {
+				counts.games += 1;
+			}
+			if (filedDay) {
+				counts.days += 1;
+			}
+			return filedGame || filedDay ? rest : undefined;
+		},
 		IDBKeyRange.upperBound(COLLEGE_GID_MIN, true),
-	)) {
-		const game = cursor.value;
-		let changed = false;
-
-		if (game.note !== undefined || game.noteBool !== undefined) {
-			delete game.note;
-			delete game.noteBool;
-			counts.games += 1;
-			changed = true;
-		}
-		if (game.dayNote !== undefined || game.dayNoteBool !== undefined) {
-			delete game.dayNote;
-			delete game.dayNoteBool;
-			counts.days += 1;
-			changed = true;
-		}
-
-		if (changed) {
-			await cursor.update(game);
-		}
-	}
-	await transaction.done;
-
-	await idb.cache.fill();
+	);
 
 	return counts;
 };

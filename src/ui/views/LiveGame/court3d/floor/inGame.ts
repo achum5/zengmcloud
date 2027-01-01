@@ -4278,6 +4278,27 @@ const backUpOf = (
 		...(tip ? { how: "tip", act: tip } : { how: "gather" }),
 	};
 };
+// KNOCKED AWAY OFF HIM: when the ball the man who has a board at `top` has is
+// put out of his hands onto the floor - poked away, off his own foot - and where
+// the director has him then, if that is what comes next, as soon as that.
+const lostOff = (
+	tl: CourtTimeline,
+	tr: Track,
+	top: number,
+): { t: number; at: Pt } | undefined => {
+	const i = tl.ball.findIndex(
+		(s) => s.t0 > top && !(s.kind === "hold" && s.pid === tr.pid),
+	);
+	const next = tl.ball[i];
+	return next?.kind === "fly" &&
+		"pid" in next.from &&
+		next.from.pid === tr.pid &&
+		!("pid" in next.to) &&
+		next.t0 <= top + BACK_UP_BY &&
+		tl.ball[i + 1]?.kind === "bounce"
+		? { t: next.t0, at: runSpotOf(tr, next.t0) }
+		: undefined;
+};
 // (How far off that he may come down with it: a step as he comes down and
 // one as he goes up, and at this pace in between, down this long after he
 // has it - ft, ft/s, ms.)
@@ -4286,6 +4307,8 @@ const TIP_STEP = 0.5;
 const BACK_UP_PACE = 9;
 const BACK_UP_DOWN = 350;
 const BACK_UP_LEAST = 250;
+const backUpFar = (t: number, top: number): number =>
+	BACK_UP_STEPS + (Math.max(0, t - top - BACK_UP_DOWN) / 1000) * BACK_UP_PACE;
 
 // THE BOARD's man after one off the floor: from p, going v (ft/s) at t0, on
 // as he was going a beat, easing off it, and from `go` at an even run to
@@ -5448,6 +5471,7 @@ export const spliceFloor = (
 					}
 				}
 				const again = backUpOf(tl, trR, bb.top);
+				const lost = lostOff(tl, trR, bb.top);
 				const pick = pickBoard({
 					side: win.team,
 					R,
@@ -5470,11 +5494,13 @@ export const spliceFloor = (
 									how: again.how,
 									at: again.at,
 									far:
-										(again.how === "tip" ? TIP_STEP : BACK_UP_STEPS) +
-										(Math.max(0, again.t - bb.top - BACK_UP_DOWN) / 1000) *
-											BACK_UP_PACE,
+										backUpFar(again.t, bb.top) -
+										(again.how === "tip" ? BACK_UP_STEPS - TIP_STEP : 0),
 								},
 							}
+						: {}),
+					...(lost
+						? { lost: { at: lost.at, far: backUpFar(lost.t, bb.top) } }
 						: {}),
 					others,
 					shooter: win.shooter,
@@ -6425,9 +6451,9 @@ export const spliceFloor = (
 				// offGlass.ts) - till the director has him off with it, up the floor:
 				// onto that way then, from where he has got to and as he is going.
 				const { top, land, foes } = board;
-				// (Put straight back up: back on it at once, and all the way by the
-				// time he goes up.)
-				const up = backUpOf(tl, tr, top);
+				// (Put straight back up, or knocked away off him: back on it at once,
+				// and all the way by the time he goes up or it goes.)
+				const up = backUpOf(tl, tr, top) ?? lostOff(tl, tr, top);
 				let off = up
 					? land
 					: Math.max(

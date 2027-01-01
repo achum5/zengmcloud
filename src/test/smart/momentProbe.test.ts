@@ -1,4 +1,5 @@
 import { test } from "vitest";
+import type { Player } from "../../common/types.ts";
 import { makeSeededRandom } from "../../common/random.ts";
 import { idb } from "../../worker/db/index.ts";
 import { g } from "../../worker/util/index.ts";
@@ -96,7 +97,7 @@ test.runIf(env.MOMENT_PROBE === "1")(
 					candidates: cands.map((c) => ({
 						seller: c.seller,
 						buyer: c.buyer,
-						pid: c.p.pid,
+						pid: (c.x as Player).pid,
 						surplus: c.surplus,
 					})),
 					deals: deals.map((d) => ({

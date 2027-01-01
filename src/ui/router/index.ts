@@ -204,11 +204,6 @@ class Router {
 		return new URL(this.lastNavigatedPath, window.location.origin);
 	}
 
-	// Which entry of the history the page currently being shown is
-	public get entry() {
-		return this.historyIndex;
-	}
-
 	// If return false, then no navigation happened and navigationEnd was not called
 	public async navigate(
 		path: string,

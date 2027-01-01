@@ -3544,6 +3544,9 @@ pick on the clock is seen before it is shopped and made.
 
 ### Only deals that move a piece of the draft (2026-11-30)
 
+(How those deals are found and priced changed since: "Draft night through the
+same market" at the end.)
+
 The owner: "only for deals involving picks in that draft. like each trade has
 to involve at least one pick in the draft". In the draft a moment shops only
 the draft's own pieces (`market.ts` `draftNightDeals`): every pick of it
@@ -4158,3 +4161,46 @@ above counted in:
 The last two of these were timed with three days running at once. About 42 of a
 year's trade days are in season and 4 in summer, where a day goes round again
 after its trades.
+
+## Draft night through the same market (2026-12-31)
+
+The owner wants Draft Trades (`smartCpuDraftTrades`) on in his own league. His
+2028 draft was replayed on a copy. As the game stood it made 0 trades in 60
+picks; a first try at fixing that got Milwaukee the 20th pick for its 2031, 2032
+and 2034 firsts, which he called too much.
+
+- **What next year's draft is made of** (collegeLevel/draftClass.ts
+  `expectedFromCollege`, worth.ts `classPrices`). With college on, next year's
+  prospects are still at school, and only the 8 who weren't (from abroad) were
+  counted: a first of any later draft was priced as if there were nobody to
+  take after the 8th pick, so it took three of them to make up for one pick of
+  tonight's. Now everybody in the coming class counts, by his chance of being
+  in it (`byPlace`: the prospect to expect at each place when who is there is
+  uncertain). Milwaukee's 2031 to 2034 firsts come to about 0.03 to 0.06 of a
+  title each, tonight's 20th pick to 0.05.
+- **One market** (market.ts `draftNightDeals`). The draft had a market of its
+  own (`shopPiece`), without the auction for what a piece would really fetch
+  (realPrices.ts), without what each team could pay (purse.ts), and with each
+  pick worth more to the team holding it than to anybody else. Its picks and
+  the players just taken with them now go through the round every other market
+  day has (`marketRound`): whatever is made better there is better on draft
+  night too. A listing is a player or a pick (`pieceId`); only the draft's own
+  pieces are listed, as before.
+- **The pick on the clock is a pick like the others.** Reading it as each team
+  would use it had a path of its own (`readTheClock`); every pick has been read
+  that way since "A better pick of the draft for a worse one", so it is gone.
+- **What tonight's picks do in the race for the title** is read off the
+  prospects they would take, not off an average pick at that place, so nothing
+  jumps when the pick is made.
+- **Between two picks little changes, and little is worked out again.** What
+  came of each ask, what the teams have to pay with and what each would bid are
+  kept while what they were read off stands (`tonightSoFar`, `readOn`,
+  `bidInputs`), and the race for the title is run again only once a team's own
+  odds in some season have moved by a hundredth since it last was (`raceAgain`,
+  `RACE_MOVED`), which holds all year.
+
+His 2028 draft in the cloud container: 4 trades in 3.0 minutes. Before, 0 trades
+in 4.3 minutes. With the setting off, 0.8 minutes before and after, the first 26
+picks the same and prospects who are about even swapped after that. His 2028
+season played over (seed 77): 17 trades to the deadline with 23 firsts in them,
+before 16 with 24, no first traded for a first either way.

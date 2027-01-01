@@ -69,6 +69,7 @@ import {
 	type VersionRun,
 	readAppliedVersion,
 	readReplayThrough,
+	layWaiting,
 	reapplyOwnChangesLocally,
 } from "./applyVersion.ts";
 import {
@@ -90,7 +91,11 @@ import {
 	isSingleGameSimLabel,
 	isTimelineAdvanceLabel,
 } from "../actionLabels.ts";
-import type { AdvanceClaimDoc } from "../advanceClaimPolicy.ts";
+import {
+	type AdvanceClaimDoc,
+	HOLDER_QUIET_MS,
+} from "../advanceClaimPolicy.ts";
+import { startRunBeat, stopRunBeat } from "../runBeat.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
 import { league } from "../../index.ts";
 import { syncRunId } from "../instanceOwner.ts";
@@ -305,6 +310,8 @@ const decodeDelta = async (serialized: string): Promise<Changeset> =>
 // cleared (longer with the smart CPU: advanceLease.ts), and how many times a
 // clear is tried.
 const BUSY_LEASE_MS = 3 * 60 * 1000;
+// How often whoever is simming is asked after (watchBusyMark).
+const BUSY_ASK_MS = 20_000;
 const BUSY_CLEAR_TRIES = 4;
 // How long renewing it before a step of an advance may take: past this the
 // step runs anyway, on the lease already stamped.
@@ -425,6 +432,10 @@ export class SyncEngineV2 {
 	// This device stamped the room busy and has not cleared it yet; and a
 	// count of marks and clears, so a retried clear knows it is stale.
 	private busyMarked = false;
+	// The mark whose holder has gone quiet, and the one being watched
+	// (watchBusyMark).
+	private markOfGone: string | undefined;
+	private markSeen: { key: string; at: number; askedAt: number } | undefined;
 	private busyClears = 0;
 	// When the stamp this device last wrote runs out, and how many advances
 	// are under way here (an API call and the multi-day sim it starts, which
@@ -742,6 +753,15 @@ export class SyncEngineV2 {
 				this.authorityLoaded = true;
 				for (const waiter of this.authorityLoadedWaiters.splice(0)) {
 					waiter();
+				}
+				if (
+					authority?.holderId === this.clientId &&
+					(authority.busyUntil ?? 0) > roomNow() &&
+					// (This run's own can be a sim that goes on while the connection
+					// is made again, by another engine than this one.)
+					authority.busyRun !== syncRunId()
+				) {
+					void this.clearMarkLeftBehind();
 				}
 				this.onAuthorityChange?.(authority);
 			},
@@ -1348,9 +1368,12 @@ export class SyncEngineV2 {
 		this.busyStampedUntil = until;
 		this.busyForWritten = "";
 		syncDebugLog("v2:busy-mark", { until: new Date(until).toISOString() });
-		this.transport.publishBusy?.(until, position as any).catch((error) => {
-			syncDebugLog("v2:busy-mark-failed", { error: String(error) });
-		});
+		this.transport
+			.publishBusy?.(until, position as any, undefined, syncRunId())
+			.catch((error) => {
+				syncDebugLog("v2:busy-mark-failed", { error: String(error) });
+			});
+		void startRunBeat(this.transport, until - roomNow(), "sim");
 	}
 
 	// An advance under way here (see advanceLease.ts): the room is cleared
@@ -1398,6 +1421,33 @@ export class SyncEngineV2 {
 		syncDebugLog("v2:busy-held-until-uploaded", { waiting });
 	}
 
+	// This device's own mark, and not this run's: the app was closed, or loaded
+	// again, in the middle of an advance. It said the league was being simmed
+	// until its time was up - ten minutes with the smart CPU on - and league
+	// mates could do nothing meanwhile. What that run had ready to go up still
+	// goes first.
+	private async clearMarkLeftBehind() {
+		const underWay = () => this.busyMarked || this.advances > 0;
+		if (underWay() || this.busyUntilUploaded) {
+			return;
+		}
+		let waiting = 0;
+		try {
+			waiting = await this.pendingUploadCount();
+		} catch {
+			// Can't tell.
+		}
+		if (this.stopped || underWay()) {
+			return;
+		}
+		syncDebugLog("v2:busy-left-behind", { waiting });
+		if (waiting > 0) {
+			this.busyUntilUploaded = true;
+		} else {
+			this.clearRoomBusy();
+		}
+	}
+
 	// Before a step of an advance under way: the busy mark renewed once half
 	// its lease is gone, and the write waited for - the step may hold the
 	// worker for minutes (the smart CPU), and no timer or write runs then. A
@@ -1430,7 +1480,13 @@ export class SyncEngineV2 {
 		const until = now + lease;
 		this.busyStampedUntil = until;
 		this.busyForWritten = busyForKey;
-		const write = this.transport.publishBusy?.(until, undefined, busyFor);
+		const write = this.transport.publishBusy?.(
+			until,
+			undefined,
+			busyFor,
+			syncRunId(),
+		);
+		void startRunBeat(this.transport, lease, "sim");
 		if (!write) {
 			return;
 		}
@@ -1455,6 +1511,7 @@ export class SyncEngineV2 {
 			return;
 		}
 		this.busyMarked = false;
+		stopRunBeat("sim");
 		this.busyClears += 1;
 		const clear = this.busyClears;
 		const attempt = (n: number) => {
@@ -1519,9 +1576,72 @@ export class SyncEngineV2 {
 		// has gone quiet, or the step was taken over, nobody is running it.
 		const busyFor = this.authority?.busyFor;
 		return !(
-			busyFor !== undefined &&
-			busyStepGone(busyFor, this.authority!.holderId, currentStepClaim())
+			this.markOfGone === this.busyMarkKey() ||
+			(busyFor !== undefined &&
+				busyStepGone(busyFor, this.authority!.holderId, currentStepClaim()))
 		);
+	}
+
+	private busyMarkKey(): string {
+		const { busyRun, busyUntil } = this.authority ?? {};
+		return `${busyRun}:${busyUntil}`;
+	}
+
+	// WHETHER WHOEVER IS SIMMING IS STILL THERE. A phone closed in the middle of
+	// a sim leaves the league marked busy, and league mates' moves waited out
+	// the rest of its time: ten minutes with the smart CPU on. While the mark
+	// stands its page says every few seconds that it is there, as for the games
+	// it claimed (common/runBeat.ts), so once that has stopped for
+	// HOLDER_QUIET_MS nobody is simming. (Should that device come back in the
+	// middle of it, what it simmed is behind the room and is done again; and its
+	// next step marks the league busy anew.) Called every few seconds.
+	async watchBusyMark(): Promise<void> {
+		const { authority } = this;
+		const key = this.busyMarkKey();
+		if (
+			!authority?.busyRun ||
+			authority.busyFor !== undefined ||
+			authority.server ||
+			!this.transport.readRunBeat ||
+			!this.isRoomBusy()
+		) {
+			return;
+		}
+		const now = Date.now();
+		if (this.markSeen?.key !== key) {
+			this.markSeen = { key, at: now, askedAt: now };
+		}
+		const seen = this.markSeen;
+		if (now - seen.at < HOLDER_QUIET_MS || now - seen.askedAt < BUSY_ASK_MS) {
+			return;
+		}
+		seen.askedAt = now;
+		let heardAt: number | undefined;
+		try {
+			heardAt = await this.transport.readRunBeat(authority.busyRun);
+		} catch (error) {
+			syncDebugLog("v2:busy-ask-failed", { error: String(error) });
+			return;
+		}
+		// (Never heard since it was marked: it can't say so, and the mark lasts
+		// its time.)
+		const markedAt = authority.busyUntil! - advanceLeaseMs(BUSY_LEASE_MS);
+		if (
+			this.stopped ||
+			this.busyMarkKey() !== key ||
+			heardAt === undefined ||
+			heardAt < markedAt - 10_000 ||
+			roomNow() - heardAt < HOLDER_QUIET_MS
+		) {
+			return;
+		}
+		this.markOfGone = key;
+		syncDebugLog("v2:busy-holder-gone", {
+			holder: authority.holderName,
+			quietForMs: Math.round(roomNow() - heardAt),
+			leftMs: Math.round(authority.busyUntil! - roomNow()),
+		});
+		void this.drainOutbox();
 	}
 
 	// Queued changes are waiting out a sim, not stuck behind a broken
@@ -3330,7 +3450,7 @@ export class SyncEngineV2 {
 		// room took meanwhile comes back from there.
 		this.takenUnsaved = 0;
 		for (const entry of await this.pendingEntries()) {
-			await reapplyOwnChangesLocally(entry.changeset.changes);
+			await layWaiting(entry);
 		}
 		await league.loadGameAttributes();
 		this.appliedMirror = await readAppliedVersion();
@@ -3391,7 +3511,7 @@ export class SyncEngineV2 {
 	// been in that copy's memory only, too - its save comes after its upload -
 	// so its records are put in this league before it goes up: a version
 	// published over a database that never had it is a device that never
-	// gets it.
+	// gets it. Under whatever this start has queued by now.
 	private async settleEarlierRuns(): Promise<void> {
 		const run = syncRunId();
 		const hold = currentStepHold(this.code ?? "");
@@ -3402,6 +3522,12 @@ export class SyncEngineV2 {
 			this.code === undefined
 				? [...this.memoryQueue]
 				: await outbox.pending(this.code);
+		const since = waiting.filter(
+			(entry) =>
+				entry.queuedBy === run &&
+				entry.takenBackAt === undefined &&
+				(entry.heldFor === undefined || entry.heldFor === hold?.id),
+		);
 		for (const entry of waiting) {
 			// A move taken back as the app was closed: over, if the version it
 			// lost to was written, and still waiting if it wasn't.
@@ -3431,7 +3557,10 @@ export class SyncEngineV2 {
 				dropped += 1;
 				continue;
 			}
-			await reapplyOwnChangesLocally(entry.changeset.changes);
+			await layWaiting(entry, {
+				entries: since,
+				save: (other) => this.updatePending(other),
+			});
 			entry.queuedBy = run;
 			await this.updatePending(entry);
 			restored += 1;
@@ -4001,6 +4130,22 @@ export class SyncEngineV2 {
 		return true;
 	}
 
+	private async earlierRunsAreSettled(): Promise<boolean> {
+		if (!this.earlierRunsSettled) {
+			this.earlierRunsSettled = true;
+			this.draining = true;
+			try {
+				await landBetweenEdits(() => this.settleEarlierRuns());
+			} catch (error) {
+				this.earlierRunsSettled = false;
+				syncDebugLog("v2:settle-failed", { error: String(error) });
+			} finally {
+				this.draining = false;
+			}
+		}
+		return this.earlierRunsSettled;
+	}
+
 	private async doDrain(): Promise<boolean> {
 		if (this.stopped) {
 			return false;
@@ -4013,6 +4158,11 @@ export class SyncEngineV2 {
 		}
 		if (await this.leftToServer()) {
 			return true;
+		}
+		// (Whether or not anything may go up yet: a sim can hold that back for
+		// minutes, and this device is without its own changes till then.)
+		if (!(await this.earlierRunsAreSettled())) {
+			return false;
 		}
 		// A follower does not publish into the middle of a sim (see
 		// publishGuards.ts). The change is already made locally and durably
@@ -4052,15 +4202,6 @@ export class SyncEngineV2 {
 
 		this.draining = true;
 		try {
-			if (!this.earlierRunsSettled) {
-				this.earlierRunsSettled = true;
-				try {
-					await landBetweenEdits(() => this.settleEarlierRuns());
-				} catch (error) {
-					this.earlierRunsSettled = false;
-					throw error;
-				}
-			}
 			const pending = await this.pendingIds();
 			if (pending.length === 0) {
 				if (this.busyUntilUploaded && this.advances === 0) {
@@ -4650,7 +4791,7 @@ export class SyncEngineV2 {
 				}
 			}
 			try {
-				await reapplyOwnChangesLocally(entry.changeset.changes);
+				await layWaiting(entry);
 			} catch (error) {
 				syncDebugLog("v2:reapply-after-restore-failed", {
 					action: entry.action,

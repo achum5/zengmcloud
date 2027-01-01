@@ -88,7 +88,7 @@ test.skipIf(!env.CO_LEAGUE)("cool-off", { timeout: 7_200_000 }, async () => {
 	smartTraceWatchers.push((t) => {
 		if (t.stage === "waits") {
 			log(
-				`day ${day}: ${abbrev.get(t.buyer!)} and ${abbrev.get(t.seller)} wait on ${name(t.p)} (${t.why})`,
+				`day ${day}: ${abbrev.get(t.buyer!)} and ${abbrev.get(t.seller)} wait on ${name(t.x)} (${t.why})`,
 			);
 		}
 	});

@@ -328,9 +328,11 @@ export type LeagueOutlook = {
 	// own strength moves, everyone else as they are.
 	ownCurves?: Map<number, { title: Curve[]; playoff: Curve[] }>;
 	// To work the race out again as rosters change (raceAgain): each team's
-	// points each season, and the roster they are for.
+	// points each season, and the roster they are for; and those it was last
+	// worked out with.
 	race?: {
 		points: Map<number, number[]>;
+		ranOn: Map<number, number[]>;
 		rosters: Map<number, string>;
 		pointsOf: (
 			tid: number,
@@ -385,13 +387,6 @@ export type ClassBoard = {
 	order: string[];
 	// Where each of them is in the order.
 	places: Map<string, number>;
-	// THE PICK ON THE CLOCK, while it is shopped (smartCpu/market.ts
-	// draftNightDeals): read by each team as the prospect it would take with
-	// it, not the one the board says goes there. Every team reads the
-	// prospects exactly as they are (the owner, 2026-11-30: "all cpus should
-	// be reading exact player attributes ... but teams have different
-	// needs"), so they differ only by what each needs.
-	clock?: { at: string; choices: Map<number, Player> };
 };
 
 // How far a team's true strength may be from our read of it, in points a game,
@@ -2600,9 +2595,6 @@ const classPlaceOf = (board: ClassBoard | undefined, dp: PickLike) =>
 		? board.places.get(`${dp.round}:${dp.pick}`)
 		: undefined;
 
-const isOnTheClock = (board: ClassBoard, dp: PickLike) =>
-	board.clock?.at === `${dp.round}:${dp.pick}`;
-
 // Whether a pick is priced as one of the class's players (classPickAt).
 export const isClassPick = (
 	outlook: Pick<LeagueOutlook, "classBoard">,
@@ -2618,8 +2610,10 @@ export const isClassPick = (
 // every pick before it can: read as the one prospect the board has going
 // there, the 16th pick was worth more than the 5th to teams it had an older,
 // readier one for, and they turned the 5th down for it (the owner's league,
-// 2028 draft). For the pick on the clock, the one the team was found to want
-// most (ClassBoard.clock). Read with no team, the board's own at that place.
+// 2028 draft). Every team reads the prospects exactly as they are (the owner,
+// 2026-11-30: "all cpus should be reading exact player attributes ... but
+// teams have different needs"), so they differ only by what each needs. Read
+// with no team, the board's own at that place.
 // Undefined for a pick the board does not price, null for one with nobody
 // left - or nobody who would do the team any good.
 export const classReadsOf = (
@@ -2661,25 +2655,18 @@ export const classReadsOf = (
 	const wanted = Math.min(board.prospects.length, board.order.length);
 	const taken = new Set<Player>();
 	for (const { i, k } of places) {
-		const dp = picks[i]!;
-		const clock =
-			by === "goal" && isOnTheClock(board, dp)
-				? board.clock!.choices.get(holder)
-				: undefined;
-		let best: Player | null = clock ?? null;
-		if (!clock) {
-			let most = board.wants ? 0 : Number.NEGATIVE_INFINITY;
-			for (let j = k; j < wanted; j++) {
-				const p = board.prospects[j]!;
-				const want = board.wants?.(holder, p, by) ?? -j;
-				if (
-					want > most &&
-					!taken.has(p) &&
-					!players.some((x) => x.pid === p.pid)
-				) {
-					best = p;
-					most = want;
-				}
+		let best: Player | null = null;
+		let most = board.wants ? 0 : Number.NEGATIVE_INFINITY;
+		for (let j = k; j < wanted; j++) {
+			const p = board.prospects[j]!;
+			const want = board.wants?.(holder, p, by) ?? -j;
+			if (
+				want > most &&
+				!taken.has(p) &&
+				!players.some((x) => x.pid === p.pid)
+			) {
+				best = p;
+				most = want;
 			}
 		}
 		if (best) {
@@ -3902,10 +3889,7 @@ let rostersDecided = 0;
 const VETERAN_OPTION_CHANCE = 0.2;
 
 // The line without the player, or without that half of him.
-const withoutOption = (
-	line: SeasonLine,
-	half: 0 | 1 | undefined,
-): SeasonLine =>
+const withoutOption = (line: SeasonLine, half: 0 | 1 | undefined): SeasonLine =>
 	half === undefined
 		? { ...line, availability: 0, halves: undefined }
 		: {
@@ -5159,14 +5143,33 @@ const rosterKey = (players: readonly Player[], picks: readonly DraftPick[]) =>
 // odds and how they move with its strength, worked out again. Without it a
 // team that dealt was the only one that knew: at one summer moment five teams
 // each traded their firsts for the title, and by their own reads they had
-// 268% of it between them (the owner's league, 2026-12-29). True if anything
-// had changed.
+// 268% of it between them (the owner's league, 2026-12-29). True if it was. A
+// change that moves the team's own title odds by less than RACE_MOVED in every
+// season is left until there is more of it: what it gains or loses is all the
+// rest of the league's to share, a tenth of a percent here and there - a pick
+// turned into a player, most of the time.
+const RACE_MOVED = 0.01;
 export const raceAgain = async (outlook: LeagueOutlook) => {
 	const { race } = outlook;
 	if (!race) {
 		return false;
 	}
-	let changed = false;
+	// A team's title odds each season with these points, everybody else as the
+	// race last had them.
+	const titlesOf = (tid: number, points: readonly number[]) => {
+		const { title } = curvesFor(outlook, tid);
+		return points.map((x, y) =>
+			curveAt(
+				title[y]!,
+				x -
+					outlook.meanPoints[y]! +
+					(y === 0
+						? (outlook.recordEdge.get(tid) ?? 0) +
+							(outlook.resultsEdge?.get(tid) ?? 0)
+						: 0),
+			),
+		);
+	};
 	for (const tid of outlook.teams.keys()) {
 		const players = await idb.cache.players.indexGetAll("playersByTid", tid);
 		const picks = await idb.cache.draftPicks.indexGetAll(
@@ -5180,13 +5183,23 @@ export const raceAgain = async (outlook: LeagueOutlook) => {
 		await ensureRetention(outlook, players, tid);
 		race.rosters.set(tid, key);
 		race.points.set(tid, race.pointsOf(tid, players, picks));
-		changed = true;
 	}
-	if (changed) {
+	const moved = [...race.points].some(([tid, now]) => {
+		const was = race.ranOn.get(tid)!;
+		if (now === was) {
+			return false;
+		}
+		const before = titlesOf(tid, was);
+		return titlesOf(tid, now).some(
+			(x, y) => Math.abs(x - before[y]!) > RACE_MOVED,
+		);
+	});
+	if (moved) {
 		const { finishes, ...now } = race.run(race.points);
 		Object.assign(outlook, now);
+		race.ranOn = new Map(race.points);
 	}
-	return changed;
+	return moved;
 };
 
 export const buildOutlook = async ({
@@ -5360,10 +5373,14 @@ export const buildOutlook = async ({
 						lastPickSeason,
 					})
 				: undefined,
+		classBoard: undefined as ClassBoard | undefined,
 	};
 	for (const t of teams) {
 		await ensureRetention(base, rosters.get(t.tid)!, t.tid);
 	}
+	// Before the race is run: a pick of the draft is a prospect in it too, not
+	// whoever that pick lands on average.
+	base.classBoard = await buildClassBoard(base);
 
 	const pointsAt = (view: InjuryMode) =>
 		withInjuryView(
@@ -5854,20 +5871,22 @@ export const buildOutlook = async ({
 		...race,
 		race: {
 			points: new Map(points),
+			ranOn: new Map(points),
 			rosters: new Map(
 				teams.map((t) => [
 					t.tid,
 					rosterKey(rosters.get(t.tid)!, picks.get(t.tid)!),
 				]),
 			),
-			pointsOf: (tid, players, picks) =>
-				withInjuryView(leagueInjuryMode(), () =>
+			pointsOf: (tid, players, picks) => {
+				base.classBoard = outlook.classBoard;
+				return withInjuryView(leagueInjuryMode(), () =>
 					teamPoints(base, tid, players, picks),
-				),
+				);
+			},
 			run: (points) => raceOn(points, true),
 		},
 		deadline,
-		classBoard: await buildClassBoard(base),
 		playoffWeight,
 		...(ambition > 0 ? { ambition } : {}),
 		playoffGames: playoffGamesNow(),

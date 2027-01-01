@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { shallow } from "zustand/shallow";
+import { viewManager } from "../../util/viewManager.tsx";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { formatCurrencyForColumn } from "../../components/wrappedCurrency.ts";
@@ -156,8 +158,6 @@ const MissingAndWilling = ({
 };
 
 const TradingBlock = ({
-	initialDpids,
-	initialPids,
 	savedTradingBlock,
 	stats,
 	userPicks,
@@ -203,36 +203,38 @@ const TradingBlock = ({
 		noOffers: boolean;
 		pids: number[];
 		dpids: number[];
-	}>(() => {
-		let pids: number[];
-		if (initialPids !== undefined) {
-			pids = initialPids;
-		} else if (savedTradingBlock) {
-			pids = savedTradingBlock.pids;
-		} else {
-			pids = [];
-		}
-
-		let dpids: number[];
-		if (initialDpids !== undefined) {
-			dpids = initialDpids;
-		} else if (savedTradingBlock) {
-			dpids = savedTradingBlock.dpids;
-		} else {
-			dpids = [];
-		}
-
-		return {
-			asking: false,
-			offers: savedTradingBlock?.offers ?? [],
-			noOffers: false, // Only set true in response to a click
-			pids,
-			dpids,
-		};
+	}>({
+		asking: false,
+		offers: savedTradingBlock?.offers ?? [],
+		noOffers: false, // Only set true in response to a click
+		pids: savedTradingBlock?.pids ?? [],
+		dpids: savedTradingBlock?.dpids ?? [],
 	});
 
 	const [lookingForState, setLookingForState, resetLookingForState] =
 		useLookingForState(savedTradingBlock?.lookingFor);
+
+	// Every change is saved, so it's all still like this after going to another page and back
+	const { dpids, offers, pids } = state;
+	const saved = useRef({ dpids, lookingFor: lookingForState, offers, pids });
+	useEffect(() => {
+		const block = { dpids, lookingFor: lookingForState, offers, pids };
+		if (shallow(saved.current, block)) {
+			return;
+		}
+		saved.current = block;
+		viewManager.keepInPage("tradingBlock", { savedTradingBlock: block });
+		void toWorker("main", "saveTradingBlock", {
+			...block,
+			offers: offers.map((offer) => ({
+				dpids: offer.dpids,
+				dpidsUser: offer.dpidsUser,
+				pids: offer.pids,
+				pidsUser: offer.pidsUser,
+				tid: offer.tid,
+			})),
+		});
+	}, [dpids, lookingForState, offers, pids]);
 
 	const handleChangeAsset = (type: "pids" | "dpids", id: number) => {
 		setState((prevState) => {

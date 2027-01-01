@@ -674,7 +674,7 @@ export const makeCourtGame = ({
 					return warmupMoment(plan.warm, showWarmAt(plan, t), bodyFor);
 				},
 				clock: (t) => showWarmAt(plan, t),
-				aim: (t, narrow, m) => showAim(plan, t, narrow, m),
+				aim: (t, narrow, m, bowl) => showAim(plan, t, narrow, m, bowl),
 				onTick: (t) => {
 					if (readyAt === undefined && ready) {
 						readyAt = t;

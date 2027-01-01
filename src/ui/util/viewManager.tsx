@@ -7,6 +7,7 @@ import { toWorker } from "./toWorker.ts";
 import { loadLogBegin, loadLogFinish, loadLogStep } from "./loadLog.ts";
 import { create } from "zustand";
 import { flushSync } from "react-dom";
+import isEqual from "fast-deep-equal/es6";
 import { createPagesLeft, type PageLeft } from "./pagesLeft.ts";
 
 /**
@@ -36,6 +37,9 @@ type State = {
 
 	// Incremented by each load that should scroll to the top of the page. It's a count rather than a boolean so that it still changes when two loads in a row should scroll.
 	scrollToTopCount: number;
+
+	// Incremented when a page put up as it was left turns out to be out of date, so that it starts over from what was loaded, see ViewManager.processUpdate
+	startOverCount: number;
 
 	// ViewManager.navigationId of the load that is shown. It changes when the user goes to a page (even the same one again), but not when the current page is refreshed, like after a player is signed.
 	navigationId: number;
@@ -73,6 +77,7 @@ export const useViewData = create<
 		},
 	},
 	scrollToTopCount: 0,
+	startOverCount: 0,
 }));
 
 const actions = useViewData.getState().actions;
@@ -116,6 +121,12 @@ class ViewManager {
 
 	// The last pages shown, for going back to one: see showPageLeft
 	private pagesLeft = createPagesLeft();
+
+	// The page being shown, as it's kept in pagesLeft
+	private pageShown: PageLeft | undefined;
+
+	// What the page being shown was put up with by showPageLeft, until it has been loaded
+	private dataLeft: Record<string, unknown> | undefined;
 
 	constructor() {
 		this.viewData = {};
@@ -259,6 +270,15 @@ class ViewManager {
 		}
 	}
 
+	// What has been done on the page since it was loaded, in the form the worker would send it: for a page that starts from its data and then goes its own way (like the Trading Block). Going back to it, it's as it was left. Nothing is rendered by this.
+	keepInPage(id: string, data: Record<string, unknown>) {
+		if (this.idLoaded !== id || this.pageShown?.id !== id) {
+			return;
+		}
+		this.viewData = { ...this.viewData, ...data };
+		this.pageShown.data = this.viewData;
+	}
+
 	// Going back (or forward again) to a page shown not long ago: it's put up as it was left, right now, and then loaded like always, so anything that changed since shows a moment later. It can't wait for the load: swiping back, iOS slides in a picture of the page and takes it down as soon as the swipe is done, so whatever was still on screen flashed by again.
 	private showPageLeft(
 		page: PageLeft,
@@ -275,8 +295,11 @@ class ViewManager {
 				inLeague,
 				navigationId,
 				scrollToTopCount: useViewData.getState().scrollToTopCount,
+				startOverCount: useViewData.getState().startOverCount,
 			});
 		});
+		this.dataLeft = page.data;
+		this.pageShown = page;
 		this.idLoaded = page.id;
 		this.viewData = page.data;
 		this.viewInputs = page.inputs;
@@ -301,7 +324,7 @@ class ViewManager {
 
 		// (No awaits before this, all the way from the popstate event: the browser looks at the page as soon as the event is handled, to put its scroll position back.)
 		if (context.fromHistory && lidCurrent === (inLeague ? lidUrl : undefined)) {
-			const page = this.pagesLeft.get(router.entry, {
+			const page = this.pagesLeft.get({
 				id,
 				lid: lidCurrent,
 				path: context.path,
@@ -439,9 +462,16 @@ class ViewManager {
 			NewComponent = ErrorMessage;
 		}
 
+		// The page is still the one put up as it was left. If that's what it still is, it just goes on. If not, it starts over: many pages take what they show or edit from their data once, as they open, and would stay on the old (and save it over the new).
+		const data = Object.assign(prevData, results);
+		const outOfDate =
+			this.dataLeft !== undefined &&
+			this.idLoaded === id &&
+			!isEqual(this.dataLeft, data);
+
 		const vars = {
 			Component: NewComponent,
-			data: Object.assign(prevData, results),
+			data,
 			loading: false,
 			idLoaded: id,
 			idLoading: undefined,
@@ -449,6 +479,8 @@ class ViewManager {
 			navigationId,
 			scrollToTopCount:
 				useViewData.getState().scrollToTopCount + (scrollToTop ? 1 : 0),
+			startOverCount:
+				useViewData.getState().startOverCount + (outOfDate ? 1 : 0),
 		};
 
 		if (vars.data && vars.data.redirectUrl !== undefined) {
@@ -464,6 +496,7 @@ class ViewManager {
 			return;
 		}
 
+		this.dataLeft = undefined;
 		actions.reset(vars);
 		if (inLeague) {
 			loadLogFinish("loaded");
@@ -472,8 +505,9 @@ class ViewManager {
 		this.viewData = vars.data;
 		this.viewInputs = resultsAndInputs.inputs;
 		this.viewKeepPrevOutputKeys = resultsAndInputs.keepPrevOutputKeys;
+		this.pageShown = undefined;
 		if (NewComponent === Component) {
-			this.pagesLeft.set(router.entry, {
+			this.pageShown = {
 				Component,
 				data: vars.data,
 				id,
@@ -481,7 +515,8 @@ class ViewManager {
 				keepPrevOutputKeys: resultsAndInputs.keepPrevOutputKeys,
 				lid: inLeague ? lidUrl : undefined,
 				path: `${router.location.pathname}${router.location.search}`,
-			});
+			};
+			this.pagesLeft.set(this.pageShown);
 		}
 		if (this.unhandledUpdateEvents?.id === id) {
 			for (const updateEvent of updateEventsToSend) {

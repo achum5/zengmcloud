@@ -144,7 +144,7 @@ const untilPick = async (dpid: number, conditions: Conditions) => {
 	await runDraft({ type: "untilPick", dpid }, conditions);
 };
 
-const addToTradingBlock = (
+const addToTradingBlock = async (
 	// Require at least one of pids or dpids
 	param:
 		| {
@@ -157,9 +157,17 @@ const addToTradingBlock = (
 		  },
 	conditions: Conditions,
 ) => {
+	// It's the block from here on, however it's left and come back to
+	await idb.cache.savedTradingBlock.put({
+		rid: 0,
+		dpids: param.dpids ?? [],
+		pids: param.pids ?? [],
+		tid: g.get("userTid"),
+		offers: [],
+	});
 	toUIWithoutWaiting(
 		"realtimeUpdate",
-		[[], helpers.leagueUrl(["trading_block"]), param],
+		[[], helpers.leagueUrl(["trading_block"])],
 		conditions,
 	);
 };

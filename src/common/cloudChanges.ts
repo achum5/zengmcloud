@@ -16,6 +16,116 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2521,
+		date: "2026-12-31",
+		text: "Butler's arena is in 3D: Hinkle Fieldhouse in Indianapolis as it is this season, with the ten steel arches and the pale ceiling between them, the tall windows at each end, the balconies over the baskets with their long lit boards, and the big scoreboard with the name on top, all at their real sizes. Other schools with arenas its size can play in one like it too.",
+	},
+	{
+		n: 2520,
+		date: "2026-12-31",
+		text: "After a play-in, the first games of the playoffs' first round always count in their series. In leagues with numbered days (no real calendar), closing the league right after the play-in could leave them out. A trade also always shows in a player's transactions, and new draft prospects' values are always saved.",
+	},
+	{
+		n: 2519,
+		date: "2026-12-31",
+		text: "In online leagues, when whoever is simming closes the game for good in the middle of a sim, everybody else can go on after about a minute. It used to take up to ten.",
+	},
+	{
+		n: 2518,
+		date: "2026-12-31",
+		text: "In 3D, the Bullets' home games from 1973 to 1997 are now played in the Capital Centre in Landover, built to its real size: the blue seats below and red ones above, the dipping roof, the Sky Suites, the row of signs behind the basket, and the Telscreen, the first arena scoreboard with a video screen.",
+	},
+	{
+		n: 2517,
+		date: "2026-12-31",
+		text: "Two more 3D glitches are gone. When a player had the ball poked away right after a rebound, it could shoot 15 feet across the floor in an instant; now it's knocked loose right where he has it. And players' toes no longer dip through the floor when they turn. Results don't change.",
+	},
+	{
+		n: 2516,
+		date: "2026-12-31",
+		text: "3D games at McNichols Sports Arena, the Nuggets' home from 1975 to 1999, are now played in the real building: its orange and gold seats (burgundy in its last seasons), the dark upper deck all the way round, the pipe roof with its hanging lamps, and the scoreboards on the upper deck at both ends, with colored lamps in the early years and a video screen from 1986 on.",
+	},
+	{
+		n: 2515,
+		date: "2026-12-31",
+		text: "3D games come up sooner on phones. The players, the arena and everything around the court are now made ready while the game itself is still being built, so there is much less waiting behind the closed doors before the picture opens.",
+	},
+	{
+		n: 2514,
+		date: "2026-12-31",
+		text: "In 3D, players' arms are livelier. Their hands swing with their steps when they run sideways or backwards too, not only straight ahead, and their arms stay straighter when setting a screen, getting by one or boxing out. An arm now swings around the body instead of through it, and steady runners push off a little straighter. Only how it looks changed, not results.",
+	},
+	{
+		n: 2513,
+		date: "2026-12-31",
+		text: "In online leagues, when two devices play the All-Star Game at the same moment, the first one counts for everybody, like any other game.",
+	},
+	{
+		n: 2512,
+		date: "2026-12-31",
+		text: 'In online leagues, league mates are no longer told "the league is simming" for up to ten minutes when the device in charge of simming was closed or reloaded in the middle of a sim and is back.',
+	},
+	{
+		n: 2511,
+		date: "2026-12-31",
+		text: "In online leagues, a change you made just before closing the game no longer undoes what you do right after opening it again. While a sim held the first one back, your newest changes to the same team (a bet, a retired number) could disappear from your own device, and your next change then went out without them.",
+	},
+	{
+		n: 2510,
+		date: "2026-12-31",
+		text: "3D games are lighter to run, phones above all. Players take about a twentieth less work every frame, and leave about an eighth less throwaway memory for the phone to stop and clear. They look the same, and results don't change.",
+	},
+	{
+		n: 2509,
+		date: "2026-12-31",
+		text: "In online leagues, players you marked as untouchable stay marked when the league changes something about them. And in a league with its own server, a photo changed or a face reset in the Face Converter now reaches everybody (it's the commissioner's to do).",
+	},
+	{
+		n: 2508,
+		date: "2026-12-31",
+		text: "In online leagues, everybody now always has the same All-Stars. When the All-Star Game was moved up, or a league mate's own game was the last one before the break, the All-Star teams, awards and news were only on the device in charge of simming.",
+	},
+	{
+		n: 2507,
+		date: "2026-12-31",
+		text: "3D players move more cleanly. The last few days' updates had brought in some glitches: bodies hopping slightly with each step, legs crossing through each other, players gliding a step or two without putting a foot down, and turning all the way around in an instant. Those are fixed in every 3D game, pro and college. Only how it looks changed, not results.",
+	},
+	{
+		n: 2506,
+		date: "2026-12-31",
+		text: "In online leagues, renaming an award, filling in old award voting and clearing the filed recaps now reach everybody's device. They used to change only the device where the button was pressed.",
+	},
+	{
+		n: 2505,
+		date: "2026-12-31",
+		text: "The Trading Block now comes back exactly as you left it. Going to a player's page and back used to check players you had unchecked or picked on an earlier visit. Your players, picks, what you're looking for and the offers are all saved as you change them, and every other page you go back to now updates itself fully if something changed while you were away.",
+	},
+	{
+		n: 2504,
+		date: "2026-12-31",
+		text: "In 3D, players now push off hard when they take off: the back foot stays down until the leg is nearly straight, like a real player's first steps. Players running upright also stand a little taller, and feet slide less when players stand still. Only how it looks changed, not results.",
+	},
+	{
+		n: 2503,
+		date: "2026-12-31",
+		text: "Players look more like real people in 3D games. Light skin is no longer chalky white or gray, and combed hair now thins out at the hairline strand by strand, with no hard edge or bare gaps between the locks.",
+	},
+	{
+		n: 2502,
+		date: "2026-12-31",
+		text: "What teams say about their trades (on each trade's page) has been rebuilt. Every team now has its own way of talking, and says what really drove that deal: who it got and what he did last season, why he fits, the contract, the price, how many teams were interested, the players it's thanking, and its other moves that year. Teams no longer repeat each other's lines.",
+	},
+	{
+		n: 2501,
+		date: "2026-12-31",
+		text: "A game's page in the Sportsbook and the Nightly Recap story now show games team against team, the same way the Daily Schedule does: each team's logo, colors, name and record or score, with its top player and his stats in a small row underneath instead of a big face.",
+	},
+	{
+		n: 2500,
+		date: "2026-12-31",
+		text: "Daily Schedule games are redesigned to be team against team: each team's logo, colors and name lead the card with its record or score, and the time, network, spread and over/under are in the middle. Each team's top player is now in a small row underneath instead of a big face.",
+	},
+	{
 		n: 2499,
 		date: "2026-12-31",
 		text: "Season So Far (Season in Review once the season is over) is redesigned to look like the rest of the game, with the same sortable tables as every other page. Breakout and declining players show each stat's change from last season, and every story of the year is in one table you can search.",

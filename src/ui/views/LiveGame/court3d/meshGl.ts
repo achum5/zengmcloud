@@ -657,7 +657,7 @@ export const REAL_LIT = `${SKIN_GLSL}${LIT_GLSL}vec3 realLit(vec3 c, vec3 n, vec
 	float u = dot(n, up);
 	vec3 amb = mix(uLamps[6].rgb, uLamps[5].rgb, u * 0.5 + 0.5);
 	float nb = dot(n, B);
-	vec3 light = (amb + uLamps[4].rgb * fill) * shade.x * (skin ? ${v3(LIGHTS.scatter)} : vec3(1.0))
+	vec3 light = (amb + uLamps[4].rgb * fill) * (skin ? skinFold(alb, shade.x) * ${v3(LIGHTS.scatter)} : vec3(shade.x))
 		+ uLamps[1].rgb * key
 		+ uLamps[3].rgb * (uLamps[3].w * max(0.0, (nb + 0.15) / 1.15) * shade.x);
 	vec3 col = alb * light;

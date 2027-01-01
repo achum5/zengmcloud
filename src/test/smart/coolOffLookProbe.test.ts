@@ -1,4 +1,5 @@
 import { test } from "vitest";
+import type { Player } from "../../common/types.ts";
 import { loadLeagueFile } from "./loadLeague.ts";
 
 // Why a look past the cool-off finds what it finds: the players in a
@@ -52,7 +53,7 @@ test.skipIf(!env.CL_LEAGUE)(
 			new Set(),
 			new Map(),
 			new Map(),
-			(p) => cooling.has(p.pid),
+			(x) => "pid" in x && cooling.has(x.pid),
 		);
 		const { dealsNow, smartTraceWatchers } =
 			await import("../../worker/core/smartCpu/market.ts");
@@ -60,13 +61,18 @@ test.skipIf(!env.CL_LEAGUE)(
 		smartTraceWatchers.push((t) => {
 			stages.set(t.stage, (stages.get(t.stage) ?? 0) + 1);
 			if (t.stage !== "shopped" && lines.length < 120) {
+				const p = t.x as Player;
 				log(
-					`  trace ${t.stage}: ${t.p.firstName} ${t.p.lastName} (${abbrev.get(t.seller)}) buyer ${t.buyer === undefined ? "-" : abbrev.get(t.buyer)} sellerGain ${t.sellerGain?.toFixed(3)} ${t.why ?? ""}`,
+					`  trace ${t.stage}: ${p.firstName} ${p.lastName} (${abbrev.get(t.seller)}) buyer ${t.buyer === undefined ? "-" : abbrev.get(t.buyer)} sellerGain ${t.sellerGain?.toFixed(3)} ${t.why ?? ""}`,
 				);
 			}
 		});
-		const ahead = await dealsNow(view, cpu, new Map(), undefined, (p) =>
-			cooling.has(p.pid),
+		const ahead = await dealsNow(
+			view,
+			cpu,
+			new Map(),
+			undefined,
+			(x) => "pid" in x && cooling.has(x.pid),
 		);
 		log(
 			`dry run: ${ahead.length} deals; stages ${JSON.stringify([...stages])}`,
@@ -74,8 +80,9 @@ test.skipIf(!env.CL_LEAGUE)(
 		coolOff.lifted = false;
 		log(`${found.length} would be shopped`);
 		for (const c of found.slice(0, 20)) {
+			const p = c.x as Player;
 			log(
-				`  ${c.p.firstName} ${c.p.lastName} ${c.p.ratings.at(-1)!.ovr} (${abbrev.get(c.seller)}): keenest ${abbrev.get(c.buyer)}, surplus ${c.surplus.toFixed(3)}`,
+				`  ${p.firstName} ${p.lastName} ${p.ratings.at(-1)!.ovr} (${abbrev.get(c.seller)}): keenest ${abbrev.get(c.buyer)}, surplus ${c.surplus.toFixed(3)}`,
 			);
 		}
 		// The best of them by the game's value, and what their teams and the

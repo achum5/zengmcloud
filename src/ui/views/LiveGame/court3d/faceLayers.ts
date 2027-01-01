@@ -4,6 +4,7 @@ import { beardOf } from "./beard3d.ts";
 import { facePartsOf, undrawnOf } from "./faceParts.ts";
 import { irisOf } from "./faceReal.ts";
 import { faceSvgString } from "./faceSvg.ts";
+import { asSkinHex } from "./skin.ts";
 import { strapsOf, type HeadWorn } from "./headWear.ts";
 import { cutOf, grownOf } from "./hairGrown.ts";
 import { CARD_FILES } from "./hairCards.ts";
@@ -865,7 +866,8 @@ export const headColors = (
 	given: FaceConfig | undefined,
 ): { skin: string; hair: string; cut: HairCut; style: HairStyle } => {
 	const face = given && withoutRetired(given);
-	const skin = face?.body?.color || DEFAULT_SKIN;
+	// (As a man's skin has it: see skin.ts asSkin.)
+	const skin = asSkinHex(face?.body?.color || DEFAULT_SKIN);
 	const cut = face ? hairCut(face.hair?.id) : "short";
 	return {
 		skin,
@@ -1030,7 +1032,12 @@ export const headPlan = async ({
 					}),
 				}
 			: drawn;
-	const tiles = layersSvg(shaped, colors, capOn, undrawn, drawnHead, growing);
+	// (Drawn in his skin's color as his body has it: see headColors.)
+	const inSkin: FaceConfig = {
+		...shaped,
+		body: { ...shaped.body, color: tone.skin },
+	};
+	const tiles = layersSvg(inSkin, colors, capOn, undrawn, drawnHead, growing);
 	const grown = growing
 		? grownOf(
 				drawn.hair?.id,
@@ -1066,9 +1073,10 @@ export const headPlan = async ({
 			...(castOnly && { castOnly }),
 			...(drawnHead && {
 				// (By what the years never change on a face: his mouth and his
-				// weight do, and his eyes would change color with them.)
+				// weight do, and his eyes would change color with them. Off his
+				// tone as he was given it.)
 				iris: irisOf(
-					skin,
+					bytes(face.body?.color, DEFAULT_SKIN),
 					hair,
 					[
 						face.eye?.id,

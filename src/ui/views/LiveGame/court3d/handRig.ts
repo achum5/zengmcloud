@@ -358,7 +358,8 @@ const offBall = (
 	let best = t;
 	let least = Infinity;
 	for (let i = 1; i * OFF_STEP <= lim[1] - lim[0]; i++) {
-		for (const sg of [-1, 1]) {
+		// (Round and round, for every finger: no list made to go by.)
+		for (let sg = -1; sg < 2; sg += 2) {
 			const u = t + sg * i * OFF_STEP;
 			if (u < lim[0] || u > lim[1]) {
 				continue;

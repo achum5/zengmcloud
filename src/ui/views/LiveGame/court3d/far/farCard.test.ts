@@ -210,6 +210,8 @@ test("a frame never seen: sent and drawn to keep, nothing on the canvas", () => 
 		"bindFramebuffer",
 		"drawArrays",
 		"bindFramebuffer",
+		// (Its work begun now, no picture of it to begin it.)
+		"flush",
 	]);
 });
 

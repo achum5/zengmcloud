@@ -65,12 +65,12 @@ test("a talk is told by the furthest it got, with the offer in words", async () 
 		picks: [pick(1), pick(1), pick(2)],
 	};
 	const rumors = await moment([
-		{ stage: "shopped", seller: 0, p, buyers: [1, 2] },
+		{ stage: "shopped", seller: 0, x: p, buyers: [1, 2] },
 		{
 			stage: "seller says no",
 			seller: 0,
 			buyer: 1,
-			p,
+			x: p,
 			sellerGain: -0.004,
 			offer,
 		},
@@ -93,23 +93,23 @@ test("one story a team a moment, the closest talks first, and one team after a p
 	g.setWithoutSavingToDB("smartMarketMoment", "2016:1:deadline:2016-02-01");
 	const rumors = await moment([
 		// The Clippers' best player, two teams after him (Portland, Utah).
-		{ stage: "shopped", seller: 0, p: players[0]!, buyers: [1, 2] },
+		{ stage: "shopped", seller: 0, x: players[0]!, buyers: [1, 2] },
 		// Utah's, close to a deal with Miami: the closest talk, told first.
 		{
 			stage: "within margin",
 			seller: 2,
 			buyer: 3,
-			p: players[2]!,
+			x: players[2]!,
 			sellerGain: 0.004,
 		},
 		// Portland's, one team after him: no story.
-		{ stage: "shopped", seller: 1, p: players[1]!, buyers: [3] },
+		{ stage: "shopped", seller: 1, x: players[1]!, buyers: [3] },
 		// The Clippers' fifth man, Portland's offer turned down.
 		{
 			stage: "seller says no",
 			seller: 0,
 			buyer: 1,
-			p: players[4]!,
+			x: players[4]!,
 			sellerGain: -0.05,
 			offer: { players: [], picks: [pick(1)] },
 		},
@@ -130,7 +130,7 @@ test("the same player again only once his talks go further", async () => {
 	const interest: MarketTrace = {
 		stage: "shopped",
 		seller: 0,
-		p,
+		x: p,
 		buyers: [1, 2],
 	};
 	assert.strictEqual((await moment([interest])).length, 1);
@@ -143,7 +143,7 @@ test("the same player again only once his talks go further", async () => {
 			stage: "seller says no",
 			seller: 0,
 			buyer: 1,
-			p,
+			x: p,
 			sellerGain: -0.002,
 			offer: { players: [], picks: [pick(1)] },
 		},
@@ -153,7 +153,7 @@ test("the same player again only once his talks go further", async () => {
 });
 
 test("no talks are kept between moments", async () => {
-	noteTalk({ stage: "shopped", seller: 0, p: players[0]!, buyers: [1, 2] });
+	noteTalk({ stage: "shopped", seller: 0, x: players[0]!, buyers: [1, 2] });
 	assert.strictEqual((await moment([])).length, 0);
 });
 
@@ -162,7 +162,7 @@ test("a player his team must move is told as open for offers, with who called", 
 		{
 			stage: "shopped",
 			seller: 0,
-			p: players[4]!,
+			x: players[4]!,
 			buyers: [1, 2],
 			mustMove: true,
 		},
@@ -178,7 +178,7 @@ test("a team after many players is a story of its own, then quiet a while", asyn
 	const busy = [0, 1, 2, 4, 5, 6].map((i): MarketTrace => ({
 		stage: "shopped",
 		seller: players[i]!.tid,
-		p: players[i]!,
+		x: players[i]!,
 		buyers: [3],
 	}));
 	const rumors = await moment(busy);
@@ -200,7 +200,7 @@ test("an offer of many players is told as a package built around its best two", 
 			stage: "seller says no",
 			seller: 0,
 			buyer: 1,
-			p,
+			x: p,
 			sellerGain: -0.003,
 			offer: {
 				players: [players[7]!, players[5]!, players[1]!, players[6]!],
@@ -223,7 +223,7 @@ test("the same kind of story is told a different way each time", async () => {
 			{
 				stage: "shopped",
 				seller: p.tid,
-				p,
+				x: p,
 				buyers: [(p.tid + 1) % 4, (p.tid + 2) % 4],
 			},
 		]);

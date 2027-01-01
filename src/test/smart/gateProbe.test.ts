@@ -82,7 +82,7 @@ test.skipIf(!env.GP_LEAGUE)(
 				t.stage === "changed"
 			) {
 				nearMisses.push(
-					`${t.stage}: ${abbrev.get(t.buyer!)} for ${name(t.p)} of ${abbrev.get(t.seller)}, seller ${t.sellerGain?.toFixed(4)}, buyer ${t.buyerGain?.toFixed(4)}${t.why ? ` (${t.why})` : ""}`,
+					`${t.stage}: ${abbrev.get(t.buyer!)} for ${name(t.x)} of ${abbrev.get(t.seller)}, seller ${t.sellerGain?.toFixed(4)}, buyer ${t.buyerGain?.toFixed(4)}${t.why ? ` (${t.why})` : ""}`,
 				);
 			}
 		});

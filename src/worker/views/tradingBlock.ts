@@ -6,20 +6,12 @@ import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { augmentOffers, TRADE_STATS } from "./trade.ts";
 import { addMissingAssets } from "./savedTrades.ts";
 import { ValueChangeCalculator } from "../core/team/ValueChangeCalculator.ts";
-import type { RouteParams } from "../../ui/router/types.ts";
+import type { TradeTeams } from "../../common/types.ts";
 import { player } from "../core/index.ts";
-
-const processInputs = (params: RouteParams<"tradingBlock">, ctxBBGM: any) => {
-	return {
-		pids: ctxBBGM.pids as number[],
-		dpids: ctxBBGM.dpids as number[],
-	};
-};
 
 export default defineView({
 	id: "tradingBlock",
-	processInputs,
-	load: async ({ inputs, updateEvents }) => {
+	load: async ({ updateEvents }) => {
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("playerMovement") ||
@@ -70,75 +62,72 @@ export default defineView({
 			);
 
 			let savedTradingBlock;
-			if (inputs.pids === undefined && inputs.dpids === undefined) {
-				const savedTradingBlockRaw = await idb.cache.savedTradingBlock.get(0);
-				if (savedTradingBlockRaw?.tid === g.get("userTid")) {
-					// If a pid/dpid is no longer valid on the user's team, ignore
-					const userValidPids = new Set(savedTradingBlockRaw.pids).isSubsetOf(
-						new Set(userRoster.filter((p) => !p.untradable).map((p) => p.pid)),
-					);
-					const userValidDpids = new Set(savedTradingBlockRaw.dpids).isSubsetOf(
-						new Set(userPicks2.map((dp) => dp.dpid)),
-					);
-					if (userValidPids && userValidDpids) {
-						const valueChangeCalculator = new ValueChangeCalculator();
-						const offers = await Promise.all(
-							(
-								await addMissingAssets(
-									await augmentOffers(
-										savedTradingBlockRaw.offers.map((offer) => {
-											return [
-												{
-													dpids: savedTradingBlockRaw.dpids,
-													dpidsExcluded: [],
-													pids: savedTradingBlockRaw.pids,
-													pidsExcluded: [],
-													tid: g.get("userTid"),
-												},
-												{
-													dpids: offer.dpids,
-													dpidsExcluded: [],
-													pids: offer.pids,
-													pidsExcluded: [],
-													tid: offer.tid,
-												},
-											];
-										}),
+			const saved = await idb.cache.savedTradingBlock.get(0);
+			if (saved?.tid === g.get("userTid")) {
+				// Only what's still the user's to trade
+				const validPids = new Set(
+					userRoster.filter((p) => !p.untradable).map((p) => p.pid),
+				);
+				const validDpids = new Set(userPicks2.map((dp) => dp.dpid));
+
+				const valueChangeCalculator = new ValueChangeCalculator();
+				const offers = await Promise.all(
+					(
+						await addMissingAssets(
+							await augmentOffers(
+								saved.offers
+									.map((offer): TradeTeams => {
+										return [
+											{
+												dpids: offer.dpidsUser ?? saved.dpids,
+												dpidsExcluded: [],
+												pids: offer.pidsUser ?? saved.pids,
+												pidsExcluded: [],
+												tid: g.get("userTid"),
+											},
+											{
+												dpids: offer.dpids,
+												dpidsExcluded: [],
+												pids: offer.pids,
+												pidsExcluded: [],
+												tid: offer.tid,
+											},
+										];
+									})
+									.filter(
+										([user]) =>
+											user.pids.every((pid) => validPids.has(pid)) &&
+											user.dpids.every((dpid) => validDpids.has(dpid)),
 									),
-								)
-							).map(async (offer) => {
-								const dv = await valueChangeCalculator.evaluate({
-									tid: offer.tid,
-									pidsAdd: offer.pidsUser,
-									pidsRemove: offer.pids,
-									dpidsAdd: offer.dpidsUser,
-									dpidsRemove: offer.dpids,
-									tradingPartnerTid: g.get("userTid"),
-								});
-								const willing = dv > 0;
+							),
+						)
+					).map(async (offer) => {
+						const dv = await valueChangeCalculator.evaluate({
+							tid: offer.tid,
+							pidsAdd: offer.pidsUser,
+							pidsRemove: offer.pids,
+							dpidsAdd: offer.dpidsUser,
+							dpidsRemove: offer.dpids,
+							tradingPartnerTid: g.get("userTid"),
+						});
+						const willing = dv > 0;
 
-								return {
-									...offer,
-									willing,
-								};
-							}),
-						);
-
-						savedTradingBlock = {
-							dpids: savedTradingBlockRaw.dpids,
-							pids: savedTradingBlockRaw.pids,
-							offers,
-							lookingFor: savedTradingBlockRaw.lookingFor,
+						return {
+							...offer,
+							willing,
 						};
-					} else {
-						await idb.cache.savedTradingBlock.clear();
-					}
-				}
+					}),
+				);
+
+				savedTradingBlock = {
+					dpids: saved.dpids.filter((dpid) => validDpids.has(dpid)),
+					pids: saved.pids.filter((pid) => validPids.has(pid)),
+					offers,
+					lookingFor: saved.lookingFor,
+				};
 			}
 
 			return {
-				initialPids: inputs.pids,
-				initialDpids: inputs.dpids,
 				savedTradingBlock,
 				stats: TRADE_STATS,
 				userPicks: userPicks2,

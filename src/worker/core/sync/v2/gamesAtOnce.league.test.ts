@@ -32,8 +32,8 @@ const conditions = {} as any;
 
 // What each device keeps for itself.
 const PER_DEVICE = [APPLIED_VERSION_KEY];
-const FIRST = 9961;
-const SECOND = 9962;
+const FIRST = 9841;
+const SECOND = 9842;
 
 beforeAll(async () => {
 	await importNode("fake-indexeddb/auto");
@@ -199,7 +199,7 @@ test("a playing time change made as the game is simmed: both stay, whichever was
 	await idb.cache.flush();
 	for (const gameFirst of [true, false]) {
 		// Two fresh copies of the league as it is before the game.
-		const START = 9963;
+		const START = 9843;
 		for (const [from, to] of [
 			[FIRST, START],
 			[FIRST, SECOND],
