@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2556,
+		date: "2027-01-01",
+		text: "Players in 3D games now throw bounce passes, hand the ball off, pick up loose balls, fake shots and reach in for a steal in the same flowing movement as everything else they do, where each of those used to switch them to an older, stiffer one for a moment. A shot fake now looks like a real one: the ball goes up at a real player's pace instead of twice as fast.",
+	},
+	{
 		n: 2555,
 		date: "2027-01-01",
 		text: "Players in 3D games no longer put their hands through their own legs: their arms go round their own body now, and swing as loosely as before. Players also keep moving their own way for as long as a play lasts, where all ten used to drop out of it for a moment every eight seconds or so, sometimes floating for a step.",

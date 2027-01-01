@@ -1412,7 +1412,75 @@ describe("a man moving by himself", () => {
 			["board", "tip"],
 			["finish", "tip"],
 		]);
-		assert.deepEqual(off(2300), []);
+		assert.deepEqual(off(2300), [["board", undefined]]);
+	});
+
+	test("the ball says what he does with it: by way of the floor, off it, handed over, up as if to shoot", () => {
+		const hold = (pid: number, t0: number) => ({
+			kind: "hold",
+			t0,
+			pid,
+			style: "hold",
+		});
+		const fly = (t0: number, t1: number, from: unknown, to: unknown) => ({
+			kind: "fly",
+			t0,
+			t1,
+			from,
+			to,
+		});
+		const floor = { x: 60, y: 20, z: 0.4 };
+		const plays = (ball: unknown[], first: unknown[], second: unknown[] = []) =>
+			playsOf({
+				end: 9000,
+				ball,
+				tracks: new Map([
+					[1, { pid: 1, acts: first }],
+					[2, { pid: 2, acts: second }],
+				]),
+			} as unknown as Parameters<typeof playsOf>[0]);
+		const act = (anim: string, t0: number, t1: number) => ({ anim, t0, t1 });
+		const his = (p: ReturnType<typeof plays>, pid: number) =>
+			(p.get(pid) ?? []).map(({ kind, t, other, there, low }) => [
+				kind,
+				t,
+				other,
+				there,
+				low === true,
+			]);
+		// (Two flights, one pass: to the man who gets it, from the man who threw it.)
+		const bounced = plays(
+			[
+				hold(1, 0),
+				fly(1000, 1400, { pid: 1 }, floor),
+				fly(1400, 1700, floor, { pid: 2 }),
+				hold(2, 1700),
+			],
+			[act("passBounce", 760, 1180)],
+			[act("catch", 1600, 1900)],
+		);
+		assert.deepEqual(his(bounced, 1), [["throw", 1000, 2, 1700, true]]);
+		assert.deepEqual(his(bounced, 2), [["catch", 1700, 1, 1000, true]]);
+		// (Nobody threw it.)
+		const loose = plays(
+			[fly(1400, 1700, floor, { pid: 2 }), hold(2, 1700)],
+			[],
+			[act("snatch", 1500, 2050)],
+		);
+		assert.deepEqual(his(loose, 2), [["board", 1700, 2, 1400, false]]);
+		const given = plays(
+			[hold(1, 0), fly(1000, 1160, { pid: 1 }, { pid: 2 }), hold(2, 1160)],
+			[act("hold", 500, 1100)],
+		);
+		assert.deepEqual(his(given, 1), [["throw", 1000, 2, 1160, false]]);
+		assert.deepEqual(his(given, 2), [["catch", 1160, 1, 1000, false]]);
+		// (Only with it in his hands.)
+		const fakes = [act("shotFake", 1000, 1640)];
+		assert.deepEqual(
+			his(plays([hold(1, 0)], fakes), 1).map(([kind]) => kind),
+			["fake"],
+		);
+		assert.deepEqual(his(plays([hold(2, 0)], fakes), 1), []);
 	});
 
 	test("told of the man he is up against: where he is, who is set and whose back is into whom, how long till they are nearest", () => {

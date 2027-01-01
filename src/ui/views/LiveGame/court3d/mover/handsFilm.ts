@@ -65,3 +65,10 @@ export const CAUGHT: readonly number[] = [
 	-4, 62, -1, 1, 2, 7, -7, 64, -1, 7, 2, 9, -5, 65, -1, 8, 2, 7, -1, 67, -2, 7,
 	2, 4, 6, 67, 2, 9, 2, 12, -3, 67, -2, 1,
 ];
+// As they go up with it as if to shoot, at the top of that: both hands, so far out ahead
+// of his hips, to either side and how high (tenths of a foot), the lowest first. (Ten
+// real men's: filmfake.py, threads/body-physics/own-passes.)
+export const FAKED: readonly number[] = [
+	10, 2, 52, 19, 4, 54, 20, 6, 54, 18, 8, 55, 9, 1, 56, 19, 8, 56, 12, 1, 57,
+	13, 7, 63, 8, 5, 66, 8, 4, 68,
+];
