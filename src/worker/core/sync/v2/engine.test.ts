@@ -5485,6 +5485,52 @@ describe("SyncEngineV2", () => {
 		});
 	});
 
+	// 1-1, 8 test devices: a player released without a connection went up the
+	// moment it was back, before this device had heard that a month was being
+	// simmed - and the month, which had played him, was taken back.
+	test("connected again, nothing goes up before it is heard whether the league is being simmed", async () => {
+		const room = new Room();
+		initRoom(room);
+		(idb as any).league = makeLeagueDb({
+			players: [{ pid: 1, tid: 0 }],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+		});
+		const transport = new V2Transport("A", room);
+		let tell: () => void = () => {};
+		const subscribe = transport.subscribeAuthority.bind(transport);
+		transport.subscribeAuthority = (onChange) => {
+			let stop: ReturnType<typeof subscribe> = () => true;
+			tell = () => {
+				stop = subscribe(onChange);
+			};
+			return () => stop();
+		};
+		const engine = new SyncEngineV2(transport, { publishTimeoutMs: 1000 });
+		engine.start();
+		tell();
+
+		// The line breaks; a league mate starts a sim; it is back.
+		(engine as any).subscribeAuthority();
+		room.setAuthority({
+			holderId: "B",
+			holderName: "B",
+			busyUntil: Date.now() + 60_000,
+		});
+		const queued = engine.onLocalChangeset(
+			changesetOf(tradePut(1, 5)),
+			"main.releasePlayer",
+		);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		tell();
+		assert.strictEqual(await queued, "queued");
+		assert.strictEqual(room.state?.version ?? 0, 0, "not into the sim");
+
+		room.setAuthority({ holderId: "B", holderName: "B" });
+		assert.isTrue(await engine.drainOutbox());
+		assert.strictEqual(room.state!.version, 1);
+		engine.stop();
+	});
+
 	test("an edit never goes up on top of a version this device hasn't applied", async () => {
 		const room = new Room();
 		await seedVersions(room, 1);

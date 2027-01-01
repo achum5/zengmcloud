@@ -744,6 +744,8 @@ export class SyncEngineV2 {
 	// frozen at whatever it last saw. Nothing here is allowed to be permanent.
 	private subscribeAuthority() {
 		this.authorityUnsubscribe?.();
+		// (What was heard over the connection before this one is out of date.)
+		this.authorityLoaded = false;
 		this.authorityUnsubscribe = this.transport.subscribeAuthority?.(
 			(authority) => {
 				this.authorityListenerHealthy = true;
@@ -1061,9 +1063,6 @@ export class SyncEngineV2 {
 			} catch (error) {
 				syncDebugLog("v2:hard-restart-failed", { error: String(error) });
 			}
-			// hardRestart re-establishes the transport's own listeners, but the
-			// engine's two are held here and were bound to the dead client.
-			this.subscribeAuthority();
 		};
 		if (escalate && hardRestart) {
 			await restart(this.wedgeRemedyCount);
@@ -1101,6 +1100,9 @@ export class SyncEngineV2 {
 			}
 		}
 		this.readsResumeAt = Date.now() + NETWORK_CYCLE_SETTLE_MS;
+		// hardRestart re-establishes the transport's own listeners, but the
+		// engine's two are held here and were bound to the dead client.
+		this.subscribeAuthority();
 		this.subscribeState();
 		// Let the rebuilt connection settle before reading through it - but do
 		// NOT block on the wait. This runs inside the failing pass's catch, and
@@ -4175,6 +4177,16 @@ export class SyncEngineV2 {
 		// (Whether or not anything may go up yet: a sim can hold that back for
 		// minutes, and this device is without its own changes till then.)
 		if (!(await this.earlierRunsAreSettled())) {
+			return false;
+		}
+		// Just connected, or connected again, this device doesn't know yet whether
+		// the league is being simmed. (1-1: a player released on a phone without a
+		// connection went up the moment it was back, and the month a league mate
+		// was in the middle of simming, which had played him, was taken back.)
+		const listening =
+			this.authorityUnsubscribe !== undefined ||
+			this.authorityRestartTimer !== undefined;
+		if (listening && !(await this.waitForAuthoritySnapshot())) {
 			return false;
 		}
 		// A follower does not publish into the middle of a sim (see
