@@ -428,6 +428,13 @@ const leapOf = (
 		return undefined;
 	}
 	const top = topOf(a);
+	const [off, on] = [a.jump[0], a.jump[1]].map((u) => a.t0 + u * (a.t1 - a.t0));
+	// (Up at a ball he only gets a hand to, and has it in his hands once he is down
+	// again: as high as he is staged to be, not as high as would have him still up
+	// there for it.)
+	if (at?.gets !== undefined && !a.tap && (at.t <= off! || at.t >= on!)) {
+		return { t: top, high: Math.min(LEAP_MOST, a.jump[2] * by) };
+	}
 	if (at?.gets !== undefined && !a.tap) {
 		const s = (at.t - top) / 1000;
 		const high = at.gets - airWrist(at.out ?? 0) + 16.1 * s * s;
@@ -443,9 +450,8 @@ const leapOf = (
 	if (high <= LEAP_NONE) {
 		return undefined;
 	}
-	const off = a.t0 + a.jump[0] * (a.t1 - a.t0);
 	return {
-		t: real ? top : Math.min(top, off + halfUp(high)),
+		t: real ? top : Math.min(top, off! + halfUp(high)),
 		high: Math.min(LEAP_MOST, high),
 	};
 };

@@ -14127,13 +14127,19 @@ const nearNow = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
 	// round him would have him as.)
 	if (selfShare(tl, pid, h) >= 1) {
 		const hands = handsHeld(tl, pid, h);
-		st.moved = himselfOn(
+		const mv = himselfOn(
 			tl,
 			st,
 			h,
 			hands,
 			hands ? holdsHimself(tl, pid, h) : 0,
 		);
+		if (mv) {
+			st.x += mv.off.x;
+			st.y += mv.off.y;
+			st.yaw += mv.off.yaw;
+			st.moved = mv;
+		}
 	}
 	return st;
 };
@@ -14515,10 +14521,32 @@ const himselfOn = (
 	hands?: readonly [number, number],
 	his = 0,
 ): Moved | undefined => {
-	const me = selfAt(tl, st.pid, t, st);
+	// (The way HE faces, and where he is, as much of him as is his: see byHimself. The way
+	// the game has him face can be half round from it, and his arms worked out from there
+	// went behind him - and back in a frame as he had his hands free again.)
+	const own = selfAt(tl, st.pid, t);
+	if (!own) {
+		return undefined;
+	}
+	const off = {
+		x: (own.x - st.x) * own.w,
+		y: (own.y - st.y) * own.w,
+		yaw:
+			Math.atan2(Math.sin(own.yaw - st.yaw), Math.cos(own.yaw - st.yaw)) *
+			own.w,
+	};
+	const me =
+		own.w < 1
+			? selfAt(tl, st.pid, t, {
+					x: st.x + off.x,
+					y: st.y + off.y,
+					yaw: st.yaw + off.yaw,
+				})
+			: own;
 	return (
 		me && {
 			...movedSelf(me.j, me.w),
+			off,
 			...(hands && his * me.w < 1 ? { hands } : {}),
 			...(his > 0 ? holdsSo(tl, st.pid, t, his * me.w) : {}),
 			...sentSo(tl, st.pid, t, me.w),

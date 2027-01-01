@@ -453,8 +453,9 @@ const STEP_RUNS = [7, 11] as const;
 // that, had no step to take: it stays, till it has.)
 const NO_STEP = 0.3;
 const NO_TURN = 0.94;
-// (No quicker than this over all of it, ft/s, or so many times as fast as he goes.)
-const DARTS = [20, 2.3] as const;
+// (No quicker over what is left of it than so many times as fast as a real one goes all of
+// it, or as he goes himself.)
+const DARTS = [1.5, 2.3] as const;
 // (How far past what his leg reaches it may stand on, feet.)
 const STRETCH = 0.03;
 // HE GOES FASTER BY PUSHING. Speeding up, real men stay on a foot till it is this much of a
@@ -610,7 +611,10 @@ export const quickSteps = (
 			const much =
 				(1 - STEP_OWN) * Math.max(0, Math.min(1, (runs - v) / (runs - walks)));
 			const is = c - b - 2 * STAYS;
-			const darts = Math.max(DARTS[0], DARTS[1] * v);
+			const darts = Math.max(
+				(DARTS[0] * far) / stepTime(far, v),
+				DARTS[1] * v,
+			);
 			const push = pushes(s, b, c, hip, at);
 			let less = Math.round((is - stepTime(far, v) * hz) * much);
 			// (Two frames of it off the floor, at the least.)
@@ -640,7 +644,7 @@ export const quickSteps = (
 						const gy = mid(c, 1) - mid(f, 1);
 						if (
 							(e > push || l > 0) &&
-							Math.sqrt(gx * gx + gy * gy) * hz > darts * (c - l - f)
+							Math.sqrt(gx * gx + gy * gy) * hz > darts * (c - l - f - STAYS)
 						) {
 							continue;
 						}
@@ -971,6 +975,118 @@ const bentNoFurther = (
 		const by = (on * UPPER[k]! + (out - 1) * FORE[k]!) * fore;
 		X[w + k] = X[w + k]! + by;
 		X[g + k] = X[g + k]! + by;
+	}
+};
+// So far a frame (`goes`), none of them more than `most` has it: what is too much goes to
+// the others, as much as each has room for.
+const spread = (goes: number[], most: (i: number) => number): number[] => {
+	const is = goes.slice();
+	for (let k = 0; k < goes.length; k++) {
+		let over = 0;
+		let room = 0;
+		for (const [i, l] of is.entries()) {
+			over += Math.max(0, l - most(i));
+			room += Math.max(0, most(i) - l);
+		}
+		if (over < 1e-3) {
+			break;
+		}
+		for (const [i, l] of is.entries()) {
+			is[i] =
+				l > most(i)
+					? most(i)
+					: l + ((most(i) - l) * over) / Math.max(over, room);
+		}
+	}
+	return is;
+};
+// (Where each of those frames is then, on the way as it was: in frames of that.)
+const alongIt = (goes: number[], is: number[]): number[] => {
+	let to = 0;
+	let k = 0;
+	let gone = 0;
+	return is.map((l) => {
+		to += l;
+		while (k < goes.length - 1 && gone + goes[k]! < to) {
+			gone += goes[k]!;
+			k++;
+		}
+		return (
+			k + Math.max(0, Math.min(1, (to - gone) / Math.max(1e-6, goes[k]!)))
+		);
+	});
+};
+
+// AN ARM IS NO QUICKER THAN ONE. Done with what had them up there, a network has his
+// hands from over his head to his chest in one frame, three feet in a fifteenth of a second:
+// real men let them down over a quarter of one. So where a hand goes further than
+// ARM_GOES from his shoulder in a frame, the frames round it take their share of it -
+// not where it is at a ball (`busy`), that is as quick as it has to be.
+const ARM_GOES = 1.3;
+const ARM_ROUND = 3;
+export const armsQuick = (
+	X: Float64Array,
+	past: number,
+	last: number,
+	busy: (t: number) => boolean,
+): void => {
+	for (let s = 0; s < 2; s++) {
+		const pts = [6 + s * 3, 12 + s * 3, 54 + s * 3];
+		const from = (t: number, p: number, c: number) =>
+			X[t * N3 + p + c]! - X[t * N3 + s * 3 + c]!;
+		const gone = (t: number) =>
+			Math.hypot(
+				...[0, 1, 2].map((c) => from(t, pts[1]!, c) - from(t - 1, pts[1]!, c)),
+			);
+		for (let t = past; t < last; t++) {
+			if (gone(t) <= ARM_GOES || busy(t) || busy(t - 1)) {
+				continue;
+			}
+			let b = t - 1;
+			while (b >= past && b > t - 1 - ARM_ROUND && !busy(b - 1)) {
+				b--;
+			}
+			let c = t;
+			while (c < last - 1 && c < t + ARM_ROUND && !busy(c + 1)) {
+				c++;
+			}
+			const goes: number[] = [];
+			for (let k = b + 1; k <= c; k++) {
+				goes.push(gone(k));
+			}
+			const far = goes.reduce((sum, l) => sum + l, 0);
+			const most = Math.max(ARM_GOES, (1.5 * far) / goes.length);
+			const along = alongIt(
+				goes,
+				spread(goes, () => most),
+			);
+			const was = new Float64Array((c - b + 1) * 9);
+			for (let k = b; k <= c; k++) {
+				for (let i = 0; i < 9; i++) {
+					was[(k - b) * 9 + i] = from(k, pts[(i / 3) | 0]!, i % 3);
+				}
+			}
+			for (let k = b + 1; k < c; k++) {
+				const at = k * N3 + s * 3;
+				const [e, w] = [k * N3 + pts[0]!, k * N3 + pts[1]!];
+				const [upper, fore] = [apart(X, e, at), apart(X, w, e)];
+				const j = Math.min(c - b - 1, Math.floor(along[k - b - 1]!));
+				const u = along[k - b - 1]! - j;
+				for (let i = 0; i < 9; i++) {
+					const v = was[j * 9 + i]!;
+					X[k * N3 + pts[(i / 3) | 0]! + (i % 3)] =
+						X[at + (i % 3)]! + v + (was[(j + 1) * 9 + i]! - v) * u;
+				}
+				const hand = [0, 1, 2].map((q) => X[w + q]!);
+				setApart(X, e, at, upper);
+				setApart(X, w, e, fore);
+				for (let q = 0; q < 3; q++) {
+					const g = k * N3 + pts[2]! + q;
+					X[g] = X[g]! + X[w + q]! - hand[q]!;
+				}
+			}
+			t = c;
+		}
 	}
 };
 export const armsRound = (
@@ -1470,6 +1586,64 @@ const paceOf = (
 		),
 	];
 };
+// A FOOT GOES THERE ALL THE WAY, NOT AT THE LAST OF IT. Where it stands is where it is all
+// the while it is down, and it is down a frame or two sooner than it was told (see
+// quickSteps): what was left of its way, up to a foot and a half, it went in one frame, his
+// leg snapping out from under him. So no frame of a step has more of it than EVENLY times
+// its share - a real one, slow off the floor and slow onto it, goes that much quicker in the
+// middle - and the rest goes to the others. (Onto the floor it has less of a frame: STAYS.
+// Up in a leap, both his soles higher than this, his feet go where he goes: left be.)
+const EVENLY = 1.7;
+const LEAPS = 0.6;
+const STEP_OF = 0.5;
+const evenly = (
+	Q: Float64Array,
+	on: (t: number) => boolean,
+	high: (t: number) => number,
+	past: number,
+	last: number,
+): void => {
+	for (let c = past + 1; c <= last; c++) {
+		if (!on(c) || on(c - 1)) {
+			continue;
+		}
+		let b = c - 1;
+		while (b >= past && !on(b)) {
+			b--;
+		}
+		const mid = (t: number, i: number) =>
+			(Q[t * 9 + i]! + Q[t * 9 + 3 + i]! + Q[t * 9 + 6 + i]!) / 3;
+		const goes: number[] = [];
+		let far = 0;
+		let up = 0;
+		for (let t = b + 1; t <= c; t++) {
+			up = Math.max(up, high(t));
+			const x = mid(t, 0) - mid(t - 1, 0);
+			const y = mid(t, 1) - mid(t - 1, 1);
+			goes.push(Math.sqrt(x * x + y * y));
+			far += goes.at(-1)!;
+		}
+		const share = (EVENLY * far) / (c - b - STAYS);
+		const most = (i: number) => (i === c - b - 1 ? 1 - STAYS : 1) * share;
+		if (b < 0 || far < STEP_OF || up > LEAPS || goes.every((l, i) => l <= most(i))) {
+			continue;
+		}
+		const is = spread(goes, most);
+		const was = Q.slice(b * 9, (c + 1) * 9);
+		const along = alongIt(goes, is);
+		for (let t = b + 1; t < c; t++) {
+			const k = Math.floor(along[t - b - 1]!);
+			const u = along[t - b - 1]! - k;
+			for (let i = 0; i < 9; i++) {
+				// (As high as it was by then.)
+				if (i % 3 < 2) {
+					const v = was[k * 9 + i]!;
+					Q[t * 9 + i] = v + (was[(k + 1) * 9 + i]! - v) * u;
+				}
+			}
+		}
+	}
+};
 export const feetHeld = (
 	X: Float64Array,
 	down: Uint8Array,
@@ -1684,6 +1858,18 @@ export const feetHeld = (
 						break;
 					}
 				}
+			}
+		}
+		evenly(
+			Q,
+			(t) => held[t] === 1 || ((t < past || t >= last) && !!down[t * 2 + s]),
+			(t) => Math.min(low(t, 0), low(t, 1)) - SOLE,
+			past,
+			Math.min(last, n - 1),
+		);
+		for (let t = past; t < last; t++) {
+			if (held[t]) {
+				continue;
 			}
 			const [i, j] = [Math.max(0, t - 1), Math.min(n - 1, t + 1)];
 			const goes = Math.sqrt(

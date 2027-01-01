@@ -34,6 +34,13 @@ const LEAST = 900;
 const MOST = 7000;
 const OFF_FT = 130;
 const OFF_LEAST = 600;
+// NO FASTER THAN HE CAN RUN. The floor's own till half a second before he had to be there,
+// a man 15 feet off a miss was over there at 50 ft/s, two feet and more a step. Up for a
+// miss he need not be where the director has him till it comes to him: as much later as
+// keeps him under this, ft/s - and with that too short still, as far on his way there as
+// it lets him get, in steps of so much of it: it comes off to him where he is.
+const SPRINTS = 24;
+const LESS = 0.05;
 
 export type HisRun = { t0: number; gather: number; at: Pt[] };
 
@@ -67,13 +74,14 @@ const ease = (u: number): number => {
 	return x * x * (3 - 2 * x);
 };
 
-// (`since`: the floor's own till then, ms.)
+// (`since`: the floor's own till then, ms. `latest`: he need not be there before this.)
 export const thereForIt = (
 	tl: CourtTimeline,
 	pid: number,
 	R: number,
 	run: HisRun,
 	since: number,
+	latest = run.gather,
 ): boolean => {
 	const tr = tl.tracks.get(pid);
 	if (!tr) {
@@ -93,7 +101,7 @@ export const thereForIt = (
 		const q = his(t);
 		return { x: q.x - p.x, y: q.y - p.y };
 	};
-	const G = off(run.gather);
+	let G = off(run.gather);
 	const E = off(R);
 	const gap = Math.max(Math.hypot(G.x, G.y), Math.hypot(E.x, E.y));
 	if (gap <= NEAR) {
@@ -116,16 +124,47 @@ export const thereForIt = (
 			had = Math.max(had, s.t0);
 		}
 	}
-	const eased = Math.max(
-		had,
-		run.gather - Math.min(MOST, Math.max(LEAST, (gap / ADDS) * 1000)),
-	);
+	const easedTo = (g: number) =>
+		Math.max(had, g - Math.min(MOST, Math.max(LEAST, (gap / ADDS) * 1000)));
 	// (Nor before the picture cut to it: cut to later than that, he is on his
 	// way there as it does.)
 	const cutTo = shotSince(tl.cuts, run.gather);
-	const from = Math.max(eased, cutTo);
+	// (How fast at his quickest, all but `short` of it made up by `g`.)
+	const fastest = (g: number, { x, y }: Pt, short: number): number => {
+		const t0 = easedTo(g);
+		let most = 0;
+		let was: Pt | undefined;
+		for (let t = t0; t < g + STEP_MS; t += STEP_MS) {
+			const p = runSpotOf(tr, Math.min(t, g));
+			const w = ease((t - t0) / Math.max(1, g - t0)) * (1 - short);
+			const at = { x: p.x + x * w, y: p.y + y * w };
+			if (was) {
+				most = Math.max(most, Math.hypot(at.x - was.x, at.y - was.y));
+			}
+			was = at;
+		}
+		return (most * 1000) / STEP_MS;
+	};
+	let { gather } = run;
+	let short = 0;
+	if (easedTo(gather) > cutTo) {
+		while (gather < latest && fastest(gather, G, 0) > SPRINTS) {
+			gather = Math.min(latest, gather + STEP_MS);
+			G = off(gather);
+		}
+		if (latest > run.gather) {
+			const most = Math.max(SPRINTS, fastest(gather, G, 1));
+			while (short < 1 && fastest(gather, G, short) > most) {
+				short = Math.min(1, short + LESS);
+			}
+		}
+	}
+	// (What he is short of it, kept till he is off on his own way again.)
+	const lacks = { x: G.x * short, y: G.y * short };
+	const from = Math.max(easedTo(gather), cutTo);
 	const last = run.t0 + (run.at.length - 1) * STEP_MS;
-	const after = off(last);
+	const end = off(last);
+	const after = { x: end.x - lacks.x, y: end.y - lacks.y };
 	const till = Math.min(
 		tl.cuts.find((c) => c > run.gather) ?? Infinity,
 		last + Math.max(OFF_LEAST, Math.hypot(after.x, after.y) * OFF_FT),
@@ -140,17 +179,18 @@ export const thereForIt = (
 		j++;
 	}
 	const spot = (t: number): Pt => {
-		if (t >= run.gather && t <= last) {
-			return his(t);
+		if (t >= gather && t <= last) {
+			const q = his(t);
+			return { x: q.x - lacks.x, y: q.y - lacks.y };
 		}
 		const p = runSpotOf(tr, t);
 		const w =
-			t < run.gather
+			t < gather
 				? from === cutTo
 					? 1
-					: ease((t - from) / Math.max(1, run.gather - from))
+					: ease((t - from) / Math.max(1, gather - from)) * (1 - short)
 				: 1 - ease((t - last) / (till - last));
-		const d = t < run.gather ? G : after;
+		const d = t < gather ? G : after;
 		return { x: p.x + d.x * w, y: p.y + d.y * w };
 	};
 	const a = Math.min(from, old[i]!.t0);
@@ -328,7 +368,7 @@ export const thereToPickUp = (
 		);
 		if (off) {
 			if (t > since && tl.ball[i - 1] === off) {
-				thereForIt(tl, pid, t, run, since);
+				thereForIt(tl, pid, t, run, since, t);
 			}
 			continue;
 		}
