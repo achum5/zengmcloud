@@ -105,6 +105,8 @@ export type Game = {
 		tr: Track,
 		t: number,
 	) => { x: number; y: number } | undefined;
+	// (Who that is.)
+	nearest?: (tl: CourtTimeline, tr: Track, t: number) => Track | undefined;
 	// How long his legs are (feet).
 	leg: (tl: CourtTimeline, pid: number) => number;
 	// (No baskets, on a field.)
@@ -1592,6 +1594,17 @@ const markedTill = (c: Chain, till: number): number => {
 // (Another man so near, hip to hip, he begins to keep to his place, and has to.)
 const NEAR_FROM = 4.5;
 const NEAR_ALL = 2.5;
+// (Against each other, or about to be: see mover.ts pressed.)
+const TOUCH_FROM = 4;
+const TOUCH_ALL = 1.7;
+// (How long the game's own man takes to be the network's, and back: ms.)
+const OWN_MS = 300;
+// (How much of a man is the game's own then, 0 to 1: of two up against each
+// other, one who is where he is sent to the inch leaves it all to the other.)
+const ownAt = (game: Game, tl: CourtTimeline, tr: Track, t: number): number => {
+	const free = freeAt(game, tl, tr, t);
+	return free ? 1 - eased(Math.min(t - free[0], free[1] - t) / OWN_MS) : 1;
+};
 // (Where the ball is over the floor: with whoever has it. How high says nothing.)
 const BALL_Z = 3;
 const marksIn = (
@@ -1835,6 +1848,27 @@ const begun = (
 			beside: (t: number) => {
 				const s = game.beside!(c.tl, c.tr, t);
 				return s && [X(s.x), Y(s.y)];
+			},
+		}),
+		...(game.nearest && {
+			touches: (t: number) => {
+				const o = game.nearest!(c.tl, c.tr, t);
+				const at = o && game.spot(o, t);
+				const me = game.spot(c.tr, t);
+				const off = at ? Math.hypot(at.x - me.x, at.y - me.y) : Infinity;
+				const u = (TOUCH_FROM - off) / (TOUCH_FROM - TOUCH_ALL);
+				const much = eased(u);
+				return (
+					o &&
+					much > 0 && {
+						much,
+						own: ownAt(game, c.tl, o, t),
+						spot: (q: number) => {
+							const s = game.spot(o, q);
+							return [X(s.x), Y(s.y)] as const;
+						},
+					}
+				);
 			},
 		}),
 		...(net?.arms ? { arms: (t: number) => armsAt(net!.arms!, arms, t) } : {}),
