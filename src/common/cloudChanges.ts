@@ -13,7 +13,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2563,
 		date: "2027-01-01",
-		text: "Fewer glitches in 3D games, above all after a miss. Players going up for a rebound no longer hang in the air or jump a second time off nothing, and run to the ball at a speed a person can run. Arms, elbows and legs no longer snap from one place to another in an instant, and players are no longer shoved sideways as they go up to dunk.",
+		text: "Fewer glitches in 3D games, above all after a miss. Players going up for a rebound no longer jump a second time out of the air, hang up there less, and run to the ball at a speed a person can run. Arms and legs snap from one place to another far less often, and dunkers are no longer shoved sideways as they go up.",
 	},
 	{
 		n: 2562,
