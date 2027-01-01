@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2529,
+		date: "2026-12-31",
+		text: "3D games on iPhones are up about a second sooner again. A mix-up between two of tonight's updates had the picture thrown away and started over while your game was being built. A single highlight's picture gets ready while its play is built now too.",
+	},
+	{
 		n: 2528,
 		date: "2026-12-31",
 		text: "In online leagues, closing or reloading the game in the middle of simming a week, a month or a playoff round no longer leaves the league unable to sim. It said the league had already played past that day, to everybody, for good.",
