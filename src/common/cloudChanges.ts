@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2536,
+		date: "2026-12-31",
+		text: "In online leagues, a week or month simmed on a slow connection no longer loses part of its results. When an upload took too long to be confirmed, your device could take its own results for somebody else's and never send the rest: the games were there, but records, stats and finances didn't match them.",
+	},
+	{
 		n: 2535,
 		date: "2026-12-31",
 		text: "In 3D, a player's hands go to the ball as it comes to them, on a catch or up off his dribble, instead of jumping to it at the last instant. And a hand on an opponent no longer jerks as the player starts to move. Results don't change.",
