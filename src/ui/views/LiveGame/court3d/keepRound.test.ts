@@ -1,13 +1,13 @@
 import { assert, describe, test } from "vitest";
-import { forNext, keepIn, nextBegun } from "./keepRound.ts";
+import { emptyOld, forNext, keepIn, nextBegun } from "./keepRound.ts";
 
 const keys = (m: Map<number, string>) => [...m.keys()];
 
 describe("kept only round now", () => {
-	test("the last so many put in, the oldest gone first", () => {
+	test("the last so many put in, the oldest gone first: one play's, till a next is begun on", () => {
 		const m = new Map<number, string>();
 		for (let i = 0; i < 10; i++) {
-			keepIn(m, i, "", 4);
+			keepIn(m, i, "", 8);
 		}
 		assert.deepStrictEqual(keys(m), [6, 7, 8, 9]);
 	});
@@ -46,5 +46,29 @@ describe("kept only round now", () => {
 			assert.isAtMost(m.size, 8);
 		}
 		assert.deepStrictEqual(keys(m), [100, 101, 102, 103, 26, 27, 28, 29]);
+	});
+
+	test("what nothing has been put in for a while is emptied, what waits for its play not", () => {
+		const his = new Map<number, string>();
+		const ready = new Map<number, string>();
+		const other = new Map<number, string>();
+		emptyOld();
+		keepIn(his, 0, "", 8);
+		const next = nextBegun();
+		forNext(next, () => {
+			keepIn(ready, 0, "next", 8);
+		});
+		const on = () => {
+			for (let i = 0; i < 30_000; i++) {
+				keepIn(other, i, "", 8);
+			}
+			emptyOld();
+		};
+		on();
+		assert.deepStrictEqual(keys(his), [0]);
+		on();
+		assert.deepStrictEqual(keys(his), []);
+		assert.deepStrictEqual(keys(ready), [0]);
+		assert.strictEqual(other.size, 8);
 	});
 });

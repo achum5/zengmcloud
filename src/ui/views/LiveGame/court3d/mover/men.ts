@@ -1052,9 +1052,11 @@ type Chain = {
 	// first `at` of them worked out.
 	marks: Mark[];
 	marked: number;
-	// When he was last seen in it; and, let go of while he was, from when on and
-	// how long he takes to be the game's own man again.
+	// The furthest on he has been looked at in it, the steps worked out ahead of the
+	// picture too, and where the picture was last; and, let go of, from when on and
+	// how long he takes to be the game's own man again (see letGo).
 	seen: number;
+	shown: number;
 	left: number;
 	over: number;
 	// Whose arms he has, and whether there is no more of him than `st` has room for
@@ -1800,6 +1802,7 @@ const begun = (
 		marks: marksIn(game, tl, tr, t0, t0 + frames * FRAME_MS),
 		marked: 0,
 		seen: -Infinity,
+		shown: -Infinity,
 		left: Infinity,
 		over: 0,
 		arms,
@@ -1821,20 +1824,27 @@ const drop = (c: Chain): void => {
 		under = undefined;
 	}
 };
-// (Seen in it: over so long, as much of it as there is, not from one picture to
-// the next.)
+// (Seen in it: over so long, not from one picture to the next. From the furthest
+// on he has been looked at, for what was worked out from him there to stay so -
+// but what is not made in time has been looked at right up to where he ends, and
+// there is no going over in what is left: from sooner then, all of LEAVE_MS before
+// that, though never before the picture.)
 const LEAVE_MS = 240;
 const letGo = (c: Chain): void => {
 	if (c.left < Infinity) {
 		return;
 	}
 	const made = c.st.t0 + (c.st.n - 2) * FRAME_MS;
-	const over = Math.min(LEAVE_MS, made - c.seen);
-	if (over <= 0 || endOf(c) <= c.seen) {
+	const from =
+		c.seen === -Infinity
+			? c.seen
+			: Math.max(c.shown, Math.min(c.seen, made - LEAVE_MS));
+	const over = Math.min(LEAVE_MS, made - from);
+	if (over <= 0 || endOf(c) <= from) {
 		drop(c);
 		return;
 	}
-	c.left = c.seen;
+	c.left = from;
 	c.over = over;
 	if (under === c) {
 		under = undefined;
@@ -2507,6 +2517,11 @@ export const moverAhead = (
 	const lead = game.lead ?? LEAD;
 	// (Not there in time: let go of, and begun again further on.)
 	if (!cut) {
+		for (const pid of pids) {
+			for (const c of menIn(tl).get(pid) ?? []) {
+				c.shown = t;
+			}
+		}
 		for (const c of alive(tl, pids, t, lead)) {
 			if (c.st.t0 <= t && doneAt(c) < t + needs(c)) {
 				letGo(c);

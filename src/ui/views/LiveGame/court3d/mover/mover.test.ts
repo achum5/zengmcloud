@@ -2110,6 +2110,7 @@ describe("a man moving by himself", () => {
 			swap: number,
 			since: number,
 			stop = Infinity,
+			ahead: readonly number[] = [],
 		) => {
 			let tl: Staged = { ...first, staging };
 			const shares: Map<number, number>[] = [];
@@ -2133,6 +2134,13 @@ describe("a man moving by himself", () => {
 						if (i < stop) {
 							bit();
 						}
+					}
+					for (const more of ahead) {
+						inOnePicture(() => {
+							for (const pid of on) {
+								evalPlayer(tl, pid, t + more);
+							}
+						});
 					}
 				}
 				shares.push(
@@ -2164,6 +2172,10 @@ describe("a man moving by himself", () => {
 			assert(changed[230]!.values().every((w) => w < 1));
 			assert.isBelow(most(changed), 0.2);
 			assert.isBelow(most(watch(5, -1, 0, 100)), 0.2);
+			// (And looked at right up to where he ends, as the steps ahead of the
+			// picture are: still not from one picture to the next.)
+			const far = Array.from({ length: 20 }, (_, k) => 80 * (k + 1));
+			assert.isBelow(most(watch(6, -1, 0, 100, far)), 0.2);
 		} finally {
 			setNet(undefined);
 		}

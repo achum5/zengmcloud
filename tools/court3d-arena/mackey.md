@@ -180,3 +180,14 @@ within both groups. At sellout 14,876 − 183 − 14,405 = 288 overflow
 spectators still need unmatched places. At half attendance none do.
 This is a rendering compromise, not a measured distribution of tickets.
 No change to camera indices, shared Blender geometry or physical capacity.
+
+### Camera coverage after the renderer update
+
+With master 46b98c0, check the middle seat of every mapped row in
+36 numbered sections plus Floor, Home and Vis using the game's sitsUp
+test. All returned a camera height. The numbered banks account for
+13,947 distinct positions and the three other groups add 458, yielding
+14,405. Check student eligibility for every one of those indices.
+This verifies modeled sightlines at row centers only. It does not
+establish real row lengths, end-seat views or exact banner placement.
+The 183 separate courtside chairs are outside this camera sweep.

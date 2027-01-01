@@ -681,7 +681,7 @@ const coachState = (
 		}
 	}
 	if (!paced) {
-		const on = errandsOf(tl, m, ball).find(
+		const on = errandsOf(tl, m, ball, t).find(
 			(x) => t >= x.off && t < x.home + COACH_EASE,
 		);
 		if (on) {
@@ -818,6 +818,8 @@ const coachState = (
 // again, a finger round in the air at the officials - then, his arms folded,
 // till they have it -, or over to hear what one of his was called for.
 type Errand = {
+	// (Which of what is asked of him it is: see asksOf.)
+	n: number;
 	// Off, there, on his way back, and back.
 	off: number;
 	there: number;
@@ -855,22 +857,69 @@ const ERRAND_LEAD = 300;
 const ASKS_FROM = -1.3;
 const WORD_COACH = { x: 1.5, y: -3.3 } as const;
 const WORD_NEAR = 16;
-const errands = new WeakMap<CourtTimeline, [Errand[]?, Errand[]?]>();
-const errandsOf = (tl: CourtTimeline, m: Coach, ball: Pt): Errand[] => {
-	const quiet = asidesOf(tl);
-	if (!tl.reviews && !tl.words && quiet.length === 0) {
-		return NO_ERRANDS;
-	}
+// (Everything in the game that might have a coach go somewhere, in order.)
+const asksOf = (tl: CourtTimeline) => {
+	const none = { r: undefined, w: undefined, q: undefined };
+	return [
+		...(tl.reviews ?? []).map((r) => ({ ...none, t: r.call, r })),
+		...(tl.words ?? []).map((w) => ({ ...none, t: w.call, w })),
+		...asidesOf(tl).map((q) => ({ ...none, t: q.t0, q })),
+	].sort((a, b) => a.t - b.t);
+};
+// HIS ERRANDS, WORKED OUT AS THE PLAY COMES TO THEM, each after the one before
+// (he goes on none till he is back from that): so many of what is asked gone
+// through so far. (A game's were all worked out at once, and all again with
+// every part of it put on the end.)
+type Errands = { gone: number; out: Errand[] };
+type HisErrands = { asks: ReturnType<typeof asksOf>; by: [Errands, Errands] };
+// (Off on one no longer than this before it is asked.)
+const ERRAND_AHEAD = 30_000;
+const errands = new WeakMap<CourtTimeline, HisErrands>();
+const errandsIn = (tl: CourtTimeline): HisErrands => {
 	let kept = errands.get(tl);
 	if (!kept) {
-		kept = [];
+		kept = {
+			asks: asksOf(tl),
+			by: [
+				{ gone: 0, out: [] },
+				{ gone: 0, out: [] },
+			],
+		};
 		errands.set(tl, kept);
 	}
-	const had = kept[m.team];
-	if (had) {
-		return had;
+	return kept;
+};
+// (More of the game put on the end of it, from `at` on: those well before it
+// are as they were.)
+const ERRAND_LONG = 60_000;
+export const errandsOn = (
+	sofar: CourtTimeline,
+	was: CourtTimeline,
+	at: number,
+) => {
+	const had = errands.get(was);
+	if (!had) {
+		return;
 	}
-	const out: Errand[] = [];
+	const now = errandsIn(sofar);
+	const same = now.asks.findIndex(
+		({ t }, k) => t >= at - ERRAND_LONG || t !== had.asks[k]?.t,
+	);
+	for (const team of [0, 1] as const) {
+		const { gone, out } = had.by[team];
+		const to = Math.min(gone, same < 0 ? now.asks.length : same);
+		now.by[team] = { gone: to, out: out.filter((e) => e.n < to) };
+	}
+};
+const errandsOf = (
+	tl: CourtTimeline,
+	m: Coach,
+	ball: Pt,
+	now: number,
+): Errand[] => {
+	const { asks, by: both } = errandsIn(tl);
+	const his = both[m.team];
+	const { out } = his;
 	const add = (
 		at: Pt,
 		face: Pt,
@@ -897,6 +946,7 @@ const errandsOf = (tl: CourtTimeline, m: Coach, ball: Pt): Errand[] => {
 			return;
 		}
 		out.push({
+			n: his.gone,
 			off,
 			there,
 			done,
@@ -909,14 +959,11 @@ const errandsOf = (tl: CourtTimeline, m: Coach, ball: Pt): Errand[] => {
 		});
 	};
 	const toMiddle = benchEnd(m.team) === 0 ? 1 : -1;
-	const asks = (tl.reviews ?? []).map((r) => ({ t: r.call, r, w: undefined }));
-	const words = (tl.words ?? []).map((w) => ({ t: w.call, r: undefined, w }));
-	const by = quiet.map((q) => ({ t: q.t0, r: undefined, w: undefined, q }));
-	for (const { r, w, q } of [
-		...asks.map((x) => ({ ...x, q: undefined })),
-		...words.map((x) => ({ ...x, q: undefined })),
-		...by,
-	].sort((a, b) => a.t - b.t)) {
+	for (; his.gone < asks.length; his.gone++) {
+		const { t, r, w, q } = asks[his.gone]!;
+		if (t > now + ERRAND_AHEAD) {
+			break;
+		}
 		if (q?.team === m.team) {
 			const x = q.at.x - toMiddle * ASIDE_COACH.x;
 			add(
@@ -964,10 +1011,8 @@ const errandsOf = (tl: CourtTimeline, m: Coach, ball: Pt): Errand[] => {
 			);
 		}
 	}
-	kept[m.team] = out;
 	return out;
 };
-const NO_ERRANDS: Errand[] = [];
 // Where the coach who wants it looked at again is, for the camera on him.
 export const asksAt = (tl: CourtTimeline, team: Side, t: number): Pt => {
 	const st = coachState(tl, t, { pid: -11 - team, team }, ballSpot(tl, t));

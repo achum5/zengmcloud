@@ -76,15 +76,25 @@ test("Mackey reserved banks and seat cameras use the shipped geometry", async ()
 			.toBeCloseTo(14876 * fill);
 	}
 	expect(mask.reduce((a, b) => a + b, 0)).toBe(4901);
-	for (const name of ["4", "5", "13", "14", "104", "105", "106", "107", "114", "115", "116", "1", "101"]) {
-		const rows = groups.find((g) => g.name === name)!.rows;
-		const row = rows[Math.floor(rows.length / 2)]!;
-		const i = row.seats[Math.floor(row.seats.length / 2)]!;
-		expect(mask[i]).toBe(name === "1" || name === "101" ? 0 : 1);
-		expect(
-			sitsUp(bowl, (h) => seatStand(bowl, i, 1, h).seat!.seat.eye),
-		).toBeDefined();
+	const studentSections = new Set(["4", "5", "13", "14", "104", "105", "106", "107", "114", "115", "116"]);
+	const sections = groups.filter(g => !g.name.startsWith("Courtside "));
+	expect(sections).toHaveLength(39);
+	const mapped = new Set<number>();
+	const blocked: string[] = [];
+	for (const { name, rows } of sections) {
+		for (const row of rows) {
+			for (const i of row.seats) {
+				expect(mask[i]).toBe(Number(studentSections.has(name)));
+				mapped.add(i);
+			}
+			const i = row.seats[Math.floor(row.seats.length / 2)]!;
+			if (sitsUp(bowl, h => seatStand(bowl, i, 1, h).seat!.seat.eye) === undefined) {
+				blocked.push(name + "/" + row.name);
+			}
+		}
 	}
+	expect(blocked).toEqual([]);
+	expect(mapped.size).toBe(14405);
 });
 
 test("a neutral Purdue game keeps its assigned building", () => {

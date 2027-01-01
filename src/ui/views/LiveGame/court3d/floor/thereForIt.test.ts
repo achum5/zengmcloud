@@ -77,6 +77,29 @@ describe("3D: there for it", () => {
 		assert.lengthOf(picks, 0);
 	});
 
+	test("up for a miss of a shot the floor does not play, where it comes off", () => {
+		const played = (again: boolean) => {
+			const tr = man({ x: 70, y: 25 });
+			const from = { x: 69, y: 25, z: 9 };
+			const tl = game(tr, [
+				{ kind: "path", t0: 3000, t1: 4960, pts: [0, 69, 25, 9] },
+				{ kind: "fly", t0: 4960, t1: 5000, from, to: { pid: 1 } },
+				{ kind: "hold", t0: 5000, pid: 1, style: "hold" },
+			] as unknown as BallSeg[]);
+			const picks = pickUpsOf(tl);
+			assert.lengthOf(picks, 1);
+			left(tr);
+			if (again) {
+				tl.ball[1] = { ...tl.ball[1]! };
+			}
+			thereToPickUp(tl, picks, Infinity, -Infinity);
+			return gap(runSpotOf(tr, 5000), from);
+		};
+		assert.isBelow(played(false), 2);
+		// (The floor has played it off the rim again, to where he is: left be.)
+		assert.isAbove(played(true), 10);
+	});
+
 	test("knocked out of bounds far from him, it lies there till he can be at it", () => {
 		const bend: Act = { t0: 4700, t1: 5200, anim: "pickup" };
 		const tr = man({ x: 70, y: 25 }, [bend]);

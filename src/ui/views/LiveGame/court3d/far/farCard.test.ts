@@ -396,3 +396,99 @@ test("the canvas made another size: with the frame drawn that size, not before",
 	near.show();
 	expect([there.canvas.width, there.canvas.height]).toEqual([640, 360]);
 });
+
+test("pictures not all solid: read off one card of the thread's own, none of them left on it", () => {
+	vi.useFakeTimers();
+	const cards: { on: Set<object>; lost: boolean }[] = [];
+	// (Every picture half seen through, its canvas none the wiser of its
+	// colors: read off a card, they are as they were made.)
+	class Canvas {
+		width: number;
+		height: number;
+		constructor(w: number, h: number) {
+			this.width = w;
+			this.height = h;
+		}
+		getContext(kind: string) {
+			if (kind === "2d") {
+				return {
+					drawImage: () => {},
+					getImageData: (_x: number, _y: number, w: number, h: number) =>
+						new Pixels(w, h),
+				};
+			}
+			const card = { on: new Set<object>(), lost: false };
+			cards.push(card);
+			const put = () => {
+				const o = {};
+				card.on.add(o);
+				return o;
+			};
+			const off = (o: object) => card.on.delete(o);
+			return {
+				canvas: this,
+				isContextLost: () => card.lost,
+				createTexture: put,
+				createFramebuffer: put,
+				deleteTexture: off,
+				deleteFramebuffer: off,
+				pixelStorei: () => {},
+				bindTexture: () => {},
+				bindFramebuffer: () => {},
+				texImage2D: () => {},
+				framebufferTexture2D: () => {},
+				readPixels: (...a: unknown[]) => {
+					(a[6] as Uint8Array).fill(7);
+				},
+				flush: () => {},
+				getExtension: () => ({
+					loseContext: () => {
+						card.lost = true;
+					},
+				}),
+			};
+		}
+	}
+	class Pixels {
+		data: Uint8ClampedArray;
+		width: number;
+		height: number;
+		constructor(w: number, h: number) {
+			this.data = new Uint8ClampedArray(w * h * 4);
+			this.width = w;
+			this.height = h;
+		}
+	}
+	vi.stubGlobal("OffscreenCanvas", Canvas);
+	vi.stubGlobal("ImageData", Pixels);
+	try {
+		const gl = context;
+		gl.bindTexture(0x0de1, gl.createTexture());
+		const send = () => {
+			gl.texImage2D(0x0de1, 0, 0x8058, 0x1908, 0x1401, {
+				width: 2,
+				height: 2,
+			});
+			over();
+			expect((there.said.at(-1)!.at(-1) as unknown[]).slice(1, 17)).toEqual(
+				Array.from({ length: 16 }, () => 7),
+			);
+		};
+		for (let i = 0; i < 20; i++) {
+			send();
+		}
+		expect(cards).toHaveLength(1);
+		// (What it reads into, and that is all.)
+		expect(cards[0]!.on.size).toBe(1);
+		// Let go of once no more come in, and one made again for the next.
+		vi.advanceTimersByTime(10_000);
+		expect(cards[0]!.on.size).toBe(0);
+		expect(cards[0]!.lost).toBe(true);
+		send();
+		expect(cards).toHaveLength(2);
+		vi.advanceTimersByTime(10_000);
+	} finally {
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	}
+});

@@ -13,7 +13,7 @@ import { coarseHere, tellHere } from "./here.ts";
 import { watchMemory } from "./memory.ts";
 import { declareFonts } from "./pictureFonts.ts";
 import { logFailed, logLine, logTo, pageAway } from "./runLog.ts";
-import { partsHearer } from "./threadParts.ts";
+import { partsHearer } from "./partsHeard.ts";
 import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 

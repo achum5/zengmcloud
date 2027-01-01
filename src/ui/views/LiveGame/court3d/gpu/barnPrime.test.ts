@@ -18,7 +18,7 @@ test("The Barn primes blank panels within the frame budget before the first came
 	} as unknown as WebGL2RenderingContext;
 	const names = ["barLong", "mainLong", "mainEnd", "name", "doorWide"];
 	const screens = {
-		fine: 1, scratch: new Map(),
+		fine: 1,
 		regions: names.map((name, x) => ({ name, x, y: 0, w: 1, h: 1, ft: [1] })),
 	};
 	const board = { screens: { get: () => screens } } as unknown as BoardGl;
