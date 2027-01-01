@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2542,
+		date: "2026-12-31",
+		text: "In online leagues, a phone that was asleep asks who is simming before it sends anything. In its first seconds awake it went by what it knew from before, so a change made right then could still go into the middle of a league mate's sim and undo it.",
+	},
+	{
 		n: 2541,
 		date: "2026-12-31",
 		text: "In 3D, two players who bump into each other just as the play stops straighten up at their own pace; both used to snap upright in an instant. Results don't change.",
