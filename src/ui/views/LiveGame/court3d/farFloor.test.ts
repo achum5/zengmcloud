@@ -9,7 +9,7 @@ import {
 	TABLE_X0,
 	TABLE_X1,
 } from "./geometry.ts";
-import { TABLE_SEAT_Y } from "./crew.ts";
+import { TABLE_SEAT_Y } from "./crewWho.ts";
 
 const load = async (key: string) => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);

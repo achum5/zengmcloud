@@ -12,7 +12,7 @@ import Court3D from "../Court3D.tsx";
 import { type HeadSet, loadHead } from "../faces.ts";
 import { LOOK } from "../gpu/look.ts";
 import { castInTeamCloth, inTeamCloth } from "../realCloth.ts";
-import type { Look } from "../figure.ts";
+import type { Look } from "../dress.ts";
 import { menAhead } from "../gpu/men.ts";
 import { logoPicture } from "../logoPicture.ts";
 import { loadMesh } from "../meshBody.ts";

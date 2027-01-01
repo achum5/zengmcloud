@@ -1,6 +1,6 @@
 import type { Backdrop } from "../../../util/logoOnColor.ts";
 import type { LeadInBars, LeadInCardSkin } from "../../../../common/types.ts";
-import { lightness } from "./figure.ts";
+import { lightness } from "./colors.ts";
 import type { LeadInTeam } from "./LeadIn.tsx";
 
 // A BROADCAST'S LOOK (see LeadInCardSkin) for what the lead-in puts up of its

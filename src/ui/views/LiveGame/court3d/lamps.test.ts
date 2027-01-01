@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { type Lamps, LIT_FACE, LIT_FLOATS, litBy } from "./lamps.ts";
-import { KEY_LEFT, KEY_TOWARD, keyWay } from "./meshOcclude.ts";
+import { KEY_LEFT, KEY_TOWARD, keyWay } from "./keyLight.ts";
 import { LIGHTS } from "./skin.ts";
 import { lampsIn, PRESS_LAMPS } from "./teamDay/roomLamps.ts";
 

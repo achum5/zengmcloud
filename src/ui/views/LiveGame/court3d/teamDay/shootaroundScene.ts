@@ -2,9 +2,10 @@ import { makeCourtRng } from "../../courtRng.ts";
 import { crewBody } from "../crew.ts";
 import { BASKETS, filmed, seenOf } from "../camerawork.ts";
 import { castState, shotOf } from "../draftStage.ts";
-import { BALL_R, withBody, type BallState } from "../evaluate.ts";
-import { kitsFor, lightness, type Look } from "../figure.ts";
-import { COURT_H, COURT_W } from "../geometry.ts";
+import { BALL_R, COURT_H, COURT_W } from "../geometry.ts";
+import { withBody, type BallState } from "../evaluate.ts";
+import { kitsFor, type Look } from "../dress.ts";
+import { lightness } from "../colors.ts";
 import { stageDrills, WARMUP_MS, warmupAt, type Drill } from "../pregame.ts";
 import { bodyOf, type Body } from "../poses.ts";
 import {

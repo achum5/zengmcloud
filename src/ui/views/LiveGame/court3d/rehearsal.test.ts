@@ -5,7 +5,8 @@ import { netsForTests } from "./learned/forTests.ts";
 import { partsOf, type Staged } from "./parts.ts";
 import { rehearsal } from "./rehearsal.ts";
 import { withSpots } from "./shotSpots.ts";
-import { startsForPage, startsOf } from "./starts.ts";
+import { startsForPage } from "./startsKept.ts";
+import { startsOf } from "./starts.ts";
 import { packedForPage } from "./runs.ts";
 import { fakeGame } from "./testGame.ts";
 

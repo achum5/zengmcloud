@@ -23,10 +23,8 @@ import {
 	compileCourt,
 	type CourtTimeline,
 } from "../../src/ui/views/LiveGame/court3d/director.ts";
-import {
-	evalPlayer,
-	fastAt,
-} from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import { evalPlayer } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import { fastAt } from "../../src/ui/views/LiveGame/court3d/pictureSpeed.ts";
 import { rimX } from "../../src/ui/views/LiveGame/court3d/geometry.ts";
 
 const games = (process.env.MOTION_GAMES ?? "").split(",").filter(Boolean);

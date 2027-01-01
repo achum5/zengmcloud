@@ -1,6 +1,5 @@
 import type { CourtInk } from "../../../../common/courtInks.ts";
 import { isCollegeGid } from "../../../../common/college.ts";
-import type { ClockGame } from "../../../../common/clockGame.ts";
 import type { Authored } from "./authored.ts";
 import type { Through } from "./between.ts";
 import { buildClocks } from "./clock.ts";
@@ -25,12 +24,8 @@ import {
 	stagedFully,
 } from "./follow.ts";
 import { keyOptsOf, type KeySegment, planKeyPlays } from "./keyPlays.ts";
-import {
-	closeSoon,
-	cutTo,
-	type LeadInCast,
-	type LeadInKind,
-} from "./leadIn.ts";
+import { closeSoon, cutTo, type LeadInKind } from "./leadInTimes.ts";
+import type { LeadInCast } from "./leadInTimes.ts";
 import { fullsSeen } from "./memory.ts";
 import {
 	readyLineOf,
@@ -39,6 +34,7 @@ import {
 	type Staged,
 	stagedSpan,
 } from "./parts.ts";
+import type { GameOf } from "./pageTells.ts";
 import { clipStopAt, type PlayClock } from "./playback.ts";
 import { skeleton } from "./poses.ts";
 import { stageWarmup, warmupMoment, type Warmup } from "./pregame.ts";
@@ -51,7 +47,7 @@ import {
 	showWarmAt,
 	type ShowPlan,
 } from "./pregameShow.ts";
-import { planPicks, type RecapPick } from "./recapPlays.ts";
+import { planPicks } from "./recapPlays.ts";
 import { eventsMatchRoster } from "./rosterMatch.ts";
 import { logLine } from "./runLog.ts";
 import type { Venue } from "./scene.ts";
@@ -79,81 +75,6 @@ const START_SAY_MS = 2000;
 const START_SAY_MOST_MS = 60_000;
 // (The lead-in's headshots taken this long, ms, before their graphic is up.)
 const HEADS_BEFORE = 800;
-
-// THE GAME, as the page has it: its box score's gid, its play-by-play and
-// who is dressed (both fixed for the game), and how it is watched - a look
-// at the court or a scene of the page's own (no game), a scrimmage in a
-// practice gym, a clip to a line (`until`) or a recap's plays, its periods,
-// how many fouls till the bonus, the spread and whether on a neutral floor
-// (for the key plays), each side's starters and key man (the pregame
-// show's lead-in), and this build (for whoever plays along with it - see
-// follow.ts); and how much hangs on it, should each side win it (see mood.ts
-// stakesFelt).
-export type GameOf = {
-	gid: number | undefined;
-	events: any[] | undefined;
-	roster: RosterPlayer[];
-	preview: boolean;
-	scene: boolean;
-	gym: boolean;
-	until: number | undefined;
-	picks: RecapPick[] | undefined;
-	numPeriods: number | undefined;
-	gender: "male" | "female";
-	foulsUntilBonus: number[] | undefined;
-	spread: number | undefined;
-	neutralSite: boolean;
-	starters: [number[], number[]];
-	keys: [number | undefined, number | undefined];
-	stake: readonly [number, number];
-	// Skipped to its tip already, before the court was on the page (see
-	// Court3D.tsx): no pregame show.
-	straight: boolean;
-	// A clip built before anything of its picture is drawn (see
-	// stageCourt.ts A CLIP FIRST).
-	clipFirst: boolean;
-	// Its lead-in's running order: its starters called out one by one, a
-	// brief one (see leadIn.ts LeadInPace).
-	calls: boolean;
-	brief: boolean;
-	// Where across the picture each side's starters' graphic leaves it clear
-	// (see leadIn.ts startersClear).
-	clear: [number, number];
-	build: string;
-	// On the league's clock (see clockReel.ts): what it plays by.
-	clock: ClockGame | undefined;
-};
-
-const sameList = (a: readonly unknown[], b: readonly unknown[]) =>
-	a.length === b.length && a.every((x, i) => x === b[i]);
-
-// (Anything of the game changed since it was last told the court.)
-export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
-	!!a &&
-	a.gid === b.gid &&
-	a.events === b.events &&
-	a.roster === b.roster &&
-	a.preview === b.preview &&
-	a.scene === b.scene &&
-	a.gym === b.gym &&
-	a.until === b.until &&
-	a.picks === b.picks &&
-	a.numPeriods === b.numPeriods &&
-	a.gender === b.gender &&
-	a.foulsUntilBonus === b.foulsUntilBonus &&
-	a.spread === b.spread &&
-	a.neutralSite === b.neutralSite &&
-	sameList(a.starters[0], b.starters[0]) &&
-	sameList(a.starters[1], b.starters[1]) &&
-	sameList(a.keys, b.keys) &&
-	sameList(a.stake, b.stake) &&
-	a.straight === b.straight &&
-	a.clipFirst === b.clipFirst &&
-	a.calls === b.calls &&
-	a.brief === b.brief &&
-	sameList(a.clear, b.clear) &&
-	a.build === b.build &&
-	a.clock === b.clock;
 
 // How the game looks (see courtLooks.ts): the home floor's colors and
 // lines, the warm-up tops, the teams' colors, and the practice gym it is

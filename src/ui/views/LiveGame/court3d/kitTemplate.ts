@@ -7,7 +7,7 @@ import {
 	type Rig,
 } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
-import { kitsFor, type Look } from "./figure.ts";
+import { kitsFor, type Look } from "./dress.ts";
 import {
 	ART_BACK_DIGITS,
 	ART_DIGITS,

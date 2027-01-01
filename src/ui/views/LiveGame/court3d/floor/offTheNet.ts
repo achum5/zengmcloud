@@ -11,7 +11,8 @@
 // hand to it: as it drops out to his chest, on the hop, or off the floor.
 
 import type { BallSeg, CourtTimeline, Track } from "../director.ts";
-import { BALL_R, GRAVITY } from "../evaluate.ts";
+import { BALL_R } from "../geometry.ts";
+import { GRAVITY } from "../evaluate.ts";
 import {
 	floorRoll,
 	floorRollAt,

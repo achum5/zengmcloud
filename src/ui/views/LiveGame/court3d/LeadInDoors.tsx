@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { ballChannel, ballLeather } from "./gameBall.ts";
-import { lightness, rgbOf } from "./figure.ts";
+import { lightness, rgbOf } from "./colors.ts";
 import {
 	logoRefused,
 	logoTexture,

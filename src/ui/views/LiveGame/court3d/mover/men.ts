@@ -2,7 +2,7 @@ import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
 import { clipFrom, clipTill } from "../withinShot.ts";
 import { realHigh } from "../film/leaps.ts";
-import { hash01 } from "../stepper.ts";
+import { hash01 } from "../hash01.ts";
 import {
 	facingOf,
 	type Lands,
@@ -24,27 +24,33 @@ import {
 	lastNext,
 	type Leap,
 	LEAST,
+	longer,
 	newStretch,
 	PAST,
 	putFrame,
 	type Reach,
 	type Says,
+	SEED_EACH,
 	stepsOf,
 	type Stretch,
+	TOLD_EACH,
 	windowEnd,
 	windowsLeft,
 	windowStep,
 } from "./mover.ts";
 import { FRAMES, type Net } from "./net.ts";
+import { roundHimself } from "./roundHimself.ts";
+import { legsOf, type Other, roundOthers } from "./roundOthers.ts";
 import {
 	catchesOf,
+	fakedAt,
 	oneHanded,
+	onlyHolds,
 	type Place,
 	placeOf,
 	type Play,
 	type Plays,
 	playsOf,
-	throwsOf,
 } from "./plays.ts";
 import { isUpAgainst, type Like, likeWhom, meetingOf } from "./upAgainst.ts";
 
@@ -265,9 +271,15 @@ let busy = new WeakMap<Track, Map<number, Span[]>>();
 // it: see upForIt.ts.) Taught to leave the floor - down into it, up off it, his weight
 // on gravity alone till he is back on it and gives (Net leaps) - he goes up in the
 // shooter's way at the rim himself, and at a ball he does not get.
+// (Or one out at a ball that is another man's, or on its way to him: taught to have a hand
+// anywhere, at a throw, a catch, on his dribble, he puts it there himself.)
+const SWIPES = /^(reach|poke)/;
+const swipes = (a: Act): boolean =>
+	passesHimself() && a.look !== undefined && SWIPES.test(a.anim);
 const reachesIn = (a: Act): boolean =>
 	net?.reaches === true &&
 	(a.aim !== undefined ||
+		swipes(a) ||
 		a.handTo !== undefined ||
 		(!!a.look &&
 			(!a.jump || net.leaps) &&
@@ -494,6 +506,34 @@ const ballReach = (
 		...(a.reach ? { gets, out } : {}),
 	};
 };
+// (As far out as real men's arm is from their hips, the ball no lower than they bend for.
+// In nobody's hands, it is about as high as a man's chest.)
+const SWIPE_AT = 0.45;
+const SWIPE_OUT = 2.6;
+const SWIPE_HIGH = [2.6, 4, 6.5] as const;
+const swipeAt = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	a: Act,
+	by: number,
+): Told => {
+	const t = a.t0 + SWIPE_AT * (a.t1 - a.t0);
+	const me = game.spot(tr, t);
+	const at = game.ball(tl, t) ?? a.look!;
+	const far = Math.hypot(at.x - me.x, at.y - me.y);
+	const k = Math.min(1, SWIPE_OUT / by / Math.max(1e-3, far));
+	const s = tl.ball[tl.ball.findLastIndex((b) => b.t0 <= t)];
+	const [low, mid, high] = SWIPE_HIGH;
+	const z = s?.kind === "hold" ? game.inHand!(tl, s.pid, t).z * by : mid;
+	return {
+		t,
+		left: a.mirror === true,
+		x: me.x + (at.x - me.x) * k,
+		y: me.y + (at.y - me.y) * k,
+		z: Math.max(low, Math.min(high, z)),
+	};
+};
 const reachOf = (
 	game: Game,
 	tl: CourtTimeline,
@@ -503,6 +543,9 @@ const reachOf = (
 ): Told | undefined => {
 	if (a.handTo) {
 		return ballReach(game, tr, a, a.handTo, by);
+	}
+	if (swipes(a)) {
+		return swipeAt(game, tl, tr, a, by);
 	}
 	const leap = leapOf(a, by);
 	// (Off the floor at it, nobody said when it goes.)
@@ -742,6 +785,11 @@ const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
 		places.set(p, is);
 		return is;
 	}
+	if (p.kind === "fake") {
+		is = fakedAt(game, tl, tr, p);
+		places.set(p, is);
+		return is;
+	}
 	is = placeOf(game, tl, tr, p);
 	const free = freeAt(game, tl, tr, p.t);
 	const own =
@@ -871,20 +919,25 @@ const busyIn = (
 	const withBall = handles(game);
 	const plays = playsIn(game, tl)?.get(tr.pid);
 	const caught = catchesOf(plays);
-	const thrown = throwsOf(plays);
 	for (const { kind, act, t } of plays ?? []) {
 		// (Hung on the rim, he is the game's own man from there till he is down.)
 		if (kind === "finish" && act!.rim && act!.rim.grip.length > 0) {
 			put(t + HANGS_FROM, act!.t1);
 		}
 	}
+	// (In both his hands then, and he only stands there with it.)
+	const holds = (a: Act) =>
+		plays !== undefined &&
+		onlyHolds(a) &&
+		isHis(tl.ball[tl.ball.findLastIndex((b) => b.t0 <= a.t0 + 1)], tr.pid);
 	for (const a of tr.acts) {
 		if (
 			!a.flash &&
 			!a.quiet &&
 			!reachesIn(a) &&
 			!(net?.meets && isUpAgainst(a)) &&
-			!plays?.some((p) => p.act === a)
+			!plays?.some((p) => p.act === a) &&
+			!holds(a)
 		) {
 			put(
 				a.t0,
@@ -918,9 +971,6 @@ const busyIn = (
 			}
 			if (!isHis(tl.ball[k - 1], tr.pid) && !caught.has(s.t0)) {
 				put(s.t0 - CATCH_BEFORE, s.t0 + CAUGHT);
-			}
-			if (!isHis(tl.ball[k + 1], tr.pid) && !thrown.has(end)) {
-				put(end, end + LET_GO);
 			}
 		} else if (
 			(s.kind === "hold" && s.pid === tr.pid) ||
@@ -1007,6 +1057,10 @@ type Chain = {
 	seen: number;
 	left: number;
 	over: number;
+	// Whose arms he has, and whether there is no more of him than `st` has room for
+	// (see goesOn).
+	arms: Arms;
+	ends: boolean;
 };
 const chains = new WeakMap<CourtTimeline, Map<number, Chain[]>>();
 // (Of each game staged, the furthest on there has been.)
@@ -1487,6 +1541,24 @@ const NEAR_FROM = 4.5;
 const NEAR_ALL = 2.5;
 // (Where the ball is over the floor: with whoever has it. How high says nothing.)
 const BALL_Z = 3;
+const marksIn = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	from: number,
+	till: number,
+): Mark[] =>
+	handles(game)
+		? game.marks!(tl, tr.pid, from, till)
+				.filter(
+					(m) =>
+						!passesHimself() ||
+						m.floor ||
+						game.hands!(tl, tr, m.t) !== 2 ||
+						game.tracked!(tl, tr, m.t),
+				)
+				.map((m) => ({ ...m, x: 0, y: 0, z: 0, hand: 0 }))
+		: [];
 const begun = (
 	game: Game,
 	tl: CourtTimeline,
@@ -1499,10 +1571,15 @@ const begun = (
 	const X = (x: number) => (x - MID.x) * by;
 	const Y = (y: number) => (MID.y - y) * by;
 	const passes = playsIn(game, tl) !== undefined;
+	// (Up for a ball he gets, he is told of that, not of a hand up at it as well.)
+	const isPlay = (a: Act) =>
+		playsIn(game, c.tl)
+			?.get(c.tr.pid)
+			?.some((p) => p.act === a) === true;
 	const reachesTo = (t0: number, t1: number): Reach[] => {
 		const all: Reach[] = [];
 		for (const a of c.tr.acts) {
-			if (!reachesIn(a) || a.t1 < t0 || a.t0 > t1) {
+			if (!reachesIn(a) || a.t1 < t0 || a.t0 > t1 || isPlay(a)) {
 				continue;
 			}
 			if (!reaches.has(a)) {
@@ -1545,7 +1622,7 @@ const begun = (
 			}
 		};
 		for (const a of c.tr.acts) {
-			if (a.jump && reachesIn(a) && a.t1 >= t0 && a.t0 <= t1) {
+			if (a.jump && reachesIn(a) && a.t1 >= t0 && a.t0 <= t1 && !isPlay(a)) {
 				if (!reaches.has(a)) {
 					reaches.set(a, reachOf(game, c.tl, c.tr, a, by));
 				}
@@ -1720,22 +1797,13 @@ const begun = (
 		sooner: handles(game) ? 1 : 0,
 		by,
 		says,
-		marks: (handles(game)
-			? game.marks!(tl, tr.pid, t0, t0 + frames * FRAME_MS)
-			: []
-		)
-			.filter(
-				(m) =>
-					!passes ||
-					m.floor ||
-					game.hands!(tl, tr, m.t) !== 2 ||
-					game.tracked!(tl, tr, m.t),
-			)
-			.map((m) => ({ ...m, x: 0, y: 0, z: 0, hand: 0 })),
+		marks: marksIn(game, tl, tr, t0, t0 + frames * FRAME_MS),
 		marked: 0,
 		seen: -Infinity,
 		left: Infinity,
 		over: 0,
+		arms,
+		ends: false,
 	};
 	return c;
 };
@@ -1772,8 +1840,60 @@ const letGo = (c: Chain): void => {
 		under = undefined;
 	}
 };
+// STILL FREE WHERE IT WAS TO END: nobody looks for more than a few seconds on whether he
+// is (see freeAt), and over he went there, in the middle of a run, into the game's own
+// man for a tenth of a second and back out of him - every man on the floor at once, two
+// men's steps laid over each other each time. He goes on as he is instead, for as long as
+// he is free. (Looked at with so many windows to go; what nobody asks for any more let go
+// of, so that it is no more of him however long he goes on.)
+const WINDOWS_ON = 2;
+const goesOn = (game: Game, c: Chain): void => {
+	const { tl, tr, st } = c;
+	if (c.ends || c.left < Infinity || windowsLeft(st) > WINDOWS_ON) {
+		return;
+	}
+	const end = st.t0 + (st.most - PAST - 1) * FRAME_MS;
+	const on = freeAt(game, tl, tr, end);
+	const next = chainsOf(tl, tr.pid).reduce(
+		(m, { st: { t0 } }) => (t0 > st.t0 ? Math.min(m, t0) : m),
+		Infinity,
+	);
+	const most = on
+		? framesIn(
+				Math.min(on[1] + PAST * FRAME_MS, next, shotOf(tl, end)[1]) - st.t0,
+			)
+		: 0;
+	if (most <= st.most) {
+		c.ends = true;
+		return;
+	}
+	// (Where he is told of his place, every so many frames, as it was.)
+	const old = (c.seen - KEPT_MS - st.t0) / FRAME_MS / (2 * TOLD_EACH);
+	const less = Math.max(0, Math.floor(old)) * 2 * TOLD_EACH;
+	const was = st.t0 + st.most * FRAME_MS;
+	longer(st, most, less);
+	c.says.seed += less * SEED_EACH;
+	c.arms.X = st.X;
+	const gone = c.marks.findIndex((m) => m.t >= st.t0);
+	const off = Math.min(c.marked, gone < 0 ? c.marks.length : gone);
+	c.marks.splice(0, off);
+	c.marked -= off;
+	const last = c.marks.at(-1)?.t ?? -Infinity;
+	c.marks.push(
+		...marksIn(
+			game,
+			tl,
+			tr,
+			Math.max(was, last + 1),
+			st.t0 + st.most * FRAME_MS,
+		),
+	);
+};
 const bit = (game: Game, c: Chain): void => {
 	const { st } = c;
+	if (c.put === TOLDS && c.k === 0) {
+		goesOn(game, c);
+	}
 	// (The first of the game's own frames, then - before the last window - the
 	// last.)
 	if (c.put < TOLDS || (c.put < 2 * TOLDS && c.k === 0 && lastNext(st))) {
@@ -1800,11 +1920,90 @@ const bit = (game: Game, c: Chain): void => {
 		return;
 	}
 	under = c;
+	const made = st.n;
 	windowStep(net!, st, c.says, c.k++);
 	if (c.k >= stepsOf(net!)) {
 		c.k = 0;
 		under = undefined;
+		if (game.hoopX !== undefined) {
+			const to = Math.min(st.n, st.most - PAST);
+			legsBy(c, made, to);
+			armsOwn(c, made, to);
+		}
 	}
+};
+// (Those frames as he goes on from them, too.)
+const goesOnFrom =
+	({ st }: Chain) =>
+	(f: number) => {
+		const k = f - (st.n - PAST);
+		return st.raw && k >= 0 ? { X: st.raw, at: k * N3 } : undefined;
+	};
+// His feet over those frames where the other men's legs, as far as they are made, leave
+// them room.
+const legsBy = (c: Chain, from: number, to: number): void => {
+	const { tl, tr, st, by } = c;
+	const t0 = st.t0 + (from - 1) * FRAME_MS;
+	const others: Other[] = [];
+	for (const pid of menIn(tl).keys()) {
+		if (pid !== tr.pid) {
+			others.push((h, out) => {
+				const t = t0 + (h * FRAME_MS) / 2;
+				const o = chainAt(tl, pid, t);
+				if (!o) {
+					return false;
+				}
+				const f = (t - o.st.t0) / FRAME_MS;
+				if (!isMade(o.st, f) || shareAt(o, f) < 0.5) {
+					return false;
+				}
+				const i = Math.floor(f);
+				legsOf(o.st.X, i * N3, (i + 1) * N3, f - i, out, 0, by / o.by);
+				return true;
+			});
+		}
+	}
+	roundOthers(st.X, st.down, from, to, st.most - PAST, others, goesOnFrom(c));
+};
+// His arms round himself over those frames of his: not one that has the ball, and in
+// and out of that over so many frames.
+const FREE_IN = 3;
+const armsOwn = (c: Chain, from: number, to: number): void => {
+	const { st, says } = c;
+	const at = (f: number) => st.t0 + f * FRAME_MS;
+	const has: number[] = [];
+	for (let f = from - FREE_IN; f < to + FREE_IN; f++) {
+		const hands = says.hands!(at(f));
+		has.push(
+			hands === 0 ? 0 : hands === 1 ? (says.holds!(at(f))?.left ? 1 : 2) : 3,
+		);
+	}
+	roundHimself(
+		st.X,
+		from,
+		to,
+		(f, yaw) => {
+			const X = NOW;
+			const o = f * N3;
+			for (let i = 0; i < N3; i++) {
+				X[i] = st.X[o + i]!;
+			}
+			const hx = (X[18]! + X[21]!) / 2;
+			const hy = (X[19]! + X[22]!) / 2;
+			return jointsOf(X, hx, hy, yaw);
+		},
+		(f, left) => {
+			const bit = left ? 1 : 2;
+			let free = 1;
+			for (let k = -FREE_IN; k <= FREE_IN; k++) {
+				if (has[f - from + FREE_IN + k]! & bit) {
+					free = Math.min(free, Math.abs(k) / (FREE_IN + 1));
+				}
+			}
+			return free;
+		},
+		goesOnFrom(c),
+	);
 };
 const doneAt = (c: Chain): number =>
 	c.st.n >= c.st.most || c.left < Infinity

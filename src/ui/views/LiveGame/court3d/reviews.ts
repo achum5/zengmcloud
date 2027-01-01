@@ -1,5 +1,5 @@
 import { attackDir, COURT_W, type Side } from "./geometry.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // WHAT THE OFFICIALS GO AND LOOK AT AGAIN, and when they stop for a word with
 // somebody. The sim has decided every call before any of this: a review is

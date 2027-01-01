@@ -31,10 +31,12 @@ import { netsForTests } from "../../src/ui/views/LiveGame/court3d/learned/forTes
 import {
 	evalBall,
 	evalPlayer,
-	fastAt,
-	showWhole,
 	weightSpotOf,
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import {
+	fastAt,
+	showWhole,
+} from "../../src/ui/views/LiveGame/court3d/pictureSpeed.ts";
 import {
 	COURT_H,
 	COURT_W,

@@ -1,13 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { compileCourt, isLineItem } from "./director.ts";
-import {
-	FAST,
-	evalBall,
-	evalPlayer,
-	fastAt,
-	poseOf,
-	tensionAt,
-} from "./evaluate.ts";
+import { FAST, fastAt } from "./pictureSpeed.ts";
+import { evalBall, evalPlayer, poseOf, tensionAt } from "./evaluate.ts";
 import { crowdAt } from "./scene.ts";
 import { COURT_H, COURT_W, FT_LINE_DEPTH, rimX } from "./geometry.ts";
 import { baseOf, LAYUPS } from "./poses.ts";

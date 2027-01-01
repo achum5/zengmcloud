@@ -1,5 +1,5 @@
-import type { CrewMember } from "./crew.ts";
-import type { Kit, Outfit, StreetFit } from "./figure.ts";
+import type { CrewMember } from "./crewWho.ts";
+import type { Kit, Outfit, StreetFit } from "./dress.ts";
 
 // THE SAME CLOTHES MADE AS CLOTH: what somebody is put in by its colors and
 // its cut alone (its sleeves, its trousers, a zip, a shirt and tie - see

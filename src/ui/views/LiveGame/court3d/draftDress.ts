@@ -1,6 +1,6 @@
 import { makeCourtRng } from "../courtRng.ts";
 import type { Cap } from "./cap.ts";
-import { streetClothes, type Look } from "./figure.ts";
+import { streetClothes, type Look } from "./dress.ts";
 import { bareLook } from "./offCourt.ts";
 
 // DRESSED FOR THE DRAFT (see draftStage.ts, draftClock.ts): the suit he

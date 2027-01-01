@@ -1,7 +1,7 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf } from "../poses.ts";
-import { hash01 } from "../stepper.ts";
-import { CAUGHT, THROWN } from "./handsFilm.ts";
+import { hash01 } from "../hash01.ts";
+import { CAUGHT, FAKED, THROWN } from "./handsFilm.ts";
 
 // THE BALL INTO HIS HANDS, AND OUT OF THEM: when a man who moves by himself catches a
 // pass or throws one, and where his hands have it then - where real men's do (see
@@ -10,15 +10,19 @@ import { CAUGHT, THROWN } from "./handsFilm.ts";
 // is his own.
 
 // (Or he takes in a ball nobody threw him, off the rim or loose in the air: up for it,
-// both his hands where it is then. Or he goes to the rim with it.)
+// both his hands where it is then. Or he goes to the rim with it. Or only makes as if to
+// shoot: up with it in both hands, and down again.)
 export type Play = {
-	kind: "catch" | "throw" | "board" | "finish";
+	kind: "catch" | "throw" | "board" | "finish" | "fake";
 	t: number;
 	// What the game's own man does there, if anything, and whom the ball goes to or
 	// comes from, and when it is there.
 	act?: Act;
 	other: number;
 	there: number;
+	// (It goes, or came, by way of the floor. Gets to nobody: where it goes.)
+	low?: true;
+	to?: { x: number; y: number };
 	// When it is on his dribble next - or, thrown, was last: just the other side of so
 	// long in both his hands.
 	bounced?: number;
@@ -55,6 +59,37 @@ const tips = (a: Act, s: BallSeg | undefined, gone: number): boolean =>
 	!a.quiet &&
 	s !== undefined &&
 	gone - s.t0 < TIPPED;
+// A PASS IS THE SAME PASS BY WAY OF THE FLOOR: the ball is staged as so many flights, down
+// to it and up off it again, and only the last of them ends in a man's hands. (Looked at
+// one flight at a time, a pass on the bounce was thrown to nobody: the man who threw it was
+// the game's own man for a third of a second in the middle of moving by himself, and the
+// man who caught it had it from nowhere.) From the flight `k` of it, the one it ends with;
+// or, back from the last of them, the first.
+const ON_FLOOR = 0.6;
+const offFloor = (a: BallSeg | undefined, b: BallSeg | undefined): boolean =>
+	a?.kind === "fly" &&
+	b?.kind === "fly" &&
+	!a.dead &&
+	!b.dead &&
+	!("pid" in a.to) &&
+	!("pid" in b.from) &&
+	a.to.z < ON_FLOOR;
+const flightFrom = (ball: readonly BallSeg[], k: number, way: 1 | -1) => {
+	let i = k;
+	while (offFloor(ball[way > 0 ? i : i - 1], ball[way > 0 ? i + 1 : i])) {
+		i += way;
+	}
+	return i;
+};
+// A BALL OUT OF THE AIR, whatever the game calls what he does to get it: off the rim, off
+// the floor, off somebody's hand.
+const TAKES = /^(board|catch|snatch|rebound)/;
+// (Nothing of its own: he has the ball, and stands there with it as he does by himself.)
+const HOLDS = /^(hold|triple)/;
+export const onlyHolds = (a: Act): boolean => HOLDS.test(a.anim);
+// UP WITH IT AS IF TO SHOOT: it is at its highest so far into it.
+const FAKE = /^shotFake/;
+const FAKE_TOP = 0.42;
 // (Those to the rim only as he is taught to go to it.)
 const made = [
 	new WeakMap<CourtTimeline, Plays>(),
@@ -127,7 +162,39 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 				continue;
 			}
 		}
-		if (s.by !== undefined || !("pid" in s.to)) {
+		if (s.by !== undefined) {
+			continue;
+		}
+		if ("pid" in s.from) {
+			const { pid } = s.from;
+			const end = tl.ball[flightFrom(tl.ball, k, 1)] as typeof s;
+			const act = actAt(tl.tracks.get(pid), s.t0, /^pass/);
+			// (From hand to hand, nothing is made of it: whatever he is doing, he lets it go.)
+			const given =
+				!act &&
+				"pid" in end.to &&
+				end.to.hand === undefined &&
+				!tl.tracks
+					.get(pid)
+					?.acts.some((a) => a.t0 <= s.t0 && a.t1 >= s.t0 && !onlyHolds(a));
+			if (
+				isHeld(was, pid) &&
+				(given || (act && !act.jump && !HIS_OWN.test(act.anim)))
+			) {
+				add(pid, {
+					kind: "throw",
+					t: s.t0,
+					...(act ? { act } : {}),
+					...("pid" in end.to
+						? { other: end.to.pid }
+						: { other: -1, to: { x: end.to.x, y: end.to.y } }),
+					there: end.t1,
+					...(end === s ? {} : { low: true as const }),
+					...dribbles(pid, k - 1, -1),
+				});
+			}
+		}
+		if (!("pid" in s.to)) {
 			continue;
 		}
 		const met = goesUp(s.to.pid, k + 1);
@@ -152,74 +219,63 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 				continue;
 			}
 		}
-		if (!("pid" in s.from)) {
-			const next = tl.ball[k + 1];
-			const act = actAt(tl.tracks.get(s.to.pid), s.t1, /^(board|catch)/);
-			if (
-				act &&
-				next?.kind === "hold" &&
-				next.pid === s.to.pid &&
-				next.style === "hold" &&
-				!next.dead &&
-				next.t0 - s.t1 < 1
-			) {
-				add(s.to.pid, {
-					kind: "board",
-					t: s.t1,
-					act,
-					other: s.to.pid,
-					there: s.t0,
-					...dribbles(s.to.pid, k + 1, 1),
-				});
-			}
+		if (up) {
 			continue;
 		}
-		const from = s.from.pid;
-		const to = s.to.pid;
+		const { pid } = s.to;
 		const next = tl.ball[k + 1];
-		const act = actAt(tl.tracks.get(from), s.t0, /^pass/);
-		if (!act) {
-			continue;
-		}
-		if (isHeld(was, from) && !act.jump && !HIS_OWN.test(act.anim)) {
-			add(from, {
-				kind: "throw",
-				t: s.t0,
-				act,
-				other: to,
-				there: s.t1,
-				...dribbles(from, k - 1, -1),
-			});
-		}
-		const got = actAt(tl.tracks.get(to), s.t1, /^catch/);
-		if (
+		const has =
 			next?.kind === "hold" &&
-			next.pid === to &&
+			next.pid === pid &&
 			next.style === "hold" &&
 			!next.dead &&
-			next.t0 - s.t1 < 1 &&
-			!up &&
-			!got?.jump
-		) {
-			add(to, {
-				kind: "catch",
+			next.t0 - s.t1 < 1;
+		const first = tl.ball[flightFrom(tl.ball, k, -1)] as typeof s;
+		const act = actAt(tl.tracks.get(pid), s.t1, TAKES);
+		const thrown =
+			"pid" in first.from &&
+			first.by === undefined &&
+			!act?.jump &&
+			(!act || baseOf(act.anim).startsWith("catch"));
+		// (Thrown to him, his hands are out for it even if he does not get to keep it.)
+		if (thrown ? has || act : has && act) {
+			add(pid, {
+				kind: thrown ? "catch" : "board",
 				t: s.t1,
-				...(got ? { act: got } : {}),
-				other: from,
-				there: s.t0,
-				...dribbles(to, k + 1, 1),
+				...(act ? { act } : {}),
+				other: thrown ? (first.from as { pid: number }).pid : pid,
+				there: thrown ? first.t0 : s.t0,
+				...(thrown && first !== s ? { low: true as const } : {}),
+				...(has ? dribbles(pid, k + 1, 1) : {}),
 			});
 		}
+	}
+	for (const tr of tl.tracks.values()) {
+		for (const act of tr.acts) {
+			if (!FAKE.test(act.anim) || act.flash || act.quiet) {
+				continue;
+			}
+			const t = act.t0 + FAKE_TOP * (act.t1 - act.t0);
+			const k = tl.ball.findLastIndex((s) => s.t0 <= t);
+			const gone = tl.ball[k + 1]?.t0 ?? tl.end;
+			if (isHeld(tl.ball[k], tr.pid) && gone > t) {
+				add(tr.pid, { kind: "fake", t, act, other: tr.pid, there: t });
+			}
+		}
+	}
+	for (const all of out.values()) {
+		all.sort((a, b) => a.t - b.t);
 	}
 	kept.set(tl, out);
 	return out;
 };
-const timesOf = (plays: readonly Play[] | undefined, kind: Play["kind"]) =>
-	new Set(plays?.filter((p) => p.kind === kind).map((p) => p.t));
+// When he gets it.
 export const catchesOf = (plays: readonly Play[] | undefined) =>
-	new Set([...timesOf(plays, "catch"), ...timesOf(plays, "board")]);
-export const throwsOf = (plays: readonly Play[] | undefined) =>
-	new Set([...timesOf(plays, "throw"), ...timesOf(plays, "finish")]);
+	new Set(
+		plays
+			?.filter((p) => p.kind === "catch" || p.kind === "board")
+			.map((p) => p.t),
+	);
 
 // Where he has it then: from where he is on the floor (`x`, `y`), so far off that in
 // feet of a typical man's body, film's way of the floor (see men.ts), and how high.
@@ -248,10 +304,9 @@ const round = (d: number) => d - 36 * Math.round(d / 36);
 const LIKE_WAY = 2.5;
 const LIKE_PACE = 5;
 const LIKE_HIGH = 0.1;
-// (Over his head: the last third of them, those and no others. On the bounce: the
-// lowest.)
+// (Over his head: the last third of them, those and no others. On the bounce, thrown or
+// caught: the lowest.)
 const OVER = /^pass(Overhead|Outlet)/;
-const LOW = /^passBounce/;
 const OVERS = 0.67;
 export const placeOf = (
 	game: {
@@ -260,12 +315,12 @@ export const placeOf = (
 	},
 	tl: CourtTimeline,
 	tr: Track,
-	{ kind, t, act, other, there }: Play,
+	{ kind, t, act, other, there, low, to }: Play,
 ): Place => {
 	const film = kind === "throw" ? THROWN : CAUGHT;
 	const me = game.spot(tr, t);
 	const man = tl.tracks.get(other);
-	const at = man ? game.spot(man, there) : me;
+	const at = man ? game.spot(man, there) : (to ?? me);
 	const face = -game.yaw(tl, tr, t);
 	const cos = Math.cos(face);
 	const sin = Math.sin(face);
@@ -277,7 +332,6 @@ export const placeOf = (
 	const pace = Math.hypot(b.x - a.x, b.y - a.y) * 5;
 	const any = hash01(tr.pid * 17 + 5, Math.round(t / 7));
 	const over = kind === "throw" && act !== undefined && OVER.test(act.anim);
-	const low = kind === "throw" && act !== undefined && LOW.test(act.anim);
 	const n = film.length / ROW;
 	const first = over ? Math.round(n * OVERS) : 0;
 	const last = kind === "catch" || over ? n : Math.round(n * OVERS);
@@ -305,15 +359,39 @@ export const placeOf = (
 	const dx = f * cos - s * sin;
 	const dy = f * sin + s * cos;
 	const far = Math.max(1e-6, Math.hypot(x, y));
-	const to = kind === "throw" ? ([x / far, y / far] as const) : undefined;
+	const goes = kind === "throw" ? ([x / far, y / far] as const) : undefined;
 	return {
 		x: me.x,
 		y: me.y,
 		dx,
 		dy,
-		...(to ? { way: to } : {}),
+		...(goes ? { way: goes } : {}),
 		z: film[row + 3]! / 10,
 		left: hand === (turned > 0 ? 0 : 1),
 		both: hand === 2,
+	};
+};
+// Up with it as if to shoot, his hands where one of those men had them, on either side.
+const FAKED_ROW = 3;
+export const fakedAt = (
+	game: Parameters<typeof placeOf>[0],
+	tl: CourtTimeline,
+	tr: Track,
+	{ t }: Play,
+): Place => {
+	const { x, y } = game.spot(tr, t);
+	const face = -game.yaw(tl, tr, t);
+	const any = (k: number) => hash01(tr.pid * 17 + k, Math.round(t / 7));
+	const o = Math.floor((any(5) * FAKED.length) / FAKED_ROW) * FAKED_ROW;
+	const f = FAKED[o]! / 10;
+	const s = (FAKED[o + 1]! / 10) * (any(9) < 0.5 ? 1 : -1);
+	return {
+		x,
+		y,
+		dx: f * Math.cos(face) - s * Math.sin(face),
+		dy: f * Math.sin(face) + s * Math.cos(face),
+		z: FAKED[o + 2]! / 10,
+		left: false,
+		both: true,
 	};
 };

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { cameraAt } from "../camera.ts";
 import type { PlayerState } from "../evaluate.ts";
-import type { Look } from "../figure.ts";
+import type { Look } from "../dress.ts";
 import { bodyOf } from "../poses.ts";
 import { type FarMan, FarMen, placeAt, sheetHere } from "./farMen.ts";
 

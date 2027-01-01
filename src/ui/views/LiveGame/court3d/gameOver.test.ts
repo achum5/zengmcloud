@@ -18,7 +18,8 @@ import {
 import { BLOWS } from "./gameEnd.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { makeCamera, project } from "./camera.ts";
-import { crewAt, crewFor } from "./crew.ts";
+import { crewAt } from "./crew.ts";
+import { crewFor } from "./crewWho.ts";
 import { closeUpAim, momentAt } from "./scene.ts";
 import { compile, gidOf } from "./testGame.ts";
 

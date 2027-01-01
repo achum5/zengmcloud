@@ -6,6 +6,7 @@ import type { StageInput } from "../director.ts";
 import { type Nets, parseNets } from "./nets.ts";
 import { holdSize, sizeOf } from "../held.ts";
 import { isWhole, openWhole, type Whole } from "./whole.ts";
+import type { playLearned } from "./engine.ts";
 
 export const ENGINE_URL = "/img/possessions/engine.bin?v=1";
 
@@ -14,8 +15,16 @@ export const ENGINE_URL = "/img/possessions/engine.bin?v=1";
 export const WHOLE_ON: boolean = true;
 export const WHOLE_URL = "/img/possessions/whole.bin?v=1";
 const PLAIN_URL = "/img/possessions/whole-plain.wasm?v=1";
-// (Either of them, whichever plays: never both held.)
-export type Engine = Nets | Whole;
+// (Either of them, whichever plays: never both held. The engine's own plays come
+// with its weights, and not before: they and the tables they go by are 900 KB
+// of script, more than a quarter of all a builder loads - and everything that
+// draws a game had them too, with nobody there ever to play one.)
+export type Plays = Nets & { play: typeof playLearned };
+export type Engine = Plays | Whole;
+export const openPlays = async (file: ArrayBuffer): Promise<Plays> => {
+	const { playLearned } = await import("./engine.ts");
+	return { ...parseNets(file), play: playLearned };
+};
 
 let loading: Promise<Engine> | undefined;
 let loaded: Engine | undefined;
@@ -38,7 +47,7 @@ const fetchNets = async (): Promise<Engine> => {
 		try {
 			const got = WHOLE_ON
 				? await openWhole(await fetched(WHOLE_URL), () => fetched(PLAIN_URL))
-				: parseNets(await fetched(ENGINE_URL));
+				: await openPlays(await fetched(ENGINE_URL));
 			// (Counted while it is held: see held.ts.)
 			holdSize(
 				"data",

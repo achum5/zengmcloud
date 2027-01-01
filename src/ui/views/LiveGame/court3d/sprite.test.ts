@@ -1,7 +1,7 @@
 import { afterEach, assert, beforeEach, test, vi } from "vitest";
 import { makeCamera, MAIN_RIG } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
-import { kitsFor, type Look } from "./figure.ts";
+import { kitsFor, type Look } from "./dress.ts";
 import { bodyOf } from "./poses.ts";
 import {
 	drawSprite,

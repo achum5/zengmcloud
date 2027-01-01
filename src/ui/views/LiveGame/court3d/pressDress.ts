@@ -2,11 +2,11 @@ import { makeCourtRng } from "../courtRng.ts";
 import { draftSuit } from "./draftDress.ts";
 import {
 	casualClothes,
-	lightness,
 	streetClothes,
 	type Look,
 	type Outfit,
-} from "./figure.ts";
+} from "./dress.ts";
+import { lightness } from "./colors.ts";
 import { bareLook } from "./offCourt.ts";
 
 // DRESSED FOR THE PRESS CONFERENCE (see pressStage.ts): his own clothes, not

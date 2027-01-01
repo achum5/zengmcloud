@@ -1,4 +1,5 @@
-import { type PicCanvas } from "../canvases.ts";
+import { keyWay } from "../keyLight.ts";
+import type { PicCanvas } from "../canvases.ts";
 import type { Camera } from "../camera.ts";
 import {
 	CLOTH_W,
@@ -14,9 +15,9 @@ import {
 	headRadius,
 	deepNow,
 	headWithDepth,
-	type Look,
 	underJaw,
 } from "../figure.ts";
+import type { Look } from "../dress.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
 import { printRound, sidesEndOf } from "../clothPrint.ts";
 import { ART_PANELS, ART_W, type KitArt } from "../kitArt.ts";
@@ -76,7 +77,6 @@ import {
 	CAPSULES,
 	capsulesOf,
 	HAND_OF,
-	keyWay,
 	OCCLUDED_GLSL,
 	partsOf,
 	placeCapsules,

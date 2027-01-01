@@ -1,20 +1,40 @@
-import { TRADING_CARDS_SHOWN } from "./tradingCardsShown.ts";
-
 // WHAT'S CHANGED in this game, newest first - shown once to everybody, the
 // first time they load it after (see checkCloudChanges). Every update adds
 // one: a number one past the last, the day, and what changed in a sentence
 // or two, the way the league will want to hear it. (`quiet`: taken back out
 // - its number kept, so the next one is still one past it, and never shown.)
-export type CloudChange = {
-	n: number;
-	date: string;
-	text: string;
-	quiet?: boolean;
-	// About trading cards: not shown while they are hidden (TRADING_CARDS_SHOWN).
-	cards?: boolean;
-};
+//
+// Nothing but the list in this file: it is fetched as data and let go of once
+// read, not held as a script for as long as the game is open - 9 MB of a
+// phone's memory (see dataFiles.ts in tools/lib/rolldownPlugins).
+import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
+	{
+		n: 2558,
+		date: "2027-01-01",
+		text: "Players in 3D games who are up against each other now step round each other's legs instead of through them, and players who run past each other leave the room real NBA players do. Battles for position are as close as before.",
+	},
+	{
+		n: 2557,
+		date: "2027-01-01",
+		text: "Watching a 3D game takes up less of a phone's memory from the opening tip on, so a phone is less likely to run short in the middle of a game. Nothing about the games themselves or how they look has changed.",
+	},
+	{
+		n: 2556,
+		date: "2027-01-01",
+		text: "Players in 3D games now throw bounce passes, hand the ball off, pick up loose balls, fake shots and reach in for a steal in the same flowing movement as everything else they do, where each of those used to switch them to an older, stiffer one for a moment. A shot fake now looks like a real one: the ball goes up at a real player's pace instead of twice as fast.",
+	},
+	{
+		n: 2555,
+		date: "2027-01-01",
+		text: "Players in 3D games no longer put their hands through their own legs: their arms go round their own body now, and swing as loosely as before. Players also keep moving their own way for as long as a play lasts, where all ten used to drop out of it for a moment every eight seconds or so, sometimes floating for a step.",
+	},
+	{
+		n: 2554,
+		date: "2027-01-01",
+		text: "Players running in 3D games no longer hang in the air between steps: each one now makes up his mind which foot comes down next, where his legs used to lose count in the middle of a run and both feet hung over the floor. Players who walk or shuffle pick their feet up as real ones do, so their feet hardly slide any more.",
+	},
 	{
 		n: 2553,
 		date: "2027-01-01",
@@ -12816,13 +12836,3 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "3D game: shooters get their own shots off their own way - step-backs, side-steps, hesitation pull-ups, crossovers, fadeaways and elbow turnarounds, by their handle, shooting and go-to moves. A hard closeout can get shot-faked and driven past.",
 	},
 ];
-
-// The changes somebody who has seen up to `last` has not (all of them if
-// he has never seen any), newest first.
-export const unseenChanges = (last: number | undefined): CloudChange[] =>
-	CLOUD_CHANGES.filter(
-		(c) =>
-			!c.quiet &&
-			(!c.cards || TRADING_CARDS_SHOWN) &&
-			(last === undefined || c.n > last),
-	);

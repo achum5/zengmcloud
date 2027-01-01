@@ -1,5 +1,5 @@
 import { ANIMS, type AnimName } from "./poses.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // WHERE SOMEBODY IS IN A LOOP AT A TIME (see poses.ts ANIMS), played on the
 // clock: anybody not staged off a possession - the bench, the coaches and

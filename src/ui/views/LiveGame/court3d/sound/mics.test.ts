@@ -5,7 +5,8 @@ import { COURT_W } from "../geometry.ts";
 import { compile } from "../testGame.ts";
 import { ballIn } from "./cues.ts";
 import { crowdOf } from "./crowd.ts";
-import { floorGain, hallGain, lineMicsAt, micsAt } from "./mics.ts";
+import { floorGain, hallGain } from "./gains.ts";
+import { lineMicsAt, micsAt } from "./mics.ts";
 import { LINE_LET_GO, stopAt, stopsOf } from "./stops.ts";
 
 describe("game sound: a stop in play, and the microphones over it", () => {

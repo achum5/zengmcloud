@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
-import { leatherRgb, realBallOf, realBallsSchema } from "./realBall.ts";
+import { leatherRgb, realBallOf } from "./realBall.ts";
+import { realBallsSchema } from "./realBallSchema.ts";
 import { splitRealTeamInfo } from "./realTeamLooks.ts";
 
 const LINK = (n: number) => `https://example.com/ball/${n}.png`;

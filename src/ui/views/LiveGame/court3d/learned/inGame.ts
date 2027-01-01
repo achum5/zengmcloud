@@ -12,14 +12,9 @@ import { floorSpotOf } from "../evaluate.ts";
 import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
 import type { TapeFrame } from "../floor/floor.ts";
 import type { ShotWindow } from "../floor/inGame.ts";
-import {
-	type LearnedFrame,
-	type LearnedResult,
-	type LearnedStart,
-	rngOf,
-	playLearned,
-} from "./engine.ts";
-import { hash01 } from "../stepper.ts";
+import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
+import { rngOf } from "./rng.ts";
+import { hash01 } from "../hash01.ts";
 import { inchesOf } from "../possession/gait.ts";
 import { goAt, heldOdds } from "./holds.ts";
 import {
@@ -1312,7 +1307,7 @@ export const learnedFrames = (
 		!isWhole(N) && (got ? result.post && !posted && k < POST_TRIES : k < TRIES);
 		k++
 	) {
-		const g = playLearned(N, start, result, seed * 7 + k);
+		const g = N.play(N, start, result, seed * 7 + k);
 		if (
 			g.endHolder === shooter &&
 			g.shotMiss <= SPOT_OFF &&

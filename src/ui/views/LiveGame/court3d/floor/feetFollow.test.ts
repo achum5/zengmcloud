@@ -1,6 +1,7 @@
 import { assert, test } from "vitest";
 import { compileCourt } from "../director.ts";
-import { evalPlayer, fastAt } from "../evaluate.ts";
+import { evalPlayer } from "../evaluate.ts";
+import { fastAt } from "../pictureSpeed.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 
 // The floor's plays (3D Plays) reshape where men go after the director has

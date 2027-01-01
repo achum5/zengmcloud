@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
-import { evalPlayer, fastAt } from "./evaluate.ts";
+import { evalPlayer } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { rimX } from "./geometry.ts";
 import { stepBeat, type AnimName } from "./poses.ts";
 import { strideOf } from "./stepping.ts";

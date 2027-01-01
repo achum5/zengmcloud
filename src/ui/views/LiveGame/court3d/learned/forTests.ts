@@ -1,8 +1,7 @@
 // THE PLAYS' WEIGHTS AS THE GAME HAS THEM, FOR A TEST THAT STAGES ONE: of the
 // engine that is on, whichever it is (see load.ts). Run from the repo's root.
 
-import { type Engine, WHOLE_ON } from "./load.ts";
-import { parseNets } from "./nets.ts";
+import { type Engine, openPlays, WHOLE_ON } from "./load.ts";
 import { openWhole } from "./whole.ts";
 
 // (Not typed: no node types in the page's own code.)
@@ -17,5 +16,5 @@ export const netsForTests = async (): Promise<Engine> => {
 		b.byteOffset,
 		b.byteOffset + b.byteLength,
 	) as ArrayBuffer;
-	return WHOLE_ON ? openWhole(file) : parseNets(file);
+	return WHOLE_ON ? openWhole(file) : openPlays(file);
 };

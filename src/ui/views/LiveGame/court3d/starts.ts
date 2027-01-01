@@ -1,22 +1,12 @@
 import { keepingAll } from "./beatGrid.ts";
 import { withEndsOf } from "./geometry.ts";
-import type { KeptSteps, Track } from "./director.ts";
-import {
-	forgetTurns,
-	keptStepsOf,
-	stageStarts,
-	stageStartsBy,
-} from "./evaluate.ts";
+import type { Track } from "./director.ts";
+import { forgetTurns, stageStarts, stageStartsBy } from "./evaluate.ts";
 import type { Staged } from "./parts.ts";
 import { sameEverywhere } from "./sameMath.ts";
 import { copyOf } from "./takeBack.ts";
-import {
-	legsIn,
-	legsOn,
-	movesOf,
-	packStrides,
-	type StrideCols,
-} from "./runs.ts";
+import { movesOf, packStrides, type StrideCols } from "./runs.ts";
+import type { Starts } from "./startsKept.ts";
 
 // EACH MAN'S STRIDES AND THE BALL'S PRINT AS EACH RUN AND PIECE BEGINS - AND
 // A POSSESSION-SIM MAN'S EVERY STEP (see evaluate.ts's stageStarts): worked
@@ -31,13 +21,7 @@ import {
 //
 // Sent as numbers: each man's strides, a run at a time (see runs.ts's
 // packStrides - a run begun afresh has none); his steps, as kept (see KeptSteps); and
-// each piece of the ball's print.
-export type Starts = {
-	pids: number[];
-	legs: StrideCols[];
-	steps: (Float64Array | undefined)[];
-	faces: Float64Array;
-};
+// each piece of the ball's print (see startsKept.ts).
 
 // In the worker, the part just staged and sent.
 export const startsOf = (tl: Staged): Starts => {
@@ -110,68 +94,4 @@ const told = (tl: Staged): Starts => {
 		faces[j] = seg.faces ?? Number.NaN;
 	});
 	return { pids, legs, steps, faces };
-};
-
-// As they go to the page: handed over, not copied (see stager.ts's
-// forPage) - the worker is done with them.
-export const startsForPage = (
-	s: Starts,
-): { value: Starts; transfer: ArrayBuffer[] } => {
-	const buffers = new Set<ArrayBuffer>();
-	for (const a of [
-		...s.legs.flatMap((l) => [l.nums, l.up]),
-		...s.steps,
-		s.faces,
-	]) {
-		if (a) {
-			buffers.add(a.buffer as ArrayBuffer);
-		}
-	}
-	return { value: s, transfer: [...buffers] };
-};
-
-// A part as it comes in, before it goes on the end of the game so far: room
-// for its men's steps, once they are in - the game so far's own, too (see
-// parts.ts's mergeCourt).
-export const roomForStarts = (tl: Staged): KeptSteps =>
-	(tl.keptSteps ??= [new Map()])[0]!;
-
-// On the page, onto the part they were worked out for, as the worker sent it
-// (the same runs and pieces, in the same order) - and so onto the game so
-// far, which has the part's own.
-export const withStarts = (tl: Staged, s: Starts): void => {
-	const room = roomForStarts(tl);
-	s.pids.forEach((pid, i) => {
-		const steps = s.steps[i];
-		if (steps) {
-			room.set(pid, keptStepsOf(steps));
-		}
-		const tr = tl.tracks.get(pid);
-		const a = s.legs[i]!;
-		// (His runs packed, as the part came: see runs.ts.)
-		const cols =
-			tr?.runs?.pieces.length === 1 ? tr.runs.pieces[0]!.cols : undefined;
-		if (cols) {
-			if (cols.n === a.n) {
-				legsIn(cols, a);
-			}
-			return;
-		}
-		const moves = tr?.moves;
-		if (!moves || moves.length !== a.n) {
-			return;
-		}
-		// (Kept as they came, each run reading its own: see Move's legs.)
-		moves.forEach((mv, k) => {
-			legsOn(mv, a, k);
-		});
-	});
-	if (s.faces.length === tl.ball.length) {
-		tl.ball.forEach((seg, j) => {
-			const f = s.faces[j]!;
-			if (!Number.isNaN(f)) {
-				seg.faces = f;
-			}
-		});
-	}
 };

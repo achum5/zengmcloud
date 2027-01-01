@@ -1,4 +1,4 @@
-import { type Prog } from "../gpu/gl.ts";
+import type { Prog } from "../gpu/gl.ts";
 
 // WHAT THE THINGS IN A ROOM ARE MADE OF (see room.ts, which draws them): not
 // their colors alone but how they take the light - how rough, metal or not,

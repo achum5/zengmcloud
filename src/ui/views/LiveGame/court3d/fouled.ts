@@ -19,7 +19,8 @@ import {
 	layRuns,
 	type Level,
 } from "./poster.ts";
-import { hash01, STEP_MS } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
+import { STEP_MS } from "./stepper.ts";
 
 // FOULED GOING UP. A man fouled on his shot is really hit: the two of them
 // meet in the air, body to body, where they are and going as they are - and

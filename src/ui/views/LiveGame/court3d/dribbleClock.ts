@@ -1,4 +1,5 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
+import { lastT0 } from "./lastOf.ts";
 import { DOWN, inHandOf, topOf, type InHand } from "./bounce.ts";
 import { MOVE_BALL, type DribbleMove, type Hand } from "./poses.ts";
 
@@ -13,21 +14,6 @@ type Timeline = Pick<CourtTimeline, "tracks" | "ball" | "end">;
 export const DRIBBLE_RATE = 2.1;
 // A crossover's bounces, quicker: low and hand to hand.
 export const CROSS_RATE = 3.2;
-export const lastT0 = (list: readonly { t0: number }[], t: number): number => {
-	let lo = 0;
-	let hi = list.length - 1;
-	let ans = -1;
-	while (lo <= hi) {
-		const mid = (lo + hi) >> 1;
-		if (list[mid]!.t0 <= t) {
-			ans = mid;
-			lo = mid + 1;
-		} else {
-			hi = mid - 1;
-		}
-	}
-	return ans;
-};
 type Bounce = {
 	hand: Hand;
 	lift: number;

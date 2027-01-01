@@ -16,7 +16,7 @@
 
 import type { ShotPlay } from "./physics.ts";
 import { between } from "./learned/offRoom.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 const GRAVITY = 32.2;
 // Down through here (ft), about where the first hand gets to one.

@@ -1,3 +1,4 @@
+import { apart } from "./apart.ts";
 import {
 	canvasHere,
 	type PicCanvas,
@@ -35,13 +36,8 @@ import {
 	poseOf,
 	type PlayerState,
 } from "./evaluate.ts";
-import {
-	bowOf,
-	CAMERA_BODY,
-	CAMERA_LENS,
-	type Look,
-	underJaw,
-} from "./figure.ts";
+import { bowOf, underJaw } from "./figure.ts";
+import { CAMERA_BODY, CAMERA_LENS, type Look } from "./dress.ts";
 import { SOCK_TOP } from "./gearEra.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import {
@@ -5005,286 +5001,289 @@ export const shade = (
 				continue;
 			}
 			const xTo = Math.min(xEnd - 1, Math.floor(runR - 0.5));
-			for (let x = Math.max(xStart, Math.ceil(runL - 0.5)); x <= xTo; x++) {
-				const pxx = x + 0.5;
-				let m = 0;
-				let best = -1;
-				let bestZ = Infinity;
-				let least = -1;
-				let leastS = Infinity;
-				for (let k = 0; k < nb; k++) {
-					if (pxx < runLo[k]! || pxx > runHi[k]!) {
-						continue;
-					}
-					const i = runMass[k]!;
-					const c = masses[i]!;
-					const raw =
-						c.l2 > 1e-6 ? ((pxx - c.ax) * c.dx + runDot[k]!) / c.l2 : 0;
-					const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
-					const ex = pxx - (c.ax + c.dx * t);
-					const ey = py - (c.ay + c.dy * t);
-					let dist = Math.sqrt(ex * ex + ey * ey);
-					const fi = t * RS;
-					const i0 = fi | 0;
-					const r =
-						i0 >= RS
-							? c.rad[RS]!
-							: c.rad[i0]! + (c.rad[i0 + 1]! - c.rad[i0]!) * (fi - i0);
-					let s = dist - r;
-					if (c.flat && raw > 1) {
-						s = Math.max(s, (raw - 1) * c.len);
-						dist = Math.min(dist, r);
-					}
-					if (s > margin) {
-						continue;
-					}
-					const qn = dist < r ? dist / r : 1;
-					const nz = Math.sqrt(1 - qn * qn);
-					const z = c.za + (c.zb - c.za) * t - (nz * r * zs) / c.k;
-					const inv = dist > 1e-6 ? qn / dist : 0;
-					hs[m] = s;
-					hz[m] = z;
-					hx[m] = ex * inv;
-					hy[m] = ey * inv;
-					hn[m] = nz;
-					ht[m] = t;
-					hr[m] = r;
-					hi[m] = i;
-					if (s <= 0 && z < bestZ) {
-						bestZ = z;
-						best = m;
-					}
-					if (s < leastS) {
-						leastS = s;
-						least = m;
-					}
-					m++;
-				}
-				if (m === 0 || leastS > 0.5 + margin) {
-					continue;
-				}
-				const f = best >= 0 ? best : least;
-				const fc = masses[hi[f]!]!;
-				let S = hs[f]!;
-				let nx = hx[f]!;
-				let ny = hy[f]!;
-				let nzs = hn[f]!;
-				let behind = false;
-				let shadow = 0;
-				let groove = 0;
-				for (let j = 0; j < m; j++) {
-					if (j === f) {
-						continue;
-					}
-					const c = masses[hi[j]!]!;
-					const dz = hz[j]! - hz[f]!;
-					let K = 0;
-					if (c.group === fc.group) {
-						K = Math.min(hr[j]!, hr[f]!) * melt;
-					} else {
-						const ji = joinOf[fc.group * groups + c.group]!;
-						if (ji >= 0) {
-							const jn = b.joins[ji]!;
-							const dj = len2(pxx - jn.x, py - jn.y);
-							K = jn.reach * 0.45 * Math.max(0, 1 - dj / jn.reach);
+			apart(() => {
+				for (let x = Math.max(xStart, Math.ceil(runL - 0.5)); x <= xTo; x++) {
+					const pxx = x + 0.5;
+					let m = 0;
+					let best = -1;
+					let bestZ = Infinity;
+					let least = -1;
+					let leastS = Infinity;
+					for (let k = 0; k < nb; k++) {
+						if (pxx < runLo[k]! || pxx > runHi[k]!) {
+							continue;
 						}
+						const i = runMass[k]!;
+						const c = masses[i]!;
+						const raw =
+							c.l2 > 1e-6 ? ((pxx - c.ax) * c.dx + runDot[k]!) / c.l2 : 0;
+						const t = raw < 0 ? 0 : raw > 1 ? 1 : raw;
+						const ex = pxx - (c.ax + c.dx * t);
+						const ey = py - (c.ay + c.dy * t);
+						let dist = Math.sqrt(ex * ex + ey * ey);
+						const fi = t * RS;
+						const i0 = fi | 0;
+						const r =
+							i0 >= RS
+								? c.rad[RS]!
+								: c.rad[i0]! + (c.rad[i0 + 1]! - c.rad[i0]!) * (fi - i0);
+						let s = dist - r;
+						if (c.flat && raw > 1) {
+							s = Math.max(s, (raw - 1) * c.len);
+							dist = Math.min(dist, r);
+						}
+						if (s > margin) {
+							continue;
+						}
+						const qn = dist < r ? dist / r : 1;
+						const nz = Math.sqrt(1 - qn * qn);
+						const z = c.za + (c.zb - c.za) * t - (nz * r * zs) / c.k;
+						const inv = dist > 1e-6 ? qn / dist : 0;
+						hs[m] = s;
+						hz[m] = z;
+						hx[m] = ex * inv;
+						hy[m] = ey * inv;
+						hn[m] = nz;
+						ht[m] = t;
+						hr[m] = r;
+						hi[m] = i;
+						if (s <= 0 && z < bestZ) {
+							bestZ = z;
+							best = m;
+						}
+						if (s < leastS) {
+							leastS = s;
+							least = m;
+						}
+						m++;
 					}
-					if (K > 0 && dz < ZT && dz > -ZT) {
-						K *= 1 - Math.abs(dz) / ZT;
-						const before = S;
-						S = smin(S, hs[j]!, K);
-						const wgt = 1 - Math.abs(hs[j]! - before) / K;
-						if (wgt > 0) {
-							nx += hx[j]! * wgt;
-							ny += hy[j]! * wgt;
-							nzs += hn[j]! * wgt;
-							// (The crease where the two meet at an angle.)
-							const bend =
-								1 - (hx[j]! * hx[f]! + hy[j]! * hy[f]! + hn[j]! * hn[f]!);
-							const gr = wgt * Math.min(1, bend * RICH.bend);
-							if (gr > groove) {
-								groove = gr;
+					if (m === 0 || leastS > 0.5 + margin) {
+						continue;
+					}
+					const f = best >= 0 ? best : least;
+					const fc = masses[hi[f]!]!;
+					let S = hs[f]!;
+					let nx = hx[f]!;
+					let ny = hy[f]!;
+					let nzs = hn[f]!;
+					let behind = false;
+					let shadow = 0;
+					let groove = 0;
+					for (let j = 0; j < m; j++) {
+						if (j === f) {
+							continue;
+						}
+						const c = masses[hi[j]!]!;
+						const dz = hz[j]! - hz[f]!;
+						let K = 0;
+						if (c.group === fc.group) {
+							K = Math.min(hr[j]!, hr[f]!) * melt;
+						} else {
+							const ji = joinOf[fc.group * groups + c.group]!;
+							if (ji >= 0) {
+								const jn = b.joins[ji]!;
+								const dj = len2(pxx - jn.x, py - jn.y);
+								K = jn.reach * 0.45 * Math.max(0, 1 - dj / jn.reach);
 							}
 						}
-					} else if (hs[j]! < 0 && dz > 0.05) {
-						behind = true;
-					} else if (dz < -0.05 && hs[j]! > 0) {
-						// Something just in front, beside: a little of its
-						// shadow.
-						const sw = lineW * 3.5;
-						if (hs[j]! < sw) {
-							shadow = Math.max(shadow, 1 - hs[j]! / sw);
+						if (K > 0 && dz < ZT && dz > -ZT) {
+							K *= 1 - Math.abs(dz) / ZT;
+							const before = S;
+							S = smin(S, hs[j]!, K);
+							const wgt = 1 - Math.abs(hs[j]! - before) / K;
+							if (wgt > 0) {
+								nx += hx[j]! * wgt;
+								ny += hy[j]! * wgt;
+								nzs += hn[j]! * wgt;
+								// (The crease where the two meet at an angle.)
+								const bend =
+									1 - (hx[j]! * hx[f]! + hy[j]! * hy[f]! + hn[j]! * hn[f]!);
+								const gr = wgt * Math.min(1, bend * RICH.bend);
+								if (gr > groove) {
+									groove = gr;
+								}
+							}
+						} else if (hs[j]! < 0 && dz > 0.05) {
+							behind = true;
+						} else if (dz < -0.05 && hs[j]! > 0) {
+							// Something just in front, beside: a little of its
+							// shadow.
+							const sw = lineW * 3.5;
+							if (hs[j]! < sw) {
+								shadow = Math.max(shadow, 1 - hs[j]! / sw);
+							}
 						}
 					}
-				}
-				const cover = 0.5 - S;
-				if (cover <= 0) {
-					continue;
-				}
-				if (under && under[y * w + x]! <= hz[f]!) {
-					continue;
-				}
-				const nl = len3(nx, ny, nzs) || 1;
-				let sx = nx / nl;
-				let sy = ny / nl;
-				let sz = nzs / nl;
-				// The point on him this pixel shows (feet, his frame).
-				const t = ht[f]!;
-				const rf = hr[f]! / fc.k;
-				const ox3 = hx[f]! * rf;
-				const oy3 = hy[f]! * rf;
-				const oz3 = hn[f]! * rf;
-				const Pf =
-					fc.A.f +
-					(fc.B.f - fc.A.f) * t +
-					ox3 * rt.f +
-					oy3 * dn.f +
-					oz3 * tw3.f;
-				const Ps =
-					fc.A.s +
-					(fc.B.s - fc.A.s) * t +
-					ox3 * rt.s +
-					oy3 * dn.s +
-					oz3 * tw3.s;
-				const Pu =
-					fc.A.u +
-					(fc.B.u - fc.A.u) * t +
-					ox3 * rt.u +
-					oy3 * dn.u +
-					oz3 * (tw3.u + kap);
-				ink.cloth = false;
-				ink.gloss = 0;
-				ink.tone = 0;
-				paint(fc, t, hx[f]!, hy[f]!, hn[f]!, hr[f]!, Pf, Ps, Pu);
-				const cloth = ink.cloth;
-				const gloss = ink.gloss;
-				const cr = ink.r;
-				const cg = ink.g;
-				const cb = ink.b;
-				// Cloth hangs smoother over him than skin does.
-				if (cloth) {
-					sz += 0.35;
-					const mm = len3(sx, sy, sz);
-					sx /= mm;
-					sy /= mm;
-					sz /= mm;
-				}
-				const lam = sx * LIGHT[0] + sy * LIGHT[1] + sz * LIGHT[2];
-				// Two tones, the step between them soft.
-				const e = Math.min(1, Math.max(0, (lam - 0.34) / 0.16));
-				const lit = e * e * (3 - 2 * e);
-				const dark = 1 - 0.22 * shadow;
-				// Turned well away from the lights, darker still; the edge of
-				// him the lights behind catch; his skin shining.
-				let deep = 0;
-				let lift = 0;
-				if (rich) {
-					const e2 = Math.min(
-						1,
-						Math.max(0, (lam - RICH.deepFrom) / RICH.deepOver),
-					);
-					deep = 1 - e2 * e2 * (3 - 2 * e2);
-					const e3 = Math.min(
-						1,
-						Math.max(
-							0,
-							(sx * BACK_LIGHT[0] +
-								sy * BACK_LIGHT[1] +
-								sz * BACK_LIGHT[2] -
-								RICH.backFrom) /
-								RICH.backOver,
-						),
-					);
-					lift = e3 * e3 * (3 - 2 * e3) * (1 - lit) * RICH.back[cloth ? 0 : 1];
-					if (!cloth) {
-						const e4 = Math.min(
+					const cover = 0.5 - S;
+					if (cover <= 0) {
+						continue;
+					}
+					if (under && under[y * w + x]! <= hz[f]!) {
+						continue;
+					}
+					const nl = len3(nx, ny, nzs) || 1;
+					let sx = nx / nl;
+					let sy = ny / nl;
+					let sz = nzs / nl;
+					// The point on him this pixel shows (feet, his frame).
+					const t = ht[f]!;
+					const rf = hr[f]! / fc.k;
+					const ox3 = hx[f]! * rf;
+					const oy3 = hy[f]! * rf;
+					const oz3 = hn[f]! * rf;
+					const Pf =
+						fc.A.f +
+						(fc.B.f - fc.A.f) * t +
+						ox3 * rt.f +
+						oy3 * dn.f +
+						oz3 * tw3.f;
+					const Ps =
+						fc.A.s +
+						(fc.B.s - fc.A.s) * t +
+						ox3 * rt.s +
+						oy3 * dn.s +
+						oz3 * tw3.s;
+					const Pu =
+						fc.A.u +
+						(fc.B.u - fc.A.u) * t +
+						ox3 * rt.u +
+						oy3 * dn.u +
+						oz3 * (tw3.u + kap);
+					ink.cloth = false;
+					ink.gloss = 0;
+					ink.tone = 0;
+					paint(fc, t, hx[f]!, hy[f]!, hn[f]!, hr[f]!, Pf, Ps, Pu);
+					const cloth = ink.cloth;
+					const gloss = ink.gloss;
+					const cr = ink.r;
+					const cg = ink.g;
+					const cb = ink.b;
+					// Cloth hangs smoother over him than skin does.
+					if (cloth) {
+						sz += 0.35;
+						const mm = len3(sx, sy, sz);
+						sx /= mm;
+						sy /= mm;
+						sz /= mm;
+					}
+					const lam = sx * LIGHT[0] + sy * LIGHT[1] + sz * LIGHT[2];
+					// Two tones, the step between them soft.
+					const e = Math.min(1, Math.max(0, (lam - 0.34) / 0.16));
+					const lit = e * e * (3 - 2 * e);
+					const dark = 1 - 0.22 * shadow;
+					// Turned well away from the lights, darker still; the edge of
+					// him the lights behind catch; his skin shining.
+					let deep = 0;
+					let lift = 0;
+					if (rich) {
+						const e2 = Math.min(
+							1,
+							Math.max(0, (lam - RICH.deepFrom) / RICH.deepOver),
+						);
+						deep = 1 - e2 * e2 * (3 - 2 * e2);
+						const e3 = Math.min(
 							1,
 							Math.max(
 								0,
-								(sx * SHINE_AT[0] +
-									sy * SHINE_AT[1] +
-									sz * SHINE_AT[2] -
-									RICH.shineFrom) /
-									RICH.shineOver,
+								(sx * BACK_LIGHT[0] +
+									sy * BACK_LIGHT[1] +
+									sz * BACK_LIGHT[2] -
+									RICH.backFrom) /
+									RICH.backOver,
 							),
 						);
-						lift += e4 * e4 * (3 - 2 * e4) * RICH.shine;
+						lift =
+							e3 * e3 * (3 - 2 * e3) * (1 - lit) * RICH.back[cloth ? 0 : 1];
+						if (!cloth) {
+							const e4 = Math.min(
+								1,
+								Math.max(
+									0,
+									(sx * SHINE_AT[0] +
+										sy * SHINE_AT[1] +
+										sz * SHINE_AT[2] -
+										RICH.shineFrom) /
+										RICH.shineOver,
+								),
+							);
+							lift += e4 * e4 * (3 - 2 * e4) * RICH.shine;
+						}
+					}
+					let r: number;
+					let g: number;
+					let bb: number;
+					if (cloth || gloss > 0) {
+						const k = (0.79 + 0.21 * lit - RICH.deep[0] * deep) * dark;
+						r = cr * k;
+						g = cg * k;
+						bb = cb * k;
+					} else {
+						// Skin in shadow warms.
+						const k = dark;
+						r = cr * (0.84 + 0.16 * lit - RICH.deep[1] * deep) * k;
+						g = cg * (0.74 + 0.26 * lit - RICH.deep[2] * deep) * k;
+						bb = cb * (0.72 + 0.28 * lit - RICH.deep[3] * deep) * k;
+					}
+					if (rich) {
+						// The fold or the patch of skin there, and the crease between
+						// two of his masses.
+						const tone =
+							1 + (ink.tone ?? 0) - groove * RICH.groove[cloth ? 0 : 1];
+						r *= tone;
+						g *= tone;
+						bb *= tone;
+					}
+					if (lift > 0) {
+						r += (255 - r) * lift;
+						g += (255 - g) * lift;
+						bb += (255 - bb) * lift;
+					}
+					if (gloss > 0 && lam > 0.86) {
+						// A shine (a helmet's): a hard white glint where it faces the
+						// lights.
+						const s = Math.min(1, (lam - 0.86) / 0.06) * 0.55 * gloss;
+						r += (255 - r) * s;
+						g += (255 - g) * s;
+						bb += (255 - bb) * s;
+					}
+					// A fine line where he passes in front of himself - and
+					// all round his hands, so they read.
+					if ((behind || outlined(fc.kind)) && S > -lineW) {
+						const e = Math.min(1, (S + lineW) / lineW);
+						r += (cr * 0.38 - r) * e;
+						g += (cg * 0.38 - g) * e;
+						bb += (cb * 0.38 - bb) * e;
+					}
+					const o = (y * w + x) * 4;
+					if (x < bx0) {
+						bx0 = x;
+					}
+					if (x > bx1) {
+						bx1 = x;
+					}
+					if (y < by0) {
+						by0 = y;
+					}
+					if (y > by1) {
+						by1 = y;
+					}
+					if (under && d[o + 3]! > 0 && cover < 1) {
+						// (Over him: blended into him at its soft edge.)
+						d[o] = d[o]! + (r - d[o]!) * cover;
+						d[o + 1] = d[o + 1]! + (g - d[o + 1]!) * cover;
+						d[o + 2] = d[o + 2]! + (bb - d[o + 2]!) * cover;
+						d[o + 3] = Math.max(d[o + 3]!, 255 * cover);
+					} else {
+						d[o] = r;
+						d[o + 1] = g;
+						d[o + 2] = bb;
+						d[o + 3] = cover >= 1 ? 255 : 255 * cover;
+					}
+					if (owner) {
+						owner[y * w + x] = fc.group;
 					}
 				}
-				let r: number;
-				let g: number;
-				let bb: number;
-				if (cloth || gloss > 0) {
-					const k = (0.79 + 0.21 * lit - RICH.deep[0] * deep) * dark;
-					r = cr * k;
-					g = cg * k;
-					bb = cb * k;
-				} else {
-					// Skin in shadow warms.
-					const k = dark;
-					r = cr * (0.84 + 0.16 * lit - RICH.deep[1] * deep) * k;
-					g = cg * (0.74 + 0.26 * lit - RICH.deep[2] * deep) * k;
-					bb = cb * (0.72 + 0.28 * lit - RICH.deep[3] * deep) * k;
-				}
-				if (rich) {
-					// The fold or the patch of skin there, and the crease between
-					// two of his masses.
-					const tone =
-						1 + (ink.tone ?? 0) - groove * RICH.groove[cloth ? 0 : 1];
-					r *= tone;
-					g *= tone;
-					bb *= tone;
-				}
-				if (lift > 0) {
-					r += (255 - r) * lift;
-					g += (255 - g) * lift;
-					bb += (255 - bb) * lift;
-				}
-				if (gloss > 0 && lam > 0.86) {
-					// A shine (a helmet's): a hard white glint where it faces the
-					// lights.
-					const s = Math.min(1, (lam - 0.86) / 0.06) * 0.55 * gloss;
-					r += (255 - r) * s;
-					g += (255 - g) * s;
-					bb += (255 - bb) * s;
-				}
-				// A fine line where he passes in front of himself - and
-				// all round his hands, so they read.
-				if ((behind || outlined(fc.kind)) && S > -lineW) {
-					const e = Math.min(1, (S + lineW) / lineW);
-					r += (cr * 0.38 - r) * e;
-					g += (cg * 0.38 - g) * e;
-					bb += (cb * 0.38 - bb) * e;
-				}
-				const o = (y * w + x) * 4;
-				if (x < bx0) {
-					bx0 = x;
-				}
-				if (x > bx1) {
-					bx1 = x;
-				}
-				if (y < by0) {
-					by0 = y;
-				}
-				if (y > by1) {
-					by1 = y;
-				}
-				if (under && d[o + 3]! > 0 && cover < 1) {
-					// (Over him: blended into him at its soft edge.)
-					d[o] = d[o]! + (r - d[o]!) * cover;
-					d[o + 1] = d[o + 1]! + (g - d[o + 1]!) * cover;
-					d[o + 2] = d[o + 2]! + (bb - d[o + 2]!) * cover;
-					d[o + 3] = Math.max(d[o + 3]!, 255 * cover);
-				} else {
-					d[o] = r;
-					d[o + 1] = g;
-					d[o + 2] = bb;
-					d[o + 3] = cover >= 1 ? 255 : 255 * cover;
-				}
-				if (owner) {
-					owner[y * w + x] = fc.group;
-				}
-			}
+			});
 		}
 	}
 
@@ -5973,68 +5972,70 @@ export const sculpt = (
 				break;
 			}
 			case SHORTS: {
-				ink.cloth = true;
-				// The stripe down the outside of the leg: where the
-				// surface faces out from his side.
-				const lf = fc.B.f - fc.A.f;
-				const ls = fc.B.s - fc.A.s;
-				const lu = fc.B.u - fc.A.u;
-				const ll = len3(lf, ls, lu) || 1;
-				let of = Pf - fc.A.f - lf * t;
-				let os = Ps - fc.A.s - ls * t;
-				let ou = Pu - fc.A.u - lu * t;
-				const along = (of * lf + os * ls + ou * lu) / (ll * ll);
-				of -= lf * along;
-				os -= ls * along;
-				ou -= lu * along;
-				const ol = len3(of, os, ou) || 1;
-				// (Hanging in folds down his leg, deeper toward the hem - his
-				// trousers' the same all the way down, over his knee too.)
-				ink.tone =
-					CLOTH.shorts *
-					Math.sin(
-						Math.atan2(os, of) * CLOTH.legs[0] +
-							(trousers ? 0 : t * CLOTH.legs[1]) +
-							side * CLOTH.legs[2],
-					) *
-					(trousers ? 0.45 : 0.35 + 0.65 * t);
-				let c =
-					!look.outfit && (os * (side === 0 ? -1 : 1)) / ol > 0.95
-						? pal.stripe
-						: pal.shorts;
-				if (wraps) {
-					// Where this would be on him standing straight: how
-					// far across him (square to his thigh) and ahead.
-					const ax = lf / ll;
-					const ay = ls / ll;
-					const az = lu / ll;
-					let xf = -ax * ay;
-					let xs = 1 - ay * ay;
-					let xu = -az * ay;
-					const xl = len3(xf, xs, xu) || 1;
-					xf /= xl;
-					xs /= xl;
-					xu /= xl;
-					const across = of * xf + os * xs + ou * xu;
-					const ahead =
-						of * (ay * xu - az * xs) +
-						os * (az * xf - ax * xu) +
-						ou * (ax * xs - ay * xf);
-					const out = side === 0 ? -1 : 1;
-					c = artOver(
-						wraps.shorts,
-						-(0.16 + (shortsHem - 0.16) * (t + along)) * body.thigh,
-						out * body.hipW + across,
-						ahead,
-						// The inside of his leg faces the other one, not
-						// out to his side.
-						across * out < 0,
-						pal.shorts,
-					);
-				}
-				ink.r = c[0];
-				ink.g = c[1];
-				ink.b = c[2];
+				apart(() => {
+					ink.cloth = true;
+					// The stripe down the outside of the leg: where the
+					// surface faces out from his side.
+					const lf = fc.B.f - fc.A.f;
+					const ls = fc.B.s - fc.A.s;
+					const lu = fc.B.u - fc.A.u;
+					const ll = len3(lf, ls, lu) || 1;
+					let of = Pf - fc.A.f - lf * t;
+					let os = Ps - fc.A.s - ls * t;
+					let ou = Pu - fc.A.u - lu * t;
+					const along = (of * lf + os * ls + ou * lu) / (ll * ll);
+					of -= lf * along;
+					os -= ls * along;
+					ou -= lu * along;
+					const ol = len3(of, os, ou) || 1;
+					// (Hanging in folds down his leg, deeper toward the hem - his
+					// trousers' the same all the way down, over his knee too.)
+					ink.tone =
+						CLOTH.shorts *
+						Math.sin(
+							Math.atan2(os, of) * CLOTH.legs[0] +
+								(trousers ? 0 : t * CLOTH.legs[1]) +
+								side * CLOTH.legs[2],
+						) *
+						(trousers ? 0.45 : 0.35 + 0.65 * t);
+					let c =
+						!look.outfit && (os * (side === 0 ? -1 : 1)) / ol > 0.95
+							? pal.stripe
+							: pal.shorts;
+					if (wraps) {
+						// Where this would be on him standing straight: how
+						// far across him (square to his thigh) and ahead.
+						const ax = lf / ll;
+						const ay = ls / ll;
+						const az = lu / ll;
+						let xf = -ax * ay;
+						let xs = 1 - ay * ay;
+						let xu = -az * ay;
+						const xl = len3(xf, xs, xu) || 1;
+						xf /= xl;
+						xs /= xl;
+						xu /= xl;
+						const across = of * xf + os * xs + ou * xu;
+						const ahead =
+							of * (ay * xu - az * xs) +
+							os * (az * xf - ax * xu) +
+							ou * (ax * xs - ay * xf);
+						const out = side === 0 ? -1 : 1;
+						c = artOver(
+							wraps.shorts,
+							-(0.16 + (shortsHem - 0.16) * (t + along)) * body.thigh,
+							out * body.hipW + across,
+							ahead,
+							// The inside of his leg faces the other one, not
+							// out to his side.
+							across * out < 0,
+							pal.shorts,
+						);
+					}
+					ink.r = c[0];
+					ink.g = c[1];
+					ink.b = c[2];
+				});
 				break;
 			}
 			case UPPER:

@@ -1,5 +1,6 @@
+import { apart as onItsOwn } from "./apart.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
-import type { Look } from "./figure.ts";
+import type { Look } from "./dress.ts";
 import type { BODY_LODS } from "./bodyLods.data.ts";
 import {
 	type ClothFit,
@@ -3728,240 +3729,255 @@ export const skinned = (
 	const MADE = PA ? meshMadeOf(LOCAL) : undefined;
 	const TK = PA && trunk ? trunkOfLocal(LOCAL) : undefined;
 	const SHOE = shoePointsOf(m);
-	for (let i = 0; i < n; i++) {
-		// Him at rest, each piece stretched as it is posed - and the turns
-		// that carry him, blended.
-		let yx = 0;
-		let yy = 0;
-		let yz = 0;
-		let rw = 0;
-		let rx = 0;
-		let ry = 0;
-		let rz = 0;
-		let dw = 0;
-		let dx = 0;
-		let dy = 0;
-		let dz = 0;
-		let tf = 0;
-		let ts = 0;
-		let tu = 0;
-		let tw = 0;
-		// (Kept to his trunk this much - see underArm - and so where his
-		// trunk alone carries it wanted too.)
-		const kept = PIT[i]! * raised[PIT_SIDE[i]!]!;
-		const withT = trunk !== undefined || kept > 0;
-		const j0 = START[i]!;
-		const ref = BONE[j0]! * 8;
-		const j1 = START[i + 1]!;
-		for (let j = j0; j < j1; j++) {
-			const bi = BONE[j]!;
-			const pb = bi * 14;
-			const rb = bi * 12;
-			const w = WEIGHT[j]!;
-			const al = LOCAL[j * 3]! * PF[pb]!;
-			const fw = LOCAL[j * 3 + 1]! * PF[pb + 1]!;
-			const sd = LOCAL[j * 3 + 2]! * PF[pb + 1]!;
-			const px =
-				(RF[rb]! + RF[rb + 3]! * al + RF[rb + 6]! * fw + RF[rb + 9]! * sd) * H;
-			const py =
-				(RF[rb + 1]! +
-					RF[rb + 4]! * al +
-					RF[rb + 7]! * fw +
-					RF[rb + 10]! * sd) *
-				H;
-			const pz =
-				(RF[rb + 2]! +
-					RF[rb + 5]! * al +
-					RF[rb + 8]! * fw +
-					RF[rb + 11]! * sd) *
-				H;
-			yx += w * px;
-			yy += w * py;
-			yz += w * pz;
-			const o = bi * 8;
-			// (Each turn the short way round from the first's.)
-			const sg =
-				DQ[o]! * DQ[ref]! +
-					DQ[o + 1]! * DQ[ref + 1]! +
-					DQ[o + 2]! * DQ[ref + 2]! +
-					DQ[o + 3]! * DQ[ref + 3]! <
-				0
-					? -w
-					: w;
-			rw += sg * DQ[o]!;
-			rx += sg * DQ[o + 1]!;
-			ry += sg * DQ[o + 2]!;
-			rz += sg * DQ[o + 3]!;
-			dw += sg * DQ[o + 4]!;
-			dx += sg * DQ[o + 5]!;
-			dy += sg * DQ[o + 6]!;
-			dz += sg * DQ[o + 7]!;
-			if (withT) {
-				if (TRUNK[bi]) {
-					const la = al * H;
-					const lf = fw * H;
-					const ls = sd * H;
-					tf +=
-						w *
-						(PF[pb + 2]! +
-							PF[pb + 5]! * la +
-							PF[pb + 8]! * lf +
-							PF[pb + 11]! * ls);
-					ts +=
-						w *
-						(PF[pb + 3]! +
-							PF[pb + 6]! * la +
-							PF[pb + 9]! * lf +
-							PF[pb + 12]! * ls);
-					tu +=
-						w *
-						(PF[pb + 4]! +
-							PF[pb + 7]! * la +
-							PF[pb + 10]! * lf +
-							PF[pb + 13]! * ls);
-				} else {
-					// (Held by his arm, or his neck: where it is at rest, carried
-					// by his chest.)
-					const la = CR[j * 3]! * H * PF[C]!;
-					const lf = CR[j * 3 + 1]! * H * PF[C + 1]!;
-					const ls = CR[j * 3 + 2]! * H * PF[C + 1]!;
-					tf +=
-						w *
-						(PF[C + 2]! + PF[C + 5]! * la + PF[C + 8]! * lf + PF[C + 11]! * ls);
-					ts +=
-						w *
-						(PF[C + 3]! + PF[C + 6]! * la + PF[C + 9]! * lf + PF[C + 12]! * ls);
-					tu +=
-						w *
-						(PF[C + 4]! +
-							PF[C + 7]! * la +
-							PF[C + 10]! * lf +
-							PF[C + 13]! * ls);
-				}
-				tw += w;
-			}
-		}
-		const n = Math.sqrt(rw * rw + rx * rx + ry * ry + rz * rz) || 1;
-		rw /= n;
-		rx /= n;
-		ry /= n;
-		rz /= n;
-		dw /= n;
-		dx /= n;
-		dy /= n;
-		dz /= n;
-		// The point turned...
-		const cx = ry * yz - rz * yy + rw * yx;
-		const cy = rz * yx - rx * yz + rw * yy;
-		const cz = rx * yy - ry * yx + rw * yz;
-		const f = yx + 2 * (ry * cz - rz * cy);
-		const s = yy + 2 * (rz * cx - rx * cz);
-		const u = yz + 2 * (rx * cy - ry * cx);
-		// ... and moved.
-		let pf = f + 2 * (rw * dx - dw * rx + (ry * dz - rz * dy));
-		let ps = s + 2 * (rw * dy - dw * ry + (rz * dx - rx * dz));
-		let pu = u + 2 * (rw * dz - dw * rz + (rx * dy - ry * dx));
-		// (Under a raised arm, his ribs where his trunk has them.)
-		if (kept > 0) {
-			pf += (tf / tw - pf) * kept;
-			ps += (ts / tw - ps) * kept;
-			pu += (tu / tw - pu) * kept;
-		}
-		// (His shorts' legs lying on his thighs as he sits: see DRAPE.)
-		if (
-			i >= NB &&
-			FACE[i * 4 + 1] === 0 &&
-			FACE[i * 4] === GARB.shorts * 8 &&
-			FACE[i * 4 + 3]! > 0
-		) {
-			const clear = FACE[i * 4 + 3]! / 1e5;
+	onItsOwn(() => {
+		for (let i = 0; i < n; i++) {
+			// Him at rest, each piece stretched as it is posed - and the turns
+			// that carry him, blended.
+			let yx = 0;
+			let yy = 0;
+			let yz = 0;
+			let rw = 0;
+			let rx = 0;
+			let ry = 0;
+			let rz = 0;
+			let dw = 0;
+			let dx = 0;
+			let dy = 0;
+			let dz = 0;
+			let tf = 0;
+			let ts = 0;
+			let tu = 0;
+			let tw = 0;
+			// (Kept to his trunk this much - see underArm - and so where his
+			// trunk alone carries it wanted too.)
+			const kept = PIT[i]! * raised[PIT_SIDE[i]!]!;
+			const withT = trunk !== undefined || kept > 0;
+			const j0 = START[i]!;
+			const ref = BONE[j0]! * 8;
+			const j1 = START[i + 1]!;
 			for (let j = j0; j < j1; j++) {
 				const bi = BONE[j]!;
-				if (bi === DRAPE_BONES[0] || bi === DRAPE_BONES[1]) {
-					DRAPED[0] = pf;
-					DRAPED[1] = ps;
-					DRAPED[2] = pu;
-					drapeIn(PF, bi, WEIGHT[j]!, clear, H, pf, ps, pu);
-					pf = DRAPED[0]!;
-					ps = DRAPED[1]!;
-					pu = DRAPED[2]!;
+				const pb = bi * 14;
+				const rb = bi * 12;
+				const w = WEIGHT[j]!;
+				const al = LOCAL[j * 3]! * PF[pb]!;
+				const fw = LOCAL[j * 3 + 1]! * PF[pb + 1]!;
+				const sd = LOCAL[j * 3 + 2]! * PF[pb + 1]!;
+				const px =
+					(RF[rb]! + RF[rb + 3]! * al + RF[rb + 6]! * fw + RF[rb + 9]! * sd) *
+					H;
+				const py =
+					(RF[rb + 1]! +
+						RF[rb + 4]! * al +
+						RF[rb + 7]! * fw +
+						RF[rb + 10]! * sd) *
+					H;
+				const pz =
+					(RF[rb + 2]! +
+						RF[rb + 5]! * al +
+						RF[rb + 8]! * fw +
+						RF[rb + 11]! * sd) *
+					H;
+				yx += w * px;
+				yy += w * py;
+				yz += w * pz;
+				const o = bi * 8;
+				// (Each turn the short way round from the first's.)
+				const sg =
+					DQ[o]! * DQ[ref]! +
+						DQ[o + 1]! * DQ[ref + 1]! +
+						DQ[o + 2]! * DQ[ref + 2]! +
+						DQ[o + 3]! * DQ[ref + 3]! <
+					0
+						? -w
+						: w;
+				rw += sg * DQ[o]!;
+				rx += sg * DQ[o + 1]!;
+				ry += sg * DQ[o + 2]!;
+				rz += sg * DQ[o + 3]!;
+				dw += sg * DQ[o + 4]!;
+				dx += sg * DQ[o + 5]!;
+				dy += sg * DQ[o + 6]!;
+				dz += sg * DQ[o + 7]!;
+				if (withT) {
+					if (TRUNK[bi]) {
+						const la = al * H;
+						const lf = fw * H;
+						const ls = sd * H;
+						tf +=
+							w *
+							(PF[pb + 2]! +
+								PF[pb + 5]! * la +
+								PF[pb + 8]! * lf +
+								PF[pb + 11]! * ls);
+						ts +=
+							w *
+							(PF[pb + 3]! +
+								PF[pb + 6]! * la +
+								PF[pb + 9]! * lf +
+								PF[pb + 12]! * ls);
+						tu +=
+							w *
+							(PF[pb + 4]! +
+								PF[pb + 7]! * la +
+								PF[pb + 10]! * lf +
+								PF[pb + 13]! * ls);
+					} else {
+						// (Held by his arm, or his neck: where it is at rest, carried
+						// by his chest.)
+						const la = CR[j * 3]! * H * PF[C]!;
+						const lf = CR[j * 3 + 1]! * H * PF[C + 1]!;
+						const ls = CR[j * 3 + 2]! * H * PF[C + 1]!;
+						tf +=
+							w *
+							(PF[C + 2]! +
+								PF[C + 5]! * la +
+								PF[C + 8]! * lf +
+								PF[C + 11]! * ls);
+						ts +=
+							w *
+							(PF[C + 3]! +
+								PF[C + 6]! * la +
+								PF[C + 9]! * lf +
+								PF[C + 12]! * ls);
+						tu +=
+							w *
+							(PF[C + 4]! +
+								PF[C + 7]! * la +
+								PF[C + 10]! * lf +
+								PF[C + 13]! * ls);
+					}
+					tw += w;
 				}
 			}
+			const n = Math.sqrt(rw * rw + rx * rx + ry * ry + rz * rz) || 1;
+			rw /= n;
+			rx /= n;
+			ry /= n;
+			rz /= n;
+			dw /= n;
+			dx /= n;
+			dy /= n;
+			dz /= n;
+			// The point turned...
+			const cx = ry * yz - rz * yy + rw * yx;
+			const cy = rz * yx - rx * yz + rw * yy;
+			const cz = rx * yy - ry * yx + rw * yz;
+			const f = yx + 2 * (ry * cz - rz * cy);
+			const s = yy + 2 * (rz * cx - rx * cz);
+			const u = yz + 2 * (rx * cy - ry * cx);
+			// ... and moved.
+			let pf = f + 2 * (rw * dx - dw * rx + (ry * dz - rz * dy));
+			let ps = s + 2 * (rw * dy - dw * ry + (rz * dx - rx * dz));
+			let pu = u + 2 * (rw * dz - dw * rz + (rx * dy - ry * dx));
+			// (Under a raised arm, his ribs where his trunk has them.)
+			if (kept > 0) {
+				pf += (tf / tw - pf) * kept;
+				ps += (ts / tw - ps) * kept;
+				pu += (tu / tw - pu) * kept;
+			}
+			// (His shorts' legs lying on his thighs as he sits: see DRAPE.)
+			if (
+				i >= NB &&
+				FACE[i * 4 + 1] === 0 &&
+				FACE[i * 4] === GARB.shorts * 8 &&
+				FACE[i * 4 + 3]! > 0
+			) {
+				const clear = FACE[i * 4 + 3]! / 1e5;
+				for (let j = j0; j < j1; j++) {
+					const bi = BONE[j]!;
+					if (bi === DRAPE_BONES[0] || bi === DRAPE_BONES[1]) {
+						DRAPED[0] = pf;
+						DRAPED[1] = ps;
+						DRAPED[2] = pu;
+						drapeIn(PF, bi, WEIGHT[j]!, clear, H, pf, ps, pu);
+						pf = DRAPED[0]!;
+						ps = DRAPED[1]!;
+						pu = DRAPED[2]!;
+					}
+				}
+			}
+			out[i * 3] = pf;
+			out[i * 3 + 1] = ps;
+			out[i * 3 + 2] = pu;
+			if (trunk && SHOE[i]) {
+				// (Where it is on his shoe stood flat: see meshTrunkOf.)
+				const at = restAt(m, LOCAL, i);
+				trunk[i * 3] = at.f * H;
+				trunk[i * 3 + 1] = at.s * H;
+				trunk[i * 3 + 2] = at.u * H;
+			} else if (trunk) {
+				trunk[i * 3] = tf / tw;
+				trunk[i * 3 + 1] = ts / tw;
+				trunk[i * 3 + 2] = tu / tw;
+			}
+			if (!PA) {
+				continue;
+			}
+			if (i < NB) {
+				PA[i * 3] = pf;
+				PA[i * 3 + 1] = ps;
+				PA[i * 3 + 2] = pu;
+				continue;
+			}
+			// A point of his uniform, painted where it was as made, turned as he
+			// is there (as the card's men are: see gpu/men.ts aPaint).
+			const ax = MADE![i * 3]!;
+			const ay = MADE![i * 3 + 1]!;
+			const az = MADE![i * 3 + 2]!;
+			const tx = 2 * (ry * az - rz * ay);
+			const ty = 2 * (rz * ax - rx * az);
+			const tz = 2 * (rx * ay - ry * ax);
+			const qf = (ax + rw * tx + (ry * tz - rz * ty)) * H;
+			const qs = (ay + rw * ty + (rz * tx - rx * tz)) * H;
+			const qu = (az + rw * tz + (rx * ty - ry * tx)) * H;
+			PA[i * 3] = pf + qf;
+			PA[i * 3 + 1] = ps + qs;
+			PA[i * 3 + 2] = pu + qu;
+			if (!trunk || !TK) {
+				continue;
+			}
+			// (And where his trunk alone carries that: each piece that holds it
+			// by the frame that carries it - see meshTrunkOf, CARRIED_MADE.)
+			let cf = 0;
+			let cs = 0;
+			let cu = 0;
+			let cw = 0;
+			let made = false;
+			for (let j = j0; j < j1; j++) {
+				const b = TK.bone[j]!;
+				made = b >= CARRIED_MADE;
+				const pb = (b & (CARRIED_MADE - 1)) * 14;
+				const w = WEIGHT[j]!;
+				const la = TK.local[j * 3]! * PF[pb]! * H;
+				const lf = TK.local[j * 3 + 1]! * PF[pb + 1]! * H;
+				const ls = TK.local[j * 3 + 2]! * PF[pb + 1]! * H;
+				cf +=
+					w *
+					(PF[pb + 2]! +
+						PF[pb + 5]! * la +
+						PF[pb + 8]! * lf +
+						PF[pb + 11]! * ls);
+				cs +=
+					w *
+					(PF[pb + 3]! +
+						PF[pb + 6]! * la +
+						PF[pb + 9]! * lf +
+						PF[pb + 12]! * ls);
+				cu +=
+					w *
+					(PF[pb + 4]! +
+						PF[pb + 7]! * la +
+						PF[pb + 10]! * lf +
+						PF[pb + 13]! * ls);
+				cw += w;
+			}
+			cw = cw || 1;
+			trunk[i * 3] = cf / cw + (made ? 0 : qf);
+			trunk[i * 3 + 1] = cs / cw + (made ? 0 : qs);
+			trunk[i * 3 + 2] = cu / cw + (made ? 0 : qu);
 		}
-		out[i * 3] = pf;
-		out[i * 3 + 1] = ps;
-		out[i * 3 + 2] = pu;
-		if (trunk && SHOE[i]) {
-			// (Where it is on his shoe stood flat: see meshTrunkOf.)
-			const at = restAt(m, LOCAL, i);
-			trunk[i * 3] = at.f * H;
-			trunk[i * 3 + 1] = at.s * H;
-			trunk[i * 3 + 2] = at.u * H;
-		} else if (trunk) {
-			trunk[i * 3] = tf / tw;
-			trunk[i * 3 + 1] = ts / tw;
-			trunk[i * 3 + 2] = tu / tw;
-		}
-		if (!PA) {
-			continue;
-		}
-		if (i < NB) {
-			PA[i * 3] = pf;
-			PA[i * 3 + 1] = ps;
-			PA[i * 3 + 2] = pu;
-			continue;
-		}
-		// A point of his uniform, painted where it was as made, turned as he
-		// is there (as the card's men are: see gpu/men.ts aPaint).
-		const ax = MADE![i * 3]!;
-		const ay = MADE![i * 3 + 1]!;
-		const az = MADE![i * 3 + 2]!;
-		const tx = 2 * (ry * az - rz * ay);
-		const ty = 2 * (rz * ax - rx * az);
-		const tz = 2 * (rx * ay - ry * ax);
-		const qf = (ax + rw * tx + (ry * tz - rz * ty)) * H;
-		const qs = (ay + rw * ty + (rz * tx - rx * tz)) * H;
-		const qu = (az + rw * tz + (rx * ty - ry * tx)) * H;
-		PA[i * 3] = pf + qf;
-		PA[i * 3 + 1] = ps + qs;
-		PA[i * 3 + 2] = pu + qu;
-		if (!trunk || !TK) {
-			continue;
-		}
-		// (And where his trunk alone carries that: each piece that holds it
-		// by the frame that carries it - see meshTrunkOf, CARRIED_MADE.)
-		let cf = 0;
-		let cs = 0;
-		let cu = 0;
-		let cw = 0;
-		let made = false;
-		for (let j = j0; j < j1; j++) {
-			const b = TK.bone[j]!;
-			made = b >= CARRIED_MADE;
-			const pb = (b & (CARRIED_MADE - 1)) * 14;
-			const w = WEIGHT[j]!;
-			const la = TK.local[j * 3]! * PF[pb]! * H;
-			const lf = TK.local[j * 3 + 1]! * PF[pb + 1]! * H;
-			const ls = TK.local[j * 3 + 2]! * PF[pb + 1]! * H;
-			cf +=
-				w *
-				(PF[pb + 2]! + PF[pb + 5]! * la + PF[pb + 8]! * lf + PF[pb + 11]! * ls);
-			cs +=
-				w *
-				(PF[pb + 3]! + PF[pb + 6]! * la + PF[pb + 9]! * lf + PF[pb + 12]! * ls);
-			cu +=
-				w *
-				(PF[pb + 4]! +
-					PF[pb + 7]! * la +
-					PF[pb + 10]! * lf +
-					PF[pb + 13]! * ls);
-			cw += w;
-		}
-		cw = cw || 1;
-		trunk[i * 3] = cf / cw + (made ? 0 : qf);
-		trunk[i * 3 + 1] = cs / cw + (made ? 0 : qs);
-		trunk[i * 3 + 2] = cu / cw + (made ? 0 : qu);
-	}
+	});
 };
 
 // ---- drawn ---------------------------------------------------------------------

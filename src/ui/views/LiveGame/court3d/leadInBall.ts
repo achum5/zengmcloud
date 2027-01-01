@@ -8,7 +8,7 @@ import {
 import { ballMapOn } from "./gpu/ballMap.ts";
 import { compile, type Prog } from "./gpu/gl.ts";
 import { freeCard, keepTrackOf } from "./gpu/cardFree.ts";
-import { BALL_GLSL } from "./sculptGl.ts";
+import { BALL_GLSL } from "./gpu/ballPaint.ts";
 import { logoOnColor } from "../../../util/logoOnColor.ts";
 import { withReadableImage } from "./readableImage.ts";
 

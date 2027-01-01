@@ -9,7 +9,7 @@ import type {
 	RecapCardTeam,
 	RecapLeader,
 } from "../../../worker/util/nightlyRecap.ts";
-import { lightness, shade } from "../../views/LiveGame/court3d/figure.ts";
+import { lightness, shade } from "../../views/LiveGame/court3d/colors.ts";
 import { PlayerPicture } from "../PlayerPicture.tsx";
 
 // How many of each team's leaders the FINAL card shows.

@@ -18,7 +18,7 @@
 // all his body asks of where he is (see evaluate.ts whereAt): his feet, his
 // hands and the ball in them go with it.
 import type { CourtTimeline, Sits, Track } from "./director.ts";
-import { lastT0 } from "./dribbleClock.ts";
+import { lastT0 } from "./lastOf.ts";
 import {
 	ballSegAt,
 	deadAt,

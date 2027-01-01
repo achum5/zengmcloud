@@ -4,13 +4,12 @@ import type { CourtPlayer } from "./director.ts";
 import { COURT_H, COURT_W, type Pt3, type Side } from "./geometry.ts";
 import {
 	leadInAim,
-	leadInEndsAt,
 	leadInAhead,
 	leadInWarmAt,
 	type LeadInAim,
-	type LeadInCast,
-	type LeadInOrder,
 } from "./leadIn.ts";
+import type { LeadInCast } from "./leadInTimes.ts";
+import { leadInEndsAt, type LeadInOrder } from "./leadInTimes.ts";
 import { stageWarmup, WARMUP_MS, type Warmup } from "./pregame.ts";
 import type { Moment } from "./scene.ts";
 

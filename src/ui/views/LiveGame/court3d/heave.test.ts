@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
-import { BALL_R, evalBall, evalPlayer } from "./evaluate.ts";
-import { rimX, type Side } from "./geometry.ts";
+import { BALL_R, rimX, type Side } from "./geometry.ts";
+import { evalBall, evalPlayer } from "./evaluate.ts";
 import { wallHitAt } from "./floorRoll.ts";
 import { bodyFor } from "./directorTesting.ts";
 

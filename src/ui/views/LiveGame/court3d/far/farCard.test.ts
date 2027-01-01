@@ -211,6 +211,28 @@ test("frame after frame handed over as it is sent, each whole", () => {
 	}
 });
 
+test("frames of every length, each whole: what they go out in kept, a few of them", () => {
+	const gl = context;
+	gl.bindBuffer(0x8892, gl.createBuffer());
+	over();
+	const sent = new Set<ArrayBufferLike>();
+	for (let k = 0; k < 60; k++) {
+		const numbers = 2000 + ((k * 7919) % 120) * 1000;
+		for (let at = 0; at < numbers; at += 2000) {
+			gl.bufferSubData(0x8892, at * 4, new Float32Array(2000).fill(k), 0, 2000);
+		}
+		const f = far.card.take();
+		sent.add(f.words);
+		there.said.length = 0;
+		tell(structuredClone(f));
+		const said = there.said.filter((x) => x[0] === "bufferSubData");
+		expect(said.length).toBe(Math.ceil(numbers / 2000));
+		expect(said.every((x) => (x[3] as unknown[])[2000] === k)).toBe(true);
+	}
+	const kept = [...sent].filter((words) => words.byteLength > 0);
+	expect(kept.length).toBeLessThanOrEqual(4);
+});
+
 test("a frame never seen: sent and drawn to keep, nothing on the canvas", () => {
 	const gl = context;
 	const kept = gl.createFramebuffer();

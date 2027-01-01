@@ -1,5 +1,5 @@
 import type { CityFilmOf } from "../../../../../common/cityFilm.ts";
-import { rgbOf } from "../figure.ts";
+import { rgbOf } from "../colors.ts";
 import { SLACK_MS, slotOf } from "../pace.ts";
 import { logLine } from "../runLog.ts";
 import { readCity } from "./cityFile.ts";

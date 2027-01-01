@@ -1,5 +1,5 @@
 import type { Slot } from "./bank.ts";
-import type { MusicLevels } from "./music.ts";
+import type { MusicLevels } from "./tunes.ts";
 
 // THE GAME'S SOUND AS IT CROSSES THE WALL (see ../wall.ts): what the court
 // works out off the timeline each frame (score.ts) and what the page plays

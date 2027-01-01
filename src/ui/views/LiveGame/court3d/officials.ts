@@ -14,7 +14,7 @@ import {
 	wrap,
 	yawTo,
 } from "./crewSense.ts";
-import type { CrewMember } from "./crew.ts";
+import type { CrewMember } from "./crewWho.ts";
 import type { BallEnd, BallSeg, CourtTimeline, Track } from "./director.ts";
 import {
 	arenaShotAt,

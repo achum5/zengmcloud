@@ -6,6 +6,7 @@ import { COURT_H, endX } from "../geometry.ts";
 import { HOME, crowdOf, flightAt, possAt, runAt } from "./crowd.ts";
 import { TITLE_AT } from "../titleTimes.ts";
 import { hash01 } from "./mix.ts";
+import { type MusicLevels, noMusic } from "./tunes.ts";
 import { stopAt, stopsOf } from "./stops.ts";
 import { clipTill } from "../withinShot.ts";
 
@@ -20,46 +21,6 @@ import { clipTill } from "../withinShot.ts";
 // or a chant somewhere in it; most have it nearly all the time.) Read off the
 // timeline like everything else (see crowd.ts); the same for the device and a
 // film.
-
-export type MusicKind =
-	| "musicBreak"
-	| "musicDead"
-	| "musicOffense"
-	| "musicDefense"
-	// The hit after a big home basket.
-	| "musicSting"
-	// And what the crowd takes up by itself: the star at the line, a shot
-	// that hit nothing, the defense late in a close one.
-	| "chantMvp"
-	| "chantAir"
-	| "chantDefense";
-export const MUSIC_KINDS: MusicKind[] = [
-	"musicBreak",
-	"musicDead",
-	"musicOffense",
-	"musicDefense",
-	"musicSting",
-	"chantMvp",
-	"chantAir",
-	"chantDefense",
-];
-// (Out of the stands, not the building's speakers.)
-export const CHANTS: ReadonlySet<MusicKind> = new Set<MusicKind>([
-	"chantMvp",
-	"chantAir",
-	"chantDefense",
-]);
-export type MusicLevels = Record<MusicKind, number>;
-export const noMusic = (): MusicLevels => ({
-	musicBreak: 0,
-	musicDead: 0,
-	musicOffense: 0,
-	musicDefense: 0,
-	musicSting: 0,
-	chantMvp: 0,
-	chantAir: 0,
-	chantDefense: 0,
-});
 
 const smooth = (u: number) => {
 	const v = Math.min(1, Math.max(0, u));

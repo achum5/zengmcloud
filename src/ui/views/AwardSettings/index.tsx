@@ -1,14 +1,11 @@
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { MoreLinks } from "../../components/MoreLinks.tsx";
-import {
-	awardSettingsSchema,
-	type GameAttributesLeague,
-	type View,
-} from "../../../common/types.ts";
+import type { GameAttributesLeague, View } from "../../../common/types.ts";
 import { Fragment, useEffect, useEffectEvent, useId, useState } from "react";
 import { StickyBottomButtons } from "../../components/StickyBottomButtons.tsx";
 import {
 	awardsToEditingState,
+	checkAwards,
 	awardToEditingState,
 	editingStatesToAwards,
 	EditSettings,
@@ -51,10 +48,12 @@ const showErrorMessages = (errorMessages: string[]) => {
 	});
 };
 
-const awardsStateToAwards = (
+const awardsStateToAwards = async (
 	awardsState: ReturnType<typeof awardsToEditingState>,
 ) => {
-	const result = editingStatesToAwards(awardsState.map((row) => row.editing));
+	const result = await editingStatesToAwards(
+		awardsState.map((row) => row.editing),
+	);
 	if (result.errorMessages) {
 		showErrorMessages(result.errorMessages);
 		return;
@@ -132,7 +131,7 @@ const AwardSettings = ({
 					event.preventDefault();
 					setStatus("saving");
 					try {
-						const awards = awardsStateToAwards(awardsState);
+						const awards = await awardsStateToAwards(awardsState);
 						if (awards) {
 							const renamed = await toWorker("awardSettings", "save", awards);
 							if (renamed.seasons > 0) {
@@ -340,8 +339,8 @@ const AwardSettings = ({
 						</Dropdown.Item>
 						<Dropdown.Divider />
 						<Dropdown.Item
-							onClick={() => {
-								const awards = awardsStateToAwards(awardsState);
+							onClick={async () => {
+								const awards = await awardsStateToAwards(awardsState);
 								if (awards) {
 									downloadFile(
 										`${GAME_ACRONYM}_award_settings.json`,
@@ -399,7 +398,7 @@ const AwardSettings = ({
 											);
 										}
 
-										const result = awardSettingsSchema.safeParse(
+										const result = await checkAwards(
 											basicInfo.gameAttributes.awards,
 										);
 										if (result.success) {

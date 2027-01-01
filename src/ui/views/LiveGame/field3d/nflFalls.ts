@@ -1,5 +1,5 @@
 import type { Floor } from "../court3d/mover/mover.ts";
-import { hash01 } from "../court3d/stepper.ts";
+import { hash01 } from "../court3d/hash01.ts";
 import type { Leg, Part, Play } from "./director.ts";
 import type { Pt } from "./geometry.ts";
 import type { Move } from "./poses.ts";

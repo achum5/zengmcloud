@@ -1,7 +1,7 @@
 import { type BoardFace, inkOn, luminance } from "./boardArt.ts";
 import type { PicCanvas, PicPen } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
-import { rgbOf, shade } from "./figure.ts";
+import { rgbOf, shade } from "./colors.ts";
 import { fitText, type JumboLive, type PicBox } from "./jumbotron.ts";
 import { drawLed, gameCells } from "./led.ts";
 

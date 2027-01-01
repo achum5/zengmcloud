@@ -29,22 +29,13 @@ import {
 	watchMemory,
 	whenMemoryEases,
 } from "./memory.ts";
-import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
-import { loadFinishes } from "./moves/finish.ts";
 import { floorHere, learnedHere } from "./floor/setting.ts";
-import { filmIn, loadFilm, withFilmAsked } from "./film/load.ts";
+import { filmIn, loadFilm } from "./film/load.ts";
 import { filmHere } from "./film/setting.ts";
-import { withNetsAsked } from "./learned/load.ts";
-import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
-import {
-	roomForStarts,
-	type Starts,
-	startsBy,
-	startsOf,
-	withStarts,
-} from "./starts.ts";
+import { roomForStarts, type Starts, withStarts } from "./startsKept.ts";
+import type { startsBy as StartsBy } from "./starts.ts";
 import { runsPacked } from "./runs.ts";
 import {
 	buildWaits,
@@ -182,19 +173,12 @@ const SHORT_IDLE_MS = 50;
 const staged = makeStagerPool<StageInput, Staged>(
 	{
 		// (Loaded only where no worker is to be had: see timelineBits.ts.)
-		compile: async (input) => {
-			const { compileStaged } = await import("./director.ts");
-			return withNetsAsked(
-				withFilmAsked(
-					withMovesAsked((asked: StageInput) =>
-						withSpots(compileStaged(asked)),
-					),
-				),
-			)(input);
-		},
+		compile: async (input) =>
+			(await import("./compileWhole.ts")).compileWhole(input),
 		// (Each man's strides and the ball's print as each run and piece
 		// begins, once a part is in - see starts.ts.)
-		later: (tl, input) => (input.unstrided ? undefined : startsOf(tl)),
+		later: async (tl, input) =>
+			input.unstrided ? undefined : (await import("./starts.ts")).startsOf(tl),
 		spawn: spawnCourtWorker,
 		what: "court",
 		idled: () => {
@@ -832,13 +816,16 @@ export type StridesAhead = {
 	on: (ms: number) => void;
 };
 const aheadOf = new WeakMap<CourtTimeline, StridesAhead[]>();
+// (What works them out, loaded with the first part without them: most games'
+// builders send theirs, and it is the whole of how a man moves.)
+let startsBy: typeof StartsBy | undefined;
 // (`list`: the game's, this part's put on it. `done`: once all of it is.)
 export const strideAhead = (
 	list: () => StridesAhead[],
 	tl: Staged,
 	done: (s: Starts) => void,
 ) => {
-	const by = startsBy(tl);
+	let by: ReturnType<typeof StartsBy> | undefined;
 	const one: StridesAhead = {
 		tl,
 		on: (ms) => {
@@ -847,6 +834,16 @@ export const strideAhead = (
 				loadFilm().catch(() => undefined);
 				return;
 			}
+			if (!startsBy) {
+				import("./starts.ts").then(
+					(m) => {
+						startsBy = m.startsBy;
+					},
+					() => undefined,
+				);
+				return;
+			}
+			by ??= startsBy(tl);
 			const until = performance.now() + ms;
 			const s = by(() => performance.now() < until);
 			const ahead = list();
@@ -2229,9 +2226,6 @@ export const stageCourt = (
 	if (full.moves) {
 		loadLibrary().catch(() => undefined);
 	}
-	// (The finishes at the rim from film, drawn on the page: see
-	// moves/finish.ts.)
-	loadFinishes().catch(() => undefined);
 	// (And the film its men go by, if they do: see film/load.ts.)
 	if (full.film) {
 		loadFilm().catch(() => undefined);

@@ -8,7 +8,7 @@ import { toWorker } from "../../../util/toWorker.ts";
 import { whenFree } from "./aheadAsk.ts";
 import { courtFace } from "./courtFace.ts";
 import { courtRosterOf, courtTeamsOf } from "./courtInput.ts";
-import { crewFor } from "./crew.ts";
+import { crewFor } from "./crewWho.ts";
 import { headAhead } from "./faces.ts";
 import { LOOK } from "./gpu/look.ts";
 

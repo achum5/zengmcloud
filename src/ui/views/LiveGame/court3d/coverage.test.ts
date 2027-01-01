@@ -1,7 +1,8 @@
 import { assert, describe, test } from "vitest";
 import { coverDead, joinedUp, skippedIn, without } from "./coverage.ts";
 import { tightAt } from "./coverage.ts";
-import { fastAt, shownAt } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
+import { shownAt } from "./evaluate.ts";
 import { makeFollow } from "./follow.ts";
 import { makePlayClock, stepShow, type Show } from "./show.ts";
 import { compile } from "./testGame.ts";

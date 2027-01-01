@@ -1,7 +1,7 @@
 import type { FaceConfig } from "facesjs";
 import type { Race } from "../../../../common/types.ts";
 import { makeCourtRng } from "../courtRng.ts";
-import { faceFor } from "./crew.ts";
+import { faceFor } from "./crewWho.ts";
 
 // HIS FAMILY LOOKING LIKE HIS FAMILY (see draftStage.ts kinOf, and
 // draftGuests.ts for the rest of his table and the tables round it): each of

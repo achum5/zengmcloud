@@ -1,10 +1,11 @@
-import { type PicCanvas } from "../canvases.ts";
+import type { PicCanvas } from "../canvases.ts";
 import type { TeamDayMood } from "../../../../../common/teamDay.ts";
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
-import { dress as crewDress, faceFor, type CrewMember } from "../crew.ts";
+import { dress as crewDress, faceFor, type CrewMember } from "../crewWho.ts";
 import type { Beat } from "../draftStage.ts";
-import { casualClothes, lightness, shade, type Look } from "../figure.ts";
+import { casualClothes, type Look } from "../dress.ts";
+import { lightness, shade } from "../colors.ts";
 import type { AnimName } from "../poses.ts";
 import type { Room, RoomLook, RoomStyle } from "./room.ts";
 import {

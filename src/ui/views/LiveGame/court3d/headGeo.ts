@@ -1,4 +1,5 @@
-import { type PicCanvas } from "./canvases.ts";
+import { apart, apartDone } from "./apart.ts";
+import type { PicCanvas } from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
 import type { HeadCast } from "./headCast.ts";
 import {
@@ -2160,253 +2161,272 @@ const paintMouth = (
 		}
 	}
 	// (Where his lips are drawn, how far down each column of them goes.)
-	const lTop = new Float32Array(w).fill(Infinity);
-	const lBot = new Float32Array(w).fill(-Infinity);
-	for (let y = 0; y < h; y++) {
-		for (let x = 0; x < w; x++) {
-			if (lips[y * w + x]! > 0) {
-				lTop[x] = Math.min(lTop[x]!, y);
-				lBot[x] = Math.max(lBot[x]!, y + 1);
-			}
-		}
-	}
-	// (The line of his mouth: where it is open; or the line drawn - only
-	// the one between his lips where they are drawn, not round them.)
-	const seam = new Float32Array(n);
-	for (let y = 0; y < h; y++) {
-		for (let x = 0; x < w; x++) {
-			const k = y * w + x;
-			if (open) {
-				seam[k] = Math.min(1, teeth[k]! + inside[k]! + edge[k]!);
-			} else if (line[k]! > 0) {
-				const tall = lBot[x]! - lTop[x]!;
-				seam[k] = Number(
-					!drawnLips ||
-						!(tall > 0) ||
-						(y + 0.5 > lTop[x]! + 0.3 * tall &&
-							y + 0.5 < lBot[x]! - 0.3 * tall),
-				);
-			}
-		}
-	}
-	// (Shut, the line of it as thin as a line between lips is: the middle
-	// of it down each column - between its pixels, and as the columns
-	// either side of it have it.)
-	const crease = new Float32Array(n);
-	if (!open) {
-		const thin = MOUTH.seam.wide * S;
-		const runs: number[][] = [];
-		for (let x = 0; x < w; x++) {
-			const here: number[] = [];
+	if (
+		apartDone(() => {
+			const lTop = new Float32Array(w).fill(Infinity);
+			const lBot = new Float32Array(w).fill(-Infinity);
 			for (let y = 0; y < h; y++) {
-				if (seam[y * w + x] === 0) {
-					continue;
-				}
-				let e = y;
-				while (e + 1 < h && seam[(e + 1) * w + x]! > 0) {
-					e++;
-				}
-				const at = (y + e + 1) / 2;
-				for (let yy = y; yy <= e; yy++) {
-					seam[yy * w + x] = Number(yy === Math.floor(at));
-				}
-				here.push(at);
-				y = e;
-			}
-			runs.push(here);
-		}
-		for (let x = 0; x < w; x++) {
-			for (const at of runs[x]!) {
-				let sum = at;
-				let k = 1;
-				for (let j = Math.max(0, x - 2); j <= Math.min(w - 1, x + 2); j++) {
-					if (j === x) {
-						continue;
+				for (let x = 0; x < w; x++) {
+					if (lips[y * w + x]! > 0) {
+						lTop[x] = Math.min(lTop[x]!, y);
+						lBot[x] = Math.max(lBot[x]!, y + 1);
 					}
-					let best = Infinity;
-					for (const b of runs[j]!) {
-						if (Math.abs(b - at) < Math.abs(best - at)) {
-							best = b;
+				}
+			}
+			// (The line of his mouth: where it is open; or the line drawn - only
+			// the one between his lips where they are drawn, not round them.)
+			const seam = new Float32Array(n);
+			for (let y = 0; y < h; y++) {
+				for (let x = 0; x < w; x++) {
+					const k = y * w + x;
+					if (open) {
+						seam[k] = Math.min(1, teeth[k]! + inside[k]! + edge[k]!);
+					} else if (line[k]! > 0) {
+						const tall = lBot[x]! - lTop[x]!;
+						seam[k] = Number(
+							!drawnLips ||
+								!(tall > 0) ||
+								(y + 0.5 > lTop[x]! + 0.3 * tall &&
+									y + 0.5 < lBot[x]! - 0.3 * tall),
+						);
+					}
+				}
+			}
+			// (Shut, the line of it as thin as a line between lips is: the middle
+			// of it down each column - between its pixels, and as the columns
+			// either side of it have it.)
+			const crease = new Float32Array(n);
+			if (!open) {
+				const thin = MOUTH.seam.wide * S;
+				const runs: number[][] = [];
+				for (let x = 0; x < w; x++) {
+					const here: number[] = [];
+					for (let y = 0; y < h; y++) {
+						if (seam[y * w + x] === 0) {
+							continue;
+						}
+						let e = y;
+						while (e + 1 < h && seam[(e + 1) * w + x]! > 0) {
+							e++;
+						}
+						const at = (y + e + 1) / 2;
+						for (let yy = y; yy <= e; yy++) {
+							seam[yy * w + x] = Number(yy === Math.floor(at));
+						}
+						here.push(at);
+						y = e;
+					}
+					runs.push(here);
+				}
+				for (let x = 0; x < w; x++) {
+					for (const at of runs[x]!) {
+						let sum = at;
+						let k = 1;
+						for (let j = Math.max(0, x - 2); j <= Math.min(w - 1, x + 2); j++) {
+							if (j === x) {
+								continue;
+							}
+							let best = Infinity;
+							for (const b of runs[j]!) {
+								if (Math.abs(b - at) < Math.abs(best - at)) {
+									best = b;
+								}
+							}
+							if (Math.abs(best - at) <= 2) {
+								sum += best;
+								k++;
+							}
+						}
+						const c = sum / k;
+						const r = Math.ceil(thin * 2.5);
+						for (
+							let yy = Math.max(0, Math.floor(c) - r);
+							yy <= Math.min(h - 1, Math.floor(c) + r);
+							yy++
+						) {
+							const i = yy * w + x;
+							crease[i] = Math.max(crease[i]!, gauss((yy + 0.5 - c) / thin));
 						}
 					}
-					if (Math.abs(best - at) <= 2) {
-						sum += best;
-						k++;
+				}
+			}
+			const sTop = new Float32Array(w).fill(Infinity);
+			const sBot = new Float32Array(w).fill(-Infinity);
+			let sx = 0;
+			let sy = 0;
+			let sn = 0;
+			let bx0 = w;
+			let bx1 = -1;
+			let by0 = h;
+			let by1 = -1;
+			for (let y = 0; y < h; y++) {
+				for (let x = 0; x < w; x++) {
+					const k = y * w + x;
+					if (seam[k]! > 0) {
+						sTop[x] = Math.min(sTop[x]!, y);
+						sBot[x] = Math.max(sBot[x]!, y + 1);
+						sx += x + 0.5;
+						sy += y + 0.5;
+						sn++;
+					}
+					if (seam[k]! > 0 || lips[k]! > 0 || line[k]! > 0) {
+						bx0 = Math.min(bx0, x);
+						bx1 = Math.max(bx1, x);
+						by0 = Math.min(by0, y);
+						by1 = Math.max(by1, y);
 					}
 				}
-				const c = sum / k;
-				const r = Math.ceil(thin * 2.5);
-				for (
-					let yy = Math.max(0, Math.floor(c) - r);
-					yy <= Math.min(h - 1, Math.floor(c) + r);
-					yy++
-				) {
-					const i = yy * w + x;
-					crease[i] = Math.max(crease[i]!, gauss((yy + 0.5 - c) / thin));
+			}
+			if (sn === 0 && !drawnLips) {
+				return true;
+			}
+			const xc = sn > 0 ? sx / sn : (bx0 + bx1 + 1) / 2;
+			const yc = sn > 0 ? sy / sn : (by0 + by1 + 1) / 2;
+			// (Its lips no wider than so much - open, past its corners by so much.)
+			let half = (shape?.half ?? MOUTH.wide) * S;
+			if (open) {
+				for (let x = 0; x < w; x++) {
+					if (Number.isFinite(sTop[x]!)) {
+						half = Math.max(half, Math.abs(x + 0.5 - xc) + MOUTH.past * S);
+					}
 				}
 			}
-		}
-	}
-	const sTop = new Float32Array(w).fill(Infinity);
-	const sBot = new Float32Array(w).fill(-Infinity);
-	let sx = 0;
-	let sy = 0;
-	let sn = 0;
-	let bx0 = w;
-	let bx1 = -1;
-	let by0 = h;
-	let by1 = -1;
-	for (let y = 0; y < h; y++) {
-		for (let x = 0; x < w; x++) {
-			const k = y * w + x;
-			if (seam[k]! > 0) {
-				sTop[x] = Math.min(sTop[x]!, y);
-				sBot[x] = Math.max(sBot[x]!, y + 1);
-				sx += x + 0.5;
-				sy += y + 0.5;
-				sn++;
+			// (Lips round the line of it, where none are drawn: each as tall as it
+			// is in the middle of his mouth, less to its corners.)
+			if (!drawnLips) {
+				for (let x = 0; x < w; x++) {
+					const dx = x + 0.5 - xc;
+					if (!Number.isFinite(sTop[x]!) || Math.abs(dx) >= half) {
+						continue;
+					}
+					const prof = Math.sqrt(1 - (dx / half) ** 2);
+					const up =
+						(shape?.upper ?? MOUTH.upper) *
+						S *
+						prof *
+						(1 - MOUTH.bow * gauss(dx / (5 * S)));
+					const low = (shape?.lower ?? MOUTH.lower) * S * prof;
+					const y0 = Math.max(0, Math.floor(sTop[x]! - up));
+					const y1 = Math.min(h - 1, Math.ceil(sBot[x]! + low));
+					for (let y = y0; y <= y1; y++) {
+						const yy = y + 0.5;
+						if (
+							(yy < sTop[x]! && sTop[x]! - yy <= up) ||
+							(yy > sBot[x]! && yy - sBot[x]! <= low)
+						) {
+							lips[y * w + x] = 1;
+						}
+					}
+					by0 = Math.min(by0, y0);
+					by1 = Math.max(by1, y1);
+				}
 			}
-			if (seam[k]! > 0 || lips[k]! > 0 || line[k]! > 0) {
-				bx0 = Math.min(bx0, x);
-				bx1 = Math.max(bx1, x);
-				by0 = Math.min(by0, y);
-				by1 = Math.max(by1, y);
-			}
-		}
-	}
-	if (sn === 0 && !drawnLips) {
-		return;
-	}
-	const xc = sn > 0 ? sx / sn : (bx0 + bx1 + 1) / 2;
-	const yc = sn > 0 ? sy / sn : (by0 + by1 + 1) / 2;
-	// (Its lips no wider than so much - open, past its corners by so much.)
-	let half = (shape?.half ?? MOUTH.wide) * S;
-	if (open) {
-		for (let x = 0; x < w; x++) {
-			if (Number.isFinite(sTop[x]!)) {
-				half = Math.max(half, Math.abs(x + 0.5 - xc) + MOUTH.past * S);
-			}
-		}
-	}
-	// (Lips round the line of it, where none are drawn: each as tall as it
-	// is in the middle of his mouth, less to its corners.)
-	if (!drawnLips) {
-		for (let x = 0; x < w; x++) {
-			const dx = x + 0.5 - xc;
-			if (!Number.isFinite(sTop[x]!) || Math.abs(dx) >= half) {
-				continue;
-			}
-			const prof = Math.sqrt(1 - (dx / half) ** 2);
-			const up =
-				(shape?.upper ?? MOUTH.upper) *
-				S *
-				prof *
-				(1 - MOUTH.bow * gauss(dx / (5 * S)));
-			const low = (shape?.lower ?? MOUTH.lower) * S * prof;
-			const y0 = Math.max(0, Math.floor(sTop[x]! - up));
-			const y1 = Math.min(h - 1, Math.ceil(sBot[x]! + low));
-			for (let y = y0; y <= y1; y++) {
+			const lipS = softened(lips, w, h, MOUTH.soft * S);
+			const seamS = softened(crease, w, h, 0.45);
+			const teethS = open ? softened(teeth, w, h, 0.7 * S) : undefined;
+			const insideS = open ? softened(inside, w, h, 0.7 * S) : undefined;
+			const edgeS = open ? softened(edge, w, h, 0.7 * S) : undefined;
+			const openS = open ? softened(seam, w, h, 1.6 * S) : undefined;
+			const lipC = skin.map((v, i) => v * (shape?.lip ?? MOUTH.lip)[i]!);
+			const tint = shape?.tint ?? MOUTH.tint;
+			const tooth = MOUTH.tooth * S;
+			const pad = Math.ceil(4 * S) + 3;
+			for (
+				let y = Math.max(0, by0 - pad);
+				y <= Math.min(h - 1, by1 + pad);
+				y++
+			) {
 				const yy = y + 0.5;
-				if (
-					(yy < sTop[x]! && sTop[x]! - yy <= up) ||
-					(yy > sBot[x]! && yy - sBot[x]! <= low)
+				for (
+					let x = Math.max(0, bx0 - pad);
+					x <= Math.min(w - 1, bx1 + pad);
+					x++
 				) {
-					lips[y * w + x] = 1;
-				}
-			}
-			by0 = Math.min(by0, y0);
-			by1 = Math.max(by1, y1);
-		}
-	}
-	const lipS = softened(lips, w, h, MOUTH.soft * S);
-	const seamS = softened(crease, w, h, 0.45);
-	const teethS = open ? softened(teeth, w, h, 0.7 * S) : undefined;
-	const insideS = open ? softened(inside, w, h, 0.7 * S) : undefined;
-	const edgeS = open ? softened(edge, w, h, 0.7 * S) : undefined;
-	const openS = open ? softened(seam, w, h, 1.6 * S) : undefined;
-	const lipC = skin.map((v, i) => v * (shape?.lip ?? MOUTH.lip)[i]!);
-	const tint = shape?.tint ?? MOUTH.tint;
-	const tooth = MOUTH.tooth * S;
-	const pad = Math.ceil(4 * S) + 3;
-	for (let y = Math.max(0, by0 - pad); y <= Math.min(h - 1, by1 + pad); y++) {
-		const yy = y + 0.5;
-		for (let x = Math.max(0, bx0 - pad); x <= Math.min(w - 1, bx1 + pad); x++) {
-			const k = y * w + x;
-			const o = ((wy + y) * pw + wx + x) * 4;
-			const dx = x + 0.5 - xc;
-			const across = Math.min(1, Math.abs(dx) / half);
-			const mid = Number.isFinite(sTop[x]!) ? (sTop[x]! + sBot[x]!) / 2 : yc;
-			const upper = yy < mid;
-			const bare = fh ? 1 - fh[k]! / 255 : 1;
-			// (His lips.)
-			const l = lipS[k]!;
-			if (l > 0.01) {
-				const a = l * tint * (1 - MOUTH.beard * (1 - bare));
-				const f = upper ? 0.94 : 1;
-				data[o] = data[o]! + (lipC[0]! * f - data[o]!) * a;
-				data[o + 1] = data[o + 1]! + (lipC[1]! * f - data[o + 1]!) * a;
-				data[o + 2] = data[o + 2]! + (lipC[2]! * f - data[o + 2]!) * a;
-				zw[k]! += (upper ? MOUTH.up : MOUTH.low) * l ** 0.7;
-			}
-			if (teethS && insideS && edgeS && openS) {
-				// (His mouth open: his teeth - in the shade of his lips, to
-				// its corners, between his upper and his lower ones, between
-				// each - the inside of it and its edge; all in under his
-				// lips.)
-				const t = teethS[k]!;
-				const i = insideS[k]!;
-				const e = edgeS[k]!;
-				const a = Math.min(1, (t + i + e) * 1.25);
-				if (a > 0.01) {
-					const tall = sBot[x]! - sTop[x]!;
-					const v = tall > 0 ? (yy - sTop[x]!) / tall : 0.3;
-					const rows =
-						tall < MOUTH.rows * S
-							? 1
-							: v < 0.15
-								? 0.75
-								: v < 0.48
+					const k = y * w + x;
+					const o = ((wy + y) * pw + wx + x) * 4;
+					const dx = x + 0.5 - xc;
+					const across = Math.min(1, Math.abs(dx) / half);
+					const mid = Number.isFinite(sTop[x]!)
+						? (sTop[x]! + sBot[x]!) / 2
+						: yc;
+					const upper = yy < mid;
+					const bare = fh ? 1 - fh[k]! / 255 : 1;
+					// (His lips.)
+					const l = lipS[k]!;
+					if (l > 0.01) {
+						const a = l * tint * (1 - MOUTH.beard * (1 - bare));
+						const f = upper ? 0.94 : 1;
+						data[o] = data[o]! + (lipC[0]! * f - data[o]!) * a;
+						data[o + 1] = data[o + 1]! + (lipC[1]! * f - data[o + 1]!) * a;
+						data[o + 2] = data[o + 2]! + (lipC[2]! * f - data[o + 2]!) * a;
+						zw[k]! += (upper ? MOUTH.up : MOUTH.low) * l ** 0.7;
+					}
+					if (teethS && insideS && edgeS && openS) {
+						// (His mouth open: his teeth - in the shade of his lips, to
+						// its corners, between his upper and his lower ones, between
+						// each - the inside of it and its edge; all in under his
+						// lips.)
+						const t = teethS[k]!;
+						const i = insideS[k]!;
+						const e = edgeS[k]!;
+						const a = Math.min(1, (t + i + e) * 1.25);
+						if (a > 0.01) {
+							const tall = sBot[x]! - sTop[x]!;
+							const v = tall > 0 ? (yy - sTop[x]!) / tall : 0.3;
+							const rows =
+								tall < MOUTH.rows * S
 									? 1
-									: v < 0.56
-										? 0.72
-										: 0.86;
-					const u = Math.abs(dx) / (tooth * (1 - 0.35 * across));
-					const d = Math.min(u % 1, 1 - (u % 1));
-					const lit =
-						(MOUTH.lit.edge +
-							(1 - MOUTH.lit.edge) * smooth((openS[k]! - 0.35) / 0.5)) *
-						(1 - MOUTH.lit.corners * across * across) *
-						rows *
-						(1 - 0.12 * (1 - smooth(d / 0.18)));
-					const c = MOUTH.teeth.map(
-						(v2, j) =>
-							(v2 * lit * t + MOUTH.inside[j]! * i + MOUTH.edge.color[j]! * e) /
-							(t + i + e),
-					);
-					data[o] = data[o]! + (c[0]! - data[o]!) * a;
-					data[o + 1] = data[o + 1]! + (c[1]! - data[o + 1]!) * a;
-					data[o + 2] = data[o + 2]! + (c[2]! - data[o + 2]!) * a;
-				}
-				zw[k]! -= MOUTH.sunk * openS[k]!;
-			} else {
-				// (Shut: the crease between his lips, less to its corners,
-				// and less yet past them.)
-				const c =
-					Math.min(1, seamS[k]! * 1.15) *
-					(1 - 0.45 * across * across) *
-					(1 - smooth((Math.abs(dx) - half) / (0.4 * half)));
-				if (c > 0.01) {
-					const f = 1 - MOUTH.seam.dark * c;
-					data[o] = data[o]! * f;
-					data[o + 1] = data[o + 1]! * f;
-					data[o + 2] = data[o + 2]! * f;
-					zw[k]! -= MOUTH.seam.deep * c;
+									: v < 0.15
+										? 0.75
+										: v < 0.48
+											? 1
+											: v < 0.56
+												? 0.72
+												: 0.86;
+							const u = Math.abs(dx) / (tooth * (1 - 0.35 * across));
+							const d = Math.min(u % 1, 1 - (u % 1));
+							const lit =
+								(MOUTH.lit.edge +
+									(1 - MOUTH.lit.edge) * smooth((openS[k]! - 0.35) / 0.5)) *
+								(1 - MOUTH.lit.corners * across * across) *
+								rows *
+								(1 - 0.12 * (1 - smooth(d / 0.18)));
+							const c = MOUTH.teeth.map(
+								(v2, j) =>
+									(v2 * lit * t +
+										MOUTH.inside[j]! * i +
+										MOUTH.edge.color[j]! * e) /
+									(t + i + e),
+							);
+							data[o] = data[o]! + (c[0]! - data[o]!) * a;
+							data[o + 1] = data[o + 1]! + (c[1]! - data[o + 1]!) * a;
+							data[o + 2] = data[o + 2]! + (c[2]! - data[o + 2]!) * a;
+						}
+						zw[k]! -= MOUTH.sunk * openS[k]!;
+					} else {
+						// (Shut: the crease between his lips, less to its corners,
+						// and less yet past them.)
+						const c =
+							Math.min(1, seamS[k]! * 1.15) *
+							(1 - 0.45 * across * across) *
+							(1 - smooth((Math.abs(dx) - half) / (0.4 * half)));
+						if (c > 0.01) {
+							const f = 1 - MOUTH.seam.dark * c;
+							data[o] = data[o]! * f;
+							data[o + 1] = data[o + 1]! * f;
+							data[o + 2] = data[o + 2]! * f;
+							zw[k]! -= MOUTH.seam.deep * c;
+						}
+					}
 				}
 			}
-		}
-	}
-	for (let y = 0; y < h; y++) {
-		z.set(zw.subarray(y * w, (y + 1) * w), (wy + y) * L.w + wx);
+			for (let y = 0; y < h; y++) {
+				z.set(zw.subarray(y * w, (y + 1) * w), (wy + y) * L.w + wx);
+			}
+			return false;
+		})
+	) {
+		return;
 	}
 };
 // HIS EYES ON HIS FACE (see EYE): over the picture's front (`data`, `pw`
@@ -3310,43 +3330,47 @@ const field = (
 	const sil = bald ? new Uint8Array(n) : undefined;
 	let i = 0;
 	let bgLow = -1;
-	for (let y = 0; y < h; y++) {
-		for (let x = 0; x < w; x++, i++) {
-			const hd = most(L.head, x, y, 1);
-			const drawnHr = most(L.hair, x, y, 1);
-			const hr = drawnHr && !bald;
-			const bg = most(L.hairBg, x, y, 1);
-			const v = hd || hr || bg;
-			const e = !hd && most(L.ear, x, y, 1);
-			head[i] = hd ? 1 : 0;
-			ear[i] = e ? 1 : 0;
-			hairOn[i] = hr && hd ? 1 : 0;
-			vol[i] = v ? 1 : 0;
-			main[i] = hd || hr ? 1 : 0;
-			offMain[i] = 1 - main[i]!;
-			// (His ears his own - see earsOf.)
-			behind[i] = !main[i] && bg ? 1 : 0;
-			if (sil) {
-				sil[i] = hd || drawnHr ? 1 : 0;
-			}
-			// (Bald: nor his hair's lines past his head.)
-			const offHead =
-				bald && !hd && (drawnHr || (!!L.hairLine && most(L.hairLine, x, y, 1)));
-			all[i] =
-				v ||
-				(!e &&
-					!offHead &&
-					(most(L.pic, x, y, 4) ||
-						(!!L.facialHair && most(L.facialHair, x, y, 1))))
-					? 1
-					: 0;
-			out[i] = 1 - all[i]!;
-			band[i] = most(L.band, x, y, 1) ? 1 : 0;
-			if (bg) {
-				bgLow = y;
+	apart(() => {
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++, i++) {
+				const hd = most(L.head, x, y, 1);
+				const drawnHr = most(L.hair, x, y, 1);
+				const hr = drawnHr && !bald;
+				const bg = most(L.hairBg, x, y, 1);
+				const v = hd || hr || bg;
+				const e = !hd && most(L.ear, x, y, 1);
+				head[i] = hd ? 1 : 0;
+				ear[i] = e ? 1 : 0;
+				hairOn[i] = hr && hd ? 1 : 0;
+				vol[i] = v ? 1 : 0;
+				main[i] = hd || hr ? 1 : 0;
+				offMain[i] = 1 - main[i]!;
+				// (His ears his own - see earsOf.)
+				behind[i] = !main[i] && bg ? 1 : 0;
+				if (sil) {
+					sil[i] = hd || drawnHr ? 1 : 0;
+				}
+				// (Bald: nor his hair's lines past his head.)
+				const offHead =
+					bald &&
+					!hd &&
+					(drawnHr || (!!L.hairLine && most(L.hairLine, x, y, 1)));
+				all[i] =
+					v ||
+					(!e &&
+						!offHead &&
+						(most(L.pic, x, y, 4) ||
+							(!!L.facialHair && most(L.facialHair, x, y, 1))))
+						? 1
+						: 0;
+				out[i] = 1 - all[i]!;
+				band[i] = most(L.band, x, y, 1) ? 1 : 0;
+				if (bg) {
+					bgLow = y;
+				}
 			}
 		}
-	}
+	});
 	// (Pixels to faces.js units; an edge between two pixels, not at the
 	// middle of the first outside.)
 	const units = (d: Float32Array) => {
@@ -3383,35 +3407,37 @@ const field = (
 	const rowMid = new Float32Array(h);
 	const rowHalf = new Float32Array(h);
 	const across = new Float32Array(h);
-	const acrossX = new Float32Array(h);
-	for (let y = 0; y < h; y++) {
-		for (let yy = y * 2; yy < y * 2 + 2; yy++) {
-			for (let x = 0; x < L.w; x++) {
-				const c = L.head[yy * L.w + x]! / 255;
-				across[y]! += c;
-				acrossX[y]! += c * (x + 0.5);
+	apart(() => {
+		const acrossX = new Float32Array(h);
+		for (let y = 0; y < h; y++) {
+			for (let yy = y * 2; yy < y * 2 + 2; yy++) {
+				for (let x = 0; x < L.w; x++) {
+					const c = L.head[yy * L.w + x]! / 255;
+					across[y]! += c;
+					acrossX[y]! += c * (x + 0.5);
+				}
 			}
 		}
-	}
-	const ease = Math.max(1, Math.round(ROW_EASE * scale));
-	for (let y = 0; y < h; y++) {
-		let a = 0;
-		let ax = 0;
-		let wt = 0;
-		for (let j = -ease; j <= ease; j++) {
-			const yy = y + j;
-			if (yy < 0 || yy >= h || across[yy]! <= 0) {
-				continue;
+		const ease = Math.max(1, Math.round(ROW_EASE * scale));
+		for (let y = 0; y < h; y++) {
+			let a = 0;
+			let ax = 0;
+			let wt = 0;
+			for (let j = -ease; j <= ease; j++) {
+				const yy = y + j;
+				if (yy < 0 || yy >= h || across[yy]! <= 0) {
+					continue;
+				}
+				const k = 1 - Math.abs(j) / (ease + 1);
+				a += across[yy]! * k;
+				ax += acrossX[yy]! * k;
+				wt += k;
 			}
-			const k = 1 - Math.abs(j) / (ease + 1);
-			a += across[yy]! * k;
-			ax += acrossX[yy]! * k;
-			wt += k;
+			// (Two rows of the drawing's pixels, each half of one of ours.)
+			rowMid[y] = a > 0 ? L.x0 + (ax / a) * (px / 2) : L.x0;
+			rowHalf[y] = Math.max(px, wt > 0 ? ((a / wt) * px) / 8 : px);
 		}
-		// (Two rows of the drawing's pixels, each half of one of ours.)
-		rowMid[y] = a > 0 ? L.x0 + (ax / a) * (px / 2) : L.x0;
-		rowHalf[y] = Math.max(px, wt > 0 ? ((a / wt) * px) / 8 : px);
-	}
+	});
 	// (Where his skull is widest, down by his ears: where his hair is, and
 	// what is behind him.)
 	// (A REAL MAN'S FACE under his drawing - see manHead.ts - laid where his
@@ -3471,82 +3497,87 @@ const field = (
 	const raw = new Float32Array(n);
 	const shadeIn = face ? new Float32Array(n) : undefined;
 	i = 0;
-	for (let y = 0; y < h; y++) {
-		const Y = L.y0 + (y + 0.5) * px;
-		const fwd = ramp(Y, HAIR_FWD.y0, HAIR_FWD.y1, HAIR_FWD.at0, HAIR_FWD.at1);
-		// (Into it smoothly: no crease across the back of his head where it
-		// starts.)
-		const tuck =
-			1 - (1 - TUCK.at1) * smooth((Y - TUCK.y0) / (TUCK.y1 - TUCK.y0));
-		for (let x = 0; x < w; x++, i++) {
-			if (!all[i]) {
-				raw[i] = -dOut[i]!;
-				continue;
-			}
-			raw[i] = dAll[i]!;
-			const X = L.x0 + (x + 0.5) * px;
-			if (head[i]) {
-				// (His head, a man's - see headShapeAt: each slice across him
-				// round from where he is widest to the front of him down his
-				// middle, and to the back of him; his face in relief on it,
-				// none of it at his edge.)
-				const sh = shapes[y]!;
-				const u = Math.abs(X - rowMid[y]!) / rowHalf[y]!;
-				const inside = prof(
-					dHead[i]! /
-						(RISE -
-							(RISE - CHIN.rise) * smooth((Y - CHIN.y0) / (CHIN.y1 - CHIN.y0))),
-				);
-				const side = sides[y]!;
-				zm[i] = side;
-				if (face) {
-					const p = face.at(X - rowMid[y]!, Y);
-					zf[i] = Math.max(0, p.z - side) + bangs[i]! * 7;
-					shadeIn![i] = p.shade;
-				} else {
-					zf[i] =
-						(sh.front - side) * roundAcross(u, sh.roundFront) +
-						(cartoon ? CARTOON.relief : 1) *
-							reliefAt(X, Y, nose, low, skip) *
-							inside +
-						bangs[i]! * 7;
+	apart(() => {
+		for (let y = 0; y < h; y++) {
+			const Y = L.y0 + (y + 0.5) * px;
+			const fwd = ramp(Y, HAIR_FWD.y0, HAIR_FWD.y1, HAIR_FWD.at0, HAIR_FWD.at1);
+			// (Into it smoothly: no crease across the back of his head where it
+			// starts.)
+			const tuck =
+				1 - (1 - TUCK.at1) * smooth((Y - TUCK.y0) / (TUCK.y1 - TUCK.y0));
+			for (let x = 0; x < w; x++, i++) {
+				if (!all[i]) {
+					raw[i] = -dOut[i]!;
+					continue;
 				}
-				zb[i] = face
-					? Math.min(-2, face.behind(X - rowMid[y]!, Y) - side)
-					: (Math.min(sh.back, side - 2) - side) * roundAcross(u, sh.roundBack);
-				// (His hair over it, standing off it.)
-				if (hairOn[i]) {
-					zf[i] = Math.max(
-						zf[i]!,
-						(sh.front - side) * fwd * prof(dMain[i]! / RISE),
+				raw[i] = dAll[i]!;
+				const X = L.x0 + (x + 0.5) * px;
+				if (head[i]) {
+					// (His head, a man's - see headShapeAt: each slice across him
+					// round from where he is widest to the front of him down his
+					// middle, and to the back of him; his face in relief on it,
+					// none of it at his edge.)
+					const sh = shapes[y]!;
+					const u = Math.abs(X - rowMid[y]!) / rowHalf[y]!;
+					const inside = prof(
+						dHead[i]! /
+							(RISE -
+								(RISE - CHIN.rise) *
+									smooth((Y - CHIN.y0) / (CHIN.y1 - CHIN.y0))),
 					);
+					const side = sides[y]!;
+					zm[i] = side;
+					if (face) {
+						const p = face.at(X - rowMid[y]!, Y);
+						zf[i] = Math.max(0, p.z - side) + bangs[i]! * 7;
+						shadeIn![i] = p.shade;
+					} else {
+						zf[i] =
+							(sh.front - side) * roundAcross(u, sh.roundFront) +
+							(cartoon ? CARTOON.relief : 1) *
+								reliefAt(X, Y, nose, low, skip) *
+								inside +
+							bangs[i]! * 7;
+					}
+					zb[i] = face
+						? Math.min(-2, face.behind(X - rowMid[y]!, Y) - side)
+						: (Math.min(sh.back, side - 2) - side) *
+							roundAcross(u, sh.roundBack);
+					// (His hair over it, standing off it.)
+					if (hairOn[i]) {
+						zf[i] = Math.max(
+							zf[i]!,
+							(sh.front - side) * fwd * prof(dMain[i]! / RISE),
+						);
+					}
+				} else if (main[i]) {
+					// (His hair past his head: a pillow of it, round from its edge.)
+					const bx = (X - HEAD_MID.x) / 160;
+					const by2 = (Y - OCCIPUT.y) / OCCIPUT.ry;
+					const skullBack = Math.sqrt(Math.max(0, 1 - bx * bx - by2 * by2));
+					zm[i] = skullSide;
+					zf[i] =
+						(cartoon ? CARTOON.front : D_FRONT) * fwd * prof(dMain[i]! / RISE);
+					zb[i] =
+						-back *
+						prof(dMain[i]! / backRise) *
+						(1 - OCCIPUT.round + OCCIPUT.round * skullBack) *
+						tuck;
+				} else if (behind[i]) {
+					const e = prof(dBehind[i]! / HAIR_BEHIND.rise);
+					zm[i] =
+						skullSide - Math.min(BEHIND.most, BEHIND.sweep * dOffMain[i]!);
+					zf[i] = HAIR_BEHIND.front * e;
+					zb[i] = -HAIR_BEHIND.back * e;
+				} else {
+					const t = THIN.deep * prof(dAll[i]! / THIN.rise);
+					zm[i] = sideNear[i]!;
+					zf[i] = t;
+					zb[i] = -t;
 				}
-			} else if (main[i]) {
-				// (His hair past his head: a pillow of it, round from its edge.)
-				const bx = (X - HEAD_MID.x) / 160;
-				const by2 = (Y - OCCIPUT.y) / OCCIPUT.ry;
-				const skullBack = Math.sqrt(Math.max(0, 1 - bx * bx - by2 * by2));
-				zm[i] = skullSide;
-				zf[i] =
-					(cartoon ? CARTOON.front : D_FRONT) * fwd * prof(dMain[i]! / RISE);
-				zb[i] =
-					-back *
-					prof(dMain[i]! / backRise) *
-					(1 - OCCIPUT.round + OCCIPUT.round * skullBack) *
-					tuck;
-			} else if (behind[i]) {
-				const e = prof(dBehind[i]! / HAIR_BEHIND.rise);
-				zm[i] = skullSide - Math.min(BEHIND.most, BEHIND.sweep * dOffMain[i]!);
-				zf[i] = HAIR_BEHIND.front * e;
-				zb[i] = -HAIR_BEHIND.back * e;
-			} else {
-				const t = THIN.deep * prof(dAll[i]! / THIN.rise);
-				zm[i] = sideNear[i]!;
-				zf[i] = t;
-				zb[i] = -t;
 			}
 		}
-	}
+	});
 	// (The middle of him carried out past his edge first, so his edge is
 	// where his ears are, not halfway to the middle of his head.)
 	zm = softened(carried(zm, all, w, h, PAD), w, h, 2.2 * scale);
@@ -3595,140 +3626,142 @@ const field = (
 	let todo: number[] = [];
 	let stained: number[] = [];
 	const hairy = tone.bald ? PIC_SKIN : PIC_HAIR;
-	for (let y = 0; y < ph; y++) {
-		for (let x = 0; x < fw; x++) {
-			const i = y * fw + x;
-			const s = i * 4;
-			const o = (y * pw + x) * 4;
-			// (Not its soft edge, half nothing.)
-			if (L.pic[s + 3]! >= 250) {
-				data[o] = L.pic[s]!;
-				data[o + 1] = L.pic[s + 1]!;
-				data[o + 2] = L.pic[s + 2]!;
-				// (As faces.js draws them: his hair over his head, his head over
-				// his ears, his ears over the hair behind him.)
-				data[o + 3] =
-					L.band[i]! >= SOLID
-						? PIC_CLOTH
-						: L.hair[i]! >= SOLID ||
-							  // (Bald under his hair grown out of him: its lines
-							  // where it grows, not ink on his skin.)
-							  (bald && (L.hairLine?.[i] ?? 0) >= SOLID / 2) ||
-							  (L.hairBg[i]! >= SOLID &&
-									L.head[i]! < SOLID &&
-									L.ear[i]! < SOLID)
-							? hairy
-							: PIC_SKIN;
-				// (Nor hair drawn see-through - see below.)
-				if (
-					bald &&
-					data[o + 3] === PIC_SKIN &&
-					[i, i - 1, i + 1, i - fw, i + fw].some((k) => L.hair[k]! > 0)
-				) {
-					stained.push(i);
-				}
-				known[i] = 1;
-			} else {
-				data[o + 3] = PIC_SKIN;
-				todo.push(i);
-			}
-		}
-	}
-	// (HIS HAIR DRAWN SEE-THROUGH, HIS OWN GROWN OUT OF HIM: the shade of a buzz
-	// cut down his brow, the soft edge of any - a stain on his skin past where
-	// his hair grows. His skin there as it is beside it, from there in.)
-	const stain = new Uint8Array(stained.length > 0 ? fw * ph : 0);
-	for (const i of stained) {
-		stain[i] = 1;
-	}
-	while (stained.length > 0) {
-		const clean: number[] = [];
-		const left: number[] = [];
-		for (const i of stained) {
-			const sum = [0, 0, 0];
-			let n = 0;
-			for (const k of [i - 1, i + 1, i - fw, i + fw]) {
-				const o = Math.floor(k / fw) * pw * 4 + (k % fw) * 4;
-				if (
-					k >= 0 &&
-					k < fw * ph &&
-					stain[k] === 0 &&
-					known[k] === 1 &&
-					data[o + 3] === PIC_SKIN
-				) {
-					for (let e = 0; e < 3; e++) {
-						sum[e]! += data[o + e]!;
+	apart(() => {
+		for (let y = 0; y < ph; y++) {
+			for (let x = 0; x < fw; x++) {
+				const i = y * fw + x;
+				const s = i * 4;
+				const o = (y * pw + x) * 4;
+				// (Not its soft edge, half nothing.)
+				if (L.pic[s + 3]! >= 250) {
+					data[o] = L.pic[s]!;
+					data[o + 1] = L.pic[s + 1]!;
+					data[o + 2] = L.pic[s + 2]!;
+					// (As faces.js draws them: his hair over his head, his head over
+					// his ears, his ears over the hair behind him.)
+					data[o + 3] =
+						L.band[i]! >= SOLID
+							? PIC_CLOTH
+							: L.hair[i]! >= SOLID ||
+								  // (Bald under his hair grown out of him: its lines
+								  // where it grows, not ink on his skin.)
+								  (bald && (L.hairLine?.[i] ?? 0) >= SOLID / 2) ||
+								  (L.hairBg[i]! >= SOLID &&
+										L.head[i]! < SOLID &&
+										L.ear[i]! < SOLID)
+								? hairy
+								: PIC_SKIN;
+					// (Nor hair drawn see-through - see below.)
+					if (
+						bald &&
+						data[o + 3] === PIC_SKIN &&
+						[i, i - 1, i + 1, i - fw, i + fw].some((k) => L.hair[k]! > 0)
+					) {
+						stained.push(i);
 					}
-					n += 1;
+					known[i] = 1;
+				} else {
+					data[o + 3] = PIC_SKIN;
+					todo.push(i);
 				}
 			}
-			if (n === 0) {
-				left.push(i);
-				continue;
-			}
-			const o = Math.floor(i / fw) * pw * 4 + (i % fw) * 4;
-			for (let e = 0; e < 3; e++) {
-				data[o + e] = sum[e]! / n;
-			}
-			clean.push(i);
 		}
-		for (const i of clean) {
-			stain[i] = 0;
+		// (HIS HAIR DRAWN SEE-THROUGH, HIS OWN GROWN OUT OF HIM: the shade of a buzz
+		// cut down his brow, the soft edge of any - a stain on his skin past where
+		// his hair grows. His skin there as it is beside it, from there in.)
+		const stain = new Uint8Array(stained.length > 0 ? fw * ph : 0);
+		for (const i of stained) {
+			stain[i] = 1;
 		}
-		if (clean.length === 0) {
-			// (None of his skin beside it.)
-			for (const i of left) {
-				data.set(tone.skin, Math.floor(i / fw) * pw * 4 + (i % fw) * 4);
+		while (stained.length > 0) {
+			const clean: number[] = [];
+			const left: number[] = [];
+			for (const i of stained) {
+				const sum = [0, 0, 0];
+				let n = 0;
+				for (const k of [i - 1, i + 1, i - fw, i + fw]) {
+					const o = Math.floor(k / fw) * pw * 4 + (k % fw) * 4;
+					if (
+						k >= 0 &&
+						k < fw * ph &&
+						stain[k] === 0 &&
+						known[k] === 1 &&
+						data[o + 3] === PIC_SKIN
+					) {
+						for (let e = 0; e < 3; e++) {
+							sum[e]! += data[o + e]!;
+						}
+						n += 1;
+					}
+				}
+				if (n === 0) {
+					left.push(i);
+					continue;
+				}
+				const o = Math.floor(i / fw) * pw * 4 + (i % fw) * 4;
+				for (let e = 0; e < 3; e++) {
+					data[o + e] = sum[e]! / n;
+				}
+				clean.push(i);
 			}
-			break;
+			for (const i of clean) {
+				stain[i] = 0;
+			}
+			if (clean.length === 0) {
+				// (None of his skin beside it.)
+				for (const i of left) {
+					data.set(tone.skin, Math.floor(i / fw) * pw * 4 + (i % fw) * 4);
+				}
+				break;
+			}
+			stained = left;
 		}
-		stained = left;
-	}
 
-	for (let pass = 0; pass < 8 && todo.length > 0; pass++) {
-		const got: number[] = [];
-		const left: number[] = [];
-		for (const at of todo) {
-			const x = at % fw;
-			const y = (at - x) / fw;
-			let r = 0;
-			let g = 0;
-			let b = 0;
-			let k = 0;
-			// (What it is, as what it is carried from: hair over skin, cloth
-			// over both.)
-			let a = PIC_SKIN;
-			for (let e = 0; e < 4; e++) {
-				const xx = x + ROUND[e * 2]!;
-				const yy = y + ROUND[e * 2 + 1]!;
-				if (xx >= 0 && yy >= 0 && xx < fw && yy < ph && known[yy * fw + xx]) {
-					const o = (yy * pw + xx) * 4;
-					r += data[o]!;
-					g += data[o + 1]!;
-					b += data[o + 2]!;
-					a = Math.min(a, data[o + 3]!);
-					k++;
+		for (let pass = 0; pass < 8 && todo.length > 0; pass++) {
+			const got: number[] = [];
+			const left: number[] = [];
+			for (const at of todo) {
+				const x = at % fw;
+				const y = (at - x) / fw;
+				let r = 0;
+				let g = 0;
+				let b = 0;
+				let k = 0;
+				// (What it is, as what it is carried from: hair over skin, cloth
+				// over both.)
+				let a = PIC_SKIN;
+				for (let e = 0; e < 4; e++) {
+					const xx = x + ROUND[e * 2]!;
+					const yy = y + ROUND[e * 2 + 1]!;
+					if (xx >= 0 && yy >= 0 && xx < fw && yy < ph && known[yy * fw + xx]) {
+						const o = (yy * pw + xx) * 4;
+						r += data[o]!;
+						g += data[o + 1]!;
+						b += data[o + 2]!;
+						a = Math.min(a, data[o + 3]!);
+						k++;
+					}
+				}
+				if (k > 0) {
+					got.push(at, r / k, g / k, b / k, a);
+				} else {
+					left.push(at);
 				}
 			}
-			if (k > 0) {
-				got.push(at, r / k, g / k, b / k, a);
-			} else {
-				left.push(at);
+			// (Not from one another in the same pass.)
+			for (let k = 0; k < got.length; k += 5) {
+				const at = got[k]!;
+				const x = at % fw;
+				const o = (((at - x) / fw) * pw + x) * 4;
+				data[o] = got[k + 1]!;
+				data[o + 1] = got[k + 2]!;
+				data[o + 2] = got[k + 3]!;
+				data[o + 3] = got[k + 4]!;
+				known[at] = 1;
 			}
+			todo = left;
 		}
-		// (Not from one another in the same pass.)
-		for (let k = 0; k < got.length; k += 5) {
-			const at = got[k]!;
-			const x = at % fw;
-			const o = (((at - x) / fw) * pw + x) * 4;
-			data[o] = got[k + 1]!;
-			data[o + 1] = got[k + 2]!;
-			data[o + 2] = got[k + 3]!;
-			data[o + 3] = got[k + 4]!;
-			known[at] = 1;
-		}
-		todo = left;
-	}
+	});
 	// THE FINE OF HIS FACE, a pixel of his drawing at a time: the wings of
 	// his nose, the creases where lines are drawn (see CREASE) - how steep
 	// they are (see HeadDeep.bump); his face's hollows and creases darker
@@ -3815,55 +3848,57 @@ const field = (
 		}
 		creases = softened(m, fw, ph, CREASE.soft * L.scale);
 	}
-	for (let y = 0; y < ph; y++) {
-		const Y = L.y0 + (y + 0.5) * fpx;
-		for (let x = 0; x < fw; x++) {
-			const k = y * fw + x;
-			// (His skin, where it shows: not under his hair.)
-			const bare = (L.head[k]! / 255) * (1 - L.hair[k]! / 255);
-			if (bare <= 0) {
-				continue;
-			}
-			const X = L.x0 + (x + 0.5) * fpx;
-			const inside = prof(atField(dHead, X, Y) / RISE);
-			const nd0 = skip.has("nose")
-				? { z: 0, dark: 0 }
-				: noseDetailAt(X - HEAD_MID.x, Y, nose);
-			const rk = cartoon ? CARTOON.relief : 1;
-			const nd = { z: nd0.z * rk, dark: nd0.dark * Math.min(1, rk) };
-			let z = nd.z + eyeZ[k]!;
-			let d = nd.dark;
-			if (creases) {
-				const c = Math.min(1, creases[k]! * 2.2);
-				z -= CREASE.deep * c;
-				d = 1 - (1 - d) * (1 - CREASE.dark * c * inside);
-			}
-			if (rel && folds) {
-				z += rel.z[k]! * lined;
-				folds[k] = rel.d[k]! * inside * bare * lined;
-			}
-			if (face) {
-				const p = face.at(X - rowOf(rowMid, Y), Y);
-				z += p.z - atField(zf, X, Y);
-				shadeOn![k] = p.shade * bare;
-				const own = 1 + (complexion!(X, Y) - 1) * bare;
-				const o = (y * pw + x) * 4;
-				for (let c = 0; c < 3; c++) {
-					data[o + c] = data[o + c]! * own;
+	apart(() => {
+		for (let y = 0; y < ph; y++) {
+			const Y = L.y0 + (y + 0.5) * fpx;
+			for (let x = 0; x < fw; x++) {
+				const k = y * fw + x;
+				// (His skin, where it shows: not under his hair.)
+				const bare = (L.head[k]! / 255) * (1 - L.hair[k]! / 255);
+				if (bare <= 0) {
+					continue;
 				}
-				// (No stubble on his lips: see PIC_LIP.)
-				if (p.lip > 0 && data[o + 3] === PIC_SKIN) {
-					data[o + 3] = Math.round(PIC_SKIN - (PIC_SKIN - PIC_LIP) * p.lip);
+				const X = L.x0 + (x + 0.5) * fpx;
+				const inside = prof(atField(dHead, X, Y) / RISE);
+				const nd0 = skip.has("nose")
+					? { z: 0, dark: 0 }
+					: noseDetailAt(X - HEAD_MID.x, Y, nose);
+				const rk = cartoon ? CARTOON.relief : 1;
+				const nd = { z: nd0.z * rk, dark: nd0.dark * Math.min(1, rk) };
+				let z = nd.z + eyeZ[k]!;
+				let d = nd.dark;
+				if (creases) {
+					const c = Math.min(1, creases[k]! * 2.2);
+					z -= CREASE.deep * c;
+					d = 1 - (1 - d) * (1 - CREASE.dark * c * inside);
 				}
-				if (shut) {
-					paintLip(L, data, pw, tone.skin, shut, k, X, Y, p.lip);
+				if (rel && folds) {
+					z += rel.z[k]! * lined;
+					folds[k] = rel.d[k]! * inside * bare * lined;
 				}
+				if (face) {
+					const p = face.at(X - rowOf(rowMid, Y), Y);
+					z += p.z - atField(zf, X, Y);
+					shadeOn![k] = p.shade * bare;
+					const own = 1 + (complexion!(X, Y) - 1) * bare;
+					const o = (y * pw + x) * 4;
+					for (let c = 0; c < 3; c++) {
+						data[o + c] = data[o + c]! * own;
+					}
+					// (No stubble on his lips: see PIC_LIP.)
+					if (p.lip > 0 && data[o + 3] === PIC_SKIN) {
+						data[o + 3] = Math.round(PIC_SKIN - (PIC_SKIN - PIC_LIP) * p.lip);
+					}
+					if (shut) {
+						paintLip(L, data, pw, tone.skin, shut, k, X, Y, p.lip);
+					}
+				}
+				detail[k] = z * inside * bare;
+				dark[k] = d * bare;
+				faceOf[k] = inside * bare * smooth((Y - HOLLOW.from) / HOLLOW.over);
 			}
-			detail[k] = z * inside * bare;
-			dark[k] = d * bare;
-			faceOf[k] = inside * bare * smooth((Y - HOLLOW.from) / HOLLOW.over);
 		}
-	}
+	});
 	// (None of it on a head only ever cast: no light so fine on it - see
 	// HeadTone `castOnly`.)
 	const flat = !!tone.castOnly && !!face;
@@ -3883,474 +3918,490 @@ const field = (
 		}
 	}
 	const bump = new Uint8Array(flat ? 0 : fine * 3);
-	const solid = new Float32Array(fine);
-	const facing = (v: number) => Math.round(128 + 127 * v);
-	for (let y = 0; y < ph && !flat; y++) {
-		const Y = L.y0 + (y + 0.5) * fpx;
-		for (let x = 0; x < fw; x++) {
-			const k = y * fw + x;
-			const X = L.x0 + (x + 0.5) * fpx;
-			solid[k] = atField(zf, X, Y) + detail[k]!;
-			const sx =
-				atField(zfx, X, Y) +
-				(detail[x + 1 < fw ? k + 1 : k]! - detail[x > 0 ? k - 1 : k]!) /
-					(2 * fpx);
-			const sy =
-				atField(zfy, X, Y) +
-				(detail[y + 1 < ph ? k + fw : k]! - detail[y > 0 ? k - fw : k]!) /
-					(2 * fpx);
-			const l = Math.hypot(sx, sy, 1);
-			bump[k * 3] = facing(-sx / l);
-			bump[k * 3 + 1] = facing(-sy / l);
-			bump[k * 3 + 2] = Math.round(255 * eyeSeen[k]!);
-		}
-	}
-	// (Its hollows: how far in it is from the mean of it round there.)
-	const round = face ? solid : softened(solid, fw, ph, HOLLOW.round * L.scale);
-	for (let y = 0; y < ph; y++) {
-		for (let x = 0; x < fw; x++) {
-			const k = y * fw + x;
-			if (!known[k]) {
-				continue;
-			}
-			const deep = Math.max(0, round[k]! - solid[k]!) * faceOf[k]!;
-			const f =
-				(1 - Math.min(HOLLOW.most, HOLLOW.dark * deep)) * (1 - dark[k]!);
-			// (Down in a fold of his skin: the light kept out of it, what
-			// gets in through his skin redder - see FOLD.)
-			// (And what the rest of his face keeps the light off: his sockets
-			// under his brow, his lip under his nose, his throat under his
-			// chin - see manHead.ts.)
-			const g =
-				(folds ? 1 - folds[k]! : 1) *
-				(shadeOn ? 1 - MAN_SHADE * shadeOn[k]! : 1);
-			if (f < 1 || g < 1) {
-				const o = (y * pw + x) * 4;
-				data[o] = data[o]! * f * g ** FOLD.r;
-				data[o + 1] = data[o + 1]! * f * g;
-				data[o + 2] = data[o + 2]! * f * g ** FOLD.b;
+	apart(() => {
+		const solid = new Float32Array(fine);
+		const facing = (v: number) => Math.round(128 + 127 * v);
+		for (let y = 0; y < ph && !flat; y++) {
+			const Y = L.y0 + (y + 0.5) * fpx;
+			for (let x = 0; x < fw; x++) {
+				const k = y * fw + x;
+				const X = L.x0 + (x + 0.5) * fpx;
+				solid[k] = atField(zf, X, Y) + detail[k]!;
+				const sx =
+					atField(zfx, X, Y) +
+					(detail[x + 1 < fw ? k + 1 : k]! - detail[x > 0 ? k - 1 : k]!) /
+						(2 * fpx);
+				const sy =
+					atField(zfy, X, Y) +
+					(detail[y + 1 < ph ? k + fw : k]! - detail[y > 0 ? k - fw : k]!) /
+						(2 * fpx);
+				const l = Math.hypot(sx, sy, 1);
+				bump[k * 3] = facing(-sx / l);
+				bump[k * 3 + 1] = facing(-sy / l);
+				bump[k * 3 + 2] = Math.round(255 * eyeSeen[k]!);
 			}
 		}
-	}
-	// (The lines on his hair: shade in it, and on him under its edge - and
-	// on the hair behind his head where it shows, not behind his head, his
-	// ears or his hair.)
-	// (Bald under his hair grown out of him: none drawn on him.)
-	if (!bald && (L.hairLine || L.hairBgLine)) {
-		const m = new Float32Array(fine);
-		for (let k = 0; k < fine; k++) {
-			const bg =
-				((L.hairBgLine?.[k] ?? 0) / 255) *
-				(1 - L.head[k]! / 255) *
-				(1 - L.ear[k]! / 255) *
-				(1 - L.hair[k]! / 255);
-			m[k] = Math.max((L.hairLine?.[k] ?? 0) / 255, bg);
-		}
-		const shade = softened(m, fw, ph, HAIR_SHADE.soft * L.scale);
-		for (let k = 0; k < fine; k++) {
-			const c = Math.min(1, shade[k]! * 1.6);
-			if (!known[k] || c < 0.01) {
-				continue;
-			}
-			const f = 1 - HAIR_SHADE.dark * c;
-			const o = (Math.floor(k / fw) * pw + (k % fw)) * 4;
-			data[o] = data[o]! * f;
-			data[o + 1] = data[o + 1]! * f;
-			data[o + 2] = data[o + 2]! * f;
-		}
-	}
-	// The back of his head: his hair down to his nape (none, bald), his
-	// skin; and what he wears round his head going on round the back of it
-	// - each row of it that reaches both sides of him.
-	// (Down as far as the hair behind his head is drawn, if it is.)
-	const nape = tone.long
-		? NAPE.long
-		: bgLow < 0
-			? NAPE.short
-			: Math.min(NAPE.long, Math.max(NAPE.short, L.y0 + (bgLow + 1) * px));
-	// (Thin hair his hair over his skin; faded, more his skin.)
-	const haircut = tone.cut ?? {};
-	const mixed = (a: readonly number[], b: readonly number[], f: number) =>
-		[0, 1, 2].map((e) => a[e]! + (b[e]! - a[e]!) * f);
-	const hairAt =
-		haircut.thin || haircut.crown
-			? mixed(tone.skin, tone.hair, 0.6)
-			: tone.hair;
-	const faded = mixed(tone.skin, tone.hair, 0.3);
-	// (Down to his nape, his hair - soft into his skin there.)
-	const cutAt = (
-		X: number,
-		Y: number,
-		low: number,
-	): readonly number[] | undefined => {
-		const dx = X - HEAD_MID.x;
-		if (Y >= low) {
-			return;
-		}
-		if (
-			haircut.crown &&
-			(dx / CROWN.rx) ** 2 + ((Y - CROWN.y) / CROWN.ry) ** 2 < 1
-		) {
-			return;
-		}
-		let f = 0;
-		if (haircut.fade || haircut.strip) {
-			const t = clamp01((Y - FADE.top) / Math.max(1, nape - FADE.top));
-			f =
-				t < 0.6
-					? (FADE.mid * t) / 0.6
-					: FADE.mid + ((FADE.low - FADE.mid) * (t - 0.6)) / 0.4;
-		}
-		if (haircut.strip) {
-			f = Math.max(
-				f,
-				FADE.mid * clamp01((Math.abs(dx) - STRIP.half) / STRIP.soft),
-			);
-		}
-		const c = f > 0 ? mixed(hairAt, faded, f) : hairAt;
-		const soft = 1 - clamp01((low - Y) / NAPE.soft);
-		return soft > 0 ? mixed(c, tone.skin, soft * soft) : c;
-	};
-	// (Bald on top: none of it over the top of his head, as drawn round his
-	// outline there.)
-	const baldAt = (X: number, Y: number) =>
-		!!haircut.crown &&
-		((X - HEAD_MID.x) / CROWN.rx) ** 2 + ((Y - CROWN.y) / CROWN.ry) ** 2 < 1;
-	const plainKnown = new Uint8Array(w * h);
-	const drawn = (x: number, y: number) => {
-		const s = ((y * 2 + 1) * fw + x * 2) * 4;
-		return [L.pic[s]!, L.pic[s + 1]!, L.pic[s + 2]!] as const;
-	};
-	// (His beard round the side of his head, as drawn at his edge - a
-	// sideburn on to his ear - soft at its edges, in its color.)
-	let beardSoft: Float32Array | undefined;
-	let beardC: readonly number[] = tone.hair;
-	if (L.facialHair && L.beard) {
-		const fh = L.facialHair;
-		const m = new Float32Array(n);
-		let r = 0;
-		let g = 0;
-		let b = 0;
-		let c = 0;
-		for (let y = 0; y < h; y++) {
-			for (let x = 0; x < w; x++) {
-				const i = y * 2 * fw + x * 2;
-				m[y * w + x] =
-					(fh[i]! + fh[i + 1]! + fh[i + fw]! + fh[i + fw + 1]!) / (4 * 255);
-				if (fh[i]! >= 250) {
-					r += L.beard[i * 4]!;
-					g += L.beard[i * 4 + 1]!;
-					b += L.beard[i * 4 + 2]!;
-					c++;
-				}
-			}
-		}
-		if (c > 0) {
-			beardSoft = softened(m, w, h, BEARD.soft * scale);
-			beardC = [r / c, g / c, b / c];
-		}
-	}
-	for (let y = 0; y < h; y++) {
-		const Y = L.y0 + (y + 0.5) * px;
-		let l = -1;
-		let r = -1;
-		for (let x = 0; x < w; x++) {
-			if (all[y * w + x]) {
-				if (l < 0) {
-					l = x;
-				}
-				r = x;
-			}
-		}
-		// (A row of it: across at least half of him there - not a stripe on
-		// his glasses' arm.)
-		let round: (readonly [number, number, number])[] | undefined;
-		if (l >= 0) {
-			let bl = -1;
-			let br = -1;
-			for (let x = l; x <= r; x++) {
-				if (band[y * w + x]) {
-					if (bl < 0) {
-						bl = x;
-					}
-					br = x;
-				}
-			}
-			if (bl >= 0 && br - bl >= BAND_ACROSS * (r - l) && br - bl >= 4) {
-				round = [drawn(bl + 1, y), drawn(br - 1, y)];
-			}
-		}
-		for (let x = 0; x < w; x++) {
-			const k = y * w + x;
-			const o = (y * pw + backAt + x) * 4;
-			let c: readonly number[] = tone.skin;
-			let a = PIC_SKIN;
-			if (round) {
-				const u = clamp01((x - l) / Math.max(1, r - l));
-				c = [0, 1, 2].map((e) => round[0]![e]! * (1 - u) + round[1]![e]! * u);
-				a = PIC_CLOTH;
-			} else if (!tone.bald && !bald) {
-				const X = L.x0 + (x + 0.5) * px;
-				const side = clamp01(Math.abs(X - HEAD_MID.x) / NAPE.across);
-				const on =
-					vol[k] || !all[k]
-						? cutAt(X, Y, nape - NAPE.dip * side * side)
-						: undefined;
-				if (on) {
-					c = on;
-					a = PIC_HAIR;
-				}
-			}
-			data[o] = c[0]!;
-			data[o + 1] = c[1]!;
-			data[o + 2] = c[2]!;
-			data[o + 3] = a;
-			// THE SIDES OF HIS HEAD, under the back of it on the picture (see
-			// plainAt): his skin, his hair - nothing drawn on them, no line of
-			// his face drawn out down the side of his head as it turns away.
-			const q = ((h + y) * pw + backAt + x) * 4;
-			let pc: readonly number[] | undefined;
-			let pa = PIC_SKIN;
-			const Xs = L.x0 + (x + 0.5) * px;
-			if (band[k]) {
-				pc = drawn(x, y);
-				pa = PIC_CLOTH;
-			} else if (cartoon && CARTOON.sideHair > 0 && !tone.long && head[k]) {
-				const on =
-					tone.bald || bald ? undefined : cutAt(Xs, Y, CARTOON.sideHair);
-				pc = on ?? tone.skin;
-				pa = on ? hairy : PIC_SKIN;
-			} else if (
-				head[k] &&
-				(!hairOn[k] || baldAt(L.x0 + (x + 0.5) * px, L.y0 + (y + 0.5) * px))
-			) {
-				pc = tone.skin;
-			} else if (vol[k] && bald) {
-				pc = tone.skin;
-			} else if (vol[k]) {
-				pc = tone.bald ? tone.hair : hairAt;
-				pa = hairy;
-			} else if (ear[k]) {
-				pc = tone.skin;
-			}
-			// (A beard as it is on the side of a man's face: up to the top of
-			// his sideburn by his ear, its top lower further forward on his
-			// cheek - and soft where his face turns away, not cut off there.)
-			const dIn = dHead[k]!;
-			const top =
-				SIDE_BEARD.top + SIDE_BEARD.drop * smooth(dIn / SIDE_BEARD.forward);
-			const bs = band[k]
-				? 0
-				: (beardSoft?.[k] ?? 0) *
-					(head[k]
-						? smooth((Y - top) / SIDE_BEARD.soft + 0.5) *
-							smooth(dIn / SIDE_BEARD.rim)
-						: 1);
-			if (bs > 0.02) {
-				const bare = pc === undefined || pc === tone.skin;
-				const under = pc ?? tone.skin;
-				pc = [0, 1, 2].map((e) => under[e]! + (beardC[e]! - under[e]!) * bs);
-				if (bare) {
-					pa = Math.round(
-						PIC_SKIN - (PIC_SKIN - PIC_BEARD) * Math.min(1, bs * 2),
-					);
-				} else if (bs > 0.5) {
-					pa = PIC_HAIR;
-				}
-			}
-			if (pc) {
-				const g = shadeIn && head[k] ? 1 - MAN_SHADE * shadeIn[k]! : 1;
-				const own =
-					complexion && head[k] && pa === PIC_SKIN ? complexion(Xs, Y) : 1;
-				data[q] = pc[0]! * g ** FOLD.r * own;
-				data[q + 1] = pc[1]! * g * own;
-				data[q + 2] = pc[2]! * g ** FOLD.b * own;
-				data[q + 3] = pa;
-				plainKnown[k] = 1;
-			}
-		}
-	}
-	// (And past his edge - and under what is drawn past it, a beard under
-	// his chin, the arms of his glasses - the same carried out: his edge
-	// is colored from just there.)
-	plainOut(data, plainKnown, w, h, pw, backAt);
-	sideSoftened(data, w, h, pw, backAt, px);
-	// (Between the drawing and the rest, more of the drawing: nothing dark
-	// beside either when the picture is drawn small.)
-	for (let y = 0; y < ph; y++) {
-		for (let x = fw; x < backAt; x++) {
-			const o = (y * pw + x) * 4;
-			const s = (y * pw + fw - 1) * 4;
-			data[o] = data[s]!;
-			data[o + 1] = data[s + 1]!;
-			data[o + 2] = data[s + 2]!;
-			data[o + 3] = data[s + 3]!;
-		}
-	}
-	// (His ears' color: his skin, darker down it.)
-	for (let y = 0; y < ph; y++) {
-		const f = 1 - (EAR3D.shade * y) / Math.max(1, ph - 1);
-		for (let x = pw - EAR_SWATCH; x < pw; x++) {
-			const o = (y * pw + x) * 4;
-			data[o] = tone.skin[0] * f;
-			data[o + 1] = tone.skin[1] * f;
-			data[o + 2] = tone.skin[2] * f;
-			data[o + 3] = PIC_SKIN;
-		}
-	}
-	// (Bald under his hair grown out of him: his scalp under his hair as
-	// drawn - his skin carried in from just past it, as faces.js shades it
-	// there - and how faded his hair is there kept in its place in the
-	// picture's fourth number instead - see GROWN_FADE.)
-	if (bald) {
-		const near = new Int32Array(fine).fill(-1);
-		const lum = (o: number) =>
-			data[o]! * 0.3 + data[o + 1]! * 0.59 + data[o + 2]! * 0.11;
-		const skinLum =
-			tone.skin[0] * 0.3 + tone.skin[1] * 0.59 + tone.skin[2] * 0.11;
-		for (let k = 0; k < fine; k++) {
-			const o = (Math.floor(k / fw) * pw + (k % fw)) * 4;
-			if (
-				known[k] &&
-				data[o + 3] === PIC_SKIN &&
-				L.head[k]! >= SOLID &&
-				lum(o) > skinLum * 0.6
-			) {
-				near[k] = k;
-			}
-		}
-		const far2 = (k: number, j: number) => {
-			const dx = (k % fw) - (j % fw);
-			const dy = Math.floor(k / fw) - Math.floor(j / fw);
-			return dx * dx + dy * dy;
-		};
-		const take = (k: number, n: number) => {
-			const j = near[n]!;
-			if (j >= 0 && (near[k]! < 0 || far2(k, j) < far2(k, near[k]!))) {
-				near[k] = j;
-			}
-		};
+		// (Its hollows: how far in it is from the mean of it round there.)
+		const round = face
+			? solid
+			: softened(solid, fw, ph, HOLLOW.round * L.scale);
 		for (let y = 0; y < ph; y++) {
 			for (let x = 0; x < fw; x++) {
 				const k = y * fw + x;
-				if (x > 0) {
-					take(k, k - 1);
+				if (!known[k]) {
+					continue;
 				}
-				if (y > 0) {
-					take(k, k - fw);
-					if (x > 0) {
-						take(k, k - fw - 1);
-					}
-					if (x + 1 < fw) {
-						take(k, k - fw + 1);
-					}
-				}
-			}
-		}
-		for (let y = ph - 1; y >= 0; y--) {
-			for (let x = fw - 1; x >= 0; x--) {
-				const k = y * fw + x;
-				if (x + 1 < fw) {
-					take(k, k + 1);
-				}
-				if (y + 1 < ph) {
-					take(k, k + fw);
-					if (x + 1 < fw) {
-						take(k, k + fw + 1);
-					}
-					if (x > 0) {
-						take(k, k + fw - 1);
-					}
+				const deep = Math.max(0, round[k]! - solid[k]!) * faceOf[k]!;
+				const f =
+					(1 - Math.min(HOLLOW.most, HOLLOW.dark * deep)) * (1 - dark[k]!);
+				// (Down in a fold of his skin: the light kept out of it, what
+				// gets in through his skin redder - see FOLD.)
+				// (And what the rest of his face keeps the light off: his sockets
+				// under his brow, his lip under his nose, his throat under his
+				// chin - see manHead.ts.)
+				const g =
+					(folds ? 1 - folds[k]! : 1) *
+					(shadeOn ? 1 - MAN_SHADE * shadeOn[k]! : 1);
+				if (f < 1 || g < 1) {
+					const o = (y * pw + x) * 4;
+					data[o] = data[o]! * f * g ** FOLD.r;
+					data[o + 1] = data[o + 1]! * f * g;
+					data[o + 2] = data[o + 2]! * f * g ** FOLD.b;
 				}
 			}
 		}
-		const hs = [0, 1, 2].map((c) => tone.hair[c]! - tone.skin[c]!);
-		const hk = hs[0]! ** 2 + hs[1]! ** 2 + hs[2]! ** 2;
-		const faded = !!tone.grow?.fade && hk > 0.006 * 255 * 255;
-		// (His hairline a zone - see hairGrown.ts ZONE: how far each pixel
-		// of his skin is from his hair as drawn, and how far in or out it
-		// comes there.)
-		const hairAt = new Uint8Array(fine);
-		for (let k = 0; k < fine; k++) {
-			hairAt[k] =
-				data[(Math.floor(k / fw) * pw + (k % fw)) * 4 + 3] === hairy ? 0 : 1;
+		// (The lines on his hair: shade in it, and on him under its edge - and
+		// on the hair behind his head where it shows, not behind his head, his
+		// ears or his hair.)
+		// (Bald under his hair grown out of him: none drawn on him.)
+		if (!bald && (L.hairLine || L.hairBgLine)) {
+			const m = new Float32Array(fine);
+			for (let k = 0; k < fine; k++) {
+				const bg =
+					((L.hairBgLine?.[k] ?? 0) / 255) *
+					(1 - L.head[k]! / 255) *
+					(1 - L.ear[k]! / 255) *
+					(1 - L.hair[k]! / 255);
+				m[k] = Math.max((L.hairLine?.[k] ?? 0) / 255, bg);
+			}
+			const shade = softened(m, fw, ph, HAIR_SHADE.soft * L.scale);
+			for (let k = 0; k < fine; k++) {
+				const c = Math.min(1, shade[k]! * 1.6);
+				if (!known[k] || c < 0.01) {
+					continue;
+				}
+				const f = 1 - HAIR_SHADE.dark * c;
+				const o = (Math.floor(k / fw) * pw + (k % fw)) * 4;
+				data[o] = data[o]! * f;
+				data[o + 1] = data[o + 1]! * f;
+				data[o + 2] = data[o + 2]! * f;
+			}
 		}
-		const toHair = distances(hairAt, fw, ph);
-		// (Only along the edge of so much of his hair - not a lock of it
-		// drawn down his face, thin.)
-		const deep = new Uint8Array(fine);
-		for (let k = 0; k < fine; k++) {
-			deep[k] =
-				!hairAt[k] &&
-				near[k]! >= 0 &&
-				Math.sqrt(far2(k, near[k]!)) * fpx >= ZONE.deep
-					? 0
-					: 1;
-		}
-		const toDeep = distances(deep, fw, ph);
-		const out = ZONE.out * (cutOf(tone.grow?.id)?.ends ? ZONE.ends : 1);
-		const uneven = (k: number) => {
-			const u = ((k % fw) * fpx) / ZONE.every;
-			const v = (Math.floor(k / fw) * fpx) / ZONE.every;
-			const x0 = Math.floor(u);
-			const y0 = Math.floor(v);
-			const tx = smooth(u - x0);
-			const ty = smooth(v - y0);
-			const at = (x: number, y: number) => {
-				let r = Math.imul(x * 374761393 + y * 668265263, 1274126177);
-				r ^= r >>> 15;
-				return ((Math.imul(r, 2246822519) >>> 0) % 1000) / 999;
+		// The back of his head: his hair down to his nape (none, bald), his
+		// skin; and what he wears round his head going on round the back of it
+		// - each row of it that reaches both sides of him.
+		// (Down as far as the hair behind his head is drawn, if it is.)
+		const nape = tone.long
+			? NAPE.long
+			: bgLow < 0
+				? NAPE.short
+				: Math.min(NAPE.long, Math.max(NAPE.short, L.y0 + (bgLow + 1) * px));
+		// (Thin hair his hair over his skin; faded, more his skin.)
+		const haircut = tone.cut ?? {};
+		const mixed = (a: readonly number[], b: readonly number[], f: number) =>
+			[0, 1, 2].map((e) => a[e]! + (b[e]! - a[e]!) * f);
+		const hairAt =
+			haircut.thin || haircut.crown
+				? mixed(tone.skin, tone.hair, 0.6)
+				: tone.hair;
+		const faded = mixed(tone.skin, tone.hair, 0.3);
+		// (Down to his nape, his hair - soft into his skin there.)
+		apart(() => {
+			const cutAt = (
+				X: number,
+				Y: number,
+				low: number,
+			): readonly number[] | undefined => {
+				const dx = X - HEAD_MID.x;
+				if (Y >= low) {
+					return;
+				}
+				if (
+					haircut.crown &&
+					(dx / CROWN.rx) ** 2 + ((Y - CROWN.y) / CROWN.ry) ** 2 < 1
+				) {
+					return;
+				}
+				let f = 0;
+				if (haircut.fade || haircut.strip) {
+					const t = clamp01((Y - FADE.top) / Math.max(1, nape - FADE.top));
+					f =
+						t < 0.6
+							? (FADE.mid * t) / 0.6
+							: FADE.mid + ((FADE.low - FADE.mid) * (t - 0.6)) / 0.4;
+				}
+				if (haircut.strip) {
+					f = Math.max(
+						f,
+						FADE.mid * clamp01((Math.abs(dx) - STRIP.half) / STRIP.soft),
+					);
+				}
+				const c = f > 0 ? mixed(hairAt, faded, f) : hairAt;
+				const soft = 1 - clamp01((low - Y) / NAPE.soft);
+				return soft > 0 ? mixed(c, tone.skin, soft * soft) : c;
 			};
-			const n =
-				(at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) +
-				(at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
-			return 1 + ZONE.uneven * (n - 0.5) * 2;
-		};
-		for (let k = 0; k < fine; k++) {
-			const o = (Math.floor(k / fw) * pw + (k % fw)) * 4;
-			const along = toDeep[k]! * fpx;
-			if (near[k] === k) {
-				// (His skin: single hairs past his hairline.)
-				const t =
-					along > ZONE.deep + out
-						? 1
-						: (toHair[k]! * fpx) / (out * uneven(k + 7));
-				if (t < 1) {
-					data[o + 3] = grownPic(ZONE.most * (1 - t) ** 1.2, false);
+			// (Bald on top: none of it over the top of his head, as drawn round his
+			// outline there.)
+			const baldAt = (X: number, Y: number) =>
+				!!haircut.crown &&
+				((X - HEAD_MID.x) / CROWN.rx) ** 2 + ((Y - CROWN.y) / CROWN.ry) ** 2 <
+					1;
+			const plainKnown = new Uint8Array(w * h);
+			const drawn = (x: number, y: number) => {
+				const s = ((y * 2 + 1) * fw + x * 2) * 4;
+				return [L.pic[s]!, L.pic[s + 1]!, L.pic[s + 2]!] as const;
+			};
+			// (His beard round the side of his head, as drawn at his edge - a
+			// sideburn on to his ear - soft at its edges, in its color.)
+			let beardSoft: Float32Array | undefined;
+			let beardC: readonly number[] = tone.hair;
+			if (L.facialHair && L.beard) {
+				const fh = L.facialHair;
+				const m = new Float32Array(n);
+				let r = 0;
+				let g = 0;
+				let b = 0;
+				let c = 0;
+				for (let y = 0; y < h; y++) {
+					for (let x = 0; x < w; x++) {
+						const i = y * 2 * fw + x * 2;
+						m[y * w + x] =
+							(fh[i]! + fh[i + 1]! + fh[i + fw]! + fh[i + fw + 1]!) / (4 * 255);
+						if (fh[i]! >= 250) {
+							r += L.beard[i * 4]!;
+							g += L.beard[i * 4 + 1]!;
+							b += L.beard[i * 4 + 2]!;
+							c++;
+						}
+					}
 				}
-				continue;
-			}
-			if (data[o + 3] !== hairy || near[k]! < 0) {
-				continue;
-			}
-			let f = 1;
-			if (faded && Math.max(data[o]!, data[o + 1]!, data[o + 2]!) > 0.1 * 255) {
-				let d = 0;
-				for (let c = 0; c < 3; c++) {
-					d += (data[o + c]! - tone.skin[c]!) * hs[c]!;
+				if (c > 0) {
+					beardSoft = softened(m, w, h, BEARD.soft * scale);
+					beardC = [r / c, g / c, b / c];
 				}
-				f = clamp01(d / hk);
 			}
-			const j = near[k]!;
-			const q = (Math.floor(j / fw) * pw + (j % fw)) * 4;
-			// (His hair thinning out toward his hairline.)
-			const zone =
-				along > ZONE.deep + 1
-					? ZONE.lock
-					: ZONE.edge +
-						(1 - ZONE.edge) *
-							smooth((Math.sqrt(far2(k, j)) * fpx) / (ZONE.in * uneven(k)));
-			data[o] = data[q]!;
-			data[o + 1] = data[q + 1]!;
-			data[o + 2] = data[q + 2]!;
-			data[o + 3] = grownPic(
-				picGrown(
-					GROWN_FADE[0] + Math.round((GROWN_FADE[1] - GROWN_FADE[0]) * f),
-				) * zone,
-				f < 0.999,
-			);
-		}
-	}
+			for (let y = 0; y < h; y++) {
+				const Y = L.y0 + (y + 0.5) * px;
+				let l = -1;
+				let r = -1;
+				for (let x = 0; x < w; x++) {
+					if (all[y * w + x]) {
+						if (l < 0) {
+							l = x;
+						}
+						r = x;
+					}
+				}
+				// (A row of it: across at least half of him there - not a stripe on
+				// his glasses' arm.)
+				let round: (readonly [number, number, number])[] | undefined;
+				if (l >= 0) {
+					let bl = -1;
+					let br = -1;
+					for (let x = l; x <= r; x++) {
+						if (band[y * w + x]) {
+							if (bl < 0) {
+								bl = x;
+							}
+							br = x;
+						}
+					}
+					if (bl >= 0 && br - bl >= BAND_ACROSS * (r - l) && br - bl >= 4) {
+						round = [drawn(bl + 1, y), drawn(br - 1, y)];
+					}
+				}
+				for (let x = 0; x < w; x++) {
+					const k = y * w + x;
+					const o = (y * pw + backAt + x) * 4;
+					let c: readonly number[] = tone.skin;
+					let a = PIC_SKIN;
+					if (round) {
+						const u = clamp01((x - l) / Math.max(1, r - l));
+						c = [0, 1, 2].map(
+							(e) => round[0]![e]! * (1 - u) + round[1]![e]! * u,
+						);
+						a = PIC_CLOTH;
+					} else if (!tone.bald && !bald) {
+						const X = L.x0 + (x + 0.5) * px;
+						const side = clamp01(Math.abs(X - HEAD_MID.x) / NAPE.across);
+						const on =
+							vol[k] || !all[k]
+								? cutAt(X, Y, nape - NAPE.dip * side * side)
+								: undefined;
+						if (on) {
+							c = on;
+							a = PIC_HAIR;
+						}
+					}
+					data[o] = c[0]!;
+					data[o + 1] = c[1]!;
+					data[o + 2] = c[2]!;
+					data[o + 3] = a;
+					// THE SIDES OF HIS HEAD, under the back of it on the picture (see
+					// plainAt): his skin, his hair - nothing drawn on them, no line of
+					// his face drawn out down the side of his head as it turns away.
+					const q = ((h + y) * pw + backAt + x) * 4;
+					let pc: readonly number[] | undefined;
+					let pa = PIC_SKIN;
+					const Xs = L.x0 + (x + 0.5) * px;
+					if (band[k]) {
+						pc = drawn(x, y);
+						pa = PIC_CLOTH;
+					} else if (cartoon && CARTOON.sideHair > 0 && !tone.long && head[k]) {
+						const on =
+							tone.bald || bald ? undefined : cutAt(Xs, Y, CARTOON.sideHair);
+						pc = on ?? tone.skin;
+						pa = on ? hairy : PIC_SKIN;
+					} else if (
+						head[k] &&
+						(!hairOn[k] || baldAt(L.x0 + (x + 0.5) * px, L.y0 + (y + 0.5) * px))
+					) {
+						pc = tone.skin;
+					} else if (vol[k] && bald) {
+						pc = tone.skin;
+					} else if (vol[k]) {
+						pc = tone.bald ? tone.hair : hairAt;
+						pa = hairy;
+					} else if (ear[k]) {
+						pc = tone.skin;
+					}
+					// (A beard as it is on the side of a man's face: up to the top of
+					// his sideburn by his ear, its top lower further forward on his
+					// cheek - and soft where his face turns away, not cut off there.)
+					const dIn = dHead[k]!;
+					const top =
+						SIDE_BEARD.top + SIDE_BEARD.drop * smooth(dIn / SIDE_BEARD.forward);
+					const bs = band[k]
+						? 0
+						: (beardSoft?.[k] ?? 0) *
+							(head[k]
+								? smooth((Y - top) / SIDE_BEARD.soft + 0.5) *
+									smooth(dIn / SIDE_BEARD.rim)
+								: 1);
+					if (bs > 0.02) {
+						const bare = pc === undefined || pc === tone.skin;
+						const under = pc ?? tone.skin;
+						pc = [0, 1, 2].map(
+							(e) => under[e]! + (beardC[e]! - under[e]!) * bs,
+						);
+						if (bare) {
+							pa = Math.round(
+								PIC_SKIN - (PIC_SKIN - PIC_BEARD) * Math.min(1, bs * 2),
+							);
+						} else if (bs > 0.5) {
+							pa = PIC_HAIR;
+						}
+					}
+					if (pc) {
+						const g = shadeIn && head[k] ? 1 - MAN_SHADE * shadeIn[k]! : 1;
+						const own =
+							complexion && head[k] && pa === PIC_SKIN ? complexion(Xs, Y) : 1;
+						data[q] = pc[0]! * g ** FOLD.r * own;
+						data[q + 1] = pc[1]! * g * own;
+						data[q + 2] = pc[2]! * g ** FOLD.b * own;
+						data[q + 3] = pa;
+						plainKnown[k] = 1;
+					}
+				}
+			}
+			// (And past his edge - and under what is drawn past it, a beard under
+			// his chin, the arms of his glasses - the same carried out: his edge
+			// is colored from just there.)
+			plainOut(data, plainKnown, w, h, pw, backAt);
+			sideSoftened(data, w, h, pw, backAt, px);
+			// (Between the drawing and the rest, more of the drawing: nothing dark
+			// beside either when the picture is drawn small.)
+			for (let y = 0; y < ph; y++) {
+				for (let x = fw; x < backAt; x++) {
+					const o = (y * pw + x) * 4;
+					const s = (y * pw + fw - 1) * 4;
+					data[o] = data[s]!;
+					data[o + 1] = data[s + 1]!;
+					data[o + 2] = data[s + 2]!;
+					data[o + 3] = data[s + 3]!;
+				}
+			}
+			// (His ears' color: his skin, darker down it.)
+			for (let y = 0; y < ph; y++) {
+				const f = 1 - (EAR3D.shade * y) / Math.max(1, ph - 1);
+				for (let x = pw - EAR_SWATCH; x < pw; x++) {
+					const o = (y * pw + x) * 4;
+					data[o] = tone.skin[0] * f;
+					data[o + 1] = tone.skin[1] * f;
+					data[o + 2] = tone.skin[2] * f;
+					data[o + 3] = PIC_SKIN;
+				}
+			}
+			// (Bald under his hair grown out of him: his scalp under his hair as
+			// drawn - his skin carried in from just past it, as faces.js shades it
+			// there - and how faded his hair is there kept in its place in the
+			// picture's fourth number instead - see GROWN_FADE.)
+			if (bald) {
+				const near = new Int32Array(fine).fill(-1);
+				const lum = (o: number) =>
+					data[o]! * 0.3 + data[o + 1]! * 0.59 + data[o + 2]! * 0.11;
+				const skinLum =
+					tone.skin[0] * 0.3 + tone.skin[1] * 0.59 + tone.skin[2] * 0.11;
+				for (let k = 0; k < fine; k++) {
+					const o = (Math.floor(k / fw) * pw + (k % fw)) * 4;
+					if (
+						known[k] &&
+						data[o + 3] === PIC_SKIN &&
+						L.head[k]! >= SOLID &&
+						lum(o) > skinLum * 0.6
+					) {
+						near[k] = k;
+					}
+				}
+				const far2 = (k: number, j: number) => {
+					const dx = (k % fw) - (j % fw);
+					const dy = Math.floor(k / fw) - Math.floor(j / fw);
+					return dx * dx + dy * dy;
+				};
+				const take = (k: number, n: number) => {
+					const j = near[n]!;
+					if (j >= 0 && (near[k]! < 0 || far2(k, j) < far2(k, near[k]!))) {
+						near[k] = j;
+					}
+				};
+				for (let y = 0; y < ph; y++) {
+					for (let x = 0; x < fw; x++) {
+						const k = y * fw + x;
+						if (x > 0) {
+							take(k, k - 1);
+						}
+						if (y > 0) {
+							take(k, k - fw);
+							if (x > 0) {
+								take(k, k - fw - 1);
+							}
+							if (x + 1 < fw) {
+								take(k, k - fw + 1);
+							}
+						}
+					}
+				}
+				for (let y = ph - 1; y >= 0; y--) {
+					for (let x = fw - 1; x >= 0; x--) {
+						const k = y * fw + x;
+						if (x + 1 < fw) {
+							take(k, k + 1);
+						}
+						if (y + 1 < ph) {
+							take(k, k + fw);
+							if (x + 1 < fw) {
+								take(k, k + fw + 1);
+							}
+							if (x > 0) {
+								take(k, k + fw - 1);
+							}
+						}
+					}
+				}
+				const hs = [0, 1, 2].map((c) => tone.hair[c]! - tone.skin[c]!);
+				const hk = hs[0]! ** 2 + hs[1]! ** 2 + hs[2]! ** 2;
+				const faded = !!tone.grow?.fade && hk > 0.006 * 255 * 255;
+				// (His hairline a zone - see hairGrown.ts ZONE: how far each pixel
+				// of his skin is from his hair as drawn, and how far in or out it
+				// comes there.)
+				const hairAt = new Uint8Array(fine);
+				for (let k = 0; k < fine; k++) {
+					hairAt[k] =
+						data[(Math.floor(k / fw) * pw + (k % fw)) * 4 + 3] === hairy
+							? 0
+							: 1;
+				}
+				const toHair = distances(hairAt, fw, ph);
+				// (Only along the edge of so much of his hair - not a lock of it
+				// drawn down his face, thin.)
+				const deep = new Uint8Array(fine);
+				for (let k = 0; k < fine; k++) {
+					deep[k] =
+						!hairAt[k] &&
+						near[k]! >= 0 &&
+						Math.sqrt(far2(k, near[k]!)) * fpx >= ZONE.deep
+							? 0
+							: 1;
+				}
+				const toDeep = distances(deep, fw, ph);
+				const out = ZONE.out * (cutOf(tone.grow?.id)?.ends ? ZONE.ends : 1);
+				const uneven = (k: number) => {
+					const u = ((k % fw) * fpx) / ZONE.every;
+					const v = (Math.floor(k / fw) * fpx) / ZONE.every;
+					const x0 = Math.floor(u);
+					const y0 = Math.floor(v);
+					const tx = smooth(u - x0);
+					const ty = smooth(v - y0);
+					const at = (x: number, y: number) => {
+						let r = Math.imul(x * 374761393 + y * 668265263, 1274126177);
+						r ^= r >>> 15;
+						return ((Math.imul(r, 2246822519) >>> 0) % 1000) / 999;
+					};
+					const n =
+						(at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) +
+						(at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
+					return 1 + ZONE.uneven * (n - 0.5) * 2;
+				};
+				for (let k = 0; k < fine; k++) {
+					const o = (Math.floor(k / fw) * pw + (k % fw)) * 4;
+					const along = toDeep[k]! * fpx;
+					if (near[k] === k) {
+						// (His skin: single hairs past his hairline.)
+						const t =
+							along > ZONE.deep + out
+								? 1
+								: (toHair[k]! * fpx) / (out * uneven(k + 7));
+						if (t < 1) {
+							data[o + 3] = grownPic(ZONE.most * (1 - t) ** 1.2, false);
+						}
+						continue;
+					}
+					if (data[o + 3] !== hairy || near[k]! < 0) {
+						continue;
+					}
+					let f = 1;
+					if (
+						faded &&
+						Math.max(data[o]!, data[o + 1]!, data[o + 2]!) > 0.1 * 255
+					) {
+						let d = 0;
+						for (let c = 0; c < 3; c++) {
+							d += (data[o + c]! - tone.skin[c]!) * hs[c]!;
+						}
+						f = clamp01(d / hk);
+					}
+					const j = near[k]!;
+					const q = (Math.floor(j / fw) * pw + (j % fw)) * 4;
+					// (His hair thinning out toward his hairline.)
+					const zone =
+						along > ZONE.deep + 1
+							? ZONE.lock
+							: ZONE.edge +
+								(1 - ZONE.edge) *
+									smooth((Math.sqrt(far2(k, j)) * fpx) / (ZONE.in * uneven(k)));
+					data[o] = data[q]!;
+					data[o + 1] = data[q + 1]!;
+					data[o + 2] = data[q + 2]!;
+					data[o + 3] = grownPic(
+						picGrown(
+							GROWN_FADE[0] + Math.round((GROWN_FADE[1] - GROWN_FADE[0]) * f),
+						) * zone,
+						f < 0.999,
+					);
+				}
+			}
+		});
+	});
 	let silSd: Float32Array | undefined;
 	if (sil) {
 		// (Its outline's outside, over the gaps between its tufts - a

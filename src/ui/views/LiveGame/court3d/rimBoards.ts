@@ -1,5 +1,5 @@
 import { nameOf, paintMark, periodOf, plain, sidesOf } from "./archBoards.ts";
-import { type PicCanvas, type PicPen } from "./canvases.ts";
+import type { PicCanvas, PicPen } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
 import { dotStep, drawDots, twoLines } from "./dotLetters.ts";
 import {

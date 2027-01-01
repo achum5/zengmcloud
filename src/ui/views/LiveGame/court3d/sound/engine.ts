@@ -20,8 +20,8 @@ import {
 	type SoundFilm,
 	type SoundScore,
 } from "./mix.ts";
-import { floorGain, hallGain } from "./mics.ts";
-import { CHANTS, MUSIC_KINDS, type MusicLevels } from "./music.ts";
+import { floorGain, hallGain } from "./gains.ts";
+import { CHANTS, MUSIC_KINDS, type MusicLevels } from "./tunes.ts";
 import { Records } from "./records.ts";
 import { CrowdReels, earsOf, ReelLayer, WholeLayer } from "./reels.ts";
 import { Takes } from "./takes.ts";

@@ -10,7 +10,7 @@
 // nearest, every time, and the two men nearest after him.)
 
 import { GRAVITY } from "./bounce.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // Him, as the first hand gets to it: how far off it he is (ft), how good a
 // rebounder (0 to 1, if the game knows), and whether a man of theirs has him

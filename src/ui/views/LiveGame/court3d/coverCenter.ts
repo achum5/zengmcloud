@@ -1,4 +1,4 @@
-import { type PicPen } from "./canvases.ts";
+import type { PicPen } from "./canvases.ts";
 // THE FINALS, ON A FLOOR PICTURE: its own center-court logo painted out,
 // for the trophy and the logo laid on in front (see LiveCourt) - as a finals
 // floor has it.

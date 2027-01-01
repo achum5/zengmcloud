@@ -36,7 +36,7 @@ const SIDES = [
 	["armL", 1],
 ] as const;
 const cleared = (sk: Skeleton, nod: number) => {
-	const S = solidInto(newSolid(), body, sk, 0, bowed({ nod }, sk));
+	const S = solidInto(newSolid(), body, sk, 0, bowed({ nod, neckOn: 0 }, sk));
 	return SIDES.map(([k, side]) => {
 		const l = armClear(S, sk[k], side);
 		return { was: sk[k], now: l, again: armClear(S, l, side) };

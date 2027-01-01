@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { compileCourt } from "./director.ts";
-import { evalPlayer, fastAt } from "./evaluate.ts";
+import { evalPlayer } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import {
 	callAt,
 	callOrder,

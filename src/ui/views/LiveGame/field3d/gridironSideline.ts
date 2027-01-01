@@ -1,7 +1,8 @@
 import type { FarMan } from "../court3d/gpu/farMen.ts";
-import { type Look, rgbOf } from "../court3d/figure.ts";
+import type { Look } from "../court3d/dress.ts";
+import { rgbOf } from "../court3d/colors.ts";
 import type { Body } from "../court3d/poses.ts";
-import { dress, inCloth } from "../court3d/crew.ts";
+import { dress, inCloth } from "../court3d/crewWho.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { gridironState } from "./gridiron.ts";
 import type { ChainMan } from "./chains.ts";

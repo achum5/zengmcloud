@@ -9,7 +9,7 @@ import {
 	skeleton,
 } from "./poses.ts";
 import { sameEverywhere } from "./sameMath.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // THE TWO TEAMS TOGETHER AFTER A GAME, the NBA's way - no line. Every man
 // there, the bench as well as the five on the floor, makes his way out onto

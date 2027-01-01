@@ -1,5 +1,5 @@
 import type { BallSeg, Track } from "./director.ts";
-import { spotAt } from "./possession/through.ts";
+import { spotAt } from "./possession/spotAt.ts";
 
 // A HIGHLIGHT REEL'S CLIPS, EACH ON ITS OWN. At the cut from one clip to the
 // next (see the director's newClip) everyone is put where the next one picks

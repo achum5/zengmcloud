@@ -20,8 +20,8 @@
 // For the picture only: when it is caught, thrown and bounced, by whom and where are
 // the director's, the same as ever, and nothing here is asked where a game is staged.
 import type { BallSeg, CourtTimeline } from "./director.ts";
+import { BALL_R } from "./geometry.ts";
 import {
-	BALL_R,
 	ballClear,
 	ballIndexAt,
 	ballLetGoAt,

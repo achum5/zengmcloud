@@ -9,7 +9,8 @@ import {
 	standIn,
 	type HeadSprite,
 } from "./faces.ts";
-import { deepNow, type Look } from "./figure.ts";
+import { deepNow } from "./figure.ts";
+import type { Look } from "./dress.ts";
 
 describe("3D faces", () => {
 	// Seen from the side or from behind, his hair is drawn the way it sits on

@@ -1,6 +1,8 @@
 import { assert, describe, test } from "vitest";
-import { crewAt, crewFor, type CrewMember } from "./crew.ts";
-import { bodyPoint, cameraCuts, fastAt, poseOf, withBody } from "./evaluate.ts";
+import { crewAt } from "./crew.ts";
+import { crewFor, type CrewMember } from "./crewWho.ts";
+import { bodyPoint, cameraCuts, poseOf, withBody } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import {
 	BENCH_SEATS,
 	benchX,

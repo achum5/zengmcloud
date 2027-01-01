@@ -9,8 +9,9 @@
 // The network runs in WebAssembly's own sums (whole.c, in tools/court3d-whole)
 // - the same to the bit in every browser, as the game staged has to be.
 
+import { apartDone } from "../apart.ts";
 import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
-import { rngOf } from "./engine.ts";
+import { rngOf } from "./rng.ts";
 import type { Settings } from "./nets.ts";
 import { passAirMs, QUICK_PASS } from "./passAir.ts";
 import { clearCounts, keepOnFloor, keepOver, throwsFromOut } from "../rules.ts";
@@ -699,126 +700,135 @@ export const playWhole = (
 	}
 	const by = n - Math.ceil((result.catchBy ?? 0) * 10);
 	const [thrown, caught] = [spans.at(-2), spans.at(-1)!];
-	if (thrown && caught.a > by && caught.a - by <= SOONER) {
-		thrown.b = Math.max(thrown.a, thrown.b - (caught.a - by));
-		caught.a = by;
-	}
-	// (Between two men, the ball is in the air a while: as long as it takes to
-	// get there, out of the first one's time with it - but for the two tenths
-	// anybody has it in his hands as he passes it on.)
-	for (let k = 1; k < spans.length; k++) {
-		const p = spans[k - 1]!;
-		const q = spans[k]!;
-		const a = frames[p.b]!.xy;
-		const b = frames[q.a]!.xy;
-		const ft = Math.hypot(
-			a[2 * od[p.m]!]! - b[2 * od[q.m]!]!,
-			a[2 * od[p.m]! + 1]! - b[2 * od[q.m]! + 1]!,
-		);
-		const least = Math.max(2, Math.round(passAirMs("straight", ft, 0.5) / 100));
-		// (The first of them maybe has had it a while.)
-		const had = k > 1 ? 0 : (start.held ?? HELD);
-		const held = Math.max(
-			p.a,
-			Math.min(p.a + Math.max(0, Math.ceil(HELD - had)), q.b - least),
-		);
-		p.b = Math.max(held, Math.min(p.b, q.a - least));
-		if (q.a - p.b < least) {
-			q.a = Math.min(q.b, p.b + least);
+	const laid = apartDone(() => {
+		if (thrown && caught.a > by && caught.a - by <= SOONER) {
+			thrown.b = Math.max(thrown.a, thrown.b - (caught.a - by));
+			caught.a = by;
 		}
-	}
-	for (const s of spans) {
-		// His hands, then his dribble, then his hands: the three stretches that
-		// go best with what the net has of him.
-		const gain: number[] = [0];
-		for (let k = s.a; k <= s.b; k++) {
-			gain.push(gain.at(-1)! + B(frameOf(k), s.m));
-		}
-		const len = gain.length - 1;
-		let bestV = 0;
-		let up: [number, number] = [0, 0];
-		const early = s === spans[0] && start.dribbles === true;
-		let low = 0;
-		for (let j = 1; j <= len; j++) {
-			if (!early && gain[j - 1]! < gain[low]!) {
-				low = j - 1;
-			}
-			if (gain[j]! - gain[low]! > bestV) {
-				bestV = gain[j]! - gain[low]!;
-				up = [low, j];
+		// (Between two men, the ball is in the air a while: as long as it takes to
+		// get there, out of the first one's time with it - but for the two tenths
+		// anybody has it in his hands as he passes it on.)
+		for (let k = 1; k < spans.length; k++) {
+			const p = spans[k - 1]!;
+			const q = spans[k]!;
+			const a = frames[p.b]!.xy;
+			const b = frames[q.a]!.xy;
+			const ft = Math.hypot(
+				a[2 * od[p.m]!]! - b[2 * od[q.m]!]!,
+				a[2 * od[p.m]! + 1]! - b[2 * od[q.m]! + 1]!,
+			);
+			const least = Math.max(
+				2,
+				Math.round(passAirMs("straight", ft, 0.5) / 100),
+			);
+			// (The first of them maybe has had it a while.)
+			const had = k > 1 ? 0 : (start.held ?? HELD);
+			const held = Math.max(
+				p.a,
+				Math.min(p.a + Math.max(0, Math.ceil(HELD - had)), q.b - least),
+			);
+			p.b = Math.max(held, Math.min(p.b, q.a - least));
+			if (q.a - p.b < least) {
+				q.a = Math.min(q.b, p.b + least);
 			}
 		}
-		// (The pass he throws away at the end: picked up by when his arms go up
-		// with it. A shot has its own gather.)
-		const puts = s === caught && result.made === undefined ? by : Infinity;
-		for (let k = s.a; k <= s.b; k++) {
-			const fr = frames[k]!;
-			fr.holder = od[s.m]!;
-			fr.dribbles =
-				k - s.a >= up[0] &&
-				k - s.a < up[1] &&
-				k < puts &&
-				!(start.takesOut && s === spans[0]);
+		for (const s of spans) {
+			// His hands, then his dribble, then his hands: the three stretches that
+			// go best with what the net has of him.
+			const gain: number[] = [0];
+			for (let k = s.a; k <= s.b; k++) {
+				gain.push(gain.at(-1)! + B(frameOf(k), s.m));
+			}
+			const len = gain.length - 1;
+			let bestV = 0;
+			let up: [number, number] = [0, 0];
+			const early = s === spans[0] && start.dribbles === true;
+			let low = 0;
+			for (let j = 1; j <= len; j++) {
+				if (!early && gain[j - 1]! < gain[low]!) {
+					low = j - 1;
+				}
+				if (gain[j]! - gain[low]! > bestV) {
+					bestV = gain[j]! - gain[low]!;
+					up = [low, j];
+				}
+			}
+			// (The pass he throws away at the end: picked up by when his arms go up
+			// with it. A shot has its own gather.)
+			const puts = s === caught && result.made === undefined ? by : Infinity;
+			for (let k = s.a; k <= s.b; k++) {
+				const fr = frames[k]!;
+				fr.holder = od[s.m]!;
+				fr.dribbles =
+					k - s.a >= up[0] &&
+					k - s.a < up[1] &&
+					k < puts &&
+					!(start.takesOut && s === spans[0]);
+			}
 		}
-	}
-	// (What a referee would blow for is not a man's to do: rules.ts.)
-	const way = frames.map((fr) => fr.xy);
-	const off = start.men.map((m) => m.off);
-	const has = (k: number) => frames[k]!.holder;
-	// (Thrown in, it is the floor that throws it: as late as it can get there
-	// in time, see plantHolds in inGame.ts.)
-	const inAt = start.takesOut ? spans[1]! : undefined;
-	const out = inAt && {
-		m: start.holder,
-		k: Math.max(
-			spans[0]!.b,
-			inAt.a -
-				Math.round(
-					passAirMs(
-						"straight",
-						Math.hypot(
-							way[inAt.a]![2 * od[inAt.m]!]! -
-								way[spans[0]!.b]![2 * start.holder]!,
-							way[inAt.a]![2 * od[inAt.m]! + 1]! -
-								way[spans[0]!.b]![2 * start.holder + 1]!,
-						),
-						QUICK_PASS,
-					) / 100,
-				),
-		),
-	};
-	if (
-		(out &&
-			!throwsFromOut(way, out.m, out.k, start.takesOut?.in === undefined)) ||
-		!keepOver(way, off, has, inAt?.a)
-	) {
+		// (What a referee would blow for is not a man's to do: rules.ts.)
+		const way = frames.map((fr) => fr.xy);
+		const off = start.men.map((m) => m.off);
+		const has = (k: number) => frames[k]!.holder;
+		// (Thrown in, it is the floor that throws it: as late as it can get there
+		// in time, see plantHolds in inGame.ts.)
+		const inAt = start.takesOut ? spans[1]! : undefined;
+		const out = inAt && {
+			m: start.holder,
+			k: Math.max(
+				spans[0]!.b,
+				inAt.a -
+					Math.round(
+						passAirMs(
+							"straight",
+							Math.hypot(
+								way[inAt.a]![2 * od[inAt.m]!]! -
+									way[spans[0]!.b]![2 * start.holder]!,
+								way[inAt.a]![2 * od[inAt.m]! + 1]! -
+									way[spans[0]!.b]![2 * start.holder + 1]!,
+							),
+							QUICK_PASS,
+						) / 100,
+					),
+			),
+		};
+		if (
+			(out &&
+				!throwsFromOut(way, out.m, out.k, start.takesOut?.in === undefined)) ||
+			!keepOver(way, off, has, inAt?.a)
+		) {
+			return false;
+		}
+		keepOnFloor(way, off, has, out);
+		clearCounts(way, off, has, start.lane ?? []);
+		for (const fr of frames) {
+			if (fr.holder >= 0) {
+				fr.ball = [
+					fr.xy[2 * fr.holder]!,
+					fr.xy[2 * fr.holder + 1]!,
+					fr.dribbles ? 2.5 : 4,
+				];
+			}
+		}
+		for (let k = 1; k < spans.length; k++) {
+			const p = spans[k - 1]!;
+			const q = spans[k]!;
+			const a = frames[p.b]!.ball;
+			const b = frames[q.a]!.ball;
+			for (let f = p.b + 1; f < q.a; f++) {
+				const u = (f - p.b) / (q.a - p.b);
+				frames[f]!.ball = [
+					a[0] + (b[0] - a[0]) * u,
+					a[1] + (b[1] - a[1]) * u,
+					5 + 2 * u * (1 - u),
+				];
+			}
+		}
+		return true;
+	});
+	if (!laid) {
 		done();
 		return undefined;
-	}
-	keepOnFloor(way, off, has, out);
-	clearCounts(way, off, has, start.lane ?? []);
-	for (const fr of frames) {
-		if (fr.holder >= 0) {
-			fr.ball = [
-				fr.xy[2 * fr.holder]!,
-				fr.xy[2 * fr.holder + 1]!,
-				fr.dribbles ? 2.5 : 4,
-			];
-		}
-	}
-	for (let k = 1; k < spans.length; k++) {
-		const p = spans[k - 1]!;
-		const q = spans[k]!;
-		const a = frames[p.b]!.ball;
-		const b = frames[q.a]!.ball;
-		for (let f = p.b + 1; f < q.a; f++) {
-			const u = (f - p.b) / (q.a - p.b);
-			frames[f]!.ball = [
-				a[0] + (b[0] - a[0]) * u,
-				a[1] + (b[1] - a[1]) * u,
-				5 + 2 * u * (1 - u),
-			];
-		}
 	}
 
 	let fastest = 0;

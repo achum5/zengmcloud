@@ -1,7 +1,8 @@
 import { assert, describe, test } from "vitest";
 import { compile } from "../testGame.ts";
 import { HOME, crowdOf, possAt } from "./crowd.ts";
-import { MUSIC_KINDS, musicAt } from "./music.ts";
+import { MUSIC_KINDS } from "./tunes.ts";
+import { musicAt } from "./music.ts";
 
 describe("game sound: the building's music", () => {
 	const { tl } = compile("sound", 140);

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
-import { lightness } from "./figure.ts";
+import { lightness } from "./colors.ts";
 
 // THE NAME CARD for each starter as he is called out (see intro.ts): low on
 // the left, the way the broadcasts put it up - his number on his team's

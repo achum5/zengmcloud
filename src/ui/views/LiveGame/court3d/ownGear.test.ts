@@ -5,7 +5,7 @@ import {
 	type PlayerGear,
 	type TeamGear,
 } from "../../../../common/playerGear.ts";
-import { type Gear, gearFor, hemFor, kitsFor } from "./figure.ts";
+import { type Gear, gearFor, hemFor, kitsFor } from "./dress.ts";
 import { wholeGear } from "./ownGear.ts";
 
 const colors: [string, string, string] = ["#1d3461", "#f28c28", "#c4ced4"];

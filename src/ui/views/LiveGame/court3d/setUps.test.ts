@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { pickSetUp, shootsAt } from "./setUps.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 const five = (bigTp: number) =>
 	[25, 8, 42, 18, 32].map((across, k) => ({

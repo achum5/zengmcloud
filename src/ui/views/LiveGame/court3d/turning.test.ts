@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
-import { evalBall, evalPlayer, fastAt } from "./evaluate.ts";
+import { evalBall, evalPlayer } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { bodyOf } from "./poses.ts";
 import { compile } from "./testGame.ts";
 

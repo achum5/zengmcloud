@@ -24,7 +24,7 @@ import {
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
 import { floorSpotOf, turnedTo } from "./evaluate.ts";
 import type { RatingKey } from "./ratings.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 type Pt = { x: number; y: number };
 const G = 32.2;

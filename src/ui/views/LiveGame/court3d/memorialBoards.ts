@@ -1,5 +1,5 @@
 import { nameOf, paintMark, periodOf, sidesOf } from "./archBoards.ts";
-import { type PicCanvas, type PicPen } from "./canvases.ts";
+import type { PicCanvas, PicPen } from "./canvases.ts";
 import {
 	arenaSign,
 	fitText,

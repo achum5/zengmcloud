@@ -9,7 +9,7 @@ import {
 	newFace,
 	UNIT_AT,
 } from "./faceUnits.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // WHAT A FACE DOES FOR WHAT A MAN FEELS (see faceUnits.ts for what it can
 // do): each look so much of each muscle, MEASURED ON REAL MEN - 2,064 of NBA

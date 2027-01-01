@@ -9,7 +9,7 @@ import { shotWindows } from "../floor/inGame.ts";
 import { bodyOf, holdBall, LAYUPS, poseAt, skeleton } from "../poses.ts";
 import { withShotsAt } from "../../../../../common/shotSpots.ts";
 import { simRealGame } from "../../../../../worker/core/GameSim.basketball/realGameForTests.ts";
-import { setNets } from "./load.ts";
+import { openPlays, setNets } from "./load.ts";
 import {
 	LOB_CHANCE_MS,
 	LOB_HELD,
@@ -21,7 +21,6 @@ import {
 	lobDraw,
 	lobOdds,
 } from "./lobs.ts";
-import { parseNets } from "./nets.ts";
 
 // (The plays the engine's floor took up, from when to the shot of each: the
 // rest are as the director stages them, and no lob is drawn there.)
@@ -43,7 +42,7 @@ beforeAll(async () => {
 	const fs = await importNode("node:fs");
 	const buf: Uint8Array = fs.readFileSync("public/img/possessions/engine.bin");
 	setNets(
-		parseNets(
+		await openPlays(
 			buf.buffer.slice(
 				buf.byteOffset,
 				buf.byteOffset + buf.byteLength,

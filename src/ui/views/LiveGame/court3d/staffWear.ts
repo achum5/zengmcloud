@@ -1,4 +1,4 @@
-import type { Look, StaffCloth } from "./figure.ts";
+import type { Look, StaffCloth } from "./dress.ts";
 
 // THE OFFICIALS' AND THE HEAD COACHES' CLOTHES, MADE AS CLOTH: an
 // official's shirt and trousers, a coach's suit (its jacket, his shirt's

@@ -1,5 +1,5 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { crewFor } from "./crew.ts";
+import { crewFor } from "./crewWho.ts";
 import { compileStaged } from "./director.ts";
 import { fromCut, inOnePicture, stepsUnkept } from "./evaluate.ts";
 import { filmForTests } from "./film/forTests.ts";
@@ -9,7 +9,8 @@ import { netsForTests } from "./learned/forTests.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { bodyOf } from "./poses.ts";
 import { cutAhead, momentAt } from "./scene.ts";
-import { startsOf, withStarts } from "./starts.ts";
+import { startsOf } from "./starts.ts";
+import { withStarts } from "./startsKept.ts";
 import { withSpots } from "./shotSpots.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
