@@ -583,7 +583,7 @@ const FILES: Record<BoardFile, number> = {
 	oval: 1,
 	tiers: 2,
 	cushion: 1,
-	mackey: 3,
+	mackey: 4,
 	campus: 2,
 	campusLarge: 2,
 	campusMid: 1,

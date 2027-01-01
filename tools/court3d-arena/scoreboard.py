@@ -903,7 +903,24 @@ def build_mackey():
     base = rounded(11.8, 4)
     lower = ["lower"] * len(base)
     screens_of(base, lower, 2.8 - 2 * LIP, "lower", repeat=4)
-    level(base, base, bottom - 2.8, bottom, lower, belly="belly", repeat=4)
+    # The February 2026 floor view shows a recessed basketball inside
+    # a separate rounded gold lip. Depth is estimated, see mackey.md.
+    edge = bottom - 2.8
+    level(base, base, edge, bottom, lower, cap_bottom=False, repeat=4)
+    opening = inset(base, .85)
+    shelf = edge + 1
+    for k, a in enumerate(base):
+        j = (k + 1) % len(base)
+        b, c, d = base[j], opening[j], opening[k]
+        face([(*p, edge) for p in (a, b, c, d)], "gold", (0, 0, -1))
+        ox, oy = outward(d, c)
+        face([(*d, edge), (*c, edge), (*c, shelf), (*d, shelf)],
+             "bezel", (-ox, -oy, 0))
+    span = 2 * max(x - CX for x, y in opening)
+    region("belly", span, span, "belly")
+    plate = face([(x, y, shelf) for x, y in opening], "screen", (0, 0, -1),
+                 uvs=[(.5 + (x-CX)/span, .5 + (y-CY)/span) for x, y in opening])
+    SIDES.append((plate, "belly"))
     for sx in (-1, 1):
         for sy in (-1, 1):
             speaker(CX + sx * 16, CY + sy * 16, rim + 6, boxes=6)

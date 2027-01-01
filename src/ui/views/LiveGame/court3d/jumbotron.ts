@@ -1953,20 +1953,17 @@ export const boardPicture = (
 		return old;
 	}
 	if (j.board === "mackey" && name === "belly") {
-		// Static basketball medallion and gold rim seen from the floor.
-		// Normalize the rounded base to two units across (see mackey.md).
+		// The v4 mesh supplies the rim and recess. Scale the ball to
+		// about 64% of the 23.6 ft base within its 21.9 ft opening.
 		return {
 			key: "mackey-basketball",
 			paint(ctx, w, h) {
 				ctx.save();
 				ctx.translate(w / 2, h / 2);
 				ctx.scale(w / 2, h / 2);
-				ctx.fillStyle = "#cfb991";
+				ctx.fillStyle = "#101010";
 				ctx.fillRect(-1, -1, 2, 2);
-				ctx.fillStyle = "#111";
-				ctx.beginPath();
-				ctx.roundRect(-0.93, -0.93, 1.86, 1.86, 0.32);
-				ctx.fill();
+				ctx.scale(1.08, 1.08);
 				ctx.beginPath();
 				ctx.arc(0, 0, 0.64, 0, Math.PI * 2);
 				ctx.fillStyle = "#aaa9a2";
@@ -1984,6 +1981,10 @@ export const boardPicture = (
 				ctx.lineTo(0.64, 0);
 				ctx.moveTo(0, -0.64);
 				ctx.lineTo(0, 0.64);
+				ctx.strokeStyle = "#cfb991";
+				ctx.lineWidth = 0.044;
+				ctx.stroke();
+				ctx.lineWidth = 0.021;
 				ctx.strokeStyle = "#171717";
 				ctx.stroke();
 				ctx.restore();

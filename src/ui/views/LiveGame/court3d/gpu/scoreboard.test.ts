@@ -817,6 +817,23 @@ describe("a building's own boards", () => {
 		}
 	});
 
+	test("Mackey basketball sits inside the lower rim", async () => {
+		const b = await load("mackey");
+		const r = b.regions.belly!;
+		for (const side of r.ft) assert.closeTo(side, 21.9, 0.05);
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		let points = 0;
+		for (let k = 0; k < b.points; k++) {
+			if (b.mat[k * 4] !== screen) continue;
+			const u = (b.uv[k * 2]! / 65535) * b.atlas[0];
+			const v = (b.uv[k * 2 + 1]! / 65535) * b.atlas[1];
+			if (u < r.x || u > r.x + r.w || v < r.y || v > r.y + r.h) continue;
+			assert.closeTo(b.pos[k * 4 + 2]! * b.unit, 40.2, b.unit);
+			points++;
+		}
+		assert.isAtLeast(points, 4);
+	});
+
 	test("Mackey crown lettering clears the score ring on all four sides", async () => {
 		const b = await load("mackey");
 		const screen = BOARD_MATERIALS.indexOf("screen");

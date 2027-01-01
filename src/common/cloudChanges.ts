@@ -11,6 +11,16 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2564,
+		date: "2027-01-01",
+		text: "Missed free throws in 3D games come off the rim for real. Some fell straight down through the rim, and a few even dropped through the hoop as if they had gone in.",
+	},
+	{
+		n: 2563,
+		date: "2027-01-01",
+		text: "Fewer glitches in 3D games, above all after a miss. Players going up for a rebound no longer jump a second time out of the air, hang up there less, and run to the ball at a speed a person can run. Arms and legs snap from one place to another far less often, and dunkers are no longer shoved sideways as they go up.",
+	},
+	{
 		n: 2562,
 		date: "2027-01-01",
 		text: "Jump shots in 3D games flow: players sink, rise and land on bent knees the way real NBA shooters do, learned from film, with no jerk going into the shot or coming down from it. Their release and wrist flick are as before.",

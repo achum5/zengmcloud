@@ -207,3 +207,19 @@ already has a dedicated recessed surface. Paint it without changing
 the mesh, lightmap, or live video regions. The lower strip repeats one
 texture four times, so this models the visible face only and cannot
 verify independent wording around the other sides.
+
+### Board v4 — physical recess
+
+[Purdue's February 25 preview](https://purduesports.com/news/2026/02/25/8-purdue-hosts-13-michigan-state-in-key-big-ten-clash)
+places the Michigan State game in the 14,876-seat building on February 26.
+In the [floor photograph](https://statenews.com/multimedia/msu-pulls-off-76-74-victory-at-mackey-arena-vs-purdue-for-first-time-in-12-years)
+a gold perimeter surrounds a dark recess, with lighter seams across
+the basketball. The earlier flat texture made the lip disappear at
+oblique angles. Use a separate gold annulus and dark inner walls.
+On the 1024 px view the left return is about 9 px on a roughly
+230 px outer width. Model 0.85 ft per side on the 23.6 ft base,
+leaving a 21.9 ft opening. The 1 ft setback from 39.2 to 40.2 ft
+is a visual estimate. Preserve the disc diameter at about 15 ft.
+No construction drawings or dated video frames established the depth.
+The bake uses the existing scoreboard.py command above at 64 samples.
+The shared college3 seating and its lighting stay unchanged.

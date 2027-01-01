@@ -1,9 +1,11 @@
 import { apart } from "../apart.ts";
 import {
+	armsQuick,
 	armsRound,
 	facingOf,
 	feetHeld,
 	goesRound,
+	legTo,
 	type Lands,
 	N3,
 	ownSide,
@@ -11,10 +13,18 @@ import {
 	POINTS,
 	comesDown,
 	quickSteps,
+	toLength,
 	turnsRound,
 } from "./body.ts";
 import { footfalls } from "./footfalls.ts";
-import { carried, type Carriage, easedIn, newCarriage } from "./carriage.ts";
+import {
+	carried,
+	type Carriage,
+	easedIn,
+	FOREARM,
+	newCarriage,
+	UPPER_ARM,
+} from "./carriage.ts";
 import { ARMS_TOLD } from "./arms.ts";
 import { FRAMES, NC, NC_ARMS, NC_LOW, NC_MEETS, type Net, NX } from "./net.ts";
 
@@ -653,6 +663,8 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			const past = net.passes
 				? (says.plays?.(ms(0) - TOLD_OUT, ms(n) + TOLD_IN) ?? next)
 				: next;
+			const round = 2 * LEAP_AFTER + halfUp(LEAP_MOST);
+			const leaps = says.leaps?.(ms(0) - round, ms(n) + round) ?? [];
 			for (let t = 0; t < n; t++) {
 				const now = ms(t);
 				let free = 1;
@@ -662,9 +674,10 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 					}
 				}
 				const c = t * WIDE;
-				const top = C[c + 1 + NX + 21]!;
-				if (top > 0) {
-					const till = Math.abs(C[c + 1 + NX + 22]! * 1000) - halfUp(top);
+				// (Of a leap longer than he is told of it: up off nothing as he was told no
+				// more of it, his hands were down in a frame.)
+				for (const { t: top, high } of leaps) {
+					const till = Math.abs(top - now) - halfUp(high);
 					free = Math.min(free, Math.max(0, till / LEAP_AFTER - 1));
 				}
 				const alone = 1 - C[c + NC]!;
@@ -772,13 +785,18 @@ const THICK = [
 const NEAR_EACH = 3;
 // (Feet a second.)
 const STOOD = 2.5;
-// UP TO IT. A ball higher than he gets to by himself he jumps that much higher for: all
-// of him as he is, off the floor and down again on gravity alone, his hand at it at the
-// top. (Nobody more than so, feet. Begun as a window is, no quicker into it than over so
-// many frames.) In a leap of his own (Says.leaps) that much higher a leap, or lower, his
-// feet no lower than the floor: up and down as he is, his hand at it when he is to be.
+// UP TO IT. A ball higher than his arm gets to, all the way up, he jumps that much higher
+// for: all of him as he is, off the floor and down again on gravity alone, his hand at it
+// at the top. (Nobody more than so, feet, nor more than any man gets up in all. Begun as a
+// window is, no quicker into it than over so many frames.) In a leap of his own (Says.leaps)
+// that much higher a leap, or lower, his feet no lower than the floor: up and down as he
+// is, his hand at it when he is to be. What his arm has left in it is his arm's to do
+// (see offIt): lifted for a hand he had down by his chest, he hung over the rim with it
+// there, or went up a second time out of the air.
 const LEAP_LEAST = 0.08;
 const LEAP_MOST = 2.2;
+const LEAP_IN_ALL = 3.2;
+const ARM_UP = 0.97 * (UPPER_ARM + FOREARM);
 const LEAP_IN = 3;
 // (His hand is at it well inside the time he is up.)
 const LEAP_IT = 0.8;
@@ -790,7 +808,7 @@ const leapt = (
 	w: number,
 	n: number,
 	last: number,
-	own?: { top: number; half: number },
+	own?: { top: number; half: number; high: number },
 ): void => {
 	const i = Math.max(0, Math.min(n - 2, Math.floor(w)));
 	const high = (p: number) => {
@@ -801,9 +819,24 @@ const leapt = (
 	const is = reach.both ? (high(l) + high(r)) / 2 : high(reach.left ? l : r);
 	const top = own?.top ?? w;
 	const by = own ? 1 - ((w - own.top) / own.half) ** 2 : 1;
+	// (His shoulder then, or the middle of both, and how high his wrist is over where it
+	// is to be with his arm all the way up.)
+	const at = (p: number, c: number) => {
+		const a = X[i * N3 + p * 3 + c]!;
+		return a + (X[(i + 1) * N3 + p * 3 + c]! - a) * (w - i);
+	};
+	const sho = (c: number) =>
+		reach.both ? (at(0, c) + at(1, c)) / 2 : at(reach.left ? 0 : 1, c);
+	const out = Math.hypot(reach.at[0] - sho(0), reach.at[1] - sho(1));
+	const arm = sho(2) + Math.sqrt(Math.max(0, ARM_UP * ARM_UP - out * out));
+	const gets = reach.gets!;
 	const more = Math.max(
 		own ? -LEAP_MOST : 0,
-		Math.min(LEAP_MOST, (reach.gets! - is) / by),
+		Math.min(
+			LEAP_MOST,
+			LEAP_IN_ALL - (own?.high ?? 0),
+			(gets > is ? Math.max(0, gets - Math.max(is, arm)) : gets - is) / by,
+		),
 	);
 	if (Math.abs(more) < LEAP_LEAST) {
 		return;
@@ -839,6 +872,8 @@ const OTHER = 0.6;
 const GOES_OUT = 300;
 const GOES_BACK = 260;
 const GOES_MOST = 1.2;
+// (Up for a ball in the air: all his arm has in it.)
+const GOES_UP = 3.6;
 // (After a ball he throws: on out after it so far, feet, till then, and back to where
 // he has them by then, ms.)
 const AFTER = 0.3;
@@ -872,7 +907,8 @@ const offIt = (
 		dy += (to[1] - sy) * more;
 		dz += (to[2] - sz) * more;
 	}
-	const k1 = Math.min(1, GOES_MOST / Math.max(1e-6, Math.hypot(dx, dy, dz)));
+	const most = r.gets === undefined ? GOES_MOST : GOES_UP;
+	const k1 = Math.min(1, most / Math.max(1e-6, Math.hypot(dx, dy, dz)));
 	off.fill(0);
 	for (const h of hands) {
 		off[h - 12] = dx * k1;
@@ -988,6 +1024,69 @@ const seen = (
 		);
 	}
 	feetHeld(SEEN, SEEN_DOWN, n, PAST, last);
+};
+// WHERE THE GAME'S OWN MAN TAKES OVER HE IS AS THAT ONE IS. Told where that is, he is on
+// his way there and not all of it there: his hips up to a foot and a half off it with him
+// in the air at the rim, his hands half a foot most times and up to two - all of it made up
+// in the one frame between the two. So what he has left of it then, past what he is going
+// anyway, he makes up on the way, over his last JOINS frames. His legs go on with their own
+// stride under him: one is out in front of him where the other's is behind. A foot goes with
+// his hips, as much of the way as it is off the floor; one that is down stays where it is.
+const JOINS = 6;
+// (His hands at a ball: so long either side of it, ms.)
+const AT_IT = 150;
+const JOIN = new Float64Array(N3);
+const FEET_AT = [
+	[11, 13, 15],
+	[10, 12, 14],
+] as const;
+const KNEES = [9, 8] as const;
+const LEG_WAS = new Float64Array(24);
+const joins = (
+	F: Float64Array,
+	down: Uint8Array,
+	from: number,
+	last: number,
+): void => {
+	const o = last * N3;
+	for (let i = 0; i < N3; i++) {
+		const was = F[o - N3 + i]!;
+		const goes = (was - F[o - 2 * N3 + i]! + F[o + N3 + i]! - F[o + i]!) / 2;
+		JOIN[i] = F[o + i]! - was - goes;
+	}
+	const a = Math.max(from, last - JOINS);
+	const hips = [0, 1, 2].map((c) => (JOIN[18 + c]! + JOIN[21 + c]!) / 2);
+	const went = [0, 0];
+	for (let t = a; t < last; t++) {
+		const at = t * N3;
+		const u = (t - a + 1) / (last - a);
+		const w = smooth(u);
+		const more = w - smooth((t - a) / (last - a));
+		for (const s of [0, 1] as const) {
+			if (!down[t * 2 + s]) {
+				went[s] = went[s]! + more;
+			}
+			for (const [k, p] of [KNEES[s], ...FEET_AT[s]].entries()) {
+				for (let c = 0; c < 3; c++) {
+					LEG_WAS[s * 12 + k * 3 + c] =
+						F[at + p * 3 + c]! +
+						(c < 2 || !down[t * 2 + s] ? hips[c]! * (k ? went[s]! : w) : 0);
+				}
+			}
+		}
+		for (let i = 0; i < N3; i++) {
+			F[at + i] = F[at + i]! + JOIN[i]! * w;
+		}
+		toLength(F, at);
+		for (const s of [0, 1] as const) {
+			for (const [k, p] of [KNEES[s], ...FEET_AT[s]].entries()) {
+				for (let c = 0; c < 3; c++) {
+					F[at + p * 3 + c] = LEG_WAS[s * 12 + k * 3 + c]!;
+				}
+			}
+			legTo(F, at, s);
+		}
+	}
 };
 // (How fast he goes at frame `t`, ft/s.)
 const paceAt = (t: number, n: number): number => {
@@ -1160,6 +1259,7 @@ const finish = (net: Net): void => {
 					own && {
 						top: (own.t - ms(0)) / FRAME_MS,
 						half: halfUp(own.high) / FRAME_MS,
+						high: own.high,
 					},
 				);
 			}
@@ -1174,6 +1274,13 @@ const finish = (net: Net): void => {
 	for (let i = 0; raw && i < PAST * N3; i++) {
 		raw[i] = X[(n - PAST) * N3 + i]!;
 	}
+	if (last < n) {
+		joins(shown, DOWN, PAST, last);
+	}
+	const at = says.plays?.(ms(PAST) - AT_IT, ms(last) + AT_IT) ?? [];
+	armsQuick(shown, PAST, last, (t) =>
+		at.some((r) => Math.abs(r.t - ms(t)) < AT_IT),
+	);
 	armsRound(shown, PAST, last);
 	for (let t = PAST; t < last; t++) {
 		for (let i = 0; i < N3; i++) {
