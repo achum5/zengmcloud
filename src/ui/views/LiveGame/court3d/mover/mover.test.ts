@@ -1693,6 +1693,50 @@ describe("a man moving by himself", () => {
 		}
 	});
 
+	// (Nobody looks further on than the next eight seconds or so for when he is not free any
+	// more: see goesOn.)
+	test("free for longer than is looked ahead for, he goes on by himself all the while", () => {
+		const { tl } = compile("mover", 24);
+		const pids = [...tl.tracks.keys()];
+		const own = new Map(pids.map((pid) => [pid, [] as number[]]));
+		const from = tl.end * 0.3;
+		const till = from + 40_000;
+		setNet(stood());
+		try {
+			for (let t = from; t < till; t += 50) {
+				const on = pids.filter((pid) => shownAt(tl, pid, t));
+				for (const bit of selvesAhead(tl, on, t, t === from)) {
+					bit();
+				}
+				inOnePicture(() => {
+					for (const pid of on) {
+						if ((evalPlayer(tl, pid, t).moved?.w ?? 0) < 0.99) {
+							own.get(pid)!.push(t);
+						}
+					}
+				});
+			}
+		} finally {
+			setNet(undefined);
+		}
+		let free = 0;
+		for (let t = Math.ceil(from / 8000) * 8000; t < till; t += 8000) {
+			for (const [pid, ts] of own) {
+				const { acts } = tl.tracks.get(pid)!;
+				const near = (q: number) => q > t - 2500 && q < t + 2500;
+				if (
+					shownAt(tl, pid, t) &&
+					!acts.some((a) => a.t1 > t - 3000 && a.t0 < t + 3000) &&
+					!ts.some((q) => near(q) && Math.abs(q - t) > 1000)
+				) {
+					free += 1;
+					assert(!ts.some(near), `${pid} at ${t}`);
+				}
+			}
+		}
+		assert.isAbove(free, 5);
+	});
+
 	// (A highlight begins on a cut, and a reel goes from one to the next.)
 	test("cut to, he is himself from there on: nothing of where he was before it", () => {
 		const { events, players } = fakeGame("hl1", 120);

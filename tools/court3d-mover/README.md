@@ -35,6 +35,14 @@ quarter of the movement) a little more with each thing the network is taught aft
 stretches are in mover.bin, after the network's numbers, and only a network with `arms` in
 its head is told of them.
 
+His arms go round himself after that, not through (`mover/roundHimself.ts`): the man drawn has
+a shorter trunk and wider hips than the network's men, so his hands hang by his thighs where
+theirs hang over them. Each window's frames are looked at on the drawn man's bones, half
+frames too, and a hand that is in him goes round over the four frames either side of it.
+
+A man goes on by himself for as long as he is free (`men.ts` `goesOn`): a stretch is as long as
+anybody has looked ahead for him, and is made longer before its last window.
+
 What is in here is what the game is built from:
 
 - `mover.c`, `build.sh`: its sums, as WebAssembly, written into

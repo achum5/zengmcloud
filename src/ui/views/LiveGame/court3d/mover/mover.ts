@@ -29,7 +29,7 @@ export const FRAME_MS = 1000 / HZ;
 // How much of himself he goes on from (frames), how often he is told where he
 // is (frames).
 export const PAST = 8;
-const TOLD_EACH = 9;
+export const TOLD_EACH = 9;
 const TOLD_CLOSE = 2;
 const NEW = FRAMES - PAST;
 // Feet, hips over it, where nothing is said of it: see tools/court3d-mover.
@@ -206,6 +206,18 @@ export const newStretch = (
 		: { carriage: newCarriage(), raw: new Float32Array(PAST * N3) }),
 	down: new Uint8Array(most * 2),
 });
+// Longer than it was: of `most` frames, the first `less` of them let go of.
+export const longer = (st: Stretch, most: number, less: number): void => {
+	const X = new Float32Array((most - less) * N3);
+	X.set(st.X.subarray(less * N3, st.n * N3));
+	const down = new Uint8Array((most - less) * 2);
+	down.set(st.down.subarray(less * 2, st.n * 2));
+	st.X = X;
+	st.down = down;
+	st.t0 += less * FRAME_MS;
+	st.n -= less;
+	st.most = most - less;
+};
 // How the game has him at frame `t` - one of the first or the last so many: `x`
 // his points, and which feet are down (right, left).
 export const putFrame = (
@@ -233,7 +245,8 @@ const longOf = (st: Stretch): number => {
 			: FRAMES;
 };
 
-// (Numbers nobody could guess, the same every time.)
+// (Numbers nobody could guess, the same every time: other ones every frame on.)
+export const SEED_EACH = 7919;
 const bell = (seed: number) => {
 	let a = seed | 0;
 	const next = () => {
@@ -687,7 +700,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			}
 		}
 	}
-	const any = bell(says.seed + a * 7919);
+	const any = bell(says.seed + a * SEED_EACH);
 	for (let i = 0; i < Z.length; i++) {
 		Z[i] = any();
 	}
