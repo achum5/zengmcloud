@@ -2,7 +2,7 @@ import { mackeyBanners } from "./mackeyBanners.ts";
 import { mackeyCrest } from "./mackeyMark.ts";
 import { ruppBanners } from "./ruppBanners.ts";
 import { ruppCrest } from "./ruppMark.ts";
-import { mackeyBowlFill, mackeyStudents } from "./mackeyStudents.ts";
+import { seatMackey, mackeyStudents } from "./mackeyStudents.ts";
 import { atMackey, mackeyLines } from "./mackey.ts";
 import { ruppStudents } from "./ruppStudents.ts";
 import { atRupp } from "./rupp.ts";
@@ -1328,7 +1328,7 @@ export const makeCourtLooks = ({
 								? fiservStudents(bowlData)
 								: undefined,
 			);
-			if (mackeyHome) crowd.fill = mackeyBowlFill(bowlData, crowd.fill);
+			if (mackeyHome) seatMackey(bowlData, crowd);
 			return {
 				data: bowlData,
 				gardenRed:

@@ -587,7 +587,7 @@ const neutralWho = (
 
 // The want a fan needs to be in his seat, with this share of the house
 // there: everyone who wants his seat no less than that.
-export const takenAt = (c: SeatedCrowd, share: number): number => {
+export const takenAt = (c: Pick<SeatedCrowd, "wants">, share: number): number => {
 	const n = c.wants.length;
 	if (n === 0 || share <= 0) {
 		return -1;

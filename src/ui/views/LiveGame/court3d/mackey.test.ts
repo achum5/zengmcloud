@@ -7,7 +7,7 @@ import { sectionPlaces } from "./seatSections.ts";
 import { realRows } from "./seatRows.ts";
 import { seatStand } from "./cameraView.ts";
 import { sitsUp } from "./sightLine.ts";
-import { mackeyBowlFill, mackeyStudents } from "./mackeyStudents.ts";
+import { seatMackey, mackeyBowlFill, mackeyStudents } from "./mackeyStudents.ts";
 
 test("West Lafayette and Purdue play in Mackey for 2025–26 only", () => {
 	const sid = BUILT_IN_ABBREVS.indexOf("WLA");
@@ -56,6 +56,20 @@ test("Mackey reserved banks and seat cameras use the shipped geometry", async ()
 		.flatMap(g => g.rows.flatMap(r => r.seats));
 	expect(floor).toHaveLength(183);
 	expect(groups.flatMap(g => g.spare)).toHaveLength(970);
+	const { takenAt } = await import("./bowlFans.ts");
+	const spare = groups.flatMap(g => g.spare);
+	const seat = new Uint16Array(bowl.seats * 4);
+	const wants = new Uint16Array(bowl.seats);
+	for (let i = 0; i < bowl.seats; i++) seat[i * 4 + 1] = bowl.seats - i;
+	const crowd = { seat, wants, fill: 1 };
+	seatMackey(bowl, crowd);
+	const occupied = (fill: number) => {
+		const limit = takenAt(crowd, fill);
+		return spare.filter(i => seat[i * 4 + 1]! <= limit).length;
+	};
+	expect(occupied(mackeyBowlFill(bowl, 0.5))).toBe(0);
+	expect(occupied(crowd.fill)).toBe(288);
+	expect(seat[spare[0]! * 4 + 1]).toBeGreaterThanOrEqual(14405);
 	expect(mackeyBowlFill(bowl, 0)).toBe(0);
 	for (const fill of [0.5, 0.97, 1]) {
 		expect(mackeyBowlFill(bowl, fill) * bowl.seats + floor.length)

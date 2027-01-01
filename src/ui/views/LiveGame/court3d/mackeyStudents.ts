@@ -3,25 +3,28 @@ import { houseSeats, houseSections } from "./seatMap.ts";
 import { realRows } from "./seatRows.ts";
 import { sectionPlaces } from "./seatSections.ts";
 
-const masks = new WeakMap<Bowl, Uint8Array>();
+const masks = new WeakMap<Bowl, { students: Uint8Array; spare: Uint8Array }>();
 // Approximate Paint Crew banks behind both baskets (see mackey.md).
 const reserved = new Set(["4", "5", "13", "14", "104", "105", "106", "107", "114", "115", "116"]);
-export const mackeyStudents = (bowl: Bowl) => {
+const banks = (bowl: Bowl) => {
 	const prior = masks.get(bowl);
 	if (prior) return prior;
 	const mask = new Uint8Array(bowl.seats);
+	const spare = new Uint8Array(bowl.seats);
 	for (const group of houseSections(
 		bowl,
 		sectionPlaces("college3"),
 		realRows("college3"),
 	)) {
+		for (const i of group.spare) spare[i] = 1;
 		if (!reserved.has(group.name)) continue;
 		for (const row of group.rows) {
 			for (const i of row.seats) mask[i] = 1;
 		}
 	}
-	masks.set(bowl, mask);
-	return mask;
+	const result = { students: mask, spare };
+	masks.set(bowl, result);
+	return result;
 };
 
 // Purdue's 2025–26 sellout includes the separate floor chairs. Their
@@ -30,4 +33,24 @@ export const mackeyBowlFill = (bowl: Bowl, fill: number) => {
 	const floorFans = houseSeats(bowl).seats - bowl.seats;
 	const target = 14876 * fill - floorFans;
 	return bowl.seats ? Math.max(0, Math.min(1, target / bowl.seats)) : 0;
+};
+
+export const mackeyStudents = (bowl: Bowl) => banks(bowl).students;
+
+// Keep the seeded preferences within each bank. Rank once at crowd creation
+// so the same seats empty in reverse order as fans leave.
+export const seatMackey = (
+	bowl: Bowl,
+	crowd: { seat: Uint16Array; wants: Uint16Array; fill: number },
+) => {
+	const { spare } = banks(bowl);
+	const order = Array.from({ length: bowl.seats }, (_, i) => i);
+	order.sort((a, b) =>
+		spare[a]! - spare[b]! || crowd.seat[a * 4 + 1]! - crowd.seat[b * 4 + 1]!,
+	);
+	for (const [rank, i] of order.entries()) {
+		crowd.seat[i * 4 + 1] = rank;
+		crowd.wants[rank] = rank;
+	}
+	crowd.fill = mackeyBowlFill(bowl, crowd.fill);
 };

@@ -163,3 +163,20 @@ The [February Michigan gallery](https://purduesports.com/news/2026/02/19/purdue-
 dates the matchup, not the SeatGeek image. The NBC video remained
 inaccessible. Confirm the near text, baseline names and colors in a
 dated full-court frame before treating this as a season-exact floor.
+
+### Row inventory and spectator assignment
+
+Checked the [Purdue section map](https://storage.googleapis.com/purduesports-com-prod/2025/05/16/phfP7rnQXhqhStEzpjDgp3rVuHEpbOU1zCWu7mzY.pdf)
+and all 36 RateYourSeats listings under /mackey-arena/seating/sections/.
+The [standard lower](https://www.rateyourseats.com/mackey-arena/seating/sections/1)
+rows are 1–18 except [4–6 and 13–15](https://www.rateyourseats.com/mackey-arena/seating/sections/4)
+at 6–18 and [8–11](https://www.rateyourseats.com/mackey-arena/seating/sections/8)
+at A–M. Upper rows run [1–25](https://www.rateyourseats.com/mackey-arena/seating/sections/106)
+except 110 as above. These listings agree with seatRows but are undated.
+
+For the 2026 home crowd, prioritize positions in named rows before using
+the shared mesh's unmatched positions. Preserve seeded preference order
+within both groups. At sellout 14,876 − 183 − 14,405 = 288 overflow
+spectators still need unmatched places. At half attendance none do.
+This is a rendering compromise, not a measured distribution of tickets.
+No change to camera indices, shared Blender geometry or physical capacity.
