@@ -3,6 +3,10 @@ import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
 import {
 	noScreenThread,
 	openScreen,
+	screenApart,
+	screenComing,
+	type ScreenComing,
+	screenNotComing,
 	screenThreadHere,
 	type Showing,
 } from "./far/screenHost.ts";
@@ -10,7 +14,8 @@ import { gpuHere } from "./gpu/setting.ts";
 import { coarseHere, pageHere, workerScript } from "./here.ts";
 import { qualityTold } from "./quality.ts";
 import { pageFontsHere } from "./pictureFonts.ts";
-import { goesOut } from "./oneAtATime.ts";
+import { memoryShort } from "./memory.ts";
+import { goesOut, whenAlone } from "./oneAtATime.ts";
 import { logFailed, logLine, logLineAt } from "./runLog.ts";
 import { keepParts } from "./stageCourt.ts";
 import { partsTeller } from "./threadParts.ts";
@@ -18,7 +23,7 @@ import { COURT_DRAWS, type Probed } from "./threadProbe.ts";
 import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 import { pageBeside } from "./far/besides.ts";
-import { workerDown, workerSaid, workerUp } from "./held.ts";
+import { workerDown, workerSaid, workersUpAs, workerUp } from "./held.ts";
 import { glForced } from "./sculptGl.ts";
 
 // THE PAGE'S SIDE OF THE COURT ON A THREAD OF ITS OWN (see courtThread.ts):
@@ -245,6 +250,109 @@ const settingsHere = (): Record<string, string> => {
 	return had;
 };
 
+// A COURT ON ITS WAY. A phone builds the first part of a game before its court
+// is on the page (see buildFirst.ts) - and the court's own start was all still
+// to come then, one thing after another: its threads begun, their code loaded,
+// the players' body in and what is worked out of it, its card up, every program
+// on it made. Three to four seconds, on top of two or three of building, though
+// none of it goes by the game and none of it is the page's work (Alex's and
+// Ben's iPhones, 12-24 to 12-29). So the threads are begun, and all of that done
+// there, while the game is on its way and its builders are at it: a court made
+// on them has it (see courtReady.ts).
+//
+// It holds little so - no game, nobody's shirt, no building -, less than the
+// picture that comes after it does. Only on a phone (a computer's court is up at
+// once), and not one with no room for a builder beside a picture, or short of
+// memory already; never beside another court.
+type Coming = { w: Worker; shows: ScreenComing | undefined };
+let coming: Coming | undefined;
+// (The building of the game to be on it, as soon as that is known - whether
+// the thread is there to be told.)
+let buildingIs: string | undefined;
+export const buildingComing = (key: string): boolean => {
+	buildingIs = key;
+	coming?.w.postMessage({ t: "building", key } satisfies ToThread);
+	return !!coming;
+};
+// (Who waits for it: put down so long after the last of them doesn't.)
+const comingFor = new Set<object>();
+const COMING_KEPT_MS = 3000;
+const notComing = () => {
+	const c = coming;
+	coming = undefined;
+	if (c) {
+		c.w.onmessage = null;
+		c.w.onerror = null;
+		workerDown(c.w);
+		c.w.terminate();
+		if (c.shows) {
+			screenNotComing(c.shows);
+		}
+	}
+};
+export const courtComing = (): (() => void) => {
+	if (!coarseHere() || !courtThreadAsked() || cardThere(false)) {
+		return () => {};
+	}
+	const me = {};
+	comingFor.add(me);
+	void whenAlone()
+		.then(() => courtThreadHere())
+		.then((ok) => {
+			if (
+				!ok ||
+				coming ||
+				!comingFor.has(me) ||
+				workersUpAs("court") > (spare ? 1 : 0) ||
+				memoryShort()
+			) {
+				return;
+			}
+			const w = spare ?? spawn();
+			spare = undefined;
+			const broke = (why: string) => {
+				if (coming === c) {
+					logLine(`a court on its way given up: ${why}`);
+					notComing();
+				}
+			};
+			const shows = screenComing(glForced(), broke);
+			const c: Coming = { w, shows };
+			coming = c;
+			w.onmessage = (e: MessageEvent<FromThread>) => {
+				if (e.data.t === "broke") {
+					broke(e.data.why);
+				}
+			};
+			w.onerror = (e) => {
+				e.preventDefault?.();
+				broke(e.message || "an error");
+			};
+			w.postMessage(
+				{
+					t: "coming",
+					here: pageHere(),
+					store: settingsHere(),
+					...(shows ? { frames: shows.frames } : {}),
+				} satisfies ToThread,
+				shows ? [shows.frames] : [],
+			);
+			if (buildingIs !== undefined) {
+				buildingComing(buildingIs);
+			}
+		});
+	return () => {
+		if (comingFor.delete(me)) {
+			setTimeout(() => {
+				if (comingFor.size === 0) {
+					buildingIs = undefined;
+					notComing();
+				}
+			}, COMING_KEPT_MS);
+		}
+	};
+};
+
 // THE COURT THERE, as the page has it: the page's end of the wall to it
 // (what the page says to it, what it says), its frames on these canvases, and the way to
 // put it down. `broke`: it can't go on there (the page's court instead - or,
@@ -269,8 +377,17 @@ export const openCourtThread = ({
 	skips: number;
 	broke: (why: string, again?: boolean) => void;
 }): CourtThread => {
-	const w = spare ?? spawn();
-	spare = undefined;
+	// (Made ready for it: see A COURT ON ITS WAY.)
+	if (cardThere(beside)) {
+		notComing();
+	}
+	const ready = coming;
+	coming = undefined;
+	buildingIs = undefined;
+	const w = ready?.w ?? spare ?? spawn();
+	if (!ready) {
+		spare = undefined;
+	}
 	let gone = false;
 	const sent = new Map<string, number>();
 	const count = (m: ToThread) => {
@@ -289,8 +406,9 @@ export const openCourtThread = ({
 	// (76 said, 45 heard; no drawing's pixels, no floor), while all of it
 	// came by a channel's port.
 	const line = new MessageChannel();
-	// (And one between it and whoever shows its frames.)
-	const frames = new MessageChannel();
+	// (And one between it and whoever shows its frames - there already, if its
+	// card is up.)
+	const frames = ready?.shows ? undefined : new MessageChannel();
 	const send = (m: ToThread) => {
 		if (!gone) {
 			count(m);
@@ -459,9 +577,9 @@ export const openCourtThread = ({
 			paused,
 			skips,
 			line: line.port2,
-			frames: frames.port2,
+			...(frames ? { frames: frames.port2 } : {}),
 		},
-		[line.port2, frames.port2],
+		frames ? [line.port2, frames.port2] : [line.port2],
 	);
 	const besideIt = pageBeside(
 		(m) => {
@@ -480,11 +598,18 @@ export const openCourtThread = ({
 		},
 		draw: (canvas, gpuCanvas, place) => {
 			if (!cardThere(beside)) {
+				// (Its card up already: the court goes on with it now, not once
+				// this page has heard of it.)
+				if (!frames) {
+					send({ t: "ahead", card: undefined, place, apart: true });
+				}
 				showing = openScreen(gpuCanvas, {
-					frames: frames.port1,
+					frames: frames?.port1 ?? ready!.shows!,
 					forced: glForced(),
 					here: (card) => {
-						send({ t: "ahead", card, place });
+						if (frames) {
+							send({ t: "ahead", card, place, apart: screenApart() });
+						}
 					},
 					hear: (said) => {
 						hears?.(said);

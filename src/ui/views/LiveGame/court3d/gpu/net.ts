@@ -129,6 +129,10 @@ const loadNet = (): Net | undefined => {
 	}
 	return loaded;
 };
+// (Asked for, before there is a card for it.)
+export const netFetch = () => {
+	loadNet();
+};
 
 // Each cord as thin as it is - but never thinner on the picture than
 // CORD_MIN_CSS (CSS px: about as much to the eye on a phone as on a desktop;

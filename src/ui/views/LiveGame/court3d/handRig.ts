@@ -358,7 +358,8 @@ const offBall = (
 	let best = t;
 	let least = Infinity;
 	for (let i = 1; i * OFF_STEP <= lim[1] - lim[0]; i++) {
-		for (const sg of [-1, 1]) {
+		// (Round and round, for every finger: no list made to go by.)
+		for (let sg = -1; sg < 2; sg += 2) {
 			const u = t + sg * i * OFF_STEP;
 			if (u < lim[0] || u > lim[1]) {
 				continue;
@@ -419,6 +420,23 @@ const FINGERS = Object.values(HAND_META.chains).map(({ joints }, c) => [
 	joints[c === 0 ? 1 : 0]!,
 	joints[3]!,
 ]);
+// (What of it is at a place on his hand.)
+const skinAt = (
+	{ h, a, f, s }: F3,
+	mz: number,
+	H: number,
+	skin: NonNullable<FingersOn["skin"]>,
+	p: readonly number[],
+) => {
+	const x = p[0]! * H;
+	const y = p[1]! * H;
+	const z = p[2]! * H * mz;
+	return skin(
+		h.f + a.f * x + f.f * y + s.f * z,
+		h.s + a.s * x + f.s * y + s.s * z,
+		h.u + a.u * x + f.u * y + s.u * z,
+	);
+};
 const skinBall = (
 	hand: F3,
 	mz: number,
@@ -427,23 +445,13 @@ const skinBall = (
 	c: number,
 ): number => {
 	const { h, a, f, s } = hand;
-	const at = (p: readonly number[]) => {
-		const x = p[0]! * H;
-		const y = p[1]! * H;
-		const z = p[2]! * H * mz;
-		return skin(
-			h.f + a.f * x + f.f * y + s.f * z,
-			h.s + a.s * x + f.s * y + s.s * z,
-			h.u + a.u * x + f.u * y + s.u * z,
-		);
-	};
 	const [knuckle, tip] = FINGERS[c]!;
-	if (!at(knuckle!)) {
+	if (!skinAt(hand, mz, H, skin, knuckle!)) {
 		return 0;
 	}
 	const { f: kf, s: ks, u: ku, nf, ns, nu } = SKIN;
 	let r: number = SKIN_R[1];
-	if (at(tip!)) {
+	if (skinAt(hand, mz, H, skin, tip!)) {
 		const x = SKIN.f - kf;
 		const y = SKIN.s - ks;
 		const z = SKIN.u - ku;

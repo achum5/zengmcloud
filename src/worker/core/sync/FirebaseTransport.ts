@@ -906,7 +906,21 @@ export class FirebaseTransport implements SyncTransport {
 		busyUntil: number,
 		position?: LeaguePosition,
 		busyFor?: BusyStep,
+		busyRun?: string,
 	) {
+		const beat =
+			busyUntil > 0 && busyRun !== undefined
+				? putDoc(
+						doc(this.db, "leagues", this.code, "control", RUN_BEATS_DOC_ID),
+						{
+							holderId: this.clientId,
+							beats: { [busyRun]: { at: serverTimestamp() } },
+						},
+						{ merge: true },
+					).catch(() => {
+						// (The page's next one says it, or the mark lasts its time.)
+					})
+				: undefined;
 		await putDoc(
 			doc(this.db, "leagues", this.code, "control", AUTHORITY_DOC_ID),
 			// The position rides along on the lease write rather than costing its
@@ -917,10 +931,12 @@ export class FirebaseTransport implements SyncTransport {
 			{
 				busyUntil,
 				busyFor: busyFor ?? null,
+				busyRun: busyRun ?? null,
 				...(position ? { position } : {}),
 			},
 			{ merge: true },
 		);
+		await beat;
 	}
 
 	// Merge THIS device's draft ready entry onto the shared ready doc (null
@@ -1357,6 +1373,16 @@ export class FirebaseTransport implements SyncTransport {
 		return this.beatTarget(RUN_BEATS_DOC_ID, lastsMs);
 	}
 
+	async readRunBeat(run: string): Promise<number | undefined> {
+		const snap = await askCloud(
+			this.db,
+			doc(this.db, "leagues", this.code, "control", RUN_BEATS_DOC_ID),
+		);
+		this.markContact();
+		const at = snap.data()?.beats?.[run]?.at;
+		return at instanceof Timestamp ? at.toMillis() : undefined;
+	}
+
 	private async beatTarget(
 		docId: string,
 		lastsMs: number,
@@ -1578,13 +1604,31 @@ export class FirebaseTransport implements SyncTransport {
 	subscribeAuthority(
 		onChange: (authority: Authority | undefined) => void,
 		onError?: (error: unknown) => void,
+		onLost?: () => void,
 	) {
+		let said: string | undefined;
 		return this.tracked(() =>
 			onSnapshot(
 				doc(this.db, "leagues", this.code, "control", AUTHORITY_DOC_ID),
+				// (So it says when the connection is gone, and when the server has
+				// confirmed it again.)
+				{ includeMetadataChanges: true },
 				(snapshot) => {
-					this.markContact();
+					// Only what the server says counts: no answer isn't nobody in
+					// charge, and what was heard before may be over by now.
+					if (snapshot.metadata.fromCache) {
+						said = undefined;
+						onLost?.();
+						return;
+					}
 					const data = snapshot.data();
+					// (Told of it once, and whenever it changes.)
+					const json = JSON.stringify(data ?? null);
+					if (json === said) {
+						return;
+					}
+					said = json;
+					this.markContact();
 					if (data && typeof data.holderId === "string") {
 						onChange({
 							holderId: data.holderId,
@@ -1596,6 +1640,8 @@ export class FirebaseTransport implements SyncTransport {
 								typeof data.busyUntil === "number" ? data.busyUntil : undefined,
 							position: parseLeaguePosition(data.position),
 							busyFor: parseBusyStep(data.busyFor),
+							busyRun:
+								typeof data.busyRun === "string" ? data.busyRun : undefined,
 							server: serverIn(data.holderId, data.server),
 						});
 					} else {

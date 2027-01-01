@@ -7,9 +7,11 @@ import {
 	type PicCanvas,
 	type PicPen,
 	type PicSource,
+	readBackPen,
 	sourceSize,
 	svgSource,
 } from "./canvases.ts";
+import { coarseHere } from "./here.ts";
 // THE HOME TEAM'S FLOOR, AS A PICTURE.
 //
 // The floor is whatever the 2D court draws for the home team - its wood, its
@@ -177,7 +179,7 @@ const stainOf = (
 	const canvas = makeCanvas();
 	canvas.width = Math.max(1, Math.round(w));
 	canvas.height = Math.max(1, Math.round(h));
-	const ctx = pen2d(canvas)!;
+	const ctx = readBackPen(canvas)!;
 	ctx.fillStyle = color;
 	ctx.fillRect(0, 0, 1, 1);
 	try {
@@ -297,7 +299,9 @@ export const courtTexture = async (
 	const canvas = makeCanvas();
 	canvas.width = Math.round((x1 - x0) * ppu);
 	canvas.height = Math.round((y1 - y0) * ppu);
-	const ctx = pen2d(canvas)!;
+	// (Handed to a phone's court as its pixels: see courtHost.ts.)
+	const pen = coarseHere() ? readBackPen : pen2d;
+	const ctx = pen(canvas)!;
 
 	const clone = svg.cloneNode(true) as SVGSVGElement;
 	for (const g of clone.querySelectorAll('g[stroke-width="0.25"]')) {
@@ -330,7 +334,7 @@ export const courtTexture = async (
 		overCanvas.width = 2 * OVER_WIDE * OVER_PX;
 		overCanvas.height = COURT_H * OVER_PX;
 	}
-	const over = overCanvas ? pen2d(overCanvas) : undefined;
+	const over = overCanvas ? pen(overCanvas) : undefined;
 	// A picture of the whole floor goes down first, everything else over it.
 	const drawPic = async (pic: Pic) => {
 		let img: PicSource;

@@ -198,11 +198,15 @@ const PAST = 0.06;
 export const wornReach = (
 	pieces: readonly (Worn | undefined)[],
 ): [number, number] => {
-	const on = pieces.filter((piece) => piece !== undefined);
-	return [
-		Math.min(ON, ...on.map((piece) => piece.from - PAST)),
-		Math.max(-ON, ...on.map((piece) => piece.to + PAST)),
-	];
+	let from = ON;
+	let to = -ON;
+	for (const piece of pieces) {
+		if (piece !== undefined) {
+			from = Math.min(from, piece.from - PAST);
+			to = Math.max(to, piece.to + PAST);
+		}
+	}
+	return [from, to];
 };
 
 // What is on a limb so far along it (`len`: how long that part of it is,

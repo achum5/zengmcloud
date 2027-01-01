@@ -79,13 +79,13 @@ import {
 	createFollowerHold,
 	createLiveResultWait,
 	createRoomLiveCheck,
-	createWakeClock,
 	decideFollowAction,
 	followGivenUp,
 	liveGameHold,
 	mateLiveCall,
 	shouldServeFollowedPayload,
 } from "./liveBroadcastFollow.ts";
+import { createWakeClock, HEALTH_TICK_MS } from "./wakeClock.ts";
 import {
 	createLatestOnlyQueue,
 	createLiveGameSweep,
@@ -473,7 +473,6 @@ const SYNC_ACTIVITY_LIMIT = 200;
 // (which the backstop poll refreshes once per CATCH_UP_INTERVAL_MS) stays green;
 // a genuinely dead one goes red after this.
 const HEALTH_STALE_MS = 45000;
-const HEALTH_TICK_MS = 5000;
 const WATCHERS_PROBE_TICKS = 6;
 let ticks = 0;
 let healthTimer: ReturnType<typeof setInterval> | undefined;
@@ -4221,6 +4220,7 @@ const doConnectSharedLeague = async ({
 			void engineNow.maybePublishCheckpoint();
 			void engineNow.saveTaken().catch(() => {});
 			missedGamesTick();
+			void engineNow.watchBusyMark();
 			void pickAllStars(engineNow).catch((error) => {
 				console.error("Picking the All-Stars failed", error);
 			});

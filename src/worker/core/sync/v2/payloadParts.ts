@@ -66,7 +66,7 @@ const pack = (texts: string[]) =>
 // never packed whole just to find out it does not fit.
 const BEST_PACKING = 12;
 
-const settingsLast = (changes: SyncChange[]) => [
+export const settingsLast = (changes: SyncChange[]) => [
 	...changes.filter((change) => change.store !== "gameAttributes"),
 	...changes.filter((change) => change.store === "gameAttributes"),
 ];

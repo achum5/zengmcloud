@@ -219,6 +219,9 @@ test("somebody has thought about every call there is", () => {
 		assert.equal(typeof (api as any)[type][name], "function", label);
 	}
 	assert.equal(whoAsksFor("main", "somethingNew"), "commissioner");
+	// (Done on the device alone, he'd have the new photo nowhere else.)
+	assert.equal(whoAsksFor("main", "faceConverterSetPhoto"), "commissioner");
+	assert.equal(whoAsksFor("main", "faceConverterReset"), "commissioner");
 });
 
 // What another GM (of team 1) would ask for team 0, a move at a time.

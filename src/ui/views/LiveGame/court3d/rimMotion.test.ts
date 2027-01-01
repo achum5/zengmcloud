@@ -187,13 +187,20 @@ test("only an opponent closing hard on him rocks him", () => {
 		anim: "run",
 		steady: true,
 	});
-	const game = (other: Track) =>
+	// (`till`: the ball in play that long, and then dead on the floor.)
+	const game = (other: Track, till = 2000) =>
 		({
 			tracks: new Map([
 				[1, shooter],
 				[2, other],
 			]),
-		}) as CourtTimeline;
+			beats: [],
+			ball: [
+				{ kind: "hold", t0: 0, pid: 1, style: "hold" },
+				{ kind: "rest", t0: till, at: { x: 50, y: 25, z: 0.4 } },
+			],
+			end: 20_000,
+		}) as unknown as CourtTimeline;
 	const slow = track(2, 1, 6.2);
 	slow.moves.push({
 		t0: 400,
@@ -212,6 +219,13 @@ test("only an opponent closing hard on him rocks him", () => {
 	assert.closeTo(side[1], hit[0], 1e-8);
 	assert.equal(joltAt(tl, shooter, 900, 0), undefined);
 	assert.equal(joltAt(game(track(2, 0, 5)), shooter, 440, 0), undefined);
+	// (The whistle as he rocks: back over his feet as he would be, not in a frame.
+	// Come together after it, none of it.)
+	for (const t of [300, 440, 600, 700]) {
+		const on = joltAt(game(track(2, 1, 5), -180), shooter, t, 0);
+		assert.deepEqual(on, joltAt(tl, shooter, t, 0), `${t}`);
+	}
+	assert.equal(joltAt(game(track(2, 1, 5), -2000), shooter, 440, 0), undefined);
 	assert.equal(joltAt(game(track(2, 1, 8)), shooter, 440, 0), undefined);
 });
 

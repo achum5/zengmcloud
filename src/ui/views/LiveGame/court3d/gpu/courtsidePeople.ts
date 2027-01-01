@@ -537,6 +537,10 @@ const loaded = (kind: Kind, now: boolean): PeopleFile | null | undefined => {
 		return null;
 	}
 };
+// (The file they are all made from asked for, before there is a card for them.)
+export const peopleFetch = () => {
+	loaded("base", false);
+};
 
 // ---- on the card -----------------------------------------------------------
 

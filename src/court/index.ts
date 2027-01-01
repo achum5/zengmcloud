@@ -18,6 +18,8 @@ import type {
 	ToThread,
 } from "../ui/views/LiveGame/court3d/threadWire.ts";
 
+type Making = Extract<ToThread, { t: "make" }>;
+
 const post = (m: FromThread, transfer: Handed[] = []) => {
 	self.postMessage(m, { transfer });
 };
@@ -71,6 +73,17 @@ if (self.name === COURT_DRAWS) {
 		]);
 		out.soon();
 	});
+	const settle = ({ here, store }: Pick<Making, "here" | "store">) => {
+		tellHere(here);
+		Object.defineProperty(globalThis, "localStorage", {
+			configurable: true,
+			value: storeFrom(store, (key, value) => {
+				out.store.push([key, value]);
+				out.soon();
+			}),
+		});
+	};
+	const load = () => import("../ui/views/LiveGame/court3d/courtThread.ts");
 	// (The tests of the ways pixels can be carried, being read.)
 	const carries: Promise<void>[] = [];
 	self.onmessage = (e: MessageEvent<ToThread>) => {
@@ -90,17 +103,26 @@ if (self.name === COURT_DRAWS) {
 			void Promise.all(carries).then(() => {
 				post({ t: "probed", probed: probeHere(m.as) });
 			});
-		} else if (m.t === "make") {
-			tellHere(m.here);
-			Object.defineProperty(globalThis, "localStorage", {
-				configurable: true,
-				value: storeFrom(m.store, (key, value) => {
-					out.store.push([key, value]);
-					out.soon();
-				}),
+		} else if (m.t === "coming") {
+			settle(m);
+			load()
+				.then(({ getCourtReady }) => getCourtReady(m.frames))
+				.catch((error: unknown) => {
+					// (Another one, then - unless it is the court already, which
+					// looks after itself.)
+					if (!heard && !waiting) {
+						post({ t: "broke", why: `not made ready: ${String(error)}` });
+					}
+				});
+		} else if (m.t === "building") {
+			// (After it is told what device it is on: loading by then.)
+			void load().then(({ buildingReady }) => {
+				buildingReady(m.key);
 			});
+		} else if (m.t === "make") {
+			settle(m);
 			waiting = [];
-			void import("../ui/views/LiveGame/court3d/courtThread.ts").then(
+			void load().then(
 				({ serveCourt }) => {
 					heard = serveCourt(m, post, out);
 					const go = waiting!;

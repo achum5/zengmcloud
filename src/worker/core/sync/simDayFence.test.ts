@@ -6,6 +6,7 @@ import * as toUI from "../../util/toUI.ts";
 import { setSyncEngine } from "./engineHolder.ts";
 import { syncRunId } from "./instanceOwner.ts";
 import { holdRunLock } from "./runAlive.ts";
+import { startRunBeat, stopRunBeat } from "./runBeat.ts";
 import {
 	claimSimDayFence,
 	completeClaimedSimDayFence,
@@ -247,6 +248,37 @@ describe("the app closed in the middle of a sim", () => {
 		assert.isTrue(await claimGame(77, sim()));
 	});
 
+	test("REGRESSION: opened again in the middle of a week's sim, it starts the week over", async () => {
+		for (const day of [12, 13, 14]) {
+			assert.isTrue(other("me", day, [day * 10], { run: "before" }).granted);
+		}
+		locks(["before"]);
+		assert.isFalse(await claimSimDayFence(12, [120], { owner: sim() }));
+		assert.strictEqual(lastSimDayRejection()?.reason, "lease-held");
+		locks([]);
+		const owner = sim();
+		for (const day of [12, 13]) {
+			assert.isTrue(await claimSimDayFence(day, [day * 10], { owner }));
+			sliceBeingWritten(owner);
+			slicePlayed(owner);
+		}
+		completeClaimedSimDayFence({ synced: true, owner });
+		await settled();
+		assert.deepEqual(me.done, [{ day: 13, gids: [130] }]);
+		assert.isFalse(other("ben", 12, [120]).granted);
+	});
+
+	test("one that failed on a later day can be begun again", async () => {
+		const first = sim();
+		for (const day of [12, 13, 14]) {
+			assert.isTrue(await claimSimDayFence(day, [day * 10], { owner: first }));
+		}
+		releaseUnplayedSlices(first);
+		await settled();
+		assert.isTrue(await claimSimDayFence(12, [120], { owner: sim() }));
+		assert.strictEqual(room.doc!.day, 12);
+	});
+
 	test("not while that copy is still open, in another tab", async () => {
 		assert.isTrue(other("me", 12, [77], { run: "before" }).granted);
 		locks(["before"]);
@@ -366,6 +398,21 @@ describe("a claim lasts while its device is there", () => {
 		});
 		afterEach(() => {
 			vi.restoreAllMocks();
+		});
+
+		test("goes on while the league is still marked as being simmed", async () => {
+			const owner = sim();
+			await startRunBeat(me.transport, 60_000, "sim");
+			await playGame(77, owner);
+			assert.deepEqual(said, ["start", "start"]);
+			stopRunBeat("sim");
+			stopRunBeat("sim");
+			assert.deepEqual(said, ["start", "start"], "the game is still held");
+			await startRunBeat(me.transport, 60_000, "sim");
+			stopRunBeat("day");
+			assert.lengthOf(said, 3);
+			stopRunBeat("sim");
+			assert.strictEqual(said.at(-1), "stop");
 		});
 
 		test("beats from the claim to the result being in the room", async () => {

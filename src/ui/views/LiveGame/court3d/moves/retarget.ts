@@ -88,6 +88,15 @@ const wayOf = (j: Float32Array, from: JointName, to: JointName, o: V3) => {
 	return o;
 };
 const D1 = { f: 0, s: 0, u: 0 };
+// (His joints down a leg and down an arm, a side.)
+const LEG_JOINTS = {
+	l: ["lhipjoint", "lfemur", "ltibia", "ltoes"],
+	r: ["rhipjoint", "rfemur", "rtibia", "rtoes"],
+} as const;
+const ARM_JOINTS = {
+	l: ["lclavicle", "lhumerus", "lradius", "lfingers"],
+	r: ["rclavicle", "rhumerus", "rradius", "rfingers"],
+} as const;
 const LH = { f: 0, s: 0, u: 0 };
 const RH = { f: 0, s: 0, u: 0 };
 export const legsInto = (
@@ -110,18 +119,19 @@ export const legsInto = (
 	const au = D1.u;
 	const leg = (s: "l" | "r", side: 1 | -1, o: Limb) => {
 		const R = o.root;
+		const [hip, femur, tibia, toes] = LEG_JOINTS[s];
 		R.f = pelvis.f + side * b.hipW * af;
 		R.s = pelvis.s + side * b.hipW * as;
 		R.u = pelvis.u + side * b.hipW * au;
-		wayOf(j, `${s}hipjoint`, `${s}femur`, D1);
+		wayOf(j, hip, femur, D1);
 		o.mid.f = R.f + D1.f * b.thigh;
 		o.mid.s = R.s + D1.s * b.thigh;
 		o.mid.u = R.u + D1.u * b.thigh;
-		wayOf(j, `${s}femur`, `${s}tibia`, D1);
+		wayOf(j, femur, tibia, D1);
 		o.end.f = o.mid.f + D1.f * b.shin;
 		o.end.s = o.mid.s + D1.s * b.shin;
 		o.end.u = o.mid.u + D1.u * b.shin;
-		wayOf(j, `${s}tibia`, `${s}toes`, D1);
+		wayOf(j, tibia, toes, D1);
 		const t = o.tip!;
 		t.f = o.end.f + D1.f * b.foot * 0.72;
 		t.s = o.end.s + D1.s * b.foot * 0.72;
@@ -147,8 +157,6 @@ const limb = (): Limb => ({
 });
 
 export const carriedOn = (b: Body, j: Float32Array): Carried => {
-	const way = (from: JointName, to: JointName): V3 =>
-		wayOf(j, from, to, { f: 0, s: 0, u: 0 });
 	const along = (p: V3, d: V3, l: number): V3 => ({
 		f: p.f + d.f * l,
 		s: p.s + d.s * l,
@@ -174,9 +182,10 @@ export const carriedOn = (b: Body, j: Float32Array): Carried => {
 			s: chest0.s + side * b.shoulderW,
 			u: chest0.u - b.shoulderDrop,
 		});
-		const elbow = along(root, way(`${s}clavicle`, `${s}humerus`), b.upper);
-		const wrist = along(elbow, way(`${s}humerus`, `${s}radius`), b.fore);
-		const tip = along(wrist, way(`${s}radius`, `${s}fingers`), b.handR * 2.2);
+		const [clavicle, humerus, radius, fingers] = ARM_JOINTS[s];
+		const elbow = along(root, wayOf(j, clavicle, humerus, D1), b.upper);
+		const wrist = along(elbow, wayOf(j, humerus, radius, D1), b.fore);
+		const tip = along(wrist, wayOf(j, radius, fingers, D1), b.handR * 2.2);
 		return { root, mid: elbow, end: wrist, tip };
 	};
 	// (His head the way it goes from between his shoulders.)

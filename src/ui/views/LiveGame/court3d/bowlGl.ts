@@ -28,6 +28,7 @@ import {
 	LIGHT_URL,
 	ceilingOver,
 	overCeiling,
+	roofOver,
 } from "./bowlData.ts";
 import { boxInSight } from "./bowlChunks.ts";
 import {
@@ -1100,6 +1101,8 @@ type Built = {
 	light?: WebGLTexture;
 	// How low its ceiling comes over the floor (see bowlData.ts ceilingOver).
 	ceiling: number;
+	// And over its stands (see roofOver).
+	roof: (x: number, y: number) => number;
 };
 // AND A GAME'S OWN IN IT: its crowd, what is on its boards.
 type Card = {
@@ -1640,6 +1643,7 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 		bufs,
 		seatParts: parts,
 		ceiling: ceilingOver(bowl),
+		roof: roofOver(bowl),
 	};
 	return w.built.put(gl, bowl, built, () => {
 		gl.deleteVertexArray(shellVao);
@@ -1738,14 +1742,9 @@ const toneOf = (w: Works): WebGLTexture | undefined => {
 	return w.tone;
 };
 
-// The lightmap, from its picture: once it is in (its colors as they are -
-// they are light, not a picture's colors).
-const lightOf = (c: Card): WebGLTexture | undefined => {
-	const { built } = c;
-	if (built.light || !c.bowl.lm) {
-		return built.light;
-	}
-	const url = c.bowl.light ?? LIGHT_URL;
+// The lightmap's picture, asked for.
+const lightAsked = (bowl: Bowl): { url: string; img: Fetched } => {
+	const url = bowl.light ?? LIGHT_URL;
 	let from = lightImgs.get(url);
 	if (!from) {
 		from = {
@@ -1756,7 +1755,17 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 		lightImgs.set(url, from);
 	}
 	from.used();
-	const light = from.img.pic;
+	return { url, img: from.img };
+};
+// The lightmap, from its picture: once it is in (its colors as they are -
+// they are light, not a picture's colors).
+const lightOf = (c: Card): WebGLTexture | undefined => {
+	const { built } = c;
+	if (built.light || !c.bowl.lm) {
+		return built.light;
+	}
+	const { url, img } = lightAsked(c.bowl);
+	const light = img.pic;
 	if (!light) {
 		return undefined;
 	}
@@ -1797,9 +1806,8 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 };
 
 // The crowd's pictures (the people rendered in Blender: see
-// bowlFanModels.ts), once all three are in - numbers, not a picture's
-// colors, so as they are.
-const sheetsOf = (c: Card, sheet: FanSheet): WebGLTexture | undefined => {
+// bowlFanModels.ts), asked for.
+const sheetsAsked = (sheet: FanSheet): readonly Fetched[] => {
 	if (sheetImgs?.of !== sheet) {
 		letGoOfSheets();
 		sheetImgs = {
@@ -1814,9 +1822,15 @@ const sheetsOf = (c: Card, sheet: FanSheet): WebGLTexture | undefined => {
 		};
 	}
 	sheetsUsed();
+	return sheetImgs.pics;
+};
+// And on the card, once all three are in - numbers, not a picture's colors, so
+// as they are.
+const sheetsOf = (c: Card, sheet: FanSheet): WebGLTexture | undefined => {
+	const asked = sheetsAsked(sheet);
 	const [w, h] = sheet.size;
 	const pics: PicSource[] = [];
-	for (const img of sheetImgs.pics) {
+	for (const img of asked) {
 		const pic = img.pic;
 		const size = pic && sourceSize(pic);
 		if (!pic || size!.w !== w || size!.h !== h) {
@@ -2597,6 +2611,12 @@ export const paintBowlOn = (
 	// (What was on the units the fans take, put back after: the men's numbers
 	// stay on theirs from their rows to their bodies - see gpu/men.ts
 	// MAN_BONES_UNIT.)
+	unitsKept(gl, () => {
+		paint(c, tone, cam, bowl, look, W, H);
+	});
+	return true;
+};
+const unitsKept = (gl: WebGL2RenderingContext, go: () => void) => {
 	const was = gl.getParameter(gl.ACTIVE_TEXTURE) as number;
 	const kept = KEPT_UNITS.map((unit) => {
 		gl.activeTexture(gl.TEXTURE0 + unit);
@@ -2605,18 +2625,50 @@ export const paintBowlOn = (
 			gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY) as WebGLTexture | null,
 		] as const;
 	});
-	paint(c, tone, cam, bowl, look, W, H);
+	go();
 	KEPT_UNITS.forEach((unit, k) => {
 		gl.activeTexture(gl.TEXTURE0 + unit);
 		gl.bindTexture(gl.TEXTURE_2D, kept[k]![0]);
 		gl.bindTexture(gl.TEXTURE_2D_ARRAY, kept[k]![1]);
 	});
 	gl.activeTexture(was);
-	return true;
 };
 // (The fans' own: their picture, or the sheets it is made from, on 6, their
 // colors on 7.)
 const KEPT_UNITS = [6, 7] as const;
+
+// A BUILDING READY BEFORE ITS GAME IS: its pictures - the light baked on it, its
+// crowd's - asked for as soon as it is known which it is (`bowlPicturesAhead`);
+// then, with a card for it and nothing to draw there yet, all of it put there,
+// its crowd put together with it. Whether that is all: asked again till it is.
+// (In the game's first frames till 2026-12-31, each waiting on the last.)
+export const bowlPicturesAhead = (bowl: Bowl) => {
+	if (bowl.lm) {
+		lightAsked(bowl);
+	}
+	sheetsAsked(sheetWanted());
+};
+export const bowlReadyAhead = (
+	gl: WebGL2RenderingContext,
+	bowl: Bowl,
+	pool: FanPool,
+): boolean => {
+	const c = cardIn(gl, gl.canvas as PicCanvas, bowl);
+	if (!c || !toneOf(c.works)) {
+		return false;
+	}
+	let ready = true;
+	unitsKept(gl, () => {
+		ready = !c.bowl.lm || !!lightOf(c);
+		const drawable =
+			!!pool.palette && !paintedFansForced() && c.works.people() !== false;
+		if (drawable && !c.bakeFails) {
+			ready =
+				!!c.works.people() && !!bakedOf(c, pool, sheetWanted(), false) && ready;
+		}
+	});
+	return ready;
+};
 
 // Whether the camera sees the near side's stands (past the near sideline's
 // front of them): from anywhere in front of them, or from over them looking
@@ -3019,7 +3071,10 @@ const paint = (
 	// (And of that, only the pieces of it in sight - see bowlChunks.ts: so
 	// many runs of them, of its triangles, of its fans, of its seats - and how
 	// much of each seat, see bowlSeats.ts.)
-	const over = !cam.seat && overCeiling(cam.pos.z, built.ceiling);
+	const over =
+		!cam.seat &&
+		(overCeiling(cam.pos.z, built.ceiling) ||
+			cam.pos.z > built.roof(cam.pos.x, cam.pos.y));
 	const { tris, fans, seats } = runsOf(
 		bowl,
 		m,

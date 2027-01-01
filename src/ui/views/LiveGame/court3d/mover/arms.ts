@@ -174,7 +174,14 @@ const MEAN = 0.7;
 const ELSE = 5;
 // (From one into the next, ms: his arms, and slower how low he is and how far over.)
 const OVER = 520;
+// (Stood still nobody has his arms all another way every second and a half. What the next
+// man does with his he does, from how he has his own, and comes to have them as that one
+// does only slowly: this long, the less the quicker he goes or is about to, ft/s.)
+const OVER_STOOD = 2000;
+const OVER_PACE = [1.5, 5] as const;
 const OVER_LOW = 1000;
+// (An arm that has further to go than this, radians, takes that much longer.)
+const OVER_FAR = 1.4;
 
 type Piece = {
 	from: number;
@@ -185,6 +192,10 @@ type Piece = {
 	mirror: boolean;
 	// On the man with the ball in it.
 	on: boolean;
+	// How his arms were turned from that man's as it began (see turnFrom), none before it:
+	// none. And how long till they are that one's, ms.
+	had?: Float64Array;
+	over: number;
 };
 export type Arms = {
 	says: Says;
@@ -337,6 +348,51 @@ const wayOf = (is: Int8Array, o: number, out: Float64Array, k: number) => {
 };
 const A = new Float64Array(12);
 const B = new Float64Array(12);
+// (How far round it is from a way in `a` to the one in `b`, radians.)
+const between = (a: ArrayLike<number>, b: ArrayLike<number>, q: number) => {
+	const n =
+		Math.hypot(a[q]!, a[q + 1]!, a[q + 2]!) *
+		Math.hypot(b[q]!, b[q + 1]!, b[q + 2]!);
+	const dot = a[q]! * b[q]! + a[q + 1]! * b[q + 1]! + a[q + 2]! * b[q + 2]!;
+	return Math.acos(Math.max(-1, Math.min(1, dot / Math.max(1e-6, n))));
+};
+// How each way in `b` is turned from the one in `a`: the line it is about, and how far.
+// ROUND, as an arm goes, about the one line all the way. Straight across from an arm up to
+// one that hangs is through nothing, and it was over in one frame.
+const turnFrom = (a: ArrayLike<number>, b: ArrayLike<number>): Float64Array => {
+	const turn = new Float64Array(16);
+	for (let q = 0, o = 0; q < 12; q += 3, o += 4) {
+		const x = a[q + 1]! * b[q + 2]! - a[q + 2]! * b[q + 1]!;
+		const y = a[q + 2]! * b[q]! - a[q]! * b[q + 2]!;
+		const z = a[q]! * b[q + 1]! - a[q + 1]! * b[q]!;
+		const n = Math.sqrt(x * x + y * y + z * z);
+		// (The same way, or right the other: ahead of him, then.)
+		const none = n < 1e-3;
+		turn[o] = none ? 0 : x / n;
+		turn[o + 1] = none ? 1 : y / n;
+		turn[o + 2] = none ? 0 : z / n;
+		turn[o + 3] = between(a, b, q);
+	}
+	return turn;
+};
+// (Each way in `out` turned so, `u` of it.)
+const turnedBy = (out: Float64Array, turn: Float64Array, u: number): void => {
+	for (let q = 0, o = 0; q < 12; q += 3, o += 4) {
+		const x = turn[o]!;
+		const y = turn[o + 1]!;
+		const z = turn[o + 2]!;
+		const way = turn[o + 3]! * u;
+		const c = Math.cos(way);
+		const s = Math.sin(way);
+		const px = out[q]!;
+		const py = out[q + 1]!;
+		const pz = out[q + 2]!;
+		const d = (x * px + y * py + z * pz) * (1 - c);
+		out[q] = px * c + (y * pz - z * py) * s + x * d;
+		out[q + 1] = py * c + (z * px - x * pz) * s + y * d;
+		out[q + 2] = pz * c + (x * py - y * px) * s + z * d;
+	}
+};
 // (How low he is, and the rest, at a pose of it.)
 const lowIn = (
 	{ is, head, at, doing }: Pick<Book, "is" | "head" | "at" | "doing">,
@@ -483,7 +539,19 @@ const atLeast = (within: Float64Array, k: number, looks: number): number => {
 };
 // (Those his dice are kindest to first: most of the rest are out of it at once.)
 const KIND = 0.35;
+const poseAt = (p: Piece, t: number): number => p.at + (t - p.from) / POSE_MS;
 const P = new Float64Array(12);
+// (Which way his arms go at `t` of it, into `out`: as that man's do, turned from that
+// one's round to his own as it began, less and less. And how far he is over to them.)
+const waysAt = (book: Book, p: Piece, t: number, out: Float64Array): number => {
+	poseIn(book, p.k, poseAt(p, t), p.mirror, out);
+	if (!p.had || t - p.from >= p.over) {
+		return 1;
+	}
+	const u = smooth(Math.max(0, (t - p.from) / p.over));
+	turnedBy(out, p.had, 1 - u);
+	return u;
+};
 const LP = new Float64Array(LOWS);
 const LB = new Float64Array(LOWS);
 const next = (
@@ -492,9 +560,12 @@ const next = (
 ): Piece => {
 	const last = pieces.at(-1);
 	const from = last?.till ?? t0;
+	let pace = 0;
 	for (let i = 0; i < LOOKS; i++) {
 		lookedAt(says, from, i);
+		pace = Math.max(pace, Math.hypot(L[i * LN]!, L[i * LN + 1]!) / 4);
 	}
+	const over = OVER + (OVER_STOOD - OVER) * (1 - into01(pace, OVER_PACE));
 	// (He comes to be on the man with the ball, or lets him go: the one real man till
 	// then, another from then on. Hardly any was on film doing the one and then the
 	// other, and he was given one who did neither.)
@@ -504,7 +575,7 @@ const next = (
 		looks++;
 	}
 	if (last) {
-		poseIn(book, last.k, poseAt(last, from), last.mirror, B);
+		waysAt(book, last, from, B);
 	} else {
 		waysOf(X, X0, B);
 	}
@@ -594,9 +665,27 @@ const next = (
 		}
 		long++;
 	}
-	return { from, till: from + long * DOES_MS, k, at: d * 2, mirror, on };
+	// (The further they have to go, the longer.)
+	let had: Float64Array | undefined;
+	let most = OVER_FAR;
+	if (last) {
+		poseIn(book, k, d * 2, mirror, P);
+		had = turnFrom(P, B);
+		for (let o = 3; o < 16; o += 4) {
+			most = Math.max(most, had[o]!);
+		}
+	}
+	return {
+		from,
+		till: from + long * DOES_MS,
+		k,
+		at: d * 2,
+		mirror,
+		on,
+		had,
+		over: (over * most) / OVER_FAR,
+	};
 };
-const poseAt = (p: Piece, t: number): number => p.at + (t - p.from) / POSE_MS;
 
 const TOLD = new Float64Array(ARMS_TOLD + LOW_TOLD);
 export const armsAt = (
@@ -616,18 +705,11 @@ export const armsAt = (
 	const was = pieces[i - 1];
 	const swings = (p: Piece, s: 0 | 1) =>
 		book.head.swings[p.k * 2 + (p.mirror ? 1 - s : s)]! / 100;
-	poseIn(book, p.k, poseAt(p, t), p.mirror, TOLD);
+	const u = waysAt(book, p, t, TOLD);
 	const into = (ms: number) => {
 		const x = (t - p.from) / Math.min(ms, p.till - p.from);
 		return was && x < 1 ? smooth(Math.max(0, x)) : 1;
 	};
-	const u = into(OVER);
-	if (was && u < 1) {
-		poseIn(book, was.k, poseAt(was, t), was.mirror, B);
-		for (let c = 0; c < 12; c++) {
-			TOLD[c] = TOLD[c]! * u + B[c]! * (1 - u);
-		}
-	}
 	for (let q = 0; q < 12; q += 3) {
 		const x = TOLD[q]!;
 		const y = TOLD[q + 1]!;

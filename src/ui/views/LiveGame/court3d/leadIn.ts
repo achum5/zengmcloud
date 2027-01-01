@@ -1,4 +1,6 @@
 import type { LeadInBars, LeadInBarStyle } from "../../../../common/types.ts";
+import { clearWay } from "./arenaTakes.ts";
+import type { Bowl } from "./bowlData.ts";
 import type { Rig, Shot } from "./camera.ts";
 import { handheld } from "./camerawork.ts";
 import { evalPlayer, type PlayerState } from "./evaluate.ts";
@@ -774,6 +776,8 @@ export const leadInAim = (
 	t: number,
 	narrow: boolean,
 	m: Moment,
+	// The building it is in, if it is one built in Blender.
+	bowl?: Bowl,
 ): LeadInAim => {
 	const shot = shotAt(warm, cast, t);
 	const take = takeAt(warm, cast, shot);
@@ -851,15 +855,22 @@ export const leadInAim = (
 	// whole building - the scoreboard, the ribbons, the floor lit in the
 	// middle of it, clear over the bar along the foot. (On a phone, higher
 	// and looking further down: less of the building to draw.)
+	// (And clear of what stands in this one's corner: see clearWay.)
 	const [z0, z1] = narrow ? [51, 44] : [38, 31];
+	const at0 = { x: COURT_W + 32, y: -24, z: z0! };
+	const at1 = { x: COURT_W + 28, y: -14, z: z1! };
+	const over = { x: MID, y: COURT_H / 2 + 2, z: 3 };
+	const by = bowl
+		? clearWay(bowl, at0, at1, over, narrow ? 155 : 220)
+		: { y: 0, z: 0 };
 	return from(
 		{
 			at: {
-				x: lerp(COURT_W + 32, COURT_W + 28, u),
-				y: lerp(-24, -14, u),
-				z: lerp(z0!, z1!, u),
+				x: lerp(at0.x, at1.x, u),
+				y: lerp(at0.y, at1.y, u) + by.y,
+				z: lerp(at0.z, at1.z, u) + by.z,
 			},
-			look: { x: lerp(MID + 4, MID, u), y: COURT_H / 2 + 2, z: 3 },
+			look: { ...over, x: lerp(MID + 4, MID, u) },
 			width: narrow ? lerp(155, 146, u) : lerp(220, 206, u),
 		},
 		narrow ? 0.47 : 0.42,

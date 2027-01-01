@@ -197,7 +197,8 @@ import {
 } from "../learned/inGame.ts";
 import { type Job, legsOf } from "../legs.ts";
 import { shotSince } from "../withinShot.ts";
-import type { Nets } from "../learned/nets.ts";
+import type { Engine } from "../learned/load.ts";
+import { cameBy, isWhole } from "../learned/whole.ts";
 import { stagingBeat } from "../stagingTick.ts";
 import {
 	LOB_CHANCE_MS,
@@ -250,6 +251,8 @@ const LEAST = 3500;
 // (The learned engine plays the whole of the half court: from as soon as it
 // can have it.)
 const LEARNED_LEAD = 24_000;
+// (The whole possession at once, learned/whole.ts, all of the trip.)
+const TRIP_LEAD = 25_000;
 // (And from the end of the break on, however soon the shot: up quick out of
 // it, the half court before it is the engine's too, not the director's.)
 const LEARNED_LEAST = 1000;
@@ -466,12 +469,20 @@ export const canStart = (
 		return false;
 	}
 	const p = floorSpotOf(H, t);
+	if (live.deadAt(t) || !p) {
+		return false;
+	}
+	// (The whole possession at once is the whole trip: from when they have it
+	// in their hands, in bounds, wherever they all are.)
+	if (far === Infinity) {
+		return (
+			p.x > 0 && p.x < COURT_W && p.y > 0 && p.y < COURT_H && !!tenAt(tl, t)
+		);
+	}
 	if (
-		live.deadAt(t) ||
-		!p ||
-		(whole
+		whole
 			? Math.abs(p.x - rim.x) > Math.abs(COURT_W / 2 - rim.x) - OVER_LINE
-			: Math.hypot(p.x - rim.x, p.y - rim.y) > FRONT)
+			: Math.hypot(p.x - rim.x, p.y - rim.y) > FRONT
 	) {
 		return false;
 	}
@@ -488,9 +499,14 @@ const firstStart = (
 	team: Side,
 	lo: number,
 	till: number,
-	whole: boolean,
+	lead: number,
 ): number | undefined => {
-	for (const far of whole ? [HALF, TRAILS] : [HALF]) {
+	const whole = lead > LEAD;
+	for (const far of lead >= TRIP_LEAD
+		? [Infinity]
+		: whole
+			? [HALF, TRAILS]
+			: [HALF]) {
 		for (let t = lo; t <= till; t += whole ? FRAME_MS : START_STEP) {
 			if (canStart(tl, live, team, t, whole, far)) {
 				return t;
@@ -708,7 +724,7 @@ export const shotWindows = (
 		if (sideAt(tl, release - 1) !== team) {
 			continue;
 		}
-		const ta = firstStart(tl, live, team, lo, release - least, lead > LEAD);
+		const ta = firstStart(tl, live, team, lo, release - least, lead);
 		if (ta === undefined) {
 			continue;
 		}
@@ -912,7 +928,7 @@ export const lossWindows = (
 				lo = Math.max(lo, t);
 			}
 		}
-		const ta = firstStart(tl, live, team, lo, L - least, lead > LEAD);
+		const ta = firstStart(tl, live, team, lo, L - least, lead);
 		if (ta === undefined) {
 			continue;
 		}
@@ -1016,7 +1032,7 @@ export const foulWindows = (
 				lo = Math.max(lo, t);
 			}
 		}
-		const ta = firstStart(tl, live, team, lo, L - least, lead > LEAD);
+		const ta = firstStart(tl, live, team, lo, L - least, lead);
 		if (ta === undefined) {
 			continue;
 		}
@@ -1116,7 +1132,7 @@ export const hornWindows = (
 				lo = Math.max(lo, t);
 			}
 		}
-		const ta = firstStart(tl, live, team, lo, L - least, true);
+		const ta = firstStart(tl, live, team, lo, L - least, lead);
 		if (ta === undefined && !letUp) {
 			continue;
 		}
@@ -4262,6 +4278,27 @@ const backUpOf = (
 		...(tip ? { how: "tip", act: tip } : { how: "gather" }),
 	};
 };
+// KNOCKED AWAY OFF HIM: when the ball the man who has a board at `top` has is
+// put out of his hands onto the floor - poked away, off his own foot - and where
+// the director has him then, if that is what comes next, as soon as that.
+const lostOff = (
+	tl: CourtTimeline,
+	tr: Track,
+	top: number,
+): { t: number; at: Pt } | undefined => {
+	const i = tl.ball.findIndex(
+		(s) => s.t0 > top && !(s.kind === "hold" && s.pid === tr.pid),
+	);
+	const next = tl.ball[i];
+	return next?.kind === "fly" &&
+		"pid" in next.from &&
+		next.from.pid === tr.pid &&
+		!("pid" in next.to) &&
+		next.t0 <= top + BACK_UP_BY &&
+		tl.ball[i + 1]?.kind === "bounce"
+		? { t: next.t0, at: runSpotOf(tr, next.t0) }
+		: undefined;
+};
 // (How far off that he may come down with it: a step as he comes down and
 // one as he goes up, and at this pace in between, down this long after he
 // has it - ft, ft/s, ms.)
@@ -4270,6 +4307,8 @@ const TIP_STEP = 0.5;
 const BACK_UP_PACE = 9;
 const BACK_UP_DOWN = 350;
 const BACK_UP_LEAST = 250;
+const backUpFar = (t: number, top: number): number =>
+	BACK_UP_STEPS + (Math.max(0, t - top - BACK_UP_DOWN) / 1000) * BACK_UP_PACE;
 
 // THE BOARD's man after one off the floor: from p, going v (ft/s) at t0, on
 // as he was going a beat, easing off it, and from `go` at an even run to
@@ -5432,6 +5471,7 @@ export const spliceFloor = (
 					}
 				}
 				const again = backUpOf(tl, trR, bb.top);
+				const lost = lostOff(tl, trR, bb.top);
 				const pick = pickBoard({
 					side: win.team,
 					R,
@@ -5454,11 +5494,13 @@ export const spliceFloor = (
 									how: again.how,
 									at: again.at,
 									far:
-										(again.how === "tip" ? TIP_STEP : BACK_UP_STEPS) +
-										(Math.max(0, again.t - bb.top - BACK_UP_DOWN) / 1000) *
-											BACK_UP_PACE,
+										backUpFar(again.t, bb.top) -
+										(again.how === "tip" ? BACK_UP_STEPS - TIP_STEP : 0),
 								},
 							}
+						: {}),
+					...(lost
+						? { lost: { at: lost.at, far: backUpFar(lost.t, bb.top) } }
 						: {}),
 					others,
 					shooter: win.shooter,
@@ -6409,9 +6451,9 @@ export const spliceFloor = (
 				// offGlass.ts) - till the director has him off with it, up the floor:
 				// onto that way then, from where he has got to and as he is going.
 				const { top, land, foes } = board;
-				// (Put straight back up: back on it at once, and all the way by the
-				// time he goes up.)
-				const up = backUpOf(tl, tr, top);
+				// (Put straight back up, or knocked away off him: back on it at once,
+				// and all the way by the time he goes up or it goes.)
+				const up = backUpOf(tl, tr, top) ?? lostOff(tl, tr, top);
 				let off = up
 					? land
 					: Math.max(
@@ -9187,7 +9229,7 @@ const thrownAhead = (
 		team,
 		Math.ceil(t1),
 		first.release - LEARNED_LEAST,
-		true,
+		LEARNED_LEAD,
 	);
 	if (ta === undefined) {
 		undo();
@@ -9360,7 +9402,7 @@ export const withFloor = (
 	events: readonly RawEvent[],
 	players: readonly CourtPlayer[],
 	seed: number,
-	nets?: Nets,
+	nets?: Engine,
 	// (The game's, for how its lines are worded - see finishOf.)
 	gid: number | undefined = seed,
 	// (How much its league shoots threes: learned/spacing.ts.)
@@ -9397,15 +9439,16 @@ export const withFloor = (
 					)
 			);
 		};
+	const lead = nets && isWhole(nets) ? TRIP_LEAD : LEARNED_LEAD;
 	const wins = (
 		nets
 			? [
-					...shotWindows(tl, events, LEARNED_LEAD, true, LEARNED_LEAST),
-					...lossWindows(tl, events, LEARNED_LEAD, LEARNED_LEAST, true).filter(
+					...shotWindows(tl, events, lead, true, LEARNED_LEAST),
+					...lossWindows(tl, events, lead, LEARNED_LEAST, true).filter(
 						learnedLoss,
 					),
-					...foulWindows(tl, events, LEARNED_LEAD, LEARNED_LEAST),
-					...hornWindows(tl, events, LEARNED_LEAD, LEARNED_LEAST),
+					...foulWindows(tl, events, lead, LEARNED_LEAST),
+					...hornWindows(tl, events, lead, LEARNED_LEAST),
 				]
 			: [...shotWindows(tl, events), ...lossWindows(tl, events)]
 	)
@@ -9484,6 +9527,7 @@ export const withFloor = (
 							seed * 1009 + tl.beats[first.beat]!.i,
 							era,
 							turns.findLast((x) => x.t <= ta && x.def !== first.team)?.men,
+							cameBy(events, tl.beats[first.beat]!.i),
 						)
 					: undefined;
 			// (Whom each of them has, for as long as it plays: see aims.ts.)

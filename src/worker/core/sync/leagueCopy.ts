@@ -12,6 +12,7 @@ import {
 import {
 	DEVICE_LOCAL_GAME_ATTRIBUTES,
 	DEVICE_LOCAL_STORES,
+	OWN_PLAYER_MARKS,
 } from "./changeset.ts";
 import { deserializeChangeset, serializeChangeset } from "./serialize.ts";
 import { APPLIED_VERSION_KEY } from "./v2/protocol.ts";
@@ -57,13 +58,16 @@ const storeOf = (db: AnyDb, store: string, mode: "readonly" | "readwrite") =>
 	(db as any).transaction(store, mode).store;
 
 // This device's own marks on a shared record stay here, as they do when the
-// record changes (preserveLocalWatch).
+// record changes (preserveOwnMarks).
 const shared = (store: string, row: any) => {
 	if (isStoredPacked(row)) {
 		return storedToText(row);
 	}
-	if (store === "players" && row.watch !== undefined) {
-		const { watch: _, ...rest } = row;
+	if (
+		store === "players" &&
+		OWN_PLAYER_MARKS.some((mark) => row[mark] !== undefined)
+	) {
+		const { watch: _, untouchableTid: _2, ...rest } = row;
 		return rest;
 	}
 	return row;

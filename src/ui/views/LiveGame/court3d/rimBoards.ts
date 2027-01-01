@@ -23,7 +23,13 @@ import { reunionBoardPicture } from "./reunionBoards.ts";
 import { marketBoardPicture } from "./marketBoards.ts";
 import { meccaBoardPicture } from "./meccaBoards.ts";
 import { richfieldBoardPicture } from "./richfieldBoards.ts";
+import { hemisfairBoardPicture } from "./hemisfairBoards.ts";
+import { mcnicholsBoardPicture } from "./mcnicholsBoards.ts";
+import { charlotteBoardPicture } from "./charlotteBoards.ts";
+import { saltBoardPicture } from "./saltBoards.ts";
+import { miamiBoardPicture } from "./miamiBoards.ts";
 import { summitBoardPicture } from "./summitBoards.ts";
+import { telscreenBoardPicture } from "./telscreenBoards.ts";
 
 // THE SPECTRUM'S BOARDS (see oldBoards.ts): the faces of bulbs in a cream rim
 // it opened with, and ArenaVision, six screens over a box with the score, from
@@ -331,10 +337,16 @@ export const rimBoardPicture = (
 				reunionBoardPicture(name, teams, logo, live) ??
 				marketBoardPicture(name, teams, logo, live) ??
 				summitBoardPicture(name, teams, logo, live) ??
+				mcnicholsBoardPicture(name, teams, logo, live) ??
+				hemisfairBoardPicture(name, teams, logo, live) ??
+				charlotteBoardPicture(name, teams, logo, live) ??
+				saltBoardPicture(name, teams, logo, live) ??
+				miamiBoardPicture(name, teams, logo, live) ??
 				meccaBoardPicture(name, teams, live) ??
 				richfieldBoardPicture(name, teams, live) ??
 				phoenixBoardPicture(name, teams, logo, live) ??
-				omniBoardPicture(name, teams, logo, live)
+				omniBoardPicture(name, teams, logo, live) ??
+				telscreenBoardPicture(name, teams, logo, live)
 			);
 	}
 };

@@ -35,14 +35,13 @@ import {
 	missStyleOf,
 	type MissStyle,
 	playShot,
-	SAMPLE_MS,
 	type ShotKind,
 	type ShotPlay,
 	type ShotWant,
 	picked,
 	shotTries,
 	touchHeard,
-	turnsOf,
+	ballInPlay,
 } from "./physics.ts";
 import {
 	type BackUp,
@@ -212,6 +211,11 @@ const BOX_COST = 0.4;
 // rim at 100-150 ft/s: one putback in five let go over 6 ft from it.)
 const BACK_UP_COST = 0.5;
 const TIP_UP_COST = 1.5;
+// KNOCKED AWAY OFF HIM soon after he has it, it is one he can bring to where
+// that is, the man who does it there: each foot too far off as costly as this.
+// (Taken 17 ft from there, the ball shot across the floor to it in a tenth of a
+// second, off a man nowhere near him.)
+const LOST_COST = 1.5;
 // Not off the floor: his spot this far in from the lines at least (ft).
 const IN_FROM = 1;
 
@@ -258,6 +262,9 @@ export type BoardAsk = {
 	// with it, and how far off that he may be as he comes down with it and
 	// still be there for it (ft).
 	up?: { how: BackUp; at: Pt; far: number };
+	// Knocked away off him, or lost off him, soon after: where he has it as it
+	// goes, and how far off that he may come down with it and be there by then.
+	lost?: { at: Pt; far: number };
 	others: BoardMan[];
 	// Who shot it.
 	shooter: number;
@@ -492,12 +499,14 @@ const leaveFor = (
 // (Gone this long before he has it at the least, ms.)
 export const LEAVE_LEAST = 300;
 
-// (Too far off to go straight back up with it: see BACK_UP_COST.)
-const backUpCost = ({ up }: BoardAsk, spot: Pt): number =>
-	up
-		? Math.max(0, Math.hypot(spot.x - up.at.x, spot.y - up.at.y) - up.far) *
-			(up.how === "tip" ? TIP_UP_COST : BACK_UP_COST)
-		: 0;
+const tooFar = ({ at, far }: { at: Pt; far: number }, spot: Pt): number =>
+	Math.max(0, Math.hypot(spot.x - at.x, spot.y - at.y) - far);
+// (Too far off to go straight back up with it, or to be where it is knocked
+// away off him: see BACK_UP_COST, LOST_COST.)
+const backUpCost = ({ up, lost }: BoardAsk, spot: Pt): number =>
+	(up
+		? tooFar(up, spot) * (up.how === "tip" ? TIP_UP_COST : BACK_UP_COST)
+		: 0) + (lost ? tooFar(lost, spot) * LOST_COST : 0);
 
 const inside = (p: Pt, k: number) =>
 	p.x >= k && p.x <= COURT_W - k && p.y >= k && p.y <= COURT_H - k;
@@ -1234,7 +1243,6 @@ export const boardOnBall = (
 		return;
 	}
 	const f = pick.found;
-	const n = f.play.pts.length / 3;
 	const oldA = s2.t0;
 	const oldOut = s2.t1;
 	const e = { ...f.play.end.p };
@@ -1256,16 +1264,11 @@ export const boardOnBall = (
 		at.hold - at.shot,
 		{ ...s1, t1: pick.A, to: { ...f.p } },
 		{
-			...s2,
-			t0: pick.A,
-			t1: pick.A + (n - 1) * SAMPLE_MS,
-			pts: f.play.pts,
+			...ballInPlay(f.play, pick.A),
 			v0: f.v,
 			roll0: (spinPerS * f.handoff) / 1000,
 			spin: spinPerS,
 			way: Math.atan2(f.p.y - at.from.y, f.p.x - at.from.x),
-			turns: turnsOf(f.play.ws),
-			w1: f.play.end.w,
 		},
 		...off,
 	);

@@ -39,6 +39,8 @@ const overTheWire = (changeset: unknown) =>
 
 describe("sync changeset", () => {
 	beforeEach(() => {
+		// (Another file's league, in the same run of tests.)
+		(idb as any).league = undefined;
 		changeTracker.disable();
 		changeTracker.reset();
 	});
@@ -306,7 +308,7 @@ describe("sync changeset", () => {
 		assert.strictEqual(playerPuts[0].value.tid, -1);
 	});
 
-	test("watch flags never cross devices: incoming watch is dropped, local watch survives", async () => {
+	test("a device's own marks on a player never cross: his watch flag and who is untouchable", async () => {
 		// --- Source device: watches both players, then edits them ---
 		resetG();
 		await resetCache({ players: [genPlayer(), genPlayer()] });
@@ -317,6 +319,7 @@ describe("sync changeset", () => {
 			const players = await idb.cache.players.getAll();
 			for (const p of players) {
 				p.watch = 1;
+				p.untouchableTid = 4;
 				p.tid = 5;
 				await idb.cache.players.put(p);
 			}
@@ -331,6 +334,7 @@ describe("sync changeset", () => {
 		await resetCache({ players: [genPlayer(), genPlayer()] });
 		const mine = await idb.cache.players.get(1);
 		mine!.watch = 3;
+		mine!.untouchableTid = 7;
 		await idb.cache.players.put(mine!);
 
 		await applyChangeset(changeset, { refreshUI: false });
@@ -341,6 +345,8 @@ describe("sync changeset", () => {
 		const p1 = await idb.cache.players.get(1);
 		assert.strictEqual(p0!.watch, undefined);
 		assert.strictEqual(p1!.watch, 3);
+		assert.strictEqual(p0!.untouchableTid, undefined);
+		assert.strictEqual(p1!.untouchableTid, 7);
 		assert.strictEqual(p0!.tid, 5);
 		assert.strictEqual(p1!.tid, 5);
 	});

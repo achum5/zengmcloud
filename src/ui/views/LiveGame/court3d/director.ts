@@ -234,7 +234,7 @@ import {
 	SAMPLE_MS,
 	shotFlightMs,
 	touchHeard,
-	shotTurns,
+	ballInPlay,
 	type FoundShot,
 	type MissStyle,
 	type ShotKind,
@@ -8159,20 +8159,18 @@ class Director {
 	}
 
 	// DOWN FOR A BALL ON THE FLOOR: over [t0, t1], in his hands PICKUP_TAKE of the
-	// way through. (By film he takes his time over it, from as soon as he is done
+	// way through. (He takes his time over it, from as soon as he is done
 	// with what he was doing: in his hands no sooner or later for it.)
 	private stoop(pid: number, t0: number, t1: number, b: Pt) {
-		if (this.film) {
-			const take = t0 + (t1 - t0) * PICKUP_TAKE;
-			const done = Math.max(
-				...(this.track(pid)?.acts ?? [])
-					.filter((a) => a.t0 < t0)
-					.map((a) => a.t1),
-				take - PICKUP_FILM_MS * PICKUP_TAKE,
-			);
-			t0 = Math.min(t0, done);
-			t1 = t0 + (take - t0) / PICKUP_TAKE;
-		}
+		const take = t0 + (t1 - t0) * PICKUP_TAKE;
+		const done = Math.max(
+			...(this.track(pid)?.acts ?? [])
+				.filter((a) => a.t0 < t0)
+				.map((a) => a.t1),
+			take - PICKUP_FILM_MS * PICKUP_TAKE,
+		);
+		t0 = Math.min(t0, done);
+		t1 = t0 + (take - t0) / PICKUP_TAKE;
 		this.act(pid, "pickup", t0, t1, { look: { x: b.x, y: b.y } });
 	}
 
@@ -23097,17 +23095,11 @@ class Director {
 		this.fly(release, t0, { pid: shooter }, found.p);
 		const spin = -Math.PI * 2 * BACKSPIN;
 		this.pushBall({
-			kind: "path",
-			t0,
-			t1: t0 + (found.play.pts.length / 3 - 1) * SAMPLE_MS,
-			pts: found.play.pts,
-			impacts: found.play.impacts,
+			...ballInPlay(found.play, t0),
 			v0: found.v,
 			roll0: (spin * found.handoff) / 1000,
 			spin,
 			way: Math.atan2(found.p.y - from.y, found.p.x - from.x),
-			...shotTurns(found.play),
-			w1: found.play.end.w,
 		});
 		this.holder = undefined;
 		this.ballAt = { ...found.play.end.p };
@@ -28429,13 +28421,7 @@ class Director {
 				this.dropThrough(play.t0, play.found.play, settle, swing);
 			} else if (slam?.made) {
 				this.pushBall({
-					kind: "path",
-					t0,
-					t1: t0 + (slam.pts.length / 3 - 1) * SAMPLE_MS,
-					pts: slam.pts,
-					impacts: slam.impacts,
-					...shotTurns(slam),
-					w1: slam.end.w,
+					...ballInPlay(slam, t0),
 					v0: slamV,
 					roll0: 0,
 					spin: 0,

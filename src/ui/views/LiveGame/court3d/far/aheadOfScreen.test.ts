@@ -121,7 +121,16 @@ test("a screen that gets to one in a while: hardly any worked out for nothing, a
 	const from = at;
 	expect(shown(40, 300)).toBeLessThan(30);
 	expect((at - from) / 40).toBeLessThan(300 * 1.6);
-	shown(80, 1);
+	// (Soon, by the clock: not so many frames on, each as long after the last
+	// as on the slow one.)
+	const quick = at;
+	while (taken.every > 0) {
+		show(1);
+	}
+	expect(at - quick).toBeLessThan(2000);
+	shown(4, 300);
+	expect(taken.every).toBeGreaterThan(200);
+	taken.afresh();
 	expect(taken.every).toBe(0);
 });
 
@@ -196,6 +205,36 @@ test("out of the black: as many frames in hand as ever before anything is seen",
 		const on = sent[k]!.moment - sent[k - 1]!.moment;
 		expect(on).toBeGreaterThan(BEAT * 0.9);
 		expect(on).toBeLessThan(BEAT * 1.6);
+	}
+});
+
+test("the first of them, under black, nobody to see them: no more in hand than it takes - and as many as ever before the light", async () => {
+	const screen = makeScreen();
+	screen.at = performance.now();
+	const hands: number[] = [];
+	const stop = runAhead({
+		seen: { hidden: false, onScreen: true } as Seen,
+		screen,
+		pacing: makePace(performance.now()),
+		still: () => false,
+		held: () => false,
+		resumed: () => {},
+		tick: () => {
+			screen.dark = hands.length < 20;
+			screen.unseen = screen.dark;
+			screen.sent.length = 0;
+		},
+		send: (t) => {
+			if (t !== undefined) {
+				hands.push(t - performance.now());
+			}
+		},
+	});
+	await vi.waitFor(() => expect(hands.length).toBeGreaterThan(24));
+	stop();
+	expect(Math.max(...hands.slice(1, 20))).toBeLessThan(45);
+	for (const hand of hands.slice(20, 24)) {
+		expect(hand).toBeGreaterThan(170);
 	}
 });
 

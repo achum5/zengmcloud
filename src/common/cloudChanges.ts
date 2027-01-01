@@ -16,9 +16,209 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2549,
+		date: "2027-01-01",
+		text: "Leagues take up far less room on your device, with nothing lost: saved replays about 30 times less, and past seasons' box scores about 9 times less. A league you already have is repacked bit by bit while you have it open, and you can keep playing meanwhile. Exported files are about half the size.",
+	},
+	{
+		n: 2548,
+		date: "2027-01-01",
+		text: "3D: players keep a foot on the floor about as often as real players do, where they still floated along with both feet in the air for a moment. Their legs pass through each other far less when they slide, and elbows no longer fold tighter than a real arm can.",
+	},
+	{
+		n: 2547,
+		date: "2026-12-31",
+		text: "3D: players push off harder when they take off from a standstill, with the back foot well behind them like real players. Runners now take real steps where they used to float over the floor for a moment, and their legs swing past each other instead of through each other.",
+	},
+	{
+		n: 2546,
+		date: "2026-12-31",
+		text: "3D games are up about half a second sooner again on newer iPhones. The jerseys' names and numbers, the building, its crowd and its scoreboard are all put in place while your game is still being built, not in the black before the arena. And on any phone, a game whose opening you skip no longer sometimes waits a whole extra second.",
+	},
+	{
+		n: 2545,
+		date: "2026-12-31",
+		text: "In 3D, players bend down for a loose ball in their own time, starting on their last steps to it. They used to drop to the floor faster than anybody could fall, about 70 times a game. Results don't change.",
+	},
+	{
+		n: 2544,
+		date: "2026-12-31",
+		text: "The Nightly Recap's first play no longer stutters on phones. If the phone was busy while the recap got ready, its 3D picture could come only a few times a second for the next several seconds; now it is smooth again right away.",
+	},
+	{
+		n: 2543,
+		date: "2026-12-31",
+		text: "In online leagues, a phone that was asleep asks who is simming before it sends anything. In its first seconds awake it went by what it knew from before, so a change made right then could still go into the middle of a league mate's sim and undo it.",
+	},
+	{
+		n: 2542,
+		date: "2026-12-31",
+		text: "The Jazz's old home is in 3D: the Salt Palace in Salt Lake City, where they played from 1979 to 1991, built to its real size. It's round, with blue seats all the way around and red ones climbing to the wall on both sides, a shallow ceiling of lamps around a big white drum, and scoreboards on the walls behind the baskets instead of one over the floor.",
+	},
+	{
+		n: 2541,
+		date: "2026-12-31",
+		text: "In 3D, two players who bump into each other just as the play stops straighten up at their own pace; both used to snap upright in an instant. Results don't change.",
+	},
+	{
+		n: 2540,
+		date: "2026-12-31",
+		text: "The Heat's first home is in 3D: the Miami Arena, where they played from 1988 to 1999. It's a small oval hall with dark green seats, a low wall all the way round the floor and the upper deck right over the last rows, built off film of the 1990 All-Star Game, the 1997 playoffs and a fan's video of 1999. The four-sided scoreboard over the court shows the signs seen on film in 1997 and 1999.",
+	},
+	{
+		n: 2539,
+		date: "2026-12-31",
+		text: "In online leagues, a phone that comes back online no longer spoils a sim that is under way. A change made without a connection, like releasing a player, could go up in the middle of a league mate's week or month, and the whole sim was taken back. Now it waits until the sim is done.",
+	},
+	{
+		n: 2538,
+		date: "2026-12-31",
+		text: "Key Plays in 3D run smoother on phones. Between two plays, and while the next one was being made ready, the picture could stop for up to a second or so; now it keeps going. The plays look the same, and results don't change.",
+	},
+	{
+		n: 2537,
+		date: "2026-12-31",
+		text: "In 3D, shooters push up off the floor into their jump shots. On most of them the player used to pop up a few inches in an instant as his feet left the floor. Results don't change.",
+	},
+	{
+		n: 2536,
+		date: "2026-12-31",
+		text: "In online leagues, a week or month simmed on a slow connection no longer loses part of its results. When an upload took too long to be confirmed, your device could take its own results for somebody else's and never send the rest: the games were there, but records, stats and finances didn't match them.",
+	},
+	{
+		n: 2535,
+		date: "2026-12-31",
+		text: "In 3D, a player's hands go to the ball as it comes to them, on a catch or up off his dribble, instead of jumping to it at the last instant. And a hand on an opponent no longer jerks as the player starts to move. Results don't change.",
+	},
+	{
+		n: 2534,
+		date: "2026-12-31",
+		text: "The Spurs' old home is in 3D: HemisFair Arena, where they played from 1973 to 1993. Up to 1978 it is the small round hall with the low roof, and after that the one with the roof jacked up and a whole upper level built in under it. The scoreboards change with the years too, up to the big one with the video screens, and the row of lit signs along both ends.",
+	},
+	{
+		n: 2533,
+		date: "2026-12-31",
+		text: "In online leagues, something typed and not saved, like a budget, no longer holds the league up on your device. When the league moved on to the next phase, the game asked if you want to leave the page, and until you answered, your device got no updates and everything else you did waited. Now the page just stays, and the league goes on.",
+	},
+	{
+		n: 2532,
+		date: "2026-12-31",
+		text: "In 3D, players brushing past the man with the ball lean off him instead of putting their heads and shoulders through his. And a pass straight off the dribble now leaves from his hands; the ball used to jump up off the floor to them. Results don't change.",
+	},
+	{
+		n: 2531,
+		date: "2026-12-31",
+		text: "The Hornets' first home is in 3D: the Charlotte Coliseum on Tyvola Road, where they played from 1988 to 2002, with its 23,000 teal seats all the way round, the white cloth roof over the steel, the eight-sided scoreboard and the signs of the time. The Bobcats' first season, 2004-05, is played there too.",
+	},
+	{
+		n: 2530,
+		date: "2026-12-31",
+		text: "3D games on phones run smoother right after the tip-off. The picture could stop for a second or two there, because every layup and dunk a player makes in that whole part of the game was worked out in one go the first time he moved; now each one is worked out when it is coming up. Everyone moves the same as before, and results don't change.",
+	},
+	{
+		n: 2529,
+		date: "2026-12-31",
+		text: "3D games on iPhones are up about a second sooner again. A mix-up between two of tonight's updates had the picture thrown away and started over while your game was being built. A single highlight's picture gets ready while its play is built now too.",
+	},
+	{
+		n: 2528,
+		date: "2026-12-31",
+		text: "In online leagues, closing or reloading the game in the middle of simming a week, a month or a playoff round no longer leaves the league unable to sim. It said the league had already played past that day, to everybody, for good.",
+	},
+	{
+		n: 2527,
+		date: "2026-12-31",
+		text: "In online leagues, the note that a change goes up as soon as the sim finishes is a plain one now and goes away by itself. It was red and stayed until you closed it, as if something had gone wrong.",
+	},
+	{
+		n: 2526,
+		date: "2026-12-31",
+		text: "3D games on phones are up almost a second sooner again when you skip the opening. The picture now gets ready while the players' steps are still being worked out, instead of after.",
+	},
+	{
+		n: 2525,
+		date: "2026-12-31",
+		text: "In 3D, a missed shot bounces off the rim the way it should. On about one in four shots off the rim, the ball used to skip to the other side of the hoop for a split second as it touched the iron. Results don't change.",
+	},
+	{
+		n: 2524,
+		date: "2026-12-31",
+		text: "3D games are lighter still while you watch, phones above all. Each frame leaves about half as much throwaway memory behind, so the phone stops less to clear it, and finding what has moved since the last frame takes half the time. They look the same, and results don't change.",
+	},
+	{
+		n: 2523,
+		date: "2026-12-31",
+		text: "3D highlights start clean now. Right after the cut into a clip, some players used to slide across the floor, even off the court, before the play got going; now everyone is where he should be from the first moment. This goes for single highlights, player reels and recaps.",
+	},
+	{
+		n: 2522,
+		date: "2026-12-31",
+		text: "3D games come up sooner still on phones. The picture now gets ready while the opening's doors are still shutting, so the arena is up right as they are due to open. Skip the opening, and the game is up over a second sooner than before.",
+	},
+	{
+		n: 2521,
+		date: "2026-12-31",
+		text: "Butler's arena is in 3D: Hinkle Fieldhouse in Indianapolis as it is this season, with the ten steel arches and the pale ceiling between them, the tall windows at each end, the balconies over the baskets with their long lit boards, and the big scoreboard with the name on top, all at their real sizes. Other schools with arenas its size can play in one like it too.",
+	},
+	{
+		n: 2520,
+		date: "2026-12-31",
+		text: "After a play-in, the first games of the playoffs' first round always count in their series. In leagues with numbered days (no real calendar), closing the league right after the play-in could leave them out. A trade also always shows in a player's transactions, and new draft prospects' values are always saved.",
+	},
+	{
+		n: 2519,
+		date: "2026-12-31",
+		text: "In online leagues, when whoever is simming closes the game for good in the middle of a sim, everybody else can go on after about a minute. It used to take up to ten.",
+	},
+	{
+		n: 2518,
+		date: "2026-12-31",
+		text: "In 3D, the Bullets' home games from 1973 to 1997 are now played in the Capital Centre in Landover, built to its real size: the blue seats below and red ones above, the dipping roof, the Sky Suites, the row of signs behind the basket, and the Telscreen, the first arena scoreboard with a video screen.",
+	},
+	{
+		n: 2517,
+		date: "2026-12-31",
+		text: "Two more 3D glitches are gone. When a player had the ball poked away right after a rebound, it could shoot 15 feet across the floor in an instant; now it's knocked loose right where he has it. And players' toes no longer dip through the floor when they turn. Results don't change.",
+	},
+	{
+		n: 2516,
+		date: "2026-12-31",
+		text: "3D games at McNichols Sports Arena, the Nuggets' home from 1975 to 1999, are now played in the real building: its orange and gold seats (burgundy in its last seasons), the dark upper deck all the way round, the pipe roof with its hanging lamps, and the scoreboards on the upper deck at both ends, with colored lamps in the early years and a video screen from 1986 on.",
+	},
+	{
+		n: 2515,
+		date: "2026-12-31",
+		text: "3D games come up sooner on phones. The players, the arena and everything around the court are now made ready while the game itself is still being built, so there is much less waiting behind the closed doors before the picture opens.",
+	},
+	{
+		n: 2514,
+		date: "2026-12-31",
+		text: "In 3D, players' arms are livelier. Their hands swing with their steps when they run sideways or backwards too, not only straight ahead, and their arms stay straighter when setting a screen, getting by one or boxing out. An arm now swings around the body instead of through it, and steady runners push off a little straighter. Only how it looks changed, not results.",
+	},
+	{
+		n: 2513,
+		date: "2026-12-31",
+		text: "In online leagues, when two devices play the All-Star Game at the same moment, the first one counts for everybody, like any other game.",
+	},
+	{
+		n: 2512,
+		date: "2026-12-31",
+		text: 'In online leagues, league mates are no longer told "the league is simming" for up to ten minutes when the device in charge of simming was closed or reloaded in the middle of a sim and is back.',
+	},
+	{
+		n: 2511,
+		date: "2026-12-31",
+		text: "In online leagues, a change you made just before closing the game no longer undoes what you do right after opening it again. While a sim held the first one back, your newest changes to the same team (a bet, a retired number) could disappear from your own device, and your next change then went out without them.",
+	},
+	{
+		n: 2510,
+		date: "2026-12-31",
+		text: "3D games are lighter to run, phones above all. Players take about a twentieth less work every frame, and leave about an eighth less throwaway memory for the phone to stop and clear. They look the same, and results don't change.",
+	},
+	{
 		n: 2509,
 		date: "2026-12-31",
-		text: "Leagues take up far less room on your device, with nothing lost: saved replays about 30 times less, and past seasons' box scores about 9 times less. A league you already have is repacked bit by bit while you have it open, and you can keep playing meanwhile. Exported files are about half the size.",
+		text: "In online leagues, players you marked as untouchable stay marked when the league changes something about them. And in a league with its own server, a photo changed or a face reset in the Face Converter now reaches everybody (it's the commissioner's to do).",
 	},
 	{
 		n: 2508,

@@ -6,7 +6,7 @@ import {
 	MAKES,
 	MATRICES,
 } from "./cardWire.ts";
-import { makeFarCard } from "./farCard.ts";
+import { handedOf, makeFarCard } from "./farCard.ts";
 import { makeNearCard, type NearCard, wordsOn } from "./nearCard.ts";
 
 // A CARD THAT ONLY WRITES DOWN WHAT IT IS TOLD: the same said to it, however it
@@ -195,6 +195,22 @@ test("a long list goes beside the rest, and comes the same", () => {
 	expect(list[1001]).toBe(500);
 });
 
+test("frame after frame handed over as it is sent, each whole", () => {
+	const gl = context;
+	const buf = gl.createBuffer();
+	gl.bindBuffer(0x8892, buf);
+	over();
+	for (let k = 0; k < 5; k++) {
+		const long = new Float32Array(50_000).fill(k);
+		gl.bufferData(0x8892, long, 0x88e4);
+		gl.bufferSubData(0x8892, 0, new Float32Array([k, k + 1]), 0, 2);
+		const f = far.card.take();
+		tell(structuredClone(f, { transfer: handedOf(f) }));
+		expect((there.said.at(-2)![2] as unknown[])[100]).toBe(k);
+		expect(there.said.at(-1)![3]).toEqual(["Float32Array", k, k + 1]);
+	}
+});
+
 test("a frame never seen: sent and drawn to keep, nothing on the canvas", () => {
 	const gl = context;
 	const kept = gl.createFramebuffer();
@@ -210,6 +226,8 @@ test("a frame never seen: sent and drawn to keep, nothing on the canvas", () => 
 		"bindFramebuffer",
 		"drawArrays",
 		"bindFramebuffer",
+		// (Its work begun now, no picture of it to begin it.)
+		"flush",
 	]);
 });
 

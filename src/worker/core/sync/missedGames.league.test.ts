@@ -1,7 +1,9 @@
+import isEqual from "fast-deep-equal/es6";
 import { afterAll, assert, beforeAll, test } from "vitest";
 import { isCollegeGid } from "../../../common/college.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
+import type { ScheduleGame } from "../../../common/types.ts";
 import {
 	conditions,
 	createLeague,
@@ -127,32 +129,49 @@ beforeAll(async () => {
 	(idb as any).league = undefined;
 	await createLeague(LEAGUE, true);
 	await phase.newPhase(PHASE.REGULAR_SEASON, conditions);
+	const statsRows = async () =>
+		new Map(
+			(await idb.cache.players.getAll()).map((p) => [p.pid, p.stats.length]),
+		);
 	// A few days in, with college games tonight.
 	const day = () =>
 		publish("computer", "playMenu.day", () => game.play(1, conditions));
 	do {
 		await day();
 	} while (room.length < 4 || (await tonight()) === undefined);
-	await setMarker(room.length);
-	await loadLeague(LEAGUE);
-	const other = await connectLeague(PHONE);
-	await copyInto(idb.league, other);
-	other.close();
+	let mine: number;
+	let pro: ScheduleGame;
+	for (;;) {
+		await setMarker(room.length);
+		await loadLeague(LEAGUE);
+		const other = await connectLeague(PHONE);
+		await copyInto(idb.league, other);
+		other.close();
 
-	// The phone's own two games tonight, and what the league did after them.
-	const mine = (await tonight())!;
-	const [pro] = await season.getSchedule(true);
-	await publish("phone", "playMenu.simGame", () =>
-		game.play(1, conditions, mine),
-	);
-	await publish("phone", "playMenu.simGame", () =>
-		game.play(1, conditions, pro!.gid),
-	);
+		// The phone's own two games tonight.
+		mine = (await tonight())!;
+		pro = (await season.getSchedule(true))[0]!;
+		const before = await statsRows();
+		for (const gid of [mine, pro.gid]) {
+			await publish("phone", "playMenu.simGame", () =>
+				game.play(1, conditions, gid),
+			);
+		}
+		if (isEqual(await statsRows(), before)) {
+			break;
+		}
+		// (Somebody's first for his team was one of them: that too would show by
+		// itself, like a school's. Two others, then.)
+		do {
+			await day();
+		} while ((await tonight()) === undefined);
+	}
 	missedFrom = room.length - 1;
-	missedGids = [pro!.gid, mine];
+	missedGids = [pro.gid, mine];
+	// And what the league did after them.
 	const [star] = await idb.cache.players.indexGetAll(
 		"playersByTid",
-		pro!.homeTid,
+		pro.homeTid,
 	);
 	for (let i = 0; i < 40; i++) {
 		await publish("gm", "main.updatePlayingTime", () =>

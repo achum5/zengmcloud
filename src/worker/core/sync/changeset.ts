@@ -422,7 +422,10 @@ const applyIdentityPut = async (
 // device's shortlist should only ever show on that device). The local value is
 // looked up in the cache first, then on disk (retired players and prospects
 // can be watched but may not be cached). If this device never watched the
-// player, the incoming flag is dropped entirely.
+// player, the incoming flag is dropped entirely. And the same for who this GM
+// won't trade: a player who came in whole wasn't untouchable any more.
+export const OWN_PLAYER_MARKS = ["watch", "untouchableTid"] as const;
+
 // This device's copy of a record, where a caller has its own way to find it
 // (the v2 apply: with the versions before it in the same run laid on).
 export type LocalLookup = (
@@ -430,10 +433,7 @@ export type LocalLookup = (
 	id: number | string,
 ) => Promise<unknown>;
 
-export const preserveLocalWatch = async (
-	incoming: any,
-	lookup?: LocalLookup,
-) => {
+export const preserveOwnMarks = async (incoming: any, lookup?: LocalLookup) => {
 	try {
 		let localPlayer: any;
 		if (lookup) {
@@ -444,15 +444,19 @@ export const preserveLocalWatch = async (
 				localPlayer = await (idb.league as any).get("players", incoming.pid);
 			}
 		}
-		if (localPlayer?.watch !== undefined) {
-			incoming.watch = localPlayer.watch;
-		} else {
-			delete incoming.watch;
+		for (const mark of OWN_PLAYER_MARKS) {
+			if (localPlayer?.[mark] !== undefined) {
+				incoming[mark] = localPlayer[mark];
+			} else {
+				delete incoming[mark];
+			}
 		}
 	} catch {
 		// If the lookup fails, err on the side of NOT importing someone else's
-		// watch flag.
-		delete incoming.watch;
+		// marks.
+		for (const mark of OWN_PLAYER_MARKS) {
+			delete incoming[mark];
+		}
 	}
 };
 
@@ -1095,6 +1099,19 @@ const runApplyRepairs = async ({
 	}
 };
 
+// What landed is shown before more is, or a burst of it would be a burst of
+// half-drawn screens. But the league goes on without the screen: a page that
+// takes longer than this to draw, or never does, held up every update after it
+// (and everything tapped, which waits for those) till the app was reloaded.
+const SCREEN_WAIT_MS = 5000;
+const onScreen = (drawn: Promise<unknown>) => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const timer = setTimeout(resolve, SCREEN_WAIT_MS);
+	return Promise.race([drawn, promise]).finally(() => {
+		clearTimeout(timer);
+	});
+};
+
 // Everything a RECEIVING device must refresh after remote records landed, so
 // it behaves like the device that ran the action: season-scoped cache refill,
 // the in-memory `g` mirror, derived worker caches, phase text + Play menu +
@@ -1388,11 +1405,11 @@ export const refreshAfterApply = async ({
 		try {
 			// Passing the URL makes the UI navigate (like finalize's redirect);
 			// without it, realtimeUpdate just refreshes the current page in place.
-			if (redirectUrl !== undefined) {
-				await toUI("realtimeUpdate", [updateEvents, redirectUrl]);
-			} else {
-				await toUI("realtimeUpdate", [updateEvents]);
-			}
+			await onScreen(
+				redirectUrl !== undefined
+					? toUI("followPhase", [updateEvents, redirectUrl])
+					: toUI("realtimeUpdate", [updateEvents]),
+			);
 		} catch (error) {
 			console.error("Failed to push UI refresh after sync", error);
 		}
@@ -1938,7 +1955,7 @@ export const applyChangeset = async (
 					// device's watch color onto this one. Keep whatever watch THIS device
 					// has for the player (including none) before applying the record.
 					if (change.store === "players" && change.value) {
-						await preserveLocalWatch(change.value);
+						await preserveOwnMarks(change.value);
 						await noteInjuryApply(change.value, {});
 					}
 
