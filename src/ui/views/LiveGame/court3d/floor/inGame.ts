@@ -1477,11 +1477,14 @@ const OUT_BEFORE = 14;
 // at the most, and made up a step in so many once he has.)
 const OUT_THERE = 1.9;
 const OUT_SPOT = 2.4;
+const overBy = (P: Pt): number =>
+	Math.max(-P.x, P.x - COURT_W, -P.y, P.y - COURT_H);
+const isOut = (P: Pt): boolean => overBy(P) >= OUT_THERE;
 const outThere = (P: Pt): Pt | undefined => {
 	const ways = [-P.x, P.x - COURT_W, -P.y, P.y - COURT_H];
-	const over = Math.max(...ways);
+	const over = overBy(P);
 	const by = OUT_SPOT - over;
-	return over >= OUT_THERE
+	return isOut(P)
 		? undefined
 		: [
 				{ x: -by, y: 0 },
@@ -1489,6 +1492,19 @@ const outThere = (P: Pt): Pt | undefined => {
 				{ x: 0, y: -by },
 				{ x: 0, y: by },
 			][ways.indexOf(over)]!;
+};
+// (His way out there by the throw at each of `throwsIn`, from so long before.)
+const outForThrows = (
+	path: Pt[],
+	throwsIn: readonly (readonly [number, number])[],
+	since = 0,
+): void => {
+	for (const [from, k] of throwsIn) {
+		const out = path[k] && outThere(path[k]);
+		for (let j = Math.max(from, since); out && j <= k; j++) {
+			path[j] = { x: path[j]!.x + out.x, y: path[j]!.y + out.y };
+		}
+	}
 };
 const OUT_LATE = 16;
 const OUT_MADE_UP = 4;
@@ -5165,7 +5181,7 @@ export const spliceFloor = (
 		meets: number[];
 		// (Those of them he throws it in at, and how many steps behind his way
 		// he is for not being out there: see OUT_THERE.)
-		throwsIn: number[];
+		throwsIn: [number, number][];
 		late: number;
 		// (And while he has the ball, from which step to which.)
 		carries: [number, number][];
@@ -6081,10 +6097,19 @@ export const spliceFloor = (
 		c.meets = c.meets.map((m) => (m === k ? k2 : m)).sort((x, y) => x - y);
 		c.carries = c.carries.map(([x, y]) => [x === k ? k2 : x, y]);
 		c.cut = undefined;
-		for (let j = Math.round((t - R) / STEP); j < c.path.length; j++) {
-			const q = c.spotAt(R + j * STEP);
+		// (Thrown in by him as soon as he had it: still from out there.)
+		const now = Math.round((t - R) / STEP);
+		c.throwsIn = c.throwsIn.map(([from, j]) => [
+			k2 < j ? Math.max(from, Math.round((k2 + j) / 2)) : from,
+			j,
+		]);
+		for (let j = now; j < c.path.length; j++) {
+			c.path[j] = c.spotAt(R + j * STEP);
+		}
+		outForThrows(c.path, c.throwsIn, now);
+		for (let j = now; j < c.path.length; j++) {
+			const q = c.path[j]!;
 			const o = c.path[j - 1];
-			c.path[j] = q;
 			c.len[j] =
 				(c.len[j - 1] ?? 0) + (o ? Math.hypot(q.x - o.x, q.y - o.y) : 0);
 		}
@@ -6994,12 +7019,7 @@ export const spliceFloor = (
 				// (Behind on his own legs, the director's way for him may turn back in
 				// before it was over the line at all: out there by the throw all the
 				// same.)
-				for (const [from, k] of throwsIn) {
-					const out = path[k] && outThere(path[k]);
-					for (let j = from; out && j <= k; j++) {
-						path[j] = { x: path[j]!.x + out.x, y: path[j]!.y + out.y };
-					}
-				}
+				outForThrows(path, throwsIn);
 				if (over === latest) {
 					meets.push(Math.round((over - R) / STEP));
 				}
@@ -7128,7 +7148,7 @@ export const spliceFloor = (
 					path,
 					len,
 					meets,
-					throwsIn: throwsIn.map(([, k]) => k),
+					throwsIn,
 					late: 0,
 					carries,
 					react,
@@ -7995,21 +8015,15 @@ export const spliceFloor = (
 				// step ahead of it all the way and set him back a step, stood,
 				// as he was handed back to it.)
 				let j = Math.round((t - R) / STEP) - 1 - c.late;
-				if (c.throwsIn.includes(j + 1) && c.late < OUT_LATE) {
-					const over = Math.max(
-						-c.p.x,
-						c.p.x - COURT_W,
-						-c.p.y,
-						c.p.y - COURT_H,
-					);
-					if (over < OUT_THERE) {
+				if (c.throwsIn.some(([, k]) => k === j + 1) && c.late < OUT_LATE) {
+					if (!isOut(c.p)) {
 						c.late += 1;
 						j -= 1;
 					}
 				} else if (
 					c.late > 0 &&
 					Math.round(t / STEP) % OUT_MADE_UP === 0 &&
-					!c.throwsIn.some((k) => k > j)
+					!c.throwsIn.some(([, k]) => k > j)
 				) {
 					c.late -= 1;
 					j += 1;
@@ -8210,8 +8224,16 @@ export const spliceFloor = (
 						onWard(pid, c, t);
 						continue;
 					}
-					if (t > c.runs) {
+					// (Not before he is out there to throw it in, if he still has
+					// to: then the throw waits for him, and so does his run.)
+					if (
+						t > c.runs &&
+						(isOut(c.p) ||
+							c.late >= OUT_LATE ||
+							!c.throwsIn.some(([, n]) => n > k - 1 - c.late))
+					) {
 						offUp(c, t, k);
+						c.late = 0;
 					}
 					stepOn(c, t, k);
 				}
@@ -9799,6 +9821,7 @@ const BEFORE_LEAST = 800;
 // is the one he has it for, nothing in between.
 const playsOn = (
 	tl: CourtTimeline,
+	first: ShotWindow,
 	then: ShotWindow,
 	{ by, t }: OnFromShot,
 ): boolean =>
@@ -9808,7 +9831,9 @@ const playsOn = (
 	then.release - t <= TRIP_LEAD &&
 	then.ta - t <= PLAYS_ON &&
 	cutAfter(tl, t - 1) > then.ta &&
-	!tl.fx.some((f) => f.kind === "whistle" && f.t > t - 1 && f.t < then.ta);
+	!tl.fx.some(
+		(f) => f.kind === "whistle" && f.t > first.release && f.t < then.ta,
+	);
 const PLAYS_ON = 7000;
 // (What is over this long before a play begins, ms, it leaves as it is.)
 const BACK_TO = 6000;
@@ -10069,7 +10094,7 @@ export const withFloor = (
 					goesOn
 						? (job) => {
 								by = job;
-								return playsOn(tl, then, job)
+								return playsOn(tl, first, then, job)
 									? learnedAfter(
 											nets,
 											tl,

@@ -8,7 +8,8 @@ J+=[(i,int(z['a'][i]),'shot') for i in pick((k==6)&(L>=10),2*NT)]+[(i,int(z['a']
 Q=[D.one(i,c,rng,drop=False,flip=False,rule=True) for i,c,_ in J]
 for q in Q: q['tid'][:]=30
 od=np.argsort([len(q['x']) for q in Q]); B=[od[a:a+48] for a in range(0,len(od),48)]
-TAU=(1.,2.,3.,4.5,6.5,9.)
+TAU=(1.,2.,3.,4.5,6.5,9.); SEEN=int(os.environ.get('SEEN',0))
+def short(q): kn=int(q['known'].sum()); d=max(0,kn-(SEEN//2+1)); return {**q,'x':q['x'][d:],'ball':q['ball'][d:],'known':q['known'][d:]}
 def rows(x,h,un,how):              # the 2 s about each of these after it begins (of a shot: the last 2 s of it)
     a=int(np.argmax(un)); p=int((~pad_).argmax()); x=x[p:]; h=h[p:]; a-=p; t=np.arange(len(x))*.2; tt=np.arange((len(x)-1)*2+1)/10; X=CubicSpline(t,x,axis=0)(tt); hh=np.where(h.max(1)>0,h.argmax(1),-1)[np.minimum(np.arange(len(tt)+1)//2,len(x)-1)][:len(tt)]; P=smooth(X); n=len(P); o=[]
     c0=2*a
@@ -22,7 +23,12 @@ def feats_(net):
     global pad_; o=[]; g=torch.Generator().manual_seed(1)
     for I in B:
         b=collate([Q[i] for i in I]); un=(~b['known']&~b['pad']).numpy()
-        with torch.no_grad(): x,h=play(net,b,int(os.environ.get('KP',4)),g) if net is not None else (b['x'],b['ball'])
+        with torch.no_grad():
+            if net is None: x,h=b['x'],b['ball']
+            elif not SEEN: x,h=play(net,b,int(os.environ.get('KP',4)),g)
+            else:      # (shown only the last SEEN tenths of what came before; the rest of it put back after)
+                x1,h1=play(net,collate([short(Q[i]) for i in I]),int(os.environ.get('KP',4)),g); x,h=b['x'].clone(),b['ball'].clone()
+                for j in range(len(I)): m=int(un[j].sum()); x[j,-m:]=x1[j,-m:]; h[j,-m:]=h1[j,-m:]
         x,h=x.numpy().astype(float),h[...,0].numpy()
         for j,i in enumerate(I): pad_=b['pad'][j].numpy(); o+=[(int(z['g'][J[i][0]]),J[i][2],tau,f) for tau,f in rows(x[j],h[j],un[j],J[i][2])]
     return np.array([r[0] for r in o]),np.array([r[1] for r in o]),np.array([r[2] for r in o]),np.array([r[3] for r in o],np.float32)

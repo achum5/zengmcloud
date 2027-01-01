@@ -469,10 +469,15 @@ const gatheredBy = (
 // guess out of that. Past his gather and still going, he has not picked it up
 // yet: his dribble goes on till what is left of his way with it is his gather, or
 // he is as good as standing (GOES_ON ft). Caught on the run and never bounced, it
-// is down SOON tenths after. (Not so, he was stood where his steps were up while
-// his way went on without him, and ran after it at 32 ft/s as he let it go.)
+// is down SOON tenths after. Nor does he go anywhere with it before his dribble:
+// off from where he had stopped with it, it is down as he goes, and caught on the
+// run and gone on with, the same SOON after. (Not so, he was stood where his steps
+// were up while his way went on without him, and ran after it at 32 ft/s as he let
+// it go - or stood four seconds short of half court, his team over its eight.)
+// (Still about where he stopped with it, ft.)
 const GOES_ON = 3;
 const SOON = 2;
+const STANDS = 1;
 const bounceOn = (
 	frames: LearnedFrame[],
 	inchesFor: (m: number) => number | undefined,
@@ -487,24 +492,43 @@ const bounceOn = (
 		if (m < 0 || (throwsIn && c === 0)) {
 			continue;
 		}
+		const far = (j: number, k: number) =>
+			Math.hypot(
+				way[k]![2 * m]! - way[j]![2 * m]!,
+				way[k]![2 * m + 1]! - way[j]![2 * m + 1]!,
+			);
+		const down = (k: number) => {
+			frames[k]!.dribbles = true;
+			frames[k]!.ball[2] = 2.5;
+		};
 		let last = e;
 		while (last >= c && !frames[last]!.dribbles) {
 			last--;
 		}
 		const from = last < c ? c + SOON : last + 1;
+		let first = c;
+		while (first < last && !frames[first]!.dribbles) {
+			first++;
+		}
+		const stop =
+			first < last ? gatheredBy(way, m, c, first, inchesFor(m)) : undefined;
+		if (stop !== undefined && far(stop, first) > GOES_ON) {
+			let off = c + SOON;
+			if (far(stop, stop + 1) * 10 < STOOD_PACE) {
+				for (off = stop; far(stop, off + 1) < STANDS;) {
+					off++;
+				}
+			}
+			for (let k = off; k < first; k++) {
+				down(k);
+			}
+		}
 		const goesOn = (k: number): boolean => {
 			const g = gatheredBy(way, m, k, e, inchesFor(m));
-			return (
-				g !== undefined &&
-				Math.hypot(
-					way[e]![2 * m]! - way[g]![2 * m]!,
-					way[e]![2 * m + 1]! - way[g]![2 * m + 1]!,
-				) > GOES_ON
-			);
+			return g !== undefined && far(g, e) > GOES_ON;
 		};
 		for (let k = from; k < e && goesOn(k); k++) {
-			frames[k]!.dribbles = true;
-			frames[k]!.ball[2] = 2.5;
+			down(k);
 		}
 	}
 };

@@ -29,9 +29,9 @@ const run = (file) => {
 			h = f(j.hn),
 			ox = e.room(n * 4),
 			oh = e.room(n * 4),
-			job = e.room(64);
+			job = e.room(72);
 		new Int32Array(e.memory.buffer).set(
-			[j.M, j.known, ...ps, j.to, j.td, z, h, ox, oh, 1],
+			[j.M, j.known, ...ps, j.to, j.td, z, h, ox, oh, 1, ...(j.in ?? [-1, -1])],
 			job / 4,
 		);
 		const t = performance.now();

@@ -244,6 +244,9 @@ const JOGGING = 8;
 const HIS_DEPTH: [number, number] = [30, 41];
 const HIS_WIDE: [number, number] = [13, 21];
 const HIS_WALK: [number, number] = [4.6, 7];
+// (From back in his own end, no slower than has him over half court in this
+// long, s: the eight seconds run on him too.)
+const OVER_IN = 5.5;
 // (And shifting about there.)
 const HIS_SHIFTS: [number, number] = [0.8, 3.6];
 const HIS_STOPS = 0.3;
@@ -333,7 +336,10 @@ const waysOf = (
 					x: rim - dir * between(HIS_DEPTH, u(1)),
 					y: 25 + side * between(HIS_WIDE, u(2)),
 				},
-				walk: between(HIS_WALK, u(3)),
+				walk: Math.max(
+					between(HIS_WALK, u(3)),
+					(depthAt(m.at.x) - depthAt(COURT_W / 2)) / OVER_IN,
+				),
 				keen: 1,
 				long: between(MIND, u(4)),
 				from: u(5),

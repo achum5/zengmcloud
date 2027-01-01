@@ -268,7 +268,8 @@ export const keepOnFloor = (
 // the line than GIVES more than that, the nearer the less he gets to it. (`from`:
 // since they have it in play.) He may be over it just past the line, both feet of
 // his (AT_LINE), if only as he throws it on. False if they go back there with it -
-// or are not well over it eight seconds after that, its tenths.
+// or he would have to hurry to be over it by then (OUT_HURRY on top of how he
+// goes, ft a tenth) - or are not well over it eight seconds after that, its tenths.
 const BACK_FAR = 8;
 const AT_LINE = 46;
 const EIGHT = 78;
@@ -298,10 +299,12 @@ export const keepOver = (
 		if (!off[m]) {
 			continue;
 		}
+		let was = 0;
 		for (let k = first; k < way.length; k++) {
 			const xy = way[k]!;
 			const x = xy[2 * m]!;
 			if (x <= room) {
+				was = 0;
 				continue;
 			}
 			let w = 0;
@@ -315,8 +318,12 @@ export const keepOver = (
 				}
 			}
 			const on = w * Math.min(1, (k - first) / ROOM_OVER);
-			xy[2 * m] =
-				x + (room + GIVES - GIVES / (1 + (x - room) / GIVES) - x) * on;
+			const by = (room + GIVES - GIVES / (1 + (x - room) / GIVES) - x) * on;
+			if (was - by > OUT_HURRY) {
+				return false;
+			}
+			was = by;
+			xy[2 * m] = x + by;
 		}
 	}
 	return true;
