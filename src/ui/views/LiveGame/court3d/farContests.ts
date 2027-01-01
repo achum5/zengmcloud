@@ -36,10 +36,20 @@ export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 	const shots: { t: number; pid: number }[] = [];
 	const got: { t: number; pid: number }[] = [];
 	for (const s of tl.ball) {
-		if (s.kind === "fly" && "pid" in s.to) {
+		if (s.kind !== "fly") {
+			continue;
+		}
+		if ("pid" in s.to) {
 			got.push({ t: s.t1, pid: s.to.pid });
 		}
-		if (s.kind === "fly" && !s.dead && "pid" in s.from && !("pid" in s.to)) {
+		// (One blocked, too: off a hand of theirs on its way up, see blocks.ts.)
+		if (
+			!s.dead &&
+			"pid" in s.from &&
+			(!("pid" in s.to) ||
+				(s.to.hand !== undefined &&
+					tl.tracks.get(s.to.pid)?.team !== tl.tracks.get(s.from.pid)?.team))
+		) {
 			shots.push({ t: s.t0, pid: s.from.pid });
 		}
 	}
@@ -91,6 +101,31 @@ export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 				return !P || Math.hypot(P.x - S.x, P.y - S.y) <= CONTEST_REACH;
 			});
 		});
+	}
+};
+
+// NOR HIS CHEST AT NOBODY'S: two of them up into each other after a big one, and
+// what came after has them across the floor from each other by then.
+const BUMP_FAR = 3.5;
+export const noFarBumps = (tl: CourtTimeline, from = -Infinity): void => {
+	const all = [...tl.tracks.values()].flatMap((tr) =>
+		tr.acts
+			.filter((a) => a.anim === "chestBump" && a.t0 >= from)
+			.map((a) => ({ tr, a, P: floorSpotOf(tr, (a.t0 + a.t1) / 2) })),
+	);
+	for (const { tr, a, P } of all) {
+		const there = all.some(
+			(o) =>
+				o.tr !== tr &&
+				o.tr.team === tr.team &&
+				Math.abs(o.a.t0 - a.t0) < 100 &&
+				P &&
+				o.P &&
+				gap(P, o.P) <= BUMP_FAR,
+		);
+		if (!there) {
+			tr.acts = tr.acts.filter((x) => x !== a);
+		}
 	}
 };
 

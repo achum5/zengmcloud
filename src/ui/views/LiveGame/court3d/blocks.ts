@@ -76,6 +76,24 @@ const HAND_ON = 30;
 const HAND_OFF = 170;
 
 const len = (x: number, y: number): number => Math.sqrt(x * x + y * y);
+// His hand on the ball at t, of an act from a0 to a1.
+export const handOnto = (
+	ball: Pt3,
+	t: number,
+	a0: number,
+	a1: number,
+): NonNullable<Act["tap"]> => {
+	const D = a1 - a0;
+	return {
+		at: ball,
+		w: [
+			[(t - HAND_IN - a0) / D, 0],
+			[(t - a0) / D, 1],
+			[(t + HAND_ON - a0) / D, 1],
+			[(t + HAND_OFF - a0) / D, 0],
+		],
+	};
+};
 // HIS RUN UP TO IT: at U by then (ms), going V - off the way he is on no sooner
 // than `from`, whichever of them asks the least of him.
 export type RunUp = { t0: number; way: Way; cost: number };
@@ -116,7 +134,14 @@ type Fly = BallSeg & { kind: "fly" };
 
 // Where he stands for a ball at Q, coming to P by himself: no farther from there than
 // it takes.
-export const standsAt = (P: Pt, Q: Pt, S: Pt, rim: Pt, apart = BODIES): Pt => {
+export const standsAt = (
+	P: Pt,
+	Q: Pt,
+	S: Pt,
+	rim: Pt,
+	apart = BODIES,
+	far = ARM[1],
+): Pt => {
 	let { x, y } = P;
 	const off = (C: Pt, r: number, nearer: boolean) => {
 		let dx = x - C.x;
@@ -134,7 +159,7 @@ export const standsAt = (P: Pt, Q: Pt, S: Pt, rim: Pt, apart = BODIES): Pt => {
 		y = C.y + (dy / d) * r;
 	};
 	for (let k = 0; k < 24; k++) {
-		off(Q, ARM[1], true);
+		off(Q, far, true);
 		off(Q, ARM[0], false);
 		off(S, apart, false);
 	}
@@ -389,15 +414,7 @@ const meets = (
 		oneHand: left ? "L" : "R",
 		reach: true,
 		handTo: { at: ball, t: at },
-		tap: {
-			at: ball,
-			w: [
-				[(at - HAND_IN - a0) / D, 0],
-				[(at - a0) / D, 1],
-				[(at + HAND_ON - a0) / D, 1],
-				[(at + HAND_OFF - a0) / D, 0],
-			],
-		},
+		tap: handOnto(ball, at, a0, a1),
 		...(left ? { mirror: true as const } : {}),
 	});
 	tr.acts.sort((x, y) => x.t0 - y.t0);

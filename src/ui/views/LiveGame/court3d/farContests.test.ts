@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
-import { noFarContests, noSwipesAtNothing } from "./farContests.ts";
+import { noFarBumps, noFarContests, noSwipesAtNothing } from "./farContests.ts";
 import type { Pt } from "./geometry.ts";
 
 // NOBODY GOES UP AT A SHOT FROM WAY OFF IT (see farContests.ts), to block it
@@ -61,6 +61,46 @@ test("no hand up at a shot that is gone", () => {
 	const near = { x: 84, y: 28 };
 	assert.lengthOf(upAt(near, false, 400, "contest"), 1);
 	assert.lengthOf(upAt(near, false, 800, "contest"), 0);
+});
+
+test("nor at one that is blocked, from way off it", () => {
+	const up: Act = { t0: 1500, t1: 2500, anim: "contest", jump: [0.2, 0.8, 1] };
+	const near = man(2, 1, { x: 86, y: 28 }, [up]);
+	const far = man(3, 1, { x: 76, y: 36 }, [{ ...up }]);
+	const tracks = [man(1, 0, { x: 86, y: 25 }, []), near, far];
+	const ball: BallSeg[] = [
+		{
+			kind: "fly",
+			t0: 2000,
+			t1: 2100,
+			from: { pid: 1 },
+			to: { pid: 2, hand: "near" },
+		},
+	];
+	noFarContests({
+		tracks: new Map(tracks.map((tr) => [tr.pid, tr])),
+		ball,
+	} as unknown as CourtTimeline);
+	assert.lengthOf(near.acts, 1);
+	assert.lengthOf(far.acts, 0);
+});
+
+test("chests bump only where they meet", () => {
+	const bumped = (B: Pt) => {
+		const up = (): Act => ({
+			t0: 1000,
+			t1: 1900,
+			anim: "chestBump",
+			jump: [0.25, 0.79, 0.5],
+		});
+		const tracks = [man(1, 0, { x: 50, y: 25 }, [up()]), man(2, 0, B, [up()])];
+		noFarBumps({
+			tracks: new Map(tracks.map((tr) => [tr.pid, tr])),
+		} as unknown as CourtTimeline);
+		return tracks.map((tr) => tr.acts.length);
+	};
+	assert.deepStrictEqual(bumped({ x: 52, y: 25.5 }), [1, 1]);
+	assert.deepStrictEqual(bumped({ x: 60, y: 25 }), [0, 0]);
 });
 
 // Nor a hand at what is not there.

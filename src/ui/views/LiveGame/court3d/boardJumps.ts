@@ -1,5 +1,6 @@
 import {
 	ARM_LONG,
+	handOnto,
 	lowerBy,
 	PALM,
 	type RunUp,
@@ -59,6 +60,8 @@ const SHORT_MOST = 1;
 // what costs him nothing.)
 const RUNS = [9, 15] as const;
 const PUSHES = [12, 26] as const;
+// (One it goes off the hand of is under it, no farther from it than this, ft.)
+const UNDER = 0.9;
 // Up at it this much before the first hand gets there, or after (ms).
 const BEATS = [-150, -80, -20, 30, 80, 140] as const;
 // What he keeps through the air of the way he was going; no faster than this, ft/s.
@@ -68,6 +71,8 @@ const AIR_MOST = 8;
 const READS = 400;
 // A ball lower than this as it gets to somebody (ft), nobody jumps for.
 const LOW = 6.5;
+// His, with his middle this near it (ft).
+const HIS = 2.5;
 // Nobody thinks of it from farther off than this by then, on the way he is on (ft).
 const FAR = 7;
 // What he is at that he drops for it.
@@ -96,6 +101,14 @@ type Loose = {
 	// (Where it is at t, off the rim and till so long after somebody has it.)
 	ball: (t: number) => Pt3 | undefined;
 };
+// (Played at the rim - see physics.ts - or straight off it.)
+const offTheRim = (s: BallSeg): boolean =>
+	s.kind === "path" ||
+	(s.kind === "fly" &&
+		"pid" in s.from &&
+		!("pid" in s.to) &&
+		s.to.z > 9 &&
+		len(Math.min(s.to.x, COURT_W - s.to.x) - 5.25, s.to.y - COURT_H / 2) < 3);
 // (In his hands as he takes it up in the air, or nothing: off the floor, or over by
 // somebody, nobody else jumps for it.)
 const takenAt = (
@@ -239,7 +252,14 @@ const chanceOf = (
 	S?: Pt,
 ): Chance | undefined => {
 	const here = runSpotOf(tr, t);
-	const M = standsAt(here, ball, S ?? { x: -99, y: -99 }, side, APART);
+	const M = standsAt(
+		here,
+		ball,
+		S ?? { x: -99, y: -99 },
+		side,
+		APART,
+		sure ? UNDER : undefined,
+	);
 	const off = len(M.x - ball.x, M.y - ball.y);
 	const reach = tall - lowerBy(off, tall * ARM_LONG);
 	const needs = ball.z - reach;
@@ -314,6 +334,12 @@ const chanceOf = (
 	return best;
 };
 
+// Him, near enough for a hand on it then.
+const handsOn = (tr: Track, h: Hand): boolean => {
+	const P = runSpotOf(tr, h.t);
+	return len(P.x - h.at.x, P.y - h.at.y) < HIS;
+};
+
 // Up he goes.
 const goes = (tl: CourtTimeline, c: Chance, sure: boolean, side: Pt) => {
 	const { tr, t, at, high, M, V, U, up, down, run, on } = c;
@@ -335,10 +361,11 @@ const goes = (tl: CourtTimeline, c: Chance, sure: boolean, side: Pt) => {
 	);
 	// (The hand on the side of him it is on, his face to the rim.)
 	const across = (side.x - M.x) * (at.y - M.y) - (side.y - M.y) * (at.x - M.x);
-	const act: Act = {
-		...handUp(up, down, high, across < 0, { at, t }),
-		...(sure ? { reach: true } : {}),
-	};
+	const act = handUp(up, down, high, across < 0, { at, t });
+	if (sure) {
+		act.reach = true;
+		act.tap = handOnto(at, t, act.t0, act.t1);
+	}
 	tr.acts = upAgain(tr.acts, act).sort((a, b) => a.t0 - b.t0);
 };
 
@@ -368,14 +395,15 @@ export const upAtTheBoard = (
 		return b;
 	};
 	for (const [k, s] of tl.ball.entries()) {
-		if (s.kind !== "path" || s.t0 < from || tl.ball[k + 1]?.kind !== "fly") {
+		if (!offTheRim(s) || s.t0 < from || tl.ball[k + 1]?.kind !== "fly") {
 			continue;
 		}
 		const loose = looseIn(tl, k, bodyFor);
 		if (!loose) {
 			continue;
 		}
-		const shot = tl.ball[k - 1];
+		const began = s.kind === "fly" ? s.t1 : s.t0;
+		const shot = s.kind === "fly" ? s : tl.ball[k - 1];
 		const shooter =
 			shot?.kind === "fly" && "pid" in shot.from ? shot.from.pid : undefined;
 		const { hands, by, side, had, ball: ballAt } = loose;
@@ -391,13 +419,17 @@ export const upAtTheBoard = (
 			if (len(P.x - first.at.x, P.y - first.at.y) < FAR + 5) {
 				men.push(tr);
 			}
-			if (tr.pid === by) {
-				continue;
-			}
 			tr.acts = tr.acts.filter((a) => {
 				const air = a.anim === "rebound" && !a.tap && offAndDown(a);
-				if (!air || air[1] < s.t0 || air[0] > had + 400) {
+				if (!air || air[1] < began || air[0] > had + 400) {
 					return true;
+				}
+				// (The man who gets it, up at it before that: where he has a hand on
+				// it, and not otherwise.)
+				if (tr.pid === by) {
+					return hands.some(
+						(h) => air[0] < h.t && air[1] > h.t && handsOn(tr, h),
+					);
 				}
 				laid.set(tr, a);
 				return false;
@@ -422,7 +454,7 @@ export const upAtTheBoard = (
 				standingReach(bodyFor(tr.pid)) - PALM,
 				level(tr.pid, ["jmp"]) ?? 0.5,
 				high,
-				Math.max(from, s.t0 - (sure ? 500 : READS)),
+				Math.max(from, began - (sure ? 500 : READS)),
 				Math.min(ballTo(tl, tr.pid, t + 1) - 60, upTo),
 				sure,
 				S,
@@ -441,11 +473,8 @@ export const upAtTheBoard = (
 				const air = offAndDown(a);
 				return air && air[0] < h.t && air[1] > h.t;
 			});
-			if (r && his) {
-				const R = runSpotOf(r, h.t);
-				if (len(R.x - h.at.x, R.y - h.at.y) < 2.5) {
-					continue;
-				}
+			if (r && his && handsOn(r, h)) {
+				continue;
 			}
 			let best: Chance | undefined;
 			for (const tr of men) {

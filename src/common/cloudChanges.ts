@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2564,
+		date: "2027-01-01",
+		text: "Players in 3D games no longer jump for a rebound they have no chance at. Only a player who can really get a hand to the ball goes up for it, about as often as in the NBA, and a ball knocked loose off somebody's fingertips now really comes off his hand.",
+	},
+	{
 		n: 2563,
 		date: "2027-01-01",
 		text: "Fewer glitches in 3D games, above all after a miss. Players going up for a rebound no longer jump a second time out of the air, hang up there less, and run to the ball at a speed a person can run. Arms and legs snap from one place to another far less often, and dunkers are no longer shoved sideways as they go up.",
