@@ -3,7 +3,7 @@ import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
 import { clipFrom, clipTill } from "../withinShot.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../stepper.ts";
-import { facingOf, LEG, N3, STAYS, toLength } from "./body.ts";
+import { facingOf, LEG, legTo, N3, STAYS, toLength } from "./body.ts";
 import { type Arms, armsAt, newArms } from "./arms.ts";
 import { type Bounced, topAt, WRIST_OVER } from "./bounces.ts";
 import {
@@ -74,6 +74,13 @@ export type Game = {
 				leg: number;
 		  }
 		| undefined;
+	// (And only which feet of his are down then, right and left, as `him` says: his
+	// steps alone, a small part of what all of him takes.)
+	feet?: (
+		tl: CourtTimeline,
+		pid: number,
+		t: number,
+	) => readonly [boolean, boolean] | undefined;
 	// How far off him the nearest other man on the floor is (feet).
 	apart: (tl: CourtTimeline, tr: Track, t: number) => number;
 	// (And where that man is.)
@@ -1237,7 +1244,13 @@ const toldAt = (game: Game, c: Chain, end: 0 | 1): readonly number[] => {
 	const s = game.spot(c.tr, t + (PAST - 1) * FRAME_MS);
 	return (Math.hypot(s.x - x, s.y - y) < SLOW ? TOLD_SLOW : TOLD)[end];
 };
-const between = (st: Stretch, end: 0 | 1, at: readonly number[]): void => {
+// (HIS FEET GO BY HIS STEPS, though: at a run he takes one in less time than there is
+// between two of those. Left to go from where the one has them to where the next does,
+// both hung over the floor all the way. Each stays as it stood till it leaves the floor,
+// and is there from when it comes down.)
+const STEP_UP = 0.25;
+const between = (game: Game, c: Chain, end: 0 | 1): void => {
+	const { st, told: at } = c;
 	const base = end ? st.most - PAST : 0;
 	const { X, down } = st;
 	for (let i = 1; i < at.length; i++) {
@@ -1254,6 +1267,26 @@ const between = (st: Stretch, end: 0 | 1, at: readonly number[]): void => {
 			number,
 			number,
 		];
+		const his: (readonly [boolean, boolean] | undefined)[] = [];
+		for (let t = a + 1; t < b; t++) {
+			his.push(game.feet?.(c.tl, c.tr.pid, st.t0 + (base + t) * FRAME_MS));
+		}
+		// (How long each foot stays from the one on, and from when it is as in the next:
+		// none of it off the floor, or nothing known of that, neither.)
+		const goes = ([0, 1] as const).map((k) => {
+			const ends = [a, b].map((t) => !!down[(base + t) * 2 + k]);
+			const up = his.flatMap((d, q) => (d && !d[k] ? [a + 1 + q] : []));
+			const all = ends[0]! && ends[1]!;
+			if (his.includes(undefined) || (up.length === 0 && ends[0] === ends[1])) {
+				return { all };
+			}
+			return {
+				all: false,
+				stays: ends[0] ? (up[0] ?? b) - 1 : a,
+				there: ends[1] ? (up.at(-1) ?? a) + 1 : b,
+				lift: all ? STEP_UP : 0,
+			};
+		});
 		for (let t = a + 1; t < b; t++) {
 			const u = (t - a) / (b - a);
 			const h = u * u * (3 - 2 * u);
@@ -1266,11 +1299,30 @@ const between = (st: Stretch, end: 0 | 1, at: readonly number[]): void => {
 				FRAME[q] = X[A + q]! * (1 - h) + X[B + q]! * h + va * ha + vb * hb;
 			}
 			toLength(FRAME, 0);
-			X.set(FRAME, T);
-			for (const k of [0, 1]) {
-				down[(base + t) * 2 + k] =
-					down[(base + a) * 2 + k]! && down[(base + b) * 2 + k]! ? 1 : 0;
+			for (const k of [0, 1] as const) {
+				const { all, stays, there, lift } = goes[k]!;
+				const on =
+					stays === undefined
+						? all
+						: (t <= stays && stays > a) || (t >= there && there < b);
+				down[(base + t) * 2 + k] = on ? 1 : 0;
+				if (stays === undefined || (stays === a && there === b && !lift)) {
+					continue;
+				}
+				const v = Math.max(0, Math.min(1, (t - stays) / (there - stays)));
+				const g = v * v * (3 - 2 * v);
+				const [, ...foot] = LEGS[k];
+				for (const p of foot) {
+					for (let q = p * 3, x = 0; x < 3; x++, q++) {
+						FRAME[q] =
+							X[A + q]! * (1 - g) +
+							X[B + q]! * g +
+							(x === 2 ? 4 * v * (1 - v) * lift : 0);
+					}
+				}
+				legTo(FRAME, 0, k);
 			}
+			X.set(FRAME, T);
 		}
 	}
 };
@@ -1710,7 +1762,7 @@ const bit = (game: Game, c: Chain): void => {
 			letGo(c);
 		} else if (i === PAST - 1) {
 			c.put = (end + 1) * TOLDS;
-			between(st, end, c.told);
+			between(game, c, end);
 		}
 		return;
 	}

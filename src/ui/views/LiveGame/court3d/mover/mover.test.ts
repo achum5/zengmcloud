@@ -1331,10 +1331,10 @@ describe("a man moving by himself", () => {
 		);
 		// (The faster he runs, the further: 82 to 101 at a sprint. A man alone and told
 		// nothing of his arms, as here, less than one in a game, who is at 62 to 75 further
-		// than he stands at the first of these, and at 88 at a sprint: one 12 less here.)
+		// than he stands at the first of these, and at 88 at a sprint: one 13 less here.)
 		for (const [pace, least] of [
 			[0.012, 48],
-			[0.017, 70],
+			[0.017, 74],
 		] as const) {
 			const hangs: number[] = [];
 			for (const seed of [3, 11, 19, 27, 35, 43, 51, 59]) {
