@@ -89,6 +89,9 @@ note, how bad this one is)`. Then **look at what it flags** (`draw.py --every
 - `referee.ts` looks at the planned feet; a learned man's steps are his own
 - a blocked shot never gets to a rim: he did jump at something
 - the first frames after a cut are the recorder's own start, not the game's
+- the sides change ends at half time: whatever is asked of the engine outside
+  `withEndsAt` has every second half back to front (the officials at the wrong
+  basket, the camera off the ball)
 - a look round the building is a picture of its own: the officials change places
   while nobody sees it (left out of the recording since)
 - a board at his own end, or a throw-in after a make, is not a layup passed up:

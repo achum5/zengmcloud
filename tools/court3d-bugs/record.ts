@@ -266,30 +266,8 @@ let run = 0;
 let ahead = -1;
 let piece = 0;
 let n = 0;
-for (let t = from; t < end; t += FRAME) {
-	// (A look round the building is a picture of its own.)
-	const look = arenaShotAt(tl, t);
-	const skipped =
-		tl.skips?.some(([a, b]: number[]) => t >= a! && t < b!) ||
-		(look !== undefined && look.kind !== "tip");
-	if (skipped || fastAt(tl, t) > 1.001) {
-		run += cut ? 0 : 1;
-		cut = true;
-		continue;
-	}
-	if (lastCut(tl, t) > t - FRAME && !cut) {
-		cut = true;
-		run += 1;
-	}
-	if (Math.floor(t / AHEAD) !== ahead) {
-		ahead = Math.floor(t / AHEAD);
-		const here = roster.map((r) => r.pid).filter((p) => shownAt(tl, p, t));
-		for (let z = 0; z < 4; z++) {
-			for (const bit of selvesAhead(tl, here, t, cut)) {
-				bit();
-			}
-		}
-	}
+// One frame, as it is drawn.
+const draw = (t: number) => {
 	let m;
 	try {
 		m = momentAt(tl, t, roster, bodyFor, undefined, cut);
@@ -299,7 +277,7 @@ for (let t = from; t < end; t += FRAME) {
 				`${t} ${error instanceof Error ? error.stack!.slice(0, 300) : String(error)}`,
 			);
 		}
-		continue;
+		return;
 	}
 	const cam = filmed(m, t, cut);
 	const on = (p: any) => {
@@ -322,7 +300,7 @@ for (let t = from; t < end; t += FRAME) {
 		B.z,
 		B.holder ?? -1,
 		piece,
-		withEndsAt(tl, t, () => rimX(0)),
+		rimX(0),
 		...on(B),
 		op.camW,
 		...officialsAt(tl, t).flatMap((p) => [p.x, p.y]),
@@ -381,6 +359,33 @@ for (let t = from; t < end; t += FRAME) {
 		}
 	}
 	n += 1;
+};
+for (let t = from; t < end; t += FRAME) {
+	// (A look round the building is a picture of its own.)
+	const look = arenaShotAt(tl, t);
+	const skipped =
+		tl.skips?.some(([a, b]: number[]) => t >= a! && t < b!) ||
+		(look !== undefined && look.kind !== "tip");
+	if (skipped || fastAt(tl, t) > 1.001) {
+		run += cut ? 0 : 1;
+		cut = true;
+		continue;
+	}
+	if (lastCut(tl, t) > t - FRAME && !cut) {
+		cut = true;
+		run += 1;
+	}
+	if (Math.floor(t / AHEAD) !== ahead) {
+		ahead = Math.floor(t / AHEAD);
+		const here = roster.map((r) => r.pid).filter((p) => shownAt(tl, p, t));
+		for (let z = 0; z < 4; z++) {
+			for (const bit of selvesAhead(tl, here, t, cut)) {
+				bit();
+			}
+		}
+	}
+	// (The sides change ends at half time: everything asks which way they go.)
+	withEndsAt(tl, t, () => draw(t));
 }
 // (Times run past what a float32 holds to the ms: kept from the part's start.)
 const nh = HEAD.length;
