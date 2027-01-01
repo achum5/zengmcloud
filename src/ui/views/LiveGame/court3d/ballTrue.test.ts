@@ -24,7 +24,7 @@ import {
 	type Pt3,
 	withEndsAt,
 } from "./geometry.ts";
-import { ballInPlay, intoRim, playShot } from "./physics.ts";
+import { ballInPlay, intoRim, playShot, upTheNet } from "./physics.ts";
 import { fastAtIn } from "./pictureSpeed.ts";
 import { type Body, bodyOf } from "./poses.ts";
 import { momentAt } from "./scene.ts";
@@ -267,6 +267,55 @@ describe("the ball goes as a ball goes", () => {
 		assert.isAbove(n, 10);
 		assert.deepStrictEqual(bad, []);
 	}, 240_000);
+
+	test("round the iron or over it, never up through the net, never up in the lights", () => {
+		const bad: string[] = [];
+		let near = 0;
+		for (const { t0, t1 } of free) {
+			let was: Pt3 | undefined;
+			for (let t = t0 + 1; t < t1; t += 10) {
+				const p = ballDrawn(tl, t, () => body);
+				if (Math.abs(p.z - RIM_Z) < 2 && intoRim(p) > -1) {
+					near += 1;
+				}
+				const up =
+					was !== undefined &&
+					upTheNet(was, 1) &&
+					upTheNet(p, 1) &&
+					p.z > was.z + 0.02 &&
+					p.z > RIM_Z - 0.3 &&
+					was.z < RIM_Z;
+				if (intoRim(p) > 0.1 || up || p.z > 20) {
+					bad.push(`${(t / 1000).toFixed(2)} s: ${p.z.toFixed(1)} up`);
+				}
+				was = p;
+			}
+		}
+		assert.isAbove(near, 1000);
+		assert.deepEqual(bad, []);
+	});
+
+	test("a miss on a foul comes off the iron as any other does", () => {
+		let fouled = 0;
+		let played = 0;
+		for (const f of tl.fx) {
+			if (f.kind !== "whistle" || f.call !== "shootingFoul") {
+				continue;
+			}
+			const k = tl.ball.findLastIndex(
+				(b) => b.kind === "fly" && "pid" in b.from && b.t0 <= f.t,
+			);
+			const shot = tl.ball[k];
+			const next = tl.ball[k + 1];
+			if (shot?.kind !== "fly" || "pid" in shot.to || f.t - shot.t0 > 500) {
+				continue;
+			}
+			fouled += 1;
+			played += next?.kind === "path" ? 1 : 0;
+		}
+		assert.isAbove(fouled, 3);
+		assert.isAbove(played / fouled, 0.8);
+	});
 
 	test("in the hand of whoever throws it down, all the way to the ring", () => {
 		const off: string[] = [];

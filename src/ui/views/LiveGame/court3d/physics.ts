@@ -133,20 +133,54 @@ const gapAt = (side: Side, x: number, y: number, z: number): number => {
 
 // How far a ball there is into the iron or the glass of the basket nearest it (feet;
 // less than nothing, clear of them).
-export const intoRim = ({ x, y, z }: Pt3): number => {
+export const intoRim = (p: Pt3): number => nearIron(p).into;
+// (And the way out of it: level across the floor, and up.)
+const nearIron = ({ x, y, z }: Pt3): { into: number; out: Pt3 } => {
 	const end = x < COURT_W / 2 ? 0 : 1;
 	const hx = x - endX(end);
 	const hy = y - COURT_H / 2;
-	const dr = Math.sqrt(hx * hx + hy * hy) - RING;
+	const rho = Math.sqrt(hx * hx + hy * hy) || 1e-9;
+	const dr = rho - RING;
 	const dz = z - RIM_Z;
+	const rim = Math.sqrt(dr * dr + dz * dz);
 	const dx = hx + (end === 0 ? BOARD_BACK : -BOARD_BACK);
 	const dy = y - boardY(y);
 	const height = z - boardZ(z);
-	return Math.max(
-		TOUCH - Math.sqrt(dr * dr + dz * dz),
-		BALL_R - Math.sqrt(dx * dx + dy * dy + height * height),
-	);
+	const glass = Math.sqrt(dx * dx + dy * dy + height * height);
+	return TOUCH - rim > BALL_R - glass
+		? {
+				into: TOUCH - rim,
+				out: {
+					x: (hx / rho) * (dr / (rim || 1)),
+					y: (hy / rho) * (dr / (rim || 1)),
+					z: rim > 0 ? dz / rim : 1,
+				},
+			}
+		: {
+				into: BALL_R - glass,
+				out: {
+					x: glass > 0 ? dx / glass : end === 0 ? 1 : -1,
+					y: dy / (glass || 1),
+					z: height / (glass || 1),
+				},
+			};
 };
+// A ball sent onto the iron or the glass, or as near them as this (feet): where it is
+// as it touches them. (Not near them: none.)
+const ONTO = 0.2;
+export const ontoRim = (p: Pt3): Pt3 | undefined => {
+	const { into, out } = nearIron(p);
+	return into < -ONTO
+		? undefined
+		: { x: p.x + out.x * into, y: p.y + out.y * into, z: p.z + out.z * into };
+};
+// NOTHING GOES UP THROUGH THE HOOP: whether a ball there, going up so fast, is on its way
+// up through the net and the ring.
+export const upTheNet = ({ x, y, z }: Pt3, vz: number): boolean =>
+	vz > 0 &&
+	z > RIM_Z - NET_DEPTH &&
+	z < RIM_Z + BALL_R &&
+	Math.hypot(x - endX(x < COURT_W / 2 ? 0 : 1), y - COURT_H / 2) < RING;
 
 export type ShotPlay = {
 	// Where it is every SAMPLE_MS from the start: x, y, z, x, y, z, ...

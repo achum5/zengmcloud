@@ -4741,6 +4741,9 @@ type Phase =
 	| "dead"
 	| "shootout";
 
+// Missed as he is fouled: the ball free on the floor this long at most (ms), and an
+// official has it.
+const FOULED_ROLLS = 1700;
 type ShotPlan = {
 	kind: "make" | "miss" | "block" | "foul";
 	assist?: number;
@@ -22385,6 +22388,29 @@ class Director {
 						: floater
 							? 760 + d * 24
 							: shotFlightMs(fingers.u, d);
+					const played = (as: ShotPlan) =>
+						this.shootAtRim(
+							team,
+							shooter,
+							zone,
+							as,
+							release,
+							close ? [380, 560] : [flight * 0.92, flight * 1.08],
+							fingers,
+						) ??
+						// Let go of in under the rim, it takes a higher one to get up
+						// over the iron and come down through it.
+						(close
+							? this.shootAtRim(
+									team,
+									shooter,
+									zone,
+									as,
+									release,
+									[560, 900],
+									fingers,
+								)
+							: undefined);
 					// The man who fouls him on it: there as he goes up - from a way
 					// off, setting off in time to get there (not stood waiting for
 					// the moment to go flat out: on his way as soon as he is free) -
@@ -22558,38 +22584,24 @@ class Director {
 						if (f !== undefined) {
 							foulHim(f);
 						}
-						target = {
-							x: rim.x - dir * (RIM_R + 0.1),
-							y: 24.7,
-							z: RIM_Z + 0.1,
-						};
-						this.fly(release, release + flight, { pid: shooter }, target);
+						// (Short, or off: it hits the iron as any other miss does.)
+						atRim = played({ kind: "miss" });
 						decided = release + 130;
-						arrive = release + flight;
+						if (atRim) {
+							const p = atRim.found.play;
+							arrive = atRim.t0 + p.end.t;
+							target = playAt(p.pts, p.end.t, p.impacts);
+						} else {
+							target = {
+								x: rim.x - dir * (RIM_R + 0.1),
+								y: 24.7,
+								z: RIM_Z + 0.1,
+							};
+							this.fly(release, release + flight, { pid: shooter }, target);
+							arrive = release + flight;
+						}
 					} else {
-						atRim =
-							this.shootAtRim(
-								team,
-								shooter,
-								zone,
-								plan,
-								release,
-								close ? [380, 560] : [flight * 0.92, flight * 1.08],
-								fingers,
-							) ??
-							// Let go of in under the rim, it takes a higher one to get up
-							// over the iron and come down through it.
-							(close
-								? this.shootAtRim(
-										team,
-										shooter,
-										zone,
-										plan,
-										release,
-										[560, 900],
-										fingers,
-									)
-								: undefined);
+						atRim = played(plan);
 						if (atRim) {
 							const p = atRim.found.play;
 							decided = atRim.t0 + atRim.line;
@@ -25165,7 +25177,7 @@ class Director {
 			y: spot.y + back.y * TIP_AT.f,
 			z: TIP_AT.u + peak,
 		};
-		this.fly(t, top, start ?? from, at);
+		this.fly(t, top, start ?? from, at, false, undefined, r);
 		return knock(at, top);
 	}
 
@@ -26000,7 +26012,7 @@ class Director {
 				}
 				if (out) {
 					const at = { ...c, z: h };
-					this.fly(t, top, leaves ?? from, at);
+					this.fly(t, top, leaves ?? from, at, false, undefined, r);
 					return out(at, top);
 				}
 				this.fly(t, top, leaves ?? from, { pid: r });
@@ -26230,7 +26242,7 @@ class Director {
 					this.stoop(r, tc - 350, tc + 150, B);
 				}
 				if (inAir) {
-					this.fly(land, tc, F, B);
+					this.fly(land, tc, F, B, false, undefined, r);
 				} else {
 					this.bounce(land, tc, F, B, 1, h0);
 				}
@@ -27668,9 +27680,20 @@ class Director {
 					x: rimX(rimTeam) - attackDir(rimTeam) * this.rand(4, 8),
 					y: 25 + this.rand(-6, 6),
 				});
-				this.effect("clank", hits, { rim: rimTeam });
-				// (Down off the rim from up there: as long as that takes.)
-				this.bounce(hits, hits + 2000, target, land, 2, 2.5);
+				const played = inAir?.rim;
+				if (played) {
+					// Off the rim, and nobody's: down, and on till it stops.
+					this.rimClanks(played, rimTeam);
+					const { end } = played.found.play;
+					const floor = this.toFloor(played.t0 + end.t, end.p, end.v);
+					if (floor.v) {
+						this.rollFree(floor.t, floor.at, floor.v, FOULED_ROLLS);
+					}
+				} else {
+					this.effect("clank", hits, { rim: rimTeam });
+					// (Down off the rim from up there: as long as that takes.)
+					this.bounce(hits, hits + 2000, target, land, 2, 2.5);
+				}
 				if (hard) {
 					const r = this.lookAgain({ kind: "flagrant", team: rimTeam }, T);
 					this.beat(i, type, T, r.over);

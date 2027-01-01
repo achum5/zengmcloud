@@ -389,3 +389,52 @@ export const thereToPickUp = (
 		}
 	}
 };
+
+// AND FOR ONE HE GETS A HAND TO. Up for a miss with somebody else, only a touch on it,
+// it goes on from there: in to where it will be, his feet under it, he was reckoned by the
+// way he was going as it went up - and one in three was 3 to 7 feet short of it, the ball
+// turning in the air off nobody. So he makes up what he is short of it by then, the
+// same, as near it as his arm reaches (ft) - once it is up (`since` above: as it is let
+// go of).
+const TIPS_FROM = 1.7;
+export const thereToTip = (tl: CourtTimeline & { from?: number }): void => {
+	let up = -Infinity;
+	for (const s of tl.ball) {
+		if (s.kind !== "fly") {
+			continue;
+		}
+		if ("pid" in s.from) {
+			up = s.t0;
+		}
+		if (
+			s.by === undefined ||
+			"pid" in s.to ||
+			"pid" in s.from ||
+			s.t1 <= (tl.from ?? -Infinity)
+		) {
+			continue;
+		}
+		const run = hisRunTo(tl, s.by, s.t1, BOARD_GATHER);
+		if (!run) {
+			continue;
+		}
+		const p = runSpotOf(tl.tracks.get(s.by)!, s.t1);
+		const d = { x: s.to.x - p.x, y: s.to.y - p.y };
+		const off = Math.hypot(d.x, d.y);
+		if (off <= TIPS_FROM + NEAR) {
+			continue;
+		}
+		const k = 1 - TIPS_FROM / off;
+		thereForIt(
+			tl,
+			s.by,
+			s.t1,
+			{
+				...run,
+				at: run.at.map(({ x, y }) => ({ x: x + d.x * k, y: y + d.y * k })),
+			},
+			up,
+			s.t1,
+		);
+	}
+};

@@ -20,9 +20,10 @@
 // For the picture only: when it is caught, thrown and bounced, by whom and where are
 // the director's, the same as ever, and nothing here is asked where a game is staged.
 import type { BallSeg, CourtTimeline } from "./director.ts";
-import { BALL_R, RIM_Z } from "./geometry.ts";
+import { BALL_R, COURT_H, COURT_W, endX, RIM_Z } from "./geometry.ts";
 import {
 	ballClear,
+	ballOfGame,
 	ballIndexAt,
 	ballLetGoAt,
 	type BallState,
@@ -49,7 +50,7 @@ import { FOREARMS } from "./film/throw.ts";
 import { floorRollAt } from "./floorRoll.ts";
 import { isJumperAnim } from "./jumpers.ts";
 import type { Pt3 } from "./geometry.ts";
-import { intoRim, playAt, SAMPLE_MS } from "./physics.ts";
+import { intoRim, ontoRim, playAt, SAMPLE_MS, upTheNet } from "./physics.ts";
 import type { Body } from "./poses.ts";
 import { shotSince } from "./withinShot.ts";
 
@@ -206,6 +207,9 @@ type Stop = {
 	rolls?: true;
 	// Whose hands.
 	pid?: number;
+	// Out of them or into them: where it is then on the way the shot and the rim send it
+	// (see AS IT REALLY GOES).
+	real?: Pt3;
 	// From here on to the next, as it was worked out (on the rim, say).
 	kept?: (t: number) => Pt3;
 	// Lying there from here on.
@@ -251,6 +255,42 @@ const pointOf = (s: Stop): Pt3 => {
 };
 
 type PathSeg = Extract<BallSeg, { kind: "path" }>;
+// AS IT REALLY GOES, off the rim or to it: where it is `s` seconds before the play at the
+// rim takes it over, or after that lets it go - thrown there, straight on over the floor
+// and falling. The hands it comes out of or goes into are drawn where the man ends up,
+// a foot or two from there. Nearly always that is on the way all the same; but from under
+// the rim, or across it, the way from his hands goes through the iron.
+const beforeRim = ({ pts, v0 }: PathSeg, s: number): Pt3 => ({
+	x: pts[0]! - v0.x * s,
+	y: pts[1]! - v0.y * s,
+	z: pts[2]! - v0.z * s - 0.5 * GRAVITY * s * s,
+});
+const afterRim = ({ pts }: PathSeg, s: number): Pt3 | undefined => {
+	const n = pts.length / 3;
+	if (n < 2) {
+		return undefined;
+	}
+	const a = at3(pts, n - 2);
+	const b = at3(pts, n - 1);
+	const h = SAMPLE_MS / 1000;
+	return {
+		x: b.x + ((b.x - a.x) / h) * s,
+		y: b.y + ((b.y - a.y) / h) * s,
+		z: b.z + ((b.z - a.z) / h - (GRAVITY * h) / 2) * s - 0.5 * GRAVITY * s * s,
+	};
+};
+// THROWN DOWN: out of his hand over the ring and into it, or onto the iron, in a tenth of
+// a second (ms, and feet from the middle of the hoop).
+const SLAM_MS = 120;
+const SLAM_BY = 1.3;
+const slams = (seg: BallSeg | undefined): seg is FlySeg =>
+	seg?.kind === "fly" &&
+	"pid" in seg.from &&
+	!("pid" in seg.to) &&
+	seg.t1 - seg.t0 <= SLAM_MS &&
+	seg.to.z > RIM_Z &&
+	Math.hypot(seg.to.x - ringX(seg.to.x), seg.to.y - COURT_H / 2) < SLAM_BY;
+const ringX = (x: number): number => endX(x < COURT_W / 2 ? 0 : 1);
 type BounceSeg = Extract<BallSeg, { kind: "bounce" }>;
 // When it first and last touches anything in a play at the rim (ms into it), and
 // each time after that it is on the floor.
@@ -456,10 +496,15 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 		const end = Math.min(next?.t0 ?? Infinity, "t1" in seg ? seg.t1 : Infinity);
 		if (k === k0 && seg.kind !== "path") {
 			// Out of whoever's hands had it, or off whoever it went off.
-			const letGo = () => letGoOf(tl, seg, prev, bodyFor);
+			const real =
+				seg.kind === "fly" && next?.kind === "path" && next.t0 - seg.t1 < 1
+					? beforeRim(next, (next.t0 - seg.t0) / 1000)
+					: undefined;
 			stop({
 				t: seg.t0,
-				p: letGo,
+				p:
+					real && slams(seg) ? real : () => letGoOf(tl, seg, prev, bodyFor),
+				...(real ? { real } : {}),
 				pid:
 					seg.kind === "fly" && "pid" in seg.from
 						? seg.from.pid
@@ -480,7 +525,16 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 			}
 			if ("pid" in seg.to) {
 				const { pid } = seg.to;
-				stop({ t: seg.t1, p: () => ballOf(tl, seg.t1, bodyFor), pid });
+				const real =
+					prev?.kind === "path"
+						? afterRim(prev, (seg.t1 - prev.t1) / 1000)
+						: undefined;
+				stop({
+					t: seg.t1,
+					p: () => ballOf(tl, seg.t1, bodyFor),
+					pid,
+					...(real ? { real } : {}),
+				});
 				k++;
 				break;
 			}
@@ -497,6 +551,9 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 				stop({ t: end, p: { ...to, z: BALL_R }, floor: true });
 			} else if (seg.by !== undefined) {
 				stop({ t: end, p: to, pid: seg.by });
+			} else if (next?.kind !== "path" && ontoRim(to)) {
+				// (Onto the iron: that is there whoever is.)
+				stop({ t: end, p: ontoRim(to)! });
 			} else if (
 				next?.kind !== "path" &&
 				(!isFree(next) ||
@@ -672,6 +729,29 @@ const clearOfRim = (leg: Leg): boolean => {
 	return true;
 };
 const RIM_UNDER = RIM_Z - 2 * BALL_R;
+// From his hands to the rim, or from it to theirs: round the iron and the glass, and
+// never up through the hoop.
+const ROUND_IT = 1 / 8;
+const between3 = (a: Pt3, b: Pt3, w: number): Pt3 => ({
+	x: a.x + (b.x - a.x) * w,
+	y: a.y + (b.y - a.y) * w,
+	z: a.z + (b.z - a.z) * w,
+});
+const aroundRim = (from: Stop, to: Stop, a: Pt3, b: Pt3): boolean => {
+	const leg = { t0: from.t, t1: to.t, a, b };
+	const t1 = leg.t1 - (to.pid === undefined ? OFF_IT : 0);
+	for (
+		let t = leg.t0 + (from.pid === undefined ? OFF_IT : 0);
+		t < t1;
+		t += SAMPLE_MS
+	) {
+		const { p, v } = onLeg(leg, t);
+		if (intoRim(p) > THROUGH || upTheNet(p, v.z)) {
+			return false;
+		}
+	}
+	return true;
+};
 const spanOf = (way: Way, n: number): Span => {
 	const had = way.spans.get(n);
 	if (had) {
@@ -684,9 +764,17 @@ const spanOf = (way: Way, n: number): Span => {
 		m++;
 	}
 	const to = stops[m]!;
-	const a = pointOf(from);
-	const b = pointOf(to);
+	let a = pointOf(from);
+	let b = pointOf(to);
 	const downs = stops.slice(n + 1, m);
+	if (downs.length === 0 && (from.real || to.real)) {
+		// (His hands go with it, as far as that is from where they had it: see giveAt.)
+		const [a0, b0] = [a, b];
+		for (let w = ROUND_IT; w <= 1 && !aroundRim(from, to, a, b); w += ROUND_IT) {
+			a = from.real ? between3(a0, from.real, w) : a0;
+			b = to.real ? between3(b0, to.real, w) : b0;
+		}
+	}
 	const span: Span = { from, to, legs: [] };
 	const at = downs.map((s) => s.t);
 	const rolls = downs.at(-1)?.rolls === true;
@@ -1205,6 +1293,8 @@ type Spell = {
 	goes?: () => Turn | undefined;
 	// (Put down on the floor next, when it is there.)
 	floor?: number;
+	// (Thrown down through the ring as it goes: see ownAt.)
+	slams?: true;
 	// Where his move has it, a step at a time (see STEP), as it is asked for.
 	step: number;
 	own: Map<number, Own>;
@@ -1427,6 +1517,7 @@ const spellAt = (
 		came: came.turn,
 		goes: goes.turn,
 		floor: goes.floor,
+		...(slams(tl.ball[ballIndexAt(tl, goes.t)]) ? { slams: true as const } : {}),
 		step: long / Math.max(1, Math.round(long / STEP)),
 		own: new Map(),
 		clear: new Map(),
@@ -1487,6 +1578,12 @@ const outOfHim = (st: PlayerState, body: Body, p: Pt3): Pt3 | undefined => {
 	add3(p, by, 1);
 	return by;
 };
+// UP OVER THE RIM WITH IT. A man moving by himself has his arm near where it is to be as
+// he throws it down, not on it: a foot low, it came up through the net. The game sends
+// him up where the ball goes round the front of the iron and over it, and that is the way
+// it goes: there by so long before, over so long (ms).
+const OVER_BY = 170;
+const OVER_MS = 260;
 const ownAt = (
 	tl: CourtTimeline,
 	s: Spell,
@@ -1504,6 +1601,13 @@ const ownAt = (
 	);
 	const { x, y, z } = ballOf(tl, t, bodyFor);
 	const p = { x, y, z };
+	const over = s.slams ? smooth01(1 - (s.t1 - t - OVER_BY) / OVER_MS) : 0;
+	if (over > 0) {
+		const his = ballOfGame(tl, s.pid, t);
+		p.x += (his.x - x) * over;
+		p.y += (his.y - y) * over;
+		p.z += (his.z - z) * over;
+	}
 	// (Taking it up, on its way into both hands: round him, not through him.
 	// Holding it, his hands have it out of him already - see holdOf.)
 	const st = evalPlayer(tl, s.pid, t);
