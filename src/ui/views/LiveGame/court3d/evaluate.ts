@@ -14138,6 +14138,19 @@ const nearNow = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
 	if (on) {
 		pressed(tl, st, tr, on, h);
 	}
+	// (With the ball, or saying something with an arm, he moves by himself too, all but
+	// his hands - not as the game's own man would stand there, which is what the men
+	// round him would have him as.)
+	if (selfShare(tl, pid, h) >= 1) {
+		const hands = handsHeld(tl, pid, h);
+		st.moved = himselfOn(
+			tl,
+			st,
+			h,
+			hands,
+			hands ? holdsHimself(tl, pid, h) : 0,
+		);
+	}
 	return st;
 };
 // Where each man on the floor stands at t (his feet's spot, not worked out
@@ -14453,10 +14466,12 @@ const plainNow = (
 	}
 	// (Real movement on him, as staged - see moves/: up and down as the
 	// captured man went, not as his stride's picture has him.)
+	// (Coming round it, or off it, as by himself: see byHimself.)
+	const round = self > 0 && !hands ? roundIt(tl, pid, t) : undefined;
 	const mv = !st.shown
 		? undefined
 		: self > 0
-			? himselfOn(tl, st, t, hands, his)
+			? himselfOn(tl, st, t, hands, round === undefined ? his : 1)
 			: movedAt(
 					(tl as CourtTimeline & { moves?: Moves }).moves,
 					libraryNow(),
@@ -14484,6 +14499,13 @@ const plainNow = (
 		if (hands && st.dribble !== undefined && st.grip !== undefined) {
 			const g = st.grip * Math.max(1 - mv.w, ...hands);
 			st.grip = g > 0 ? g : undefined;
+		}
+		// (In his own two hands already, they are on it: only as much as he is the
+		// game's do they still come to it, for his shot or his pass.)
+		else if (his > 0 && st.grip !== undefined) {
+			st.grip += (1 - st.grip) * mv.w;
+		} else if (round !== undefined && !st.holding) {
+			st.grip = (st.grip ?? 0) * (1 - mv.w) + round * mv.w;
 		}
 	}
 	return st;
@@ -22754,9 +22776,17 @@ const playerAt = (
 	// own man as near him and on the same side - see moves/handler.ts: not up
 	// between the two of them over that. As the game is staged off him, it is.)
 	const handled = shown && !plain ? handlerAt(tl, tr, t) : undefined;
+	// (Nor one up against his man or in his way as he moves by himself: that one is in
+	// how he moves.)
 	const eased =
 		shown && free > 0
-			? easedArm(tl, tr, t, handled ? 1 - howHandled(handled, t) : 1)
+			? easedArm(
+					tl,
+					tr,
+					t,
+					(handled ? 1 - howHandled(handled, t) : 1) *
+						(bare ? 1 : 1 - selfShare(tl, pid, t)),
+				)
 			: undefined;
 	const said =
 		eased?.hand === now.dribbleHand
@@ -23782,7 +23812,7 @@ export const stepOf = (t: number): number =>
 // THE FRONT. Everybody at a step is worked out from the others at the steps
 // round it, and they from those round theirs: a man's room from where the rest
 // have their heads three steps on, how he leans off a man from the two of
-// them a step on, the ball kept off the men on whoever has it from all of that
+// them two steps on, the ball kept off the men on whoever has it from all of that
 // three on again. So what a frame reads of the one step it is in goes a second
 // and more on, and further for a man the ball is on its way to: where he
 // catches it is worked out as it is thrown.
@@ -23839,7 +23869,7 @@ export const frontAhead = (tl: CourtTimeline, h: number): (() => void)[] => {
 	});
 	out.push(
 		() => {
-			apartStep(tl, h - ROOM_STEP);
+			apartStep(tl, h - APART_OVER * ROOM_STEP);
 		},
 		// (And the ball off the men on whoever has it then.)
 		() => {
@@ -27175,13 +27205,17 @@ const pressed = (
 // CLEAR OF A MAN HE WOULD BE IN (see leanApart.ts): any two men, of one side or
 // both, near enough to be in each other as each of them is posed, each leant
 // over his own feet off the other by his share of what has them clear. Worked
-// out every ROOM_STEP over the stretch from the one before it to the one after,
+// out every ROOM_STEP over the stretch from APART_OVER before it to as many after,
 // looked at half way between them as well - a man running by another is through
 // him and gone in a step - each then the mean of it and those either side, and
 // eased between: he is leaning off him before they meet, never in a frame.
 //
 // (No further apart than this: two men bent down at each other, head to head.)
 const APART_NEAR = 4.2;
+// (So many steps either side of it. One, and two men going by each other were each
+// leant back off the other till they met, then aside, then on: in the mean of it, the
+// way none of them had, upright as their heads went through each other.)
+const APART_OVER = 2;
 // (Up off the floor or with his hands on the ball, he is where the ball needs
 // him - see ballFree: the other man gives, this many times as much as he does,
 // and he does none of it.)
@@ -27198,7 +27232,11 @@ const apartSteps = new WeakMap<
 >();
 // (Him at a step, as so many balls.)
 const ballSteps = new WeakMap<Track, Map<number, Float64Array>>();
-const ballsAtStep = (tl: CourtTimeline, tr: Track, h: number): Float64Array => {
+export const ballsAtStep = (
+	tl: CourtTimeline,
+	tr: Track,
+	h: number,
+): Float64Array => {
 	const kept = perTrack(ballSteps, tr);
 	let balls = kept.get(h);
 	if (!balls) {
@@ -27215,6 +27253,8 @@ const ballsAtStep = (tl: CourtTimeline, tr: Track, h: number): Float64Array => {
 	}
 	return balls;
 };
+// (His head among them: see ballsOf.)
+const HEAD_BALL = (BALLS - 1) * 4;
 const BETWEEN_A = new Float64Array(BALLS * 4);
 const BETWEEN_B = new Float64Array(BALLS * 4);
 const between = (out: Float64Array, a: Float64Array, b: Float64Array) => {
@@ -27239,11 +27279,22 @@ const leanFree = (
 // (Could the two of them be in each other at a step: how near the line from the
 // one's feet to under his head comes to the other's.)
 const LINE_NEAR = 2;
+const seenHead = (
+	tl: CourtTimeline,
+	tr: Track,
+	h: number,
+): { x: number; y: number } => {
+	if (openAtStep(tl, tr, h).st.moved || selfShare(tl, tr.pid, h) < 1) {
+		return openHead(tl, tr, h);
+	}
+	const balls = ballsAtStep(tl, tr, h);
+	return { x: balls[HEAD_BALL]!, y: balls[HEAD_BALL + 1]! };
+};
 const lineUp = (tl: CourtTimeline, a: Track, b: Track, h: number): boolean => {
 	const p = openAtStep(tl, a, h).st;
 	const q = openAtStep(tl, b, h).st;
-	const m = openHead(tl, a, h);
-	const n = openHead(tl, b, h);
+	const m = seenHead(tl, a, h);
+	const n = seenHead(tl, b, h);
 	return (
 		linesApart(p.x, p.y, m.x, m.y, q.x, q.y, n.x, n.y) < LINE_NEAR * LINE_NEAR
 	);
@@ -27337,7 +27388,7 @@ const apartNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Apart> => {
 			startApart();
 			let wasA: Float64Array | undefined;
 			let wasB: Float64Array | undefined;
-			for (let k = -1; k <= 1; k++) {
+			for (let k = -APART_OVER; k <= APART_OVER; k++) {
 				const at = h + k * ROOM_STEP;
 				const A = nearStep(tl, a.tr, at);
 				const B = nearStep(tl, b.tr, at);
@@ -28966,10 +29017,10 @@ const keepStep = (
 // as THE FRONT goes - everybody at the steps round it, a man at a time, whom each has a
 // hand on, how everybody is off everybody -, then, `keep`, the ball in his hands off the
 // men on him. (See ballTrue.ts asksFor. `what` it is, whose, and of which step.)
-// (Off everybody at a step: from who has a hand on whom two either side of it, and that
+// (Off everybody at a step: from who has a hand on whom three either side of it, and that
 // from everybody as he is by himself three more.)
-const ROUND_ON = 5;
-const ROUND_PRESS = 2;
+const ROUND_ON = 6;
+const ROUND_PRESS = 3;
 const OPEN_FIRST = 8;
 type Round = {
 	what: number;

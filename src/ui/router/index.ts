@@ -209,12 +209,17 @@ class Router {
 		path: string,
 		{
 			fromHistory = false,
+			mayLeave = false,
 			refresh = false,
 			replace = false,
 			scrollToTop,
 			state = {},
 		}: {
 			fromHistory?: boolean;
+
+			// The user was asked already (see shouldBlock), and said yes.
+			mayLeave?: boolean;
+
 			refresh?: boolean;
 			replace?: boolean;
 			scrollToTop?: boolean;
@@ -272,7 +277,7 @@ class Router {
 				context.params = params;
 
 				try {
-					if (this.shouldBlock) {
+					if (this.shouldBlock && !mayLeave) {
 						const shouldBlock = await this.shouldBlock(refresh);
 						if (shouldBlock) {
 							return false;

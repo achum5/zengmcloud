@@ -117,6 +117,27 @@ describe("two men who would be in each other", () => {
 		assert.isAbove(lean.y, 0);
 		assert.isBelow(Math.abs(lean.x), 0.5 * lean.y);
 	});
+
+	test("too deep in each other to be had clear, they lean all they can", () => {
+		let all = 0;
+		for (let i = 0; i < 40; i++) {
+			startApart();
+			for (let k = -2; k <= 2; k++) {
+				addApart(
+					stood("guard", k * 0.5, 0, 0),
+					stood("guard", -k * 0.5, i / 400, Math.PI),
+					0.5,
+					0.5,
+					0,
+					0,
+				);
+			}
+			const lean = leanApart();
+			assert(lean);
+			all = Math.max(all, Math.hypot(lean.x, lean.y));
+		}
+		assert.closeTo(all, 0.45, 1e-9);
+	});
 });
 
 describe("in a game", () => {

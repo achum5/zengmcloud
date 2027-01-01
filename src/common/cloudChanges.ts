@@ -16,6 +16,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2536,
+		date: "2026-12-31",
+		text: "In online leagues, a week or month simmed on a slow connection no longer loses part of its results. When an upload took too long to be confirmed, your device could take its own results for somebody else's and never send the rest: the games were there, but records, stats and finances didn't match them.",
+	},
+	{
+		n: 2535,
+		date: "2026-12-31",
+		text: "In 3D, a player's hands go to the ball as it comes to them, on a catch or up off his dribble, instead of jumping to it at the last instant. And a hand on an opponent no longer jerks as the player starts to move. Results don't change.",
+	},
+	{
+		n: 2534,
+		date: "2026-12-31",
+		text: "The Spurs' old home is in 3D: HemisFair Arena, where they played from 1973 to 1993. Up to 1978 it is the small round hall with the low roof, and after that the one with the roof jacked up and a whole upper level built in under it. The scoreboards change with the years too, up to the big one with the video screens, and the row of lit signs along both ends.",
+	},
+	{
+		n: 2533,
+		date: "2026-12-31",
+		text: "In online leagues, something typed and not saved, like a budget, no longer holds the league up on your device. When the league moved on to the next phase, the game asked if you want to leave the page, and until you answered, your device got no updates and everything else you did waited. Now the page just stays, and the league goes on.",
+	},
+	{
+		n: 2532,
+		date: "2026-12-31",
+		text: "In 3D, players brushing past the man with the ball lean off him instead of putting their heads and shoulders through his. And a pass straight off the dribble now leaves from his hands; the ball used to jump up off the floor to them. Results don't change.",
+	},
+	{
+		n: 2531,
+		date: "2026-12-31",
+		text: "The Hornets' first home is in 3D: the Charlotte Coliseum on Tyvola Road, where they played from 1988 to 2002, with its 23,000 teal seats all the way round, the white cloth roof over the steel, the eight-sided scoreboard and the signs of the time. The Bobcats' first season, 2004-05, is played there too.",
+	},
+	{
 		n: 2530,
 		date: "2026-12-31",
 		text: "3D games on phones run smoother right after the tip-off. The picture could stop for a second or two there, because every layup and dunk a player makes in that whole part of the game was worked out in one go the first time he moved; now each one is worked out when it is coming up. Everyone moves the same as before, and results don't change.",

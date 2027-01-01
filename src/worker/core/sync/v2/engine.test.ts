@@ -4549,6 +4549,92 @@ describe("SyncEngineV2", () => {
 			engine.stop();
 		});
 
+		// 1-1, 8 test devices: a month simmed over a slow line. Its first version
+		// was 20 s on the way, given up, and there after all; tried again before
+		// this device had heard of it, it lost to itself. The month was taken back
+		// here, and the rest of it never went up.
+		test.each([
+			["it was there by then", false, {}],
+			["it got there first after all", true, {}],
+			["part of it was there by then", false, { partLimit: 200 }],
+			["part of it got there first after all", true, { partLimit: 200 }],
+		])(
+			"a sim whose first version's answer was lost, tried again right away: %s",
+			async (_, late, options) => {
+				const takenBack: unknown[] = [];
+				const { room, transport, engine } = await setUp({
+					...options,
+					onSimTakenBack: (sim: unknown) => {
+						takenBack.push(sim);
+					},
+				});
+				const night = [
+					...NIGHT,
+					{
+						store: "games" as any,
+						id: 1,
+						type: "put" as const,
+						value: { gid: 1, teams: [{ tid: 9 }, { tid: 9 }], pts: 100 },
+					},
+				];
+				const simmed = (idb as any).league.transaction([]);
+				for (const { store, value } of night) {
+					simmed.objectStore(store).put(value);
+				}
+				await simmed.done;
+				const before = {
+					"players:1": { pid: 1, tid: 0 },
+					"players:2": { pid: 2, tid: 0 },
+					"gameAttributes:season": { key: "season", value: 2025 },
+					"games:1": null,
+					"liveGamePlayByPlay:1": null,
+					"liveGamePlayByPlay:2": null,
+					"liveGamePlayByPlay:3": null,
+				};
+
+				transport.quiet = true;
+				const publish = transport.publishAndCommitV2Version.bind(transport);
+				let tries = 0;
+				let onItsWay: Parameters<typeof publish> | undefined;
+				transport.publishAndCommitV2Version = async (...args) => {
+					tries += 1;
+					if (tries === 1) {
+						if (late) {
+							onItsWay = args;
+						} else {
+							await publish(...args);
+						}
+						throw new Error("Timed out after 20000ms");
+					}
+					if (onItsWay) {
+						const first = onItsWay;
+						onItsWay = undefined;
+						await publish(...first);
+					}
+					return publish(...args);
+				};
+				assert.strictEqual(
+					await engine.onLocalChangeset(
+						{ ...changesetOf(...night), before, undo: {} },
+						"playMenu.month",
+					),
+					"queued",
+				);
+				assert.isTrue(await engine.drainOutbox());
+				assert.strictEqual(await engine.pendingUploadCount(), 0);
+				assert.deepStrictEqual(takenBack, []);
+				const everything = [];
+				for (let version = 1; version <= room.state!.version; version++) {
+					everything.push(...(await changesOf(room, version)));
+				}
+				assert.sameDeepMembers(everything, night, "all of it there, once");
+				const { league } = idb as any;
+				assert.strictEqual((await league.get("games", 1)).pts, 100);
+				assert.strictEqual((await league.get("players", 1)).tid, 5);
+				engine.stop();
+			},
+		);
+
 		test("a night an older build queued whole is cut the same way", async () => {
 			const { room, code, engine } = await setUp();
 			await outbox.addAll(code, [
