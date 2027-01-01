@@ -835,17 +835,20 @@ def _(G):
             yield g, [int(c)], f"{v[c]:.0f} ft/s, {x.get('call')}"
 
 
-@bug("clock_runs_wrong", "Game clock runs fast or slow", "Over a second of play the clock takes off under .75 or over 1.3 s.", 2, "clock.ts buildClocks; beats too near each other", "pace")
+@bug("clock_runs_wrong", "Game clock runs fast or slow", "Over a second of play the clock takes off under .75 or over 1.3 s - or creeps while a man dribbles or drives.", 2, "clock.ts buildClocks; beats too near each other", "pace")
 def _(G):
     w = 60
     d = np.zeros(G.n)
     d[w:] = G.clock[:-w] - G.clock[w:]
     same = np.zeros(G.n, bool)
     same[w:] = G.run[w:] == G.run[:-w]
+    # (Going at all the whole second long: a clock that stands is stopped.)
+    step = np.zeros(G.n, bool)
+    step[6:] = G.clock[:-6] - G.clock[6:] > 0.004
+    cs = np.cumsum(step)
     lv = np.zeros(G.n, bool)
-    cs = np.cumsum(G.live)
     lv[w:] = cs[w:] - cs[:-w] >= w
-    m = same & lv & ((d > 1.3) | (d < 0.75)) & (d < 5) & (d > 0.02)
+    m = same & lv & ((d > 1.3) | (d < 0.75)) & (d < 5)
     sev = np.abs(np.log(np.clip(d, 0.02, 5)))
     for a, e, q in spells(m, sev, 6, 60):
         yield q, [], f"{d[q]:.2f} s a second, for {(e - a) * DT + 1:.1f} s", sev[q]

@@ -1,0 +1,289 @@
+# MORE DETECTORS (as in detect.py), of what is round the play: the officials, the
+# broadcast's camera, free throws and throw-ins, and whether what is seen is what
+# the play-by-play says.
+import numpy as np
+
+from detect import bug, smooth, spells
+from part import DT, HOOPS
+
+REFS = "officials.ts, officialsPlan.ts"
+CAMERA = "tvCamera.ts tvShot, camera.ts operate"
+# The score bug, shares of a wide picture (tvCamera.ts callers).
+BUG_BOX = (0.27, 0.73, 0.88)
+
+
+# ------------------------------------------------------------- the officials
+
+
+@bug("man_through_ref", "Man runs through a referee", "A man's trunk within .8 ft of an official's for .05 s or more, one of them on the move.", 3, REFS, "officials")
+def _(G):
+    if G.refs is None:
+        return
+    for k in range(3):
+        d = np.linalg.norm(G.xy - G.refs[:, None, k], axis=-1)
+        d[~G.on] = np.nan
+        for c in range(len(G.pids)):
+            x = np.nan_to_num(d[:, c], nan=9)
+            for a, b, q in spells(x < 0.8, 1 - x, 3, 30):
+                yield q, [c], f"{x[q]:.1f} ft from official {k + 1}", 1 + 0.8 - x[q]
+
+
+@bug("ref_skips", "Referee jumps or slides", "An official over 21 ft/s, or .8 ft further on in one frame than either side of it.", 2, REFS, "officials")
+def _(G):
+    if G.refs is None:
+        return
+    for k in range(3):
+        p = G.refs[:, k]
+        v = np.zeros(G.n)
+        v[1:] = np.linalg.norm(np.diff(p, axis=0), axis=1)
+        v[~G.cont] = 0
+        side = np.maximum(np.concatenate([[0], v[:-1]]), np.concatenate([v[1:], [0]]))
+        for f in np.nonzero(v - side > 0.8)[0]:
+            if G.cont[min(f + 1, G.n - 1)]:
+                yield int(f), [], f"official {k + 1} goes {v[f]:.1f} ft in a frame", v[f]
+        pace = smooth(v[:, None], 12)[:, 0] / DT
+        for a, b, q in spells((pace > 21) & (v - side < 0.8), pace, 15, 30):
+            yield q, [], f"official {k + 1} at {pace[q]:.0f} ft/s", pace[q] / 21
+
+
+@bug("ref_in_the_way", "Referee stands in the play", "An official stood inside the lines and within 18 ft of the rim the ball is at, for 1 s or more.", 2, REFS, "officials")
+def _(G):
+    if G.refs is None:
+        return
+    hoop = np.where(G.ball[:, 0] < 47, 5.25, 88.75)
+    for k in range(3):
+        p = G.refs[:, k]
+        inside = np.minimum(np.minimum(p[:, 0], 94 - p[:, 0]), np.minimum(p[:, 1], 50 - p[:, 1]))
+        d = np.hypot(p[:, 0] - hoop, p[:, 1] - 25)
+        pace = np.zeros(G.n)
+        pace[30:] = np.linalg.norm(p[30:] - p[:-30], axis=1) * 2
+        m = G.live & (inside > 1) & (d < 18) & (np.abs(G.ball[:, 0] - hoop) < 32) & (pace < 5)
+        for a, b, q in spells(m, 18 - d, 60, 20):
+            yield q, [], f"official {k + 1}, {d[q]:.0f} ft from the rim for {(b - a) * DT:.1f} s", 1
+
+
+@bug("refs_far", "No referee near the play", "In live play no official within 34 ft of the ball for 1.5 s or more.", 2, REFS, "officials")
+def _(G):
+    if G.refs is None:
+        return
+    d = np.linalg.norm(G.refs - G.ball[:, None, :2], axis=-1).min(1)
+    for a, b, q in spells(G.live & (d > 34), d, 90, 20):
+        yield q, [], f"the nearest {d[q]:.0f} ft off for {(b - a) * DT:.1f} s", d[q] / 34
+
+
+# ---------------------------------------------------------------- the camera
+
+
+@bug("ball_out_of_picture", "Camera loses the ball", "On the broadcast's camera (wide screen) the ball is out of the picture for .2 s or more.", 4, CAMERA, "camera")
+def _(G):
+    if G.uv is None:
+        return
+    u, v = G.uv.T
+    off = np.maximum(np.maximum(-u, u - 1), np.maximum(-v, v - 1))
+    # (From a second before the clock goes to three after it stops.)
+    near = np.convolve(G.live, np.ones(240), mode="same") > 0
+    for a, b, q in spells((off > 0) & near, off, 12, 20):
+        yield q, [], f"{off[q] * 100:.0f}% of the picture outside it for {(b - a) * DT:.1f} s", 1 + 5 * off[q]
+
+
+@bug("ball_under_score", "Ball behind the score bug", "The ball in play behind the score for .25 s or more.", 2, CAMERA + "; courtFrames.ts dodgeFor (its dodge is not in here)", "camera")
+def _(G):
+    if G.uv is None:
+        return
+    u, v = G.uv.T
+    m = G.live & (u > BUG_BOX[0]) & (u < BUG_BOX[1]) & (v > BUG_BOX[2]) & (v < 1)
+    for a, b, q in spells(m, v, 15, 20):
+        yield q, [], f"for {(b - a) * DT:.1f} s", 1
+
+
+@bug("man_cut_off", "Man in the play cut off by the picture's edge", "A man within 14 ft of the ball in live play with his middle outside the picture for .3 s or more.", 3, CAMERA, "camera")
+def _(G):
+    if G.uv is None:
+        return
+    for c in range(len(G.pids)):
+        u, v = G.man_uv[:, c].T
+        off = np.maximum(np.maximum(-u, u - 1), np.maximum(-v, v - 1))
+        m = G.live & (np.nan_to_num(off, nan=-1) > 0) & (np.nan_to_num(G.to_ball[:, c], nan=99) < 14)
+        for a, b, q in spells(m, np.nan_to_num(off, nan=-1), 18, 20):
+            yield q, [c], f"{G.act(c, q)}, {(b - a) * DT:.1f} s", 1
+
+
+@bug("camera_lurches", "Camera lurches", "The ball's place in the picture is thrown about by the camera itself: the picture goes over at more than .7 of its widths a second.", 3, CAMERA, "camera")
+def _(G):
+    if G.uv is None:
+        return
+    # How the floor's middle goes across the picture is the camera's own move:
+    # taken off two men who hardly move - so, the men's median.
+    u = G.man_uv[:, :, 0]
+    du = np.full(u.shape, np.nan)
+    du[1:] = np.diff(u, axis=0)
+    dx = np.full(u.shape, np.nan)
+    dx[1:] = np.diff(G.xy[:, :, 0], axis=0) / G.wide[1:, None]
+    with np.errstate(all="ignore"):
+        pan = np.nan_to_num(np.nanmedian(du - dx, axis=1))
+    pan[~G.cont] = 0
+    rate = smooth(pan[:, None], 6)[:, 0] / DT
+    for a, b, q in spells(np.abs(rate) > 0.7, np.abs(rate), 4, 30):
+        yield q, [], f"{abs(rate[q]):.1f} picture widths a second", abs(rate[q])
+
+
+# ------------------------------------------------------ free throws, throw-ins
+
+
+def line_shots(G):
+    for s in G.shots:
+        c = G.col.get(s["pid"])
+        if s["ft"] and c is not None and G.here(s["t"]):
+            yield s, c, G.f(s["t"])
+
+
+@bug("ft_off_the_line", "Free throw from the wrong spot", "At the free throw his feet over the line, or 2 ft or more behind it or to its side, as it leaves his hand.", 3, "freeThrows / laneSpot in geometry.ts", "free throws")
+def _(G):
+    for s, c, f in line_shots(G):
+        hoop = HOOPS[int(abs(G.xy[f, c, 0] - HOOPS[0, 0]) > 47)]
+        # (Before he comes up on his toes and over.)
+        g = max(0, f - 12)
+        toes = np.abs(G.J[g, c, [G.j["toeL"], G.j["toeR"]], 0] - hoop[0]).min()
+        side = abs(float(G.xy[g, c, 1]) - 25)
+        over = 13.75 - float(toes)
+        if over > 0.2 or over < -2 or side > 1.5:
+            yield f, [c], f"toes {abs(over):.1f} ft {'over' if over > 0 else 'behind'} the line, {side:.1f} ft to the side", 1 + abs(over)
+
+
+@bug("ft_rushed", "Free throw with no routine, or an endless one", "The ball in his hands at the line under 1.5 s, or over 10, before he shoots.", 2, "free throw beats: director.ts ft", "free throws")
+def _(G):
+    for s, c, f in line_shots(G):
+        a = f - 2
+        while a > 0 and G.cont[a] and G.holder[a - 1] == c:
+            a -= 1
+        if a < 2 or not G.cont[a]:
+            continue
+        secs = (f - a) * DT
+        if secs < 1.5 or secs > 10:
+            yield f, [c], f"{secs:.1f} s with the ball", 1
+
+
+@bug("ft_line_restless", "Men wander during a free throw", "A man over 6 ft/s in the second before a free throw leaves the shooter's hand.", 2, "lane places at a free throw: director.ts", "free throws")
+def _(G):
+    for s, c, f in line_shots(G):
+        a = max(0, f - 60)
+        if not G.cont[a + 1 : f + 1].all() or f - a < 30:
+            continue
+        v = np.linalg.norm(G.xy[f] - G.xy[a], axis=-1) / ((f - a) * DT)
+        for k in np.nonzero(np.nan_to_num(v) > 6)[0]:
+            if k != c:
+                yield f, [int(k)], f"{v[k]:.0f} ft/s, {G.act(int(k), f)}", v[k] / 6
+
+
+@bug("throw_in_inside", "Throws it in from inside the court", "The pass that starts the clock leaves a man with both feet inside the lines.", 3, "throwIns in director.ts; geometry.ts throwInSpot", "free throws")
+def _(G):
+    for s in G.pieces:
+        if s["k"] != "fly" or not isinstance(s.get("from"), int) or not isinstance(s.get("to"), int) or not G.here(s["t0"]) or not G.here(s["t1"] + 0.5):
+            continue
+        f, e = G.f(s["t0"]), G.f(s["t1"] + 0.5)
+        c, to = G.col.get(s["from"]), G.col.get(s["to"])
+        if c is None or to is None or G.team[c] != G.team[to] or G.shot_clock[f] < 0:
+            continue
+        # Stopped for the second before it, running right after it is caught.
+        a = f - 45
+        if a < 0 or not G.cont[a + 1 : e + 1].all() or G.live[a + 6 : f - 6].any() or not G.live[e - 12 : e].any():
+            continue
+        feet = G.J[f, c, [G.j["ankleL"], G.j["ankleR"]], :2]
+        inside = np.minimum(np.minimum(feet[:, 0], 94 - feet[:, 0]), np.minimum(feet[:, 1], 50 - feet[:, 1])).min()
+        if inside > 0.6:
+            yield f, [c], f"{inside:.1f} ft inside, {G.act(c, f)}", 1
+
+
+# -------------------------------------------- what is seen, and what is said
+
+
+def reach(G, c, f):
+    """How far from the rim his toes were as he last had a foot down before f."""
+    a = f
+    while a > max(0, f - 60) and G.cont[a] and G.low[a, c] > 0.15:
+        a -= 1
+    hoop = HOOPS[int(G.ball[min(f + 15, G.n - 1), 0] > 47)]
+    toes = G.J[a, c, [G.j["toeL"], G.j["toeR"]], :2]
+    k = G.foot_z[a, c] < 0.3
+    toes = toes[k] if k.any() else toes
+    d = np.linalg.norm(toes - hoop, axis=1)
+    i = int(d.argmin())
+    return float(d[i]), toes[i], hoop
+
+
+def past_arc(G, toe, hoop):
+    """Feet behind the three point line (under 0: on it or inside)."""
+    arc, side = (22.146, 21.656) if G.M.get("college") else (23.75, 22)
+    d = float(np.linalg.norm(toe - hoop)) - arc
+    if abs(abs(toe[0] - hoop[0]) + 5.25) < 14:
+        return max(d, abs(toe[1] - 25) - side) if abs(toe[1] - 25) > side - 3 else d
+    return d
+
+
+@bug("shot_not_as_said", "Shot isn't the one the play-by-play says", "A three with a foot on or inside the line, a two from behind it, or a shot \"at the rim\" let go 9 ft or more out.", 3, "shotSpots.ts picks, and how he gets to his spot (director.ts)", "told")
+def _(G):
+    for s in G.shots:
+        c = G.col.get(s["pid"])
+        if s["ft"] or c is None or not G.here(s["t"]):
+            continue
+        f = G.f(s["t"])
+        d, toe, hoop = reach(G, c, f)
+        out = past_arc(G, toe, hoop)
+        k = s["line"]
+        if k in ("tp", "missTp") and out < -0.1:
+            yield f, [c], f"a three with his foot {-out:.1f} ft inside the line", 1 - out
+        elif k in ("fgMidRange", "missMidRange") and out > 0.1:
+            yield f, [c], f"a two from {out:.1f} ft behind the line", 1 + out
+        elif k in ("fgAtRim", "missAtRim"):
+            b = float(np.linalg.norm(G.ball[f, :2] - hoop))
+            if b > 9:
+                yield f, [c], f"at the rim, let go {b:.0f} ft out", b / 9
+
+
+@bug("assist_no_pass", "Assist with no pass", "The line gives an assist, and the last man of theirs to have it before the scorer was somebody else, or he has held it 6 s.", 2, "director.ts: who passes to the scorer", "told")
+def _(G):
+    for b in G.beats:
+        if not b["type"].startswith(("fg", "tp")) or b.get("pidAst") is None or b["type"].startswith("fga"):
+            continue
+        shot = [s for s in G.shots if s["pid"] == b["pid"] and s["t"] < b["at"] + 0.5 and s["t"] > b["at"] - 4]
+        t = shot[-1]["t"] if shot else b["at"]
+        if not G.here(t):
+            continue
+        held = [p for p in G.pieces if p["k"] == "hold" and p["t0"] < t - 0.01]
+        i = len(held) - 1
+        while i >= 0 and held[i]["pid"] == b["pid"]:
+            i -= 1
+        if i < 0 or i + 1 >= len(held) or not G.here(held[i]["t0"]):
+            continue
+        since = t - held[i + 1]["t0"]
+        if held[i]["pid"] != b["pidAst"]:
+            yield G.f(t), [G.col[b["pid"]]] if b["pid"] in G.col else [], "the ball came from another man", 2
+        elif since > 6:
+            yield G.f(t), [G.col[b["pid"]]] if b["pid"] in G.col else [], f"he had it {since:.1f} s", since / 6
+
+
+@bug("board_other_man", "Rebound goes to another man than it says", "The line gives one man the board; another has it in his hands.", 3, "director.ts boards: who ends up with it", "told")
+def _(G):
+    for b in G.beats:
+        if b["type"] not in ("orb", "drb") or b.get("pid") is None or not G.here(b["at"]):
+            continue
+        # (Who first holds it after the rim.)
+        shot = [s for s in G.shots if s["t"] < b["at"] - 0.05]
+        if not shot or shot[-1]["who"] is None or b["at"] - shot[-1]["t"] > 6 or not shot[-1]["line"].startswith(("miss", "blk")):
+            continue
+        who = shot[-1]["who"]
+        if who != b["pid"] and who in G.col:
+            yield G.f(shot[-1]["got"]), [G.col[who]], "another man has it first", 1
+
+
+@bug("score_before_in", "Score changes before the ball is in", "The line that gives the points comes .15 s or more before the ball is through the rim, or 1.2 s or more after.", 3, "liveScore / beats: director.ts", "told")
+def _(G):
+    for s in G.shots:
+        if not s["made"] or not G.here(s["t"]) or not G.here(s["rim"]):
+            continue
+        b = [b for b in G.beats if b["at"] > s["t"] - 0.3 and not b["type"].startswith("fga") and b.get("pid") == s["pid"]]
+        if not b:
+            continue
+        late = b[0]["at"] - s["rim"]
+        if late < -0.15 or late > 1.2:
+            yield G.f(s["rim"]), [], f"{abs(late):.1f} s {'before' if late < 0 else 'after'}", 1 + abs(late)
