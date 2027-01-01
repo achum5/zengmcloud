@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2526,
+		date: "2026-12-31",
+		text: "3D games on phones are up almost a second sooner again when you skip the opening. The picture now gets ready while the players' steps are still being worked out, instead of after.",
+	},
+	{
 		n: 2525,
 		date: "2026-12-31",
 		text: "In 3D, a missed shot bounces off the rim the way it should. On about one in four shots off the rim, the ball used to skip to the other side of the hoop for a split second as it touched the iron. Results don't change.",
