@@ -249,6 +249,7 @@ import {
 	menFineLetGo,
 	marksOn,
 	menOnto,
+	menOnTheWay,
 	type MenGl,
 	menPaint,
 	menTint,
@@ -716,7 +717,10 @@ export const cardAhead = (canvas: PicCanvas): boolean => {
 };
 const AHEAD: ((on: Works, gl: WebGL2RenderingContext) => boolean)[] = [
 	(on, gl) => {
-		on.men ??= menOnto(gl);
+		// (A little at a time till then: see men.ts menAhead.)
+		if (!menOnTheWay()) {
+			on.men ??= menOnto(gl);
+		}
 		return true;
 	},
 	(on, gl) => {

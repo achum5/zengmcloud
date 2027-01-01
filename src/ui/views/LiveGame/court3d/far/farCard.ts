@@ -113,6 +113,18 @@ export const WORDS_GIVEN = /Chrome\//.test(
 	globalThis.navigator?.userAgent ?? "",
 );
 const BOX = 1 << 14;
+// (What goes over with a frame as it is sent, not as a copy: what is long in it
+// - and its words only where they are its hearer's own. Kept ones handed over
+// would be gone from here, and the next frame with nothing to go out in.)
+export const handedOf = (f: CardTold): ArrayBuffer[] => {
+	const over = WORDS_GIVEN ? [f.words] : [];
+	for (const x of f.big) {
+		if (ArrayBuffer.isView(x)) {
+			over.push(x.buffer as ArrayBuffer);
+		}
+	}
+	return over;
+};
 
 export type FarCard = {
 	// What was asked since the last of these.

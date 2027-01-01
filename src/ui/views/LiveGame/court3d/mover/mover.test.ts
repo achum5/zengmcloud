@@ -1092,6 +1092,43 @@ describe("a man moving by himself", () => {
 		assert.isAbove(his / all, 0.6);
 	});
 
+	test("made over the next moments, no finish of his further on is looked at yet", () => {
+		const { tl } = compile("rim", 24);
+		const from = tl.end * 0.3;
+		const looked = new Set<number>();
+		let far = 0;
+		setNet(stood({ handles: true, passes: true, leaps: true, finishes: true }));
+		try {
+			for (const [pid, plays] of playsOf(tl, true)) {
+				for (const { kind, act, t } of plays) {
+					if (kind !== "finish" || t < from + 20000) {
+						continue;
+					}
+					far += 1;
+					// (Read as his hands at it are worked out - see men.ts finishAt.)
+					const { rim } = act!;
+					Object.defineProperty(act, "rim", {
+						get: () => {
+							if (new Error("who").stack!.includes("finishAt")) {
+								looked.add(t);
+							}
+							return rim;
+						},
+					});
+				}
+				for (let t = from; t < from + 6000; t += 50) {
+					for (const bit of selvesAhead(tl, [pid], t, false)) {
+						bit();
+					}
+				}
+			}
+		} finally {
+			setNet(undefined);
+		}
+		assert.isAbove(far, 2);
+		assert.deepStrictEqual([...looked], []);
+	});
+
 	test("up in the air for it: a lob in his hands on his way to the rim is his own, and a ball tipped back up", () => {
 		const hold = (pid: number, t0: number) => ({
 			kind: "hold",
