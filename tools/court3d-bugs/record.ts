@@ -73,6 +73,7 @@ import { refereed } from "../../src/ui/views/LiveGame/court3d/referee.ts";
 import { momentAt } from "../../src/ui/views/LiveGame/court3d/scene.ts";
 import { withSpots } from "../../src/ui/views/LiveGame/court3d/shotSpots.ts";
 import {
+	type TvOver,
 	tvPlayAt,
 	tvShot,
 } from "../../src/ui/views/LiveGame/court3d/tvCamera.ts";
@@ -232,16 +233,17 @@ const BUG = { x0: 0.27, x1: 0.73, y0: 0.88 };
 const TV = SPOT_STANDS.tv;
 const op = {} as Operator;
 let half: number | undefined;
+let over: TvOver | undefined;
 const filmed = (m: any, t: number, straight: boolean) => {
-	const aim = tvShot(
-		tvPlayAt(m, tl, undefined),
-		TV,
-		1,
-		1,
-		ASPECT,
-		BUG,
-		straight ? undefined : half,
+	const play = tvPlayAt(
+		m,
+		tl,
+		undefined,
+		undefined,
+		straight ? undefined : over,
 	);
+	over = play.over;
+	const aim = tvShot(play, TV, 1, 1, ASPECT, BUG, straight ? undefined : half);
 	half = aim.half;
 	operate(
 		op,

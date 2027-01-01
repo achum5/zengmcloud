@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2566,
+		date: "2027-01-01",
+		text: "Referees in 3D games see players coming and step out of the way. Players used to run right through them about 11 times a game. The TV camera also eases back out after the last free throw instead of swinging wide in an instant.",
+	},
+	{
 		n: 2565,
 		date: "2027-01-01",
 		text: "The ball in 3D games no longer goes through players nearly as often. Passers see who is in the way and throw around or over them, and a loose or blocked ball comes off a body instead of going through it.",
