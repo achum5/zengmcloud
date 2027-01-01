@@ -234,6 +234,25 @@ type Chance = {
 const over = (v: number, [easy, most]: readonly [number, number]): number =>
 	Math.max(0, v - easy) / (most - easy);
 
+// How high he has to go for a hand on it, so far from over him, as tall as he is; and
+// how high he goes, no higher than `most`, and how long that takes him (ms).
+const needsOf = (ball: Pt3, off: number, tall: number): number =>
+	ball.z - tall + lowerBy(off, tall * ARM_LONG);
+const howFar = (ball: Pt3, off: number, tall: number, most: number): number =>
+	Math.min(most, Math.max(Math.min(0.3, most), needsOf(ball, off, tall)));
+const halfUp = (high: number): number => Math.sqrt((2 * high) / GRAVITY) * 1000;
+const mostOf = (jmp: number): number => UP_MOST[0] + UP_MOST[1] * jmp;
+
+// Still up with something else by then, or at what he does not drop for it.
+const busy = (tr: Track, up: number, down: number): boolean =>
+	tr.acts.some((a) => {
+		if (a.t1 <= up - 120 || a.t0 >= down + 120 || a.flash || a.quiet) {
+			return false;
+		}
+		const air = offAndDown(a);
+		return !DROPS.has(a.anim) || (air !== undefined && air[1] > up - 120);
+	});
+
 // The least it asks of him to have his hand at the ball at t: `sure`, on it,
 // whatever it asks.
 const chanceOf = (
@@ -261,26 +280,17 @@ const chanceOf = (
 		sure ? UNDER : undefined,
 	);
 	const off = len(M.x - ball.x, M.y - ball.y);
-	const reach = tall - lowerBy(off, tall * ARM_LONG);
-	const needs = ball.z - reach;
-	const most = sure ? UP_MOST[0] + UP_MOST[1] * jmp : high;
-	const peak = Math.min(most, Math.max(Math.min(0.3, most), needs));
-	const short = Math.max(0, needs - peak);
+	const most = sure ? mostOf(jmp) : high;
+	const peak = howFar(ball, off, tall, most);
+	const short = Math.max(0, needsOf(ball, off, tall) - peak);
 	if (!sure && short > SHORT_MOST) {
 		return undefined;
 	}
-	const half = Math.sqrt((2 * peak) / GRAVITY) * 1000;
+	const half = halfUp(peak);
 	const up = t - half;
 	const down = t + half;
-	// (Still up with something else, or at what he does not drop for it.)
-	for (const a of tr.acts) {
-		if (a.t1 <= up - 120 || a.t0 >= down + 120 || a.flash || a.quiet) {
-			continue;
-		}
-		const air = offAndDown(a);
-		if (!DROPS.has(a.anim) || (air && air[1] > up - 120)) {
-			return undefined;
-		}
+	if (busy(tr, up, down)) {
+		return undefined;
 	}
 	const going = goingAt(tr, up);
 	const pace = len(going.x, going.y);
@@ -340,6 +350,28 @@ const handsOn = (tr: Track, h: Hand): boolean => {
 	return len(P.x - h.at.x, P.y - h.at.y) < HIS;
 };
 
+// His hand up at it (`sure`, on it), from M, off the floor from `up` till `down`.
+const reaches = (
+	tr: Track,
+	M: Pt,
+	at: Pt3,
+	t: number,
+	up: number,
+	down: number,
+	high: number,
+	sure: boolean,
+	side: Pt,
+) => {
+	// (The hand on the side of him it is on, his face to the rim.)
+	const across = (side.x - M.x) * (at.y - M.y) - (side.y - M.y) * (at.x - M.x);
+	const act = handUp(up, down, high, across < 0, { at, t });
+	if (sure) {
+		act.reach = true;
+		act.tap = handOnto(at, t, act.t0, act.t1);
+	}
+	tr.acts = upAgain(tr.acts, act).sort((a, b) => a.t0 - b.t0);
+};
+
 // Up he goes.
 const goes = (tl: CourtTimeline, c: Chance, sure: boolean, side: Pt) => {
 	const { tr, t, at, high, M, V, U, up, down, run, on } = c;
@@ -359,14 +391,7 @@ const goes = (tl: CourtTimeline, c: Chance, sure: boolean, side: Pt) => {
 		(v) => (v < 6 ? "walk" : "run"),
 		tl.cuts,
 	);
-	// (The hand on the side of him it is on, his face to the rim.)
-	const across = (side.x - M.x) * (at.y - M.y) - (side.y - M.y) * (at.x - M.x);
-	const act = handUp(up, down, high, across < 0, { at, t });
-	if (sure) {
-		act.reach = true;
-		act.tap = handOnto(at, t, act.t0, act.t1);
-	}
-	tr.acts = upAgain(tr.acts, act).sort((a, b) => a.t0 - b.t0);
+	reaches(tr, M, at, t, up, down, high, sure, side);
 };
 
 // (Who went up at which ball, and whether it goes off his hand.)
@@ -394,6 +419,7 @@ export const upAtTheBoard = (
 		}
 		return b;
 	};
+	const tallOf = (pid: number) => standingReach(bodyFor(pid)) - PALM;
 	for (const [k, s] of tl.ball.entries()) {
 		if (!offTheRim(s) || s.t0 < from || tl.ball[k + 1]?.kind !== "fly") {
 			continue;
@@ -451,7 +477,7 @@ export const upAtTheBoard = (
 				t,
 				side,
 				men,
-				standingReach(bodyFor(tr.pid)) - PALM,
+				tallOf(tr.pid),
 				level(tr.pid, ["jmp"]) ?? 0.5,
 				high,
 				Math.max(from, began - (sure ? 500 : READS)),
@@ -488,6 +514,30 @@ export const upAtTheBoard = (
 					c.cost -= was ? 0.4 : 0;
 					if (!best || c.cost < best.cost) {
 						best = c;
+					}
+				}
+			}
+			// (Nobody, in time to go on from it as he does: whoever is right there as
+			// it is, the man who gets it too.)
+			if (!best) {
+				for (const tr of men) {
+					if (up.has(tr.pid) || !handsOn(tr, h)) {
+						continue;
+					}
+					const M = runSpotOf(tr, h.t);
+					const high = howFar(
+						h.at,
+						len(M.x - h.at.x, M.y - h.at.y),
+						tallOf(tr.pid),
+						mostOf(level(tr.pid, ["jmp"]) ?? 0.5),
+					);
+					const half = halfUp(high);
+					if (!busy(tr, h.t - half, h.t + half)) {
+						reaches(tr, M, h.at, h.t, h.t - half, h.t + half, high, true, side);
+						h.seg.by = tr.pid;
+						up.add(tr.pid);
+						out.push({ pid: tr.pid, t: h.t, at: h.at, tips: true, by });
+						break;
 					}
 				}
 			}
