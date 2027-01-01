@@ -349,6 +349,159 @@
 				0.1534, 0.10504, 0.10553, 0.03481, 0.08929, 0.10584, 0.06289, 0.06222,
 				0.02106, 0.15287, 0.11226, 0.04595, 0.04751
 			]
+		},
+		"layup_passed_up": {
+			"n": 31,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Open at the rim and does not shoot",
+			"what": "With the ball within 8 ft of the rim and nobody within 5 ft for .6 s, and no shot in the next second and a half.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.02241, 0.0227, 0.06439, 0.05958, 0.0215, 0.02113, 0.02116, 0.0,
+				0.06574, 0.14706, 0.06332, 0.05222, 0.0, 0.0, 0.0, 0.02074, 0.04212,
+				0.0, 0.02245, 0.02298, 0.0
+			]
+		},
+		"man_left_alone": {
+			"n": 1305,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Man off the ball nobody guards",
+			"what": "In a set a man within 26 ft of the rim with no defender within 13 ft for 2 s or more.",
+			"live_min": 973.8133333333334,
+			"games": [
+				1.94929, 1.04415, 1.37369, 1.01291, 1.26827, 1.92281, 0.74061, 1.10713,
+				1.24913, 0.63025, 1.79407, 1.40996, 1.36166, 1.22777, 1.46751, 1.47247,
+				1.09508, 1.91089, 1.48187, 1.28662, 1.16394
+			]
+		},
+		"runs_in_circles": {
+			"n": 219,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Runs round and ends where he was",
+			"what": "In a set a man runs 30 ft or more in 3.5 s and ends within 5 ft of where he began.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.13443, 0.20429, 0.25757, 0.20854, 0.23646, 0.2113, 0.25392, 0.29245,
+				0.17532, 0.2521, 0.35881, 0.13926, 0.13393, 0.23285, 0.23061, 0.29035,
+				0.16847, 0.2102, 0.26943, 0.20678, 0.26129
+			]
+		},
+		"crowd_round_nobody": {
+			"n": 11,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Three defenders round a man without the ball",
+			"what": "In a set three defenders within 6 ft of a man off the ball 12 ft or more from the rim and from the ball, for 1 s.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.0, 0.0, 0.02146, 0.0, 0.0215, 0.0, 0.04232, 0.06267, 0.0, 0.0, 0.0,
+				0.0, 0.02232, 0.0, 0.0, 0.02074, 0.02106, 0.01911, 0.0, 0.0, 0.0
+			]
+		},
+		"under_own_rim": {
+			"n": 96,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Stands right under the basket",
+			"what": "In a set a man on offense without the ball stands within 3.5 ft of the rim for 1.5 s or more.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.06722, 0.11349, 0.06439, 0.05958, 0.04299, 0.2113, 0.02116, 0.14622,
+				0.1534, 0.04202, 0.16885, 0.10444, 0.11161, 0.06351, 0.14675, 0.12443,
+				0.08424, 0.07644, 0.22453, 0.0, 0.02375
+			]
+		},
+		"sprints_in_a_set": {
+			"n": 50,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Full sprint in a set play",
+			"what": "In a set a man over 18 ft/s for .5 s or more without the ball near him (12 ft).",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.02241, 0.0681, 0.02146, 0.11917, 0.04299, 0.0, 0.06348, 0.08356,
+				0.13149, 0.08403, 0.02111, 0.05222, 0.06697, 0.02117, 0.0, 0.02074,
+				0.02106, 0.07644, 0.04491, 0.06893, 0.07126
+			]
+		},
+		"back_and_forth": {
+			"n": 51,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Two men pass it back and forth",
+			"what": "The same two men pass it to each other three times running, inside 6 s, in a set.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.04481, 0.11349, 0.04293, 0.05958, 0.0215, 0.04226, 0.04232, 0.0,
+				0.06574, 0.08403, 0.02111, 0.03481, 0.04464, 0.12701, 0.06289, 0.0,
+				0.12636, 0.03822, 0.02245, 0.02298, 0.09502
+			]
+		},
+		"far_heave": {
+			"n": 8,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Long heave with time left",
+			"what": "A shot from 31 ft or more in the first 18 s of a possession, over 4 s left in the quarter.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.0, 0.0227, 0.0, 0.02979, 0.0, 0.02113, 0.0, 0.02089, 0.0, 0.0,
+				0.02111, 0.01741, 0.0, 0.02117, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.02375
+			]
+		},
+		"nobody_back": {
+			"n": 102,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Nobody gets back",
+			"what": "The ball over half court with no defender between it and the rim, 2 s or more after it changed hands.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.02241, 0.0681, 0.10732, 0.11917, 0.19347, 0.08452, 0.06348, 0.188,
+				0.04383, 0.18908, 0.16885, 0.17407, 0.17858, 0.06351, 0.06289, 0.10369,
+				0.02106, 0.05733, 0.06736, 0.16083, 0.04751
+			]
+		},
+		"three_on_the_ball": {
+			"n": 2,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Three defenders chase the ball out on the floor",
+			"what": "In a set three or more defenders within 6 ft of the man with the ball 18 ft or more from the rim, for .8 s.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+				0.0, 0.0, 0.02106, 0.01911, 0.0, 0.0, 0.0
+			]
+		},
+		"stands_out_of_it": {
+			"n": 28,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Man on offense stands far out of the play",
+			"what": "In a set a man on offense without the ball 36 ft or more from the rim and under 3 ft/s for 2 s or more.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.02241, 0.0, 0.04293, 0.05958, 0.0, 0.0, 0.0, 0.0, 0.0, 0.04202,
+				0.04221, 0.05222, 0.04464, 0.04234, 0.02096, 0.04148, 0.04212, 0.01911,
+				0.04491, 0.04595, 0.04751
+			]
+		},
+		"holds_it": {
+			"n": 77,
+			"base": 973.8133333333334,
+			"unit": "live10",
+			"title": "Holds the ball and holds it",
+			"what": "In a set a man with the ball off the floor (never under 2 ft) for 4 s or more, over 12 ft from the rim.",
+			"live_min": 973.8133333333334,
+			"games": [
+				0.02241, 0.0227, 0.04293, 0.08937, 0.06449, 0.02113, 0.08464, 0.12534,
+				0.06574, 0.10504, 0.10553, 0.05222, 0.04464, 0.12701, 0.04193, 0.22813,
+				0.12636, 0.05733, 0.04491, 0.13785, 0.04751
+			]
 		}
 	},
 	"flow": {

@@ -22,6 +22,7 @@ from multiprocessing import Pool
 
 import numpy as np
 
+import around  # noqa: F401 (more of detect.BUGS)
 import nba
 from detect import BUGS
 from part import Part

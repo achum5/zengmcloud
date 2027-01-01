@@ -14,15 +14,28 @@ import process from "node:process";
 import { gunzipSync } from "node:zlib";
 import { pickShotSpots, withShotsAt } from "../../src/common/shotSpots.ts";
 import {
+	CAM_HOLD,
+	operate,
+	type Operator,
+	project,
+} from "../../src/ui/views/LiveGame/court3d/camera.ts";
+import {
+	FOLLOW_RATES,
+	SPOT_STANDS,
+	standCamera,
+} from "../../src/ui/views/LiveGame/court3d/cameraView.ts";
+import {
 	buildClocks,
 	gameClockAt,
 	shotClockAt,
 } from "../../src/ui/views/LiveGame/court3d/clock.ts";
 import { compileStaged } from "../../src/ui/views/LiveGame/court3d/director.ts";
 import {
+	arenaShotAt,
 	armsDrawn,
 	bodyPoint,
 	holdOf,
+	lastCut,
 	poseOf,
 	selvesAhead,
 	shownAt,
@@ -44,6 +57,7 @@ import {
 } from "../../src/ui/views/LiveGame/court3d/moves/finish.ts";
 import { setNet } from "../../src/ui/views/LiveGame/court3d/mover/men.ts";
 import { readNet } from "../../src/ui/views/LiveGame/court3d/mover/net.ts";
+import { officialsAt } from "../../src/ui/views/LiveGame/court3d/officials.ts";
 import { partsOf } from "../../src/ui/views/LiveGame/court3d/parts.ts";
 import {
 	fastAt,
@@ -57,6 +71,10 @@ import {
 import { refereed } from "../../src/ui/views/LiveGame/court3d/referee.ts";
 import { momentAt } from "../../src/ui/views/LiveGame/court3d/scene.ts";
 import { withSpots } from "../../src/ui/views/LiveGame/court3d/shotSpots.ts";
+import {
+	tvPlayAt,
+	tvShot,
+} from "../../src/ui/views/LiveGame/court3d/tvCamera.ts";
 
 const HEAD = [
 	"t",
@@ -73,6 +91,18 @@ const HEAD = [
 	"piece",
 	// (The rim team 0 goes at.)
 	"rim0",
+	// (Where the ball is in the picture, the broadcast's camera on a computer's
+	// screen: shares of it, across and down. And how wide that shot is, feet.)
+	"u",
+	"v",
+	"wide",
+	// (The three officials.)
+	"r0x",
+	"r0y",
+	"r1x",
+	"r1y",
+	"r2x",
+	"r2y",
 ] as const;
 const MAN = [
 	"frame",
@@ -87,6 +117,10 @@ const MAN = [
 	"holding",
 	"downR",
 	"downL",
+	// (Where his hips are in the picture, and how much of its height he is.)
+	"u",
+	"v",
+	"tall",
 ] as const;
 const JOINTS = [
 	"pelvis",
@@ -187,6 +221,36 @@ const animNo = (a: string) => {
 	return i;
 };
 
+// The broadcast's own camera, as courtFrames.ts has it at real speed: what it
+// asks for, and its operator's way there. (Not its dodge round the score bug.)
+const ASPECT = 16 / 9;
+const BUG = { x0: 0.27, x1: 0.73, y0: 0.88 };
+const TV = SPOT_STANDS.tv;
+const op = {} as Operator;
+let half: number | undefined;
+const filmed = (m: any, t: number, straight: boolean) => {
+	const aim = tvShot(
+		tvPlayAt(m, tl, undefined),
+		TV,
+		1,
+		1,
+		ASPECT,
+		BUG,
+		straight ? undefined : half,
+	);
+	half = aim.half;
+	operate(
+		op,
+		aim,
+		undefined,
+		FRAME / 1000,
+		straight,
+		straight ? 0 : op.camW * CAM_HOLD,
+		FOLLOW_RATES.tv,
+	);
+	return standCamera(TV, op, 1, ASPECT * 100, 100);
+};
+
 const frames: number[] = [];
 const men: number[] = [];
 const errors: string[] = [];
@@ -199,13 +263,17 @@ let ahead = -1;
 let piece = 0;
 let n = 0;
 for (let t = from; t < end; t += FRAME) {
-	const skipped = tl.skips?.some(([a, b]: number[]) => t >= a! && t < b!);
+	// (A look round the building is a picture of its own.)
+	const look = arenaShotAt(tl, t);
+	const skipped =
+		tl.skips?.some(([a, b]: number[]) => t >= a! && t < b!) ||
+		(look !== undefined && look.kind !== "tip");
 	if (skipped || fastAt(tl, t) > 1.001) {
 		run += cut ? 0 : 1;
 		cut = true;
 		continue;
 	}
-	if (tl.cuts?.some((c: number) => c > t - FRAME && c <= t) && !cut) {
+	if (lastCut(tl, t) > t - FRAME && !cut) {
 		cut = true;
 		run += 1;
 	}
@@ -229,6 +297,11 @@ for (let t = from; t < end; t += FRAME) {
 		}
 		continue;
 	}
+	const cam = filmed(m, t, cut);
+	const on = (p: any) => {
+		const q = project(cam, p);
+		return [q.x / cam.viewW, q.y / cam.viewH] as const;
+	};
 	cut = false;
 	while (piece + 1 < tl.ball.length && tl.ball[piece + 1].t0 <= t) {
 		piece += 1;
@@ -246,6 +319,9 @@ for (let t = from; t < end; t += FRAME) {
 		B.holder ?? -1,
 		piece,
 		withEndsAt(tl, t, () => rimX(0)),
+		...on(B),
+		op.camW,
+		...officialsAt(tl, t).flatMap((p) => [p.x, p.y]),
 	);
 	for (const st of m.players as any[]) {
 		const body = bodyFor(st.pid);
@@ -272,6 +348,8 @@ for (let t = from; t < end; t += FRAME) {
 			st.holding ? 1 : 0,
 			st.feet ? (st.feet[0].down ? 1 : 0) : -1,
 			st.feet ? (st.feet[1].down ? 1 : 0) : -1,
+			...on({ x: st.x, y: st.y, z: 3.2 }),
+			on({ x: st.x, y: st.y, z: 0 })[1] - on({ x: st.x, y: st.y, z: 6.5 })[1],
 		);
 		for (const v of [
 			sk.pelvis,
@@ -378,6 +456,7 @@ writeFileSync(
 		fast: tl.fast,
 		calm: tl.calm,
 		skips: tl.skips,
+		looks: tl.shots,
 		poss: tl.poss,
 		beats: tl.beats.map((b: any) => ({
 			pre: b.preStart,
