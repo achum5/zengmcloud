@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2557,
+		date: "2027-01-01",
+		text: "Players in 3D games who are up against each other now step round each other's legs instead of through them, and players who run past each other leave the room real NBA players do. Battles for position are as close as before.",
+	},
+	{
 		n: 2556,
 		date: "2027-01-01",
 		text: "Players in 3D games now throw bounce passes, hand the ball off, pick up loose balls, fake shots and reach in for a steal in the same flowing movement as everything else they do, where each of those used to switch them to an older, stiffer one for a moment. A shot fake now looks like a real one: the ball goes up at a real player's pace instead of twice as fast.",

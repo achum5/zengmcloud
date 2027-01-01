@@ -169,6 +169,58 @@ describe("bodies are solid", () => {
 		}
 	}, 300_000);
 
+	test("two running by each other leave room, two at a walk stay as near as they are", () => {
+		const { tl } = compile("solid", 40);
+		const nearest = (ms: number, apart: number) => {
+			const [a, b] = [...tl.tracks.values()].filter(
+				(tr) => tr.pid >= 0 && tr.shown[0]?.[1],
+			);
+			// (Nobody else on the floor, and no ball.)
+			tl.tracks = new Map([
+				[a!.pid, a!],
+				[b!.pid, b!],
+			]);
+			tl.ball = [];
+			tl.cuts = [];
+			for (const [tr, way, y] of [
+				[a!, 1, 25],
+				[b!, -1, 25 + apart],
+			] as const) {
+				tr.acts = [];
+				tr.nudges = [];
+				tr.moves = [
+					{
+						t0: 20_000,
+						t1: 20_000 + ms,
+						from: { x: 47 - way * 10, y },
+						to: { x: 47 + way * 10, y },
+						anim: "run",
+					},
+				];
+			}
+			const least = () => {
+				let d = Infinity;
+				for (let t = 20_000; t <= 20_000 + ms; t += 20) {
+					const p = floorSpotOf(a!, t)!;
+					const q = floorSpotOf(b!, t)!;
+					d = Math.min(d, Math.hypot(p.x - q.x, p.y - q.y));
+				}
+				return d;
+			};
+			const was = least();
+			keepBodiesSolid(tl, 15_000);
+			return { was, now: least() };
+		};
+		// (13 ft/s each, and 1 ft/s each.)
+		const near = nearest(1500, 1.2);
+		const further = nearest(1500, 2.2);
+		const walked = nearest(20_000, 1.4);
+		assert.isBelow(near.was, 1.5);
+		assert.isAbove(near.now, 1.8);
+		assert.isAbove(further.now, near.now);
+		assert.approximately(walked.now, walked.was, 0.05);
+	}, 300_000);
+
 	test("done again, nobody is moved", () => {
 		const { tl } = compile("solid", 40);
 		// (It may still say it looked at a man with nowhere to go: by where
