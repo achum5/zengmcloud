@@ -16,6 +16,8 @@ import {
 	besideNoMore,
 	stageFirst,
 	stagingWantsMore,
+	stretchThrough,
+	whenOutOfIt,
 } from "./stageCourt.ts";
 import { sameStaging, stagedFully } from "./follow.ts";
 import { makeStager, makeStagerPool } from "./stager.ts";
@@ -546,8 +548,11 @@ describe("3D: a game staged a period at a time", () => {
 		);
 		assert.isDefined(tl.upTo);
 		let ranOut: readonly boolean[] | undefined;
-		const letGo = besideNoMore((seen) => {
+		let next: number | undefined;
+		const letGo = besideNoMore();
+		const stop = whenOutOfIt(gid, (seen, k) => {
 			ranOut = seen;
+			next = k;
 		});
 		await settle();
 		const asked = askedFor(gid).length;
@@ -561,9 +566,12 @@ describe("3D: a game staged a period at a time", () => {
 			ranOut,
 			parts.map((_, k) => k !== 1),
 		);
-		// (Its picture gone, the rest built.)
+		assert.isAtLeast(next!, 1);
+		// (Its picture gone, the rest built: none of it for nobody meanwhile.)
+		stop();
 		page.abort();
-		letGo();
+		await settle();
+		assert.strictEqual(askedFor(gid).length, asked);
 		const how = await stageFirst(
 			{ ...input, gid },
 			0,
@@ -574,6 +582,7 @@ describe("3D: a game staged a period at a time", () => {
 			ranOut,
 		);
 		assert.strictEqual(how, "staged");
+		letGo();
 		const whole = await stageCourt(
 			{ ...input, gid },
 			{ more: () => {}, wants: () => ({ at: 0, seen: (k) => k !== 1 }) },
@@ -598,16 +607,117 @@ describe("3D: a game staged a period at a time", () => {
 		);
 		assert.isDefined(tl.upTo);
 		let ranOut = false;
-		const letGo = besideNoMore(() => {
+		const letGo = besideNoMore();
+		const stop = whenOutOfIt(gid, () => {
 			ranOut = true;
 		});
 		await new Promise((resolve) => setTimeout(resolve, 1500));
 		assert.isFalse(ranOut);
 		at = 2;
 		await until(() => ranOut);
+		stop();
 		page.abort();
 		letGo();
 		dropStagedCourt(gid);
+	}, 60_000);
+	// A STRETCH AT A TIME: a period built, its picture up with no builder beside
+	// it, and at the end of that the next - the very same game.
+	test("a stretch at a time: each period built with no picture up, nothing beside one, the same game", async () => {
+		const gid = 36;
+		const game = { ...input, gid };
+		const parts = partsOf(events);
+		const endOf = (k: number) => {
+			let to = k;
+			while (parts[to + 1] && !startsPeriod(events, parts[to + 1]!.from)) {
+				to += 1;
+			}
+			return to;
+		};
+		assert.isBelow(endOf(0), parts.length - 1);
+		const letGo = besideNoMore();
+		let at = 0;
+		let stretches = 0;
+		let tl: Staged | undefined;
+		for (;;) {
+			const through = await stretchThrough(game, at);
+			assert.strictEqual(through, endOf(at));
+			stretches += 1;
+			const first = new AbortController();
+			const told: number[] = [];
+			assert.strictEqual(
+				await stageFirst(
+					game,
+					at,
+					(done) => told.push(done),
+					first.signal,
+					() => through,
+					true,
+				),
+				"staged",
+			);
+			assert.strictEqual(told.at(-1), 1);
+			const page = new AbortController();
+			let waits = false;
+			const own = tl;
+			tl = undefined;
+			const now = await stageCourt(game, {
+				more: (more) => {
+					tl = more;
+				},
+				wants: () => ({ at, waits }),
+				signal: page.signal,
+			});
+			tl ??= now;
+			assert.isTrue(!own || own.staging === tl.staging);
+			first.abort();
+			await settle();
+			assert.strictEqual(askedFor(gid).length, through + 1);
+			if (through === parts.length - 1) {
+				page.abort();
+				break;
+			}
+			let next: number | undefined;
+			const stop = whenOutOfIt(gid, (_, k) => {
+				next = k;
+			});
+			await new Promise((resolve) => setTimeout(resolve, 1200));
+			assert.isUndefined(next);
+			waits = true;
+			stagingWantsMore();
+			await until(() => next !== undefined);
+			assert.strictEqual(next, through + 1);
+			assert.strictEqual(askedFor(gid).length, through + 1);
+			stop();
+			page.abort();
+			at = next!;
+		}
+		letGo();
+		assert.isAbove(stretches, 1);
+		assert.isUndefined(tl.upTo);
+		assert.deepEqual(
+			askedFor(gid),
+			parts.map((part) => part.from),
+		);
+		assert.deepEqual(tl.beats, inParts(game).beats);
+		// (All of it there: up at once, to the end of it.)
+		assert.strictEqual(await stretchThrough(game, 0), parts.length - 1);
+		dropStagedCourt(gid);
+	}, 60_000);
+	test("a stretch: as many periods as there is enough of it to watch, and what is left after it", async () => {
+		const game = { ...input, gid: 37 };
+		const parts = partsOf(events);
+		const share = (k: number) => (parts[k]!.to + 1) / events.length;
+		const first = await stretchThrough(game, 0);
+		const two = await stretchThrough(game, 0, share(first) + 0.01);
+		assert.isAbove(two, first);
+		assert.strictEqual(
+			await stretchThrough(game, 0, 1 - share(first) + 0.01),
+			parts.length - 1,
+		);
+		assert.strictEqual(
+			await stretchThrough(game, first + 1),
+			await stretchThrough(game, first + 1, 0.001),
+		);
 	}, 60_000);
 	test("built first, let go of part way: no answer, nothing more staged for it", async () => {
 		const gid = 32;
