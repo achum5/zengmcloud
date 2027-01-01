@@ -1,3 +1,4 @@
+import { openRowFirst, sumOfPacked } from "../../common/packedRow/packRow.ts";
 import {
 	LIKE_BYTES,
 	likeOf,
@@ -19,11 +20,18 @@ import {
 
 type Folded = { packed: Uint8Array; like: Uint8Array };
 
+// A row that is packed in the database (packedStores.ts) comes from it folded
+// too: all of its long lists, wherever they go in it, are opened at once.
+type Together = {
+	parts: { parent: any; key: string }[];
+	open: () => unknown[];
+};
+
 // Rows of one kind have the same parts, and pack well after one another.
 export type Kind = { readonly parts: readonly string[]; like?: Like };
 export const kindOf = (parts: readonly string[]): Kind => ({ parts });
 
-const folded = new WeakMap<object, Folded>();
+const folded = new WeakMap<object, Folded | Together>();
 // When a row was last opened, or handed to somebody who may be working on it.
 const usedAt = new WeakMap<object, number>();
 
@@ -42,8 +50,27 @@ const setPlain = (row: object, part: string, value: unknown) => {
 	});
 };
 
-const valuesOf = ({ packed, like }: Folded) =>
-	JSON.parse(openText(packed, like));
+// (What was looked at last: a game's one team is looked at after the other.)
+let looked: { at: Together; values: unknown[] } | undefined;
+
+const valuesOf = (
+	row: object,
+	held: Folded | Together,
+): Record<string, unknown> => {
+	if ("packed" in held) {
+		return JSON.parse(openText(held.packed, held.like));
+	}
+	if (looked?.at !== held) {
+		looked = { at: held, values: held.open() };
+	}
+	const values: Record<string, unknown> = {};
+	for (const [i, { parent, key }] of held.parts.entries()) {
+		if (parent === row) {
+			values[key] = looked.values[i];
+		}
+	}
+	return values;
+};
 
 // A part to look at and let go of, with the row left folded: for a walk over
 // a whole season's rows. It may be a copy, so nothing is to be written to it.
@@ -53,9 +80,9 @@ export const glimpse = <T extends object, P extends keyof T & string>(
 ): T[P] => {
 	const held = folded.get(row);
 	if (held) {
-		const values = valuesOf(held);
+		const values = valuesOf(row, held);
 		if (Object.hasOwn(values, part)) {
-			return values[part];
+			return values[part] as T[P];
 		}
 	}
 	return row[part];
@@ -66,12 +93,24 @@ const open = (row: object) => {
 	if (!held) {
 		return;
 	}
-	const values = valuesOf(held);
-	folded.delete(row);
-	for (const part of Object.keys(values)) {
-		setPlain(row, part, values[part]);
+	if ("packed" in held) {
+		const values = valuesOf(row, held);
+		folded.delete(row);
+		for (const part of Object.keys(values)) {
+			setPlain(row, part, values[part]);
+		}
+		noteUsed(row);
+		return;
 	}
-	noteUsed(row);
+	const values = held.open();
+	if (looked?.at === held) {
+		looked = undefined;
+	}
+	for (const [i, { parent, key }] of held.parts.entries()) {
+		folded.delete(parent);
+		setPlain(parent, key, values[i]);
+		noteUsed(parent);
+	}
 };
 
 // One pair for each name, whichever the row.
@@ -94,6 +133,75 @@ const askedFor = (part: string) => {
 		asked.set(part, descriptor);
 	}
 	return descriptor;
+};
+
+// THE BOX SCORES OPENED LAST, as text a hundred times quicker to read than
+// their packed rows (a season's: some 8 MB). A page about a season over goes
+// through all of its games, and so does the next one. They are found by the
+// packed rows themselves, so that one that was changed is never taken for what
+// it was.
+const MOST_LATELY_BYTES = 10_000_000;
+const lately = new Map<number, { packed: Uint8Array; text: Uint8Array }>();
+let latelyBytes = 0;
+let latelyLike: Like | undefined;
+// (A replay is watched by itself.)
+const LARGEST_BOX_SCORE = 5000;
+
+const sameBytes = (a: Uint8Array, b: Uint8Array) =>
+	a.length === b.length && a.every((byte, i) => byte === b[i]);
+
+const forgetLately = (key: number) => {
+	const had = lately.get(key);
+	if (had) {
+		latelyBytes -= had.packed.length + had.text.length;
+		lately.delete(key);
+	}
+};
+
+const openedLately = (packed: Uint8Array, open: () => unknown[]) => {
+	if (packed.length > LARGEST_BOX_SCORE) {
+		return open();
+	}
+	const key = sumOfPacked(packed);
+	let had = lately.get(key);
+	if (had && sameBytes(had.packed, packed)) {
+		// (Now the last one again.)
+		lately.delete(key);
+		lately.set(key, had);
+		return JSON.parse(openText(had.text, latelyLike!.bytes)) as unknown[];
+	}
+	const values = open();
+	if (saidByJson(values)) {
+		const text = JSON.stringify(values);
+		latelyLike ??= likeOf(text);
+		forgetLately(key);
+		had = { packed, text: packText(text, latelyLike) };
+		lately.set(key, had);
+		latelyBytes += packed.length + had.text.length;
+		for (const first of lately.keys()) {
+			if (latelyBytes <= MOST_LATELY_BYTES) {
+				break;
+			}
+			forgetLately(first);
+		}
+	}
+	return values;
+};
+
+// A row as it is packed in the database, its long lists folded.
+export const openFolded = (packed: Uint8Array): any => {
+	const { row, missing, open } = openRowFirst(packed);
+	if (missing.length > 0) {
+		const together: Together = {
+			parts: missing,
+			open: () => openedLately(packed, open),
+		};
+		for (const { parent, key } of missing) {
+			Object.defineProperty(parent, key, askedFor(key));
+			folded.set(parent, together);
+		}
+	}
+	return row;
 };
 
 // Whether JSON gives back exactly this: not for undefined, NaN, Infinity, -0,

@@ -1597,7 +1597,21 @@ class Cache {
 	}
 
 	// The save under way, if there is one.
-	private _flushing: Promise<boolean> | undefined;
+	private _flushing: Promise<unknown> | undefined;
+
+	// Runs this with nothing being saved, or saved till it's done.
+	async whileNotSaving<T>(run: () => Promise<T>): Promise<T> {
+		while (this._flushing) {
+			await this._flushing.catch(() => {});
+		}
+		const running = run();
+		this._flushing = running;
+		try {
+			return await running;
+		} finally {
+			this._flushing = undefined;
+		}
+	}
 
 	// Says whether all there was to save when it was called is saved.
 	//

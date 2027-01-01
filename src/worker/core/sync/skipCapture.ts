@@ -308,6 +308,10 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// changes nor be refused mid-catch-up (which would silently export stale
 	// data).
 	"idbCacheFlush",
+	// What the league's database on this device is called, for the export.
+	"getLeagueDatabaseName",
+	// A 3D picture is up on this device.
+	"noteCourtUp",
 ]);
 
 export const isChangesetSuppressedCall = (

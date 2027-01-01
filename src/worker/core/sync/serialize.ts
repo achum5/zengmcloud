@@ -1,3 +1,5 @@
+import { base64ToBytes, bytesToBase64 } from "../../../common/base64.ts";
+
 // JSON serialization that preserves Infinity / -Infinity / NaN. These appear in
 // real game records (e.g. an active player's `retiredYear` is Infinity), and a
 // plain JSON.stringify would turn them into null and corrupt the data on the
@@ -179,32 +181,6 @@ export class NewerAppNeededError extends Error {
 const compressionSupported = () =>
 	typeof CompressionStream !== "undefined" &&
 	typeof DecompressionStream !== "undefined";
-
-// Chunked so a multi-MB payload can't blow the argument limit on spread.
-const bytesToBase64 = (bytes: Uint8Array): string => {
-	let binary = "";
-	const CHUNK = 0x8000;
-	for (let i = 0; i < bytes.length; i += CHUNK) {
-		binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-	}
-	return btoa(binary);
-};
-
-const base64ToBytes = (base64: string): Uint8Array => {
-	// Built in where the browser has it (several times faster).
-	const native = Uint8Array as unknown as {
-		fromBase64?: (text: string) => Uint8Array;
-	};
-	if (typeof native.fromBase64 === "function") {
-		return native.fromBase64(base64);
-	}
-	const binary = atob(base64);
-	const bytes = new Uint8Array(binary.length);
-	for (let i = 0; i < binary.length; i += 1) {
-		bytes[i] = binary.charCodeAt(i);
-	}
-	return bytes;
-};
 
 // Compress an already-serialized changeset for shipping as bulk chunks. Returns
 // the input unchanged when compression is unavailable or fails, so a publish can

@@ -29,9 +29,10 @@ import { twoGames } from "./severalGames.ts";
 // before its picture came up (2026-12-22, the phone's memory check on
 // GitHub's machine: see tools/court3d-memory/budget.ts PLAIN_LINES) - and
 // held on Alex's iPhone and on Ben's iPhone 15 before every phone had it. One
-// whose page went with both up all the same (see THE PAGE GONE, below) builds
-// each game whole first, from its very next game on, for a day. (Only the
-// wait is different: nothing it draws is - Alex, 2026-12-20.)
+// whose page went with both up all the same (see THE PAGE GONE, below) never has
+// both, from its very next game on, for a day: the two take turns (see NO ROOM
+// FOR THE TWO). (Only the waits are different: nothing it draws is - Alex,
+// 2026-12-20.)
 //
 // A computer plays at once, as ever.
 
@@ -122,7 +123,7 @@ const lookForGone = () => {
 				detailBare(true);
 			}
 			logLine(
-				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built whole first for a day" : `${note.bare ? ", as bare as it gets" : ""}${note.ahead ? ", its frames worked out ahead" : ""}: ${note.bare ? "still so" : "as bare as it gets"}`})`,
+				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built a stretch at a time for a day" : `${note.bare ? ", as bare as it gets" : ""}${note.ahead ? ", its frames worked out ahead" : ""}: ${note.bare ? "still so" : "as bare as it gets"}`})`,
 			);
 		}
 	} catch {
@@ -154,10 +155,18 @@ export const buildsBesideHere = (): boolean => {
 // going to ease while there is one: in the logs sent in 12-24 to 12-28, two
 // games of some fifty were short for over half a minute so (65 s and 73 s), and
 // both pages went. So it is taken for one whose page did: no builder beside a
-// picture for a day - and, right now, none beside this one. Its game is played
-// on as far as it is built, and then its picture let go of, the rest built
-// with nothing of the 3D on the page, and the picture back up where it was
-// (see stageCourt.ts besideNoMore, Court3D's useBuiltFirst).
+// picture for a day - and, right now, none beside this one.
+//
+// THE TWO TAKE TURNS THEN. A stretch of the game built, to the end of a period;
+// the builder put down, and the picture up on it; and at the end of that, in the
+// break, the picture let go of, its doors shut across it, the next stretch built
+// with nothing of the 3D on the page, and the picture back up where it was (see
+// stageCourt.ts A STRETCH AT A TIME and besideNoMore, Court3D's useBuiltFirst).
+// So nothing the page holds at once is any more than it was with all of the game
+// built before there was a picture at all, as it was till 2027-01-01 - 25 to 49 s
+// of an iPhone's with nothing to see - and the first of it is up in the time a
+// quarter takes. What the picture held is had back within two seconds of it let
+// go of (WebKit's own memory 1200 MB, 790 with the builder begun).
 const TIGHT_MS = 10_000;
 const TIGHT_LOOK_MS = 1000;
 let tightFor = 0;
@@ -256,7 +265,7 @@ const lookTight = () => {
 		tightSaid = true;
 		besideRoom.none();
 		logLine(
-			`short of memory for ${(tightFor / 1000).toFixed(0)} s with a builder beside the picture: no room for both on this phone, games built whole first for a day`,
+			`short of memory for ${(tightFor / 1000).toFixed(0)} s with a builder beside the picture: no room for both on this phone, games built a stretch at a time for a day`,
 		);
 		for (const fn of onNoRoom) {
 			fn();

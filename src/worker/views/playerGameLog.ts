@@ -91,8 +91,17 @@ export default defineView({
 				season === g.get("season") ? (await getLiveGate()).hidden : undefined;
 
 			// Only keep games this player played in, rather than every game this season
+			// (Whose game it was is asked first: a past season's box scores are
+			// packed, and only his own teams' need opening.)
+			const tids = new Set(
+				topStuff.player.stats
+					.filter((row) => row.season === season)
+					.map((row) => row.tid),
+			);
 			const playedIn = (game: Game) =>
 				!hidden?.has(game.gid) &&
+				(tids.size === 0 ||
+					game.teams.some((t) => tids.has(t.tid) || isAllStarTid(t.tid))) &&
 				game.teams.some((t) => t.players.some((p) => p.pid === pid));
 			// (College games are read a school at a time: his schools that
 			// season, from his college lines.)

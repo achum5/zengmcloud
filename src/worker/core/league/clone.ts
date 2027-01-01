@@ -1,6 +1,8 @@
 import type { IDBPDatabase } from "@dumbmatter/idb";
 import { connectLeague, idb } from "../../db/index.ts";
 import type { LeagueDBStoreNames } from "../../db/connectLeague.ts";
+import { aboutDatabase, noteDatabase } from "../../db/leagueDatabase.ts";
+import { rowsAsKept } from "../../db/packedStores.ts";
 import { importRowWeight } from "./importBuffer.ts";
 import { makeLeague } from "./unfinishedLeagues.ts";
 
@@ -101,10 +103,11 @@ const clone = async (lidOld: number, { boxScores = true } = {}) => {
 	const name = getCloneName(leagueOld.name, namesOld);
 
 	await makeLeague(async (lid) => {
-		const dbOld = await connectLeague(lidOld);
+		// (Rows as they are kept: what's packed stays packed.)
+		const dbOld = rowsAsKept(await connectLeague(lidOld));
 		let dbNew;
 		try {
-			dbNew = await connectLeague(lid);
+			dbNew = rowsAsKept(await connectLeague(lid));
 
 			for (const store of storesToClone(dbOld.objectStoreNames, boxScores)) {
 				const dbStream = makeDBStream(dbOld, store);
@@ -128,6 +131,9 @@ const clone = async (lidOld: number, { boxScores = true } = {}) => {
 			dbOld.close();
 			dbNew?.close();
 		}
+		const { replaysThrough, replaysBefore, gamesThrough } =
+			await aboutDatabase(lidOld);
+		await noteDatabase(lid, { replaysThrough, replaysBefore, gamesThrough });
 
 		await idb.meta.add("leagues", {
 			lid,

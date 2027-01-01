@@ -4269,6 +4269,9 @@ export type Local = {
 	})[];
 	goldUntil: number;
 	leagueLoaded: boolean;
+	// Till when a page can be taken to have a 3D picture up (it says so over and
+	// over).
+	courtUpUntil: number;
 	liveSimRatingsStatsPopoverPlayers: Record<number, Player> | undefined;
 	// The gid of the live sim whose playback is currently in progress, if any.
 	// Lets onLiveSimOver ignore "the game is over" reports from OTHER live game

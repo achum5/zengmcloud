@@ -2,22 +2,12 @@ import { afterAll, assert, beforeAll, test } from "vitest";
 import { compileCourt } from "./director.ts";
 import { floorSpotOf } from "./evaluate.ts";
 import { setNets } from "./learned/load.ts";
-import { parseNets } from "./learned/nets.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { movesOf } from "./runs.ts";
 import { fakeGame, gidOf, inParts } from "./testGame.ts";
 
-const importNode = (name: string) => import(/* @vite-ignore */ name);
 beforeAll(async () => {
-	const fs = await importNode("node:fs");
-	const buf: Uint8Array = fs.readFileSync("public/img/possessions/engine.bin");
-	setNets(
-		parseNets(
-			buf.buffer.slice(
-				buf.byteOffset,
-				buf.byteOffset + buf.byteLength,
-			) as ArrayBuffer,
-		),
-	);
+	setNets(await netsForTests());
 });
 afterAll(() => {
 	setNets(undefined);

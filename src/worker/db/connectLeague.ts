@@ -14,6 +14,8 @@ import { player, season } from "../core/index.ts";
 import { idb } from "./index.ts";
 import { helpers, logEvent } from "../util/index.ts";
 import connectIndexedDB from "./connectIndexedDB.ts";
+import { databaseName } from "./leagueDatabase.ts";
+import { openConnection, openTransaction } from "./packedStores.ts";
 import type {
 	DBSchema,
 	IDBPDatabase,
@@ -2621,17 +2623,28 @@ const migrate = async ({
 		createGameStories(db);
 	}
 
+	// (Version 112: saved replays and past seasons' box scores can be packed in
+	// their stores, packedStores.ts. They are, a few at a time, once the league
+	// is open: packAway.ts.)
+
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes
 	// Also draftLotteryResult.draftType should be nba1994 if undefined, see views/draftLottery.ts, maybe add comment about hardcoded 14 there if that is also a similar issue
 };
 
-const openLeague = (lid: number, quiet: boolean) =>
+// By name: the one it is kept in, but for whoever moves it to another.
+export const openLeague = async (lid: number, quiet: boolean, name?: string) =>
 	connectIndexedDB<LeagueDB>({
-		name: `league${lid}`,
+		name: name ?? (await databaseName(lid)),
 		version: LEAGUE_DATABASE_VERSION,
 		lid,
 		create,
-		migrate,
+		migrate: (a) =>
+			migrate(
+				// (No row was packed before version 112.)
+				a.oldVersion < 112
+					? a
+					: { ...a, transaction: openTransaction(lid, a.transaction) },
+			),
 		quiet,
 	});
 
@@ -2639,12 +2652,23 @@ const openLeague = (lid: number, quiet: boolean) =>
 // reason (its storage process restarting, memory pressure: "Failed to store
 // new database version in database", a league mate's phone 12-05), so one
 // more try after a moment before calling the league broken.
+//
+// season: the league's, for one that doesn't have it in its database yet.
 const connectLeague = async (
 	lid: number,
-	{ quiet = false }: { quiet?: boolean } = {},
+	{ quiet = false, season }: { quiet?: boolean; season?: number } = {},
 ) => {
+	const connect = async () => {
+		const db = await openLeague(lid, quiet);
+		const packBefore =
+			season ??
+			(db.objectStoreNames.contains("gameAttributes")
+				? (await db.get("gameAttributes", "season"))?.value
+				: undefined);
+		return openConnection(lid, db, packBefore);
+	};
 	try {
-		return await openLeague(lid, quiet);
+		return await connect();
 	} catch (error) {
 		if ((error as Error | undefined)?.name !== "UnknownError") {
 			throw error;
@@ -2655,7 +2679,7 @@ const connectLeague = async (
 		await new Promise((resolve) => {
 			setTimeout(resolve, 1000);
 		});
-		return await openLeague(lid, quiet);
+		return await connect();
 	}
 };
 

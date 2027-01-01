@@ -21,6 +21,9 @@ import { partsOf, stagedSpan, type Staged } from "./parts.ts";
 // it, on Alex's iPhone.)
 const PART_MS = 15_000;
 
+// (The horn, and what is seen of the players after it.)
+const HORN_MS = 4000;
+
 // How much of a game is staged: from the part with this line, through all
 // before that one.
 export type Have = { line: number; upTo: number };
@@ -47,6 +50,9 @@ export type ClockJoin = {
 	// one is over in a few seconds: a turn laid out for two of those would be
 	// for a minute of the picture, and the picture out of game long before.
 	hand: (k: number, now: number) => number;
+	// Whether the clock is past the last of a period, the next one's first line
+	// (`upTo`) still to come: in the break, nothing of the game on.
+	over: (upTo: number | undefined, now: number) => boolean;
 	// How much of it is still to be built, 1 to 0: that much of the time it
 	// takes. (Built before its page came up, or before its picture does - see
 	// ahead.ts, buildFirst.ts: in on it where the clock is.)
@@ -113,6 +119,15 @@ export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 			return line
 				? Math.max(0, clockGameWhen(game, line) - now) / PART_MS
 				: Math.max(0, game.endsAt - now) / PART_MS;
+		},
+		over: (upTo: number | undefined, now: number) => {
+			const n = lines.findIndex((x) => x.cursor >= (upTo ?? Infinity));
+			const was = lines[n - 1]?.period;
+			return (
+				was !== undefined &&
+				lines[n]!.period > was &&
+				now >= game.periods[was]!.endsAt + HORN_MS
+			);
 		},
 		left: 1,
 		found: (left: number, all = left) => {

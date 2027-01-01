@@ -102,10 +102,11 @@ export class SafeIdb<T extends DBSchema | unknown> {
 	async transaction(
 		storeNames: StoreNames<T> | ArrayLike<StoreNames<T>>,
 		mode?: "readwrite",
+		options?: IDBTransactionOptions,
 	) {
 		const db = await this.getDb();
 
 		// @ts-expect-error
-		return db.transaction(storeNames, mode);
+		return db.transaction(storeNames, mode, options);
 	}
 }

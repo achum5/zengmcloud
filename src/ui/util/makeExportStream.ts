@@ -8,6 +8,11 @@ import {
 import { local } from "./local.ts";
 import { toWorker } from "./toWorker.ts";
 import { pushSyncDebugEntry } from "./syncDebugStore.ts";
+import { openRow } from "../../common/packedRow/packRow.ts";
+import {
+	isStoredPacked,
+	storedToText,
+} from "../../common/packedRow/storedRow.ts";
 import type {
 	LeagueDB,
 	LeagueDBStoreNames,
@@ -35,6 +40,9 @@ export const nextBatchRows = (rows: number, length: number) =>
 // A read cut off (an iPhone put away for a moment aborts it, and can drop the
 // connection to the database altogether) is made again.
 const RETRY_DELAYS = [50, 250, 1000, 3000, 8000];
+
+// Packed rows are opened for this long before the page gets a turn.
+const MOST_BUSY_MS = 30;
 
 const NUM_SPACES_IN_TAB = 2;
 
@@ -73,7 +81,9 @@ const makeExportStream = async (
 
 	// Don't worry about upgrades or anything, because this function will only be called if the league database already exists
 	const connect = async () => {
-		const db = await openDB<LeagueDB>(`league${lid}`, LEAGUE_DATABASE_VERSION, {
+		// (Asked for each time: it can have moved.)
+		const name = await toWorker("main", "getLeagueDatabaseName", lid);
+		const db = await openDB<LeagueDB>(name, LEAGUE_DATABASE_VERSION, {
 			upgrade(db, oldVersion, newVersion, transaction) {
 				// It doesn't exist anymore, so don't make it
 				transaction.abort();
@@ -241,6 +251,14 @@ const makeExportStream = async (
 	const storeText = async function* (store: LeagueDBStoreNames) {
 		let first = true;
 		let text = "";
+		// A compressed file has the replays as they are kept: they aren't for
+		// reading, and take a third of what they would zipped.
+		const keepPacked =
+			compressed &&
+			store === "liveGamePlayByPlay" &&
+			!filter[store] &&
+			!forEach[store] &&
+			!map[store];
 		let range: IDBKeyRange | undefined;
 		let numRows = FIRST_BATCH_ROWS;
 
@@ -260,10 +278,24 @@ const makeExportStream = async (
 
 			// (Rows left out are as big as the ones written, as far as reading them
 			// goes.)
+			const lastRow = rows.at(-1);
 			let length = filter[store]
-				? JSON.stringify(rows.at(-1)).length * rows.length
+				? (isStoredPacked(lastRow)
+						? lastRow.packedRow.length
+						: JSON.stringify(lastRow).length) * rows.length
 				: 0;
-			for (let value of rows) {
+			let busySince = performance.now();
+			for (const row of rows) {
+				let value = row;
+				if (isStoredPacked(row)) {
+					value = keepPacked ? storedToText(row) : openRow(row.packedRow);
+					if (performance.now() - busySince > MOST_BUSY_MS) {
+						await new Promise((resolve) => {
+							setTimeout(resolve);
+						});
+						busySince = performance.now();
+					}
+				}
 				if (!filter[store] || filter[store](value)) {
 					forEach[store]?.(value);
 

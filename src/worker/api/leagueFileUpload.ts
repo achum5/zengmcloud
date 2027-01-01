@@ -6,7 +6,13 @@ import type { Conditions } from "../../common/types.ts";
 import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
 import { LEAGUE_DATABASE_VERSION, PLAYER } from "../../common/constants.ts";
 import { type PlayerList, PlayerListBuilder } from "../../common/playerList.ts";
+import { packRow } from "../../common/packedRow/packRow.ts";
+import {
+	isStoredPacked,
+	storedFromText,
+} from "../../common/packedRow/storedRow.ts";
 import type { LeagueDBStoreNames } from "../db/connectLeague.ts";
+import { isPackedStore } from "../db/packedStores.ts";
 import {
 	CUMULATIVE_OBJECTS,
 	type CumulativeObjects,
@@ -155,7 +161,8 @@ export type BasicInfo = {
 	hasRookieContracts: boolean;
 	name?: string;
 	// How much of the (unzipped) file each part takes up, in bytes, white space
-	// left out.
+	// left out; and of the stores whose rows are kept packed, how much it will
+	// take up packed.
 	keyBytes: Record<string, number>;
 	// Every team season and team stats row in the file has a rid of its own
 	// (false: not looked at, the file isn't a synced league's).
@@ -170,6 +177,12 @@ export const RECENT_TEAM_SEASONS = 3;
 
 // How many rows of each part are measured for how much of it is white space.
 const NUM_ROWS_MEASURED = 20;
+
+// ...and of those kept packed, which takes a moment for each.
+const NUM_PACKED_ROWS_MEASURED = 3;
+
+const packedLength = (row: any) =>
+	(isStoredPacked(row) ? row.packedRow : packRow(row))?.length;
 
 // Every error of a file with something wrong in each row is as big as the
 // file: the first ones are kept, the others counted.
@@ -244,15 +257,21 @@ const getBasicInfo = async ({
 	const measureRow = ({ key, value, bytes }: LeagueFileRow) => {
 		measured[key] ??= { rows: 0, bytes: 0, compact: 0 };
 		const m = measured[key];
-		if (m.rows < NUM_ROWS_MEASURED) {
+		const packed = isPackedStore(key);
+		if (m.rows < (packed ? NUM_PACKED_ROWS_MEASURED : NUM_ROWS_MEASURED)) {
 			m.rows += 1;
 			m.bytes += bytes;
-			m.compact += JSON.stringify(value).length;
+			m.compact +=
+				(packed ? packedLength(storedFromText(value)) : undefined) ??
+				JSON.stringify(value).length;
 		}
 	};
-	const leaveOutWhiteSpace = () => {
+	const asItWillBeKept = () => {
 		const all = { bytes: 1, compact: 1 };
-		for (const { bytes, compact } of Object.values(measured)) {
+		for (const [key, { bytes, compact }] of Object.entries(measured)) {
+			if (isPackedStore(key)) {
+				continue;
+			}
 			all.bytes += bytes;
 			all.compact += compact;
 		}
@@ -340,9 +359,10 @@ const getBasicInfo = async ({
 	};
 
 	for await (const rows of leagueFileRows(stream, {
-		// What's wanted of the others is only that they are there
+		// What's wanted of the others is only that they are there (and how big)
 		keysToRead: (key) =>
-			isLeagueFileKey(key) && (key === "teams" || !!validators![key]),
+			isLeagueFileKey(key) &&
+			(key === "teams" || !!validators![key] || (isPackedStore(key) && "few")),
 		keyBytes: basicInfo.keyBytes,
 		onKey: (key) => {
 			if (!isLeagueFileKey(key)) {
@@ -370,7 +390,7 @@ const getBasicInfo = async ({
 			checkRow(row.key, row.value);
 		}
 	}
-	leaveOutWhiteSpace();
+	asItWillBeKept();
 	basicInfo.playerList = playerList?.done();
 
 	for (const key of requiredPartsNotYetSeen) {

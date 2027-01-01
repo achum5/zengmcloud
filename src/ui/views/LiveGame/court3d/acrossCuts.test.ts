@@ -5,7 +5,7 @@ import { compileStaged, type CourtTimeline } from "./director.ts";
 import { armsDrawn, bodyPoint, poseOf, shownAt, whereIs } from "./evaluate.ts";
 import { withEndsAt } from "./geometry.ts";
 import { setNets } from "./learned/load.ts";
-import { parseNets } from "./learned/nets.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { bodyOf, MESH_BUILD } from "./poses.ts";
 import { momentAt } from "./scene.ts";
 import { withSpots } from "./shotSpots.ts";
@@ -19,15 +19,8 @@ const NOBODY = 32;
 const LEGS = 1.7;
 const DOWN = /fall|floor|sit|dive|flop|getup|sprawl|offfeet|pickup/i;
 
-const importNode = (name: string) => import(/* @vite-ignore */ name);
 beforeAll(async () => {
-	const { readFileSync } = await importNode("node:fs");
-	const b: Uint8Array = readFileSync("public/img/possessions/engine.bin");
-	setNets(
-		parseNets(
-			b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer,
-		),
-	);
+	setNets(await netsForTests());
 });
 
 // A few baskets of a game, one clip after another.

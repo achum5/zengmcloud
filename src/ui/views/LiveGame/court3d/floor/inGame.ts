@@ -1462,7 +1462,7 @@ const LINE_IN = 0.5;
 // at the least, pushed to it so hard.)
 const BACK_IN = 8;
 const BACK_IN_KV = 5;
-const OUT_BEFORE = 6;
+const OUT_BEFORE = 14;
 // (Not out there by when he was to throw it in - his hips this far over the
 // line, ft - he goes on out: the rest of his way as much later, this many steps
 // at the most, and made up a step in so many once he has.)
@@ -2921,6 +2921,49 @@ const intoSpotFor = (gap: number, pace: number): number =>
 		INTO_SPOT,
 		(1500 * gap) / Math.max(INTO_LEAST, Math.min(INTO_PACE, INTO_MOST - pace)),
 	);
+// (And his pace is not one pace: going his fastest just as most of it is added
+// - a sprint down the floor, slowing for the rim - he was at 32 ft/s all the
+// same. So for as much longer, INTO_STEP at a time, as it takes till what comes
+// of it, `moved`, goes no faster than INTO_MOST anywhere, or than he did.)
+const INTO_STEP = 150;
+const intoLasts = (
+	inWin: readonly TapeFrame[],
+	k: number,
+	at: (f: TapeFrame) => number,
+	till: number,
+	lasts: number,
+	moved: (q: Pt, t: number, lasts: number) => Pt,
+): number => {
+	const first = at(inWin[0]!);
+	const ts = inWin.map(at);
+	const was = inWin.map((f): Pt => ({ x: f.p[k]![1], y: f.p[k]![2] }));
+	const top = (way: readonly Pt[], from: number): number => {
+		let most = 0;
+		for (let j = 1; j < way.length && ts[j]! <= till; j++) {
+			if (ts[j]! > from && ts[j]! > ts[j - 1]!) {
+				const a = way[j - 1]!;
+				const b = way[j]!;
+				most = Math.max(
+					most,
+					(1000 * Math.hypot(b.x - a.x, b.y - a.y)) / (ts[j]! - ts[j - 1]!),
+				);
+			}
+		}
+		return most;
+	};
+	let W = lasts;
+	while (till - W > first) {
+		const from = till - W;
+		const way = was.map((q, j) =>
+			ts[j]! > from && ts[j]! <= till ? moved(q, ts[j]!, W) : q,
+		);
+		if (top(way, from) <= Math.max(INTO_MOST, top(was, from))) {
+			break;
+		}
+		W += INTO_STEP;
+	}
+	return Math.min(W, till - first);
+};
 const intoHisSpot = (
 	win: ShotWindow,
 	inWin: TapeFrame[],
@@ -2949,16 +2992,22 @@ const intoHisSpot = (
 	}
 	const was = floorAt(inWin, k, at, R - INTO_SPOT);
 	const pace = Math.hypot(a[1] - was.x, a[2] - was.y) / (INTO_SPOT / 1000);
-	const from = Math.max(
-		at(inWin[0]!),
-		R - intoSpotFor(Math.hypot(gx, gy), pace),
+	const on = (t: number, lasts: number): number =>
+		t >= R ? 1 : ease((t - (R - lasts)) / Math.max(1, lasts));
+	const lasts = intoLasts(
+		inWin,
+		k,
+		at,
+		R,
+		intoSpotFor(Math.hypot(gx, gy), pace),
+		(q, t, W) => ({ x: q.x + gx * on(t, W), y: q.y + gy * on(t, W) }),
 	);
 	for (const f of inWin) {
 		const t = at(f);
-		if (t <= from) {
+		if (t <= R - lasts) {
 			continue;
 		}
-		const w = t >= R ? 1 : ease((t - from) / Math.max(1, R - from));
+		const w = on(t, lasts);
 		f.p = f.p.map((q, j) =>
 			j === k ? [q[0], q[1] + gx * w, q[2] + gy * w, q[3], q[4], q[5]] : q,
 		);
@@ -3323,27 +3372,38 @@ const intoHisFlight = (
 		x: fly.v.x - (F.x - F0.x) / (STEP / 1000),
 		y: fly.v.y - (F.y - F0.y) / (STEP / 1000),
 	};
-	const from = Math.max(first, up - intoSpotFor(Math.hypot(dp.x, dp.y), pace));
-	const W = up - from;
+	// (Eased on: his spot and his pace there by the take-off.)
+	const onto = (q: Pt, t: number, W: number): Pt => {
+		const s = (t - (up - W)) / W;
+		const h01 = s * s * (3 - 2 * s);
+		const h11 = s * s * (s - 1) * (W / 1000);
+		return {
+			x: q.x + dp.x * h01 + dv.x * h11,
+			y: q.y + dp.y * h01 + dv.y * h11,
+		};
+	};
+	const W = intoLasts(
+		inWin,
+		k,
+		at,
+		up,
+		intoSpotFor(Math.hypot(dp.x, dp.y), pace),
+		onto,
+	);
+	const from = up - W;
 	for (const f of inWin) {
 		const t = at(f);
 		if (t <= from) {
 			continue;
 		}
 		const q = f.p[k]!;
-		let x: number;
-		let y: number;
-		if (t >= up) {
-			x = S.x + (fly.v.x * (t - R)) / 1000;
-			y = S.y + (fly.v.y * (t - R)) / 1000;
-		} else {
-			// (Eased on: his spot and his pace there by the take-off.)
-			const s = (t - from) / W;
-			const h01 = s * s * (3 - 2 * s);
-			const h11 = s * s * (s - 1) * (W / 1000);
-			x = q[1] + dp.x * h01 + dv.x * h11;
-			y = q[2] + dp.y * h01 + dv.y * h11;
-		}
+		const { x, y } =
+			t >= up
+				? {
+						x: S.x + (fly.v.x * (t - R)) / 1000,
+						y: S.y + (fly.v.y * (t - R)) / 1000,
+					}
+				: onto({ x: q[1], y: q[2] }, t, W);
 		f.p = f.p.map((p, j) => (j === k ? [p[0], x, y, p[3], p[4], p[5]] : p));
 	}
 };
@@ -4422,6 +4482,9 @@ const CAST_AFTER = 60;
 const TAKES_FROM = 700;
 // (With it, not thrown in yet: on as the director has him by so long after, ms.)
 const TAKES_ON = 3000;
+// (He is so far behind where he is told to be as he sets off with it, ms: told
+// that much sooner, he is over the line by when he throws it in.)
+const OUT_BY = 450;
 // (There for it no farther off it than this, ft - or, on his way, than he makes
 // up by then at this much of flat out. Looked at again so often at the most.)
 const TAKES_NEAR = 0.4;
@@ -5890,7 +5953,8 @@ export const spliceFloor = (
 		const { from, at, spot } = takes!;
 		const had = takes!.t;
 		const till = takesTill();
-		const u = Math.max(0, (t - had) / (till - had));
+		const by = Math.max((had + till) / 2, Math.min(till, takes!.next - OUT_BY));
+		const u = Math.max(0, Math.min(1, (t - had) / (by - had)));
 		runSpotTo(as, t < had ? Math.min(t, from) : from + (till - from) * u, to);
 		const w = 1 - ease(u);
 		to.x += (spot.x - at.x) * w;
@@ -6757,7 +6821,7 @@ export const spliceFloor = (
 				path.push(q);
 			}
 			const meets: number[] = [];
-			const throwsIn: number[] = [];
+			const throwsIn: [number, number][] = [];
 			// (And while he has it - one hold of it however many ways he dribbles
 			// it: his own way with it, from the first step to the last. Not to take
 			// it out: that he runs with, straight to where he throws it in from,
@@ -6800,8 +6864,15 @@ export const spliceFloor = (
 						isPassed(tl.ball, i) &&
 						live.deadAt(touch - 1)
 					) {
-						meets.push(Math.max(1, k - OUT_BEFORE));
-						throwsIn.push(k);
+						// (Or half of the time he has it, if that is less.)
+						let had = i;
+						while (tl.ball[had - 1]?.kind === "hold") {
+							had--;
+						}
+						const has = (tl.ball[had]!.t0 - R) / STEP;
+						const out = Math.max(1, k - OUT_BEFORE, Math.round((has + k) / 2));
+						meets.push(out);
+						throwsIn.push([out, k]);
 					}
 					meets.push(k);
 				}
@@ -6809,9 +6880,9 @@ export const spliceFloor = (
 			// (Behind on his own legs, the director's way for him may turn back in
 			// before it was over the line at all: out there by the throw all the
 			// same.)
-			for (const k of throwsIn) {
+			for (const [from, k] of throwsIn) {
 				const out = path[k] && outThere(path[k]);
-				for (let j = Math.max(1, k - OUT_BEFORE); out && j <= k; j++) {
+				for (let j = from; out && j <= k; j++) {
 					path[j] = { x: path[j]!.x + out.x, y: path[j]!.y + out.y };
 				}
 			}
@@ -6943,7 +7014,7 @@ export const spliceFloor = (
 				path,
 				len,
 				meets,
-				throwsIn,
+				throwsIn: throwsIn.map(([, k]) => k),
 				late: 0,
 				carries,
 				react,
@@ -7615,8 +7686,11 @@ export const spliceFloor = (
 								const wy = (q.y - c.p.y) / Math.max(1e-9, D);
 								const at = c.v.x * wx + c.v.y * wy;
 								const slow = easesIn(at, D, T);
+								// (Going towards it, that is: knocked back off it, he would
+								// have gone on away from it, all the way to half court.)
 								if (
 									c.cut !== undefined &&
+									at > 0 &&
 									(c.eases === u || slow > EASE_FROM)
 								) {
 									c.eases = u;
@@ -7895,15 +7969,17 @@ export const spliceFloor = (
 							M.x += mx;
 							M.y += my;
 							M.c.p = { x: M.c.p.x + mx, y: M.c.p.y + my };
-							M.c.v = { x: M.c.v.x + mx / dt, y: M.c.v.y + my / dt };
-							const vl = Math.hypot(M.c.v.x, M.c.v.y);
-							const top = M.c.body.run;
-							if (vl > top) {
-								M.c.v = {
-									x: (M.c.v.x * top) / vl,
-									y: (M.c.v.y * top) / vl,
-								};
-							}
+							// (Going off him no faster than that, however many steps of it
+							// it takes: each step's on top of the last had a man bumped
+							// off at 16 ft/s, a good way across the floor.)
+							const out = push / dt;
+							const nx = (sg * ux) / n;
+							const ny = (sg * uy) / n;
+							const more = Math.min(
+								out,
+								Math.max(0, out - (M.c.v.x * nx + M.c.v.y * ny)),
+							);
+							M.c.v = { x: M.c.v.x + more * nx, y: M.c.v.y + more * ny };
 						}
 					}
 				}

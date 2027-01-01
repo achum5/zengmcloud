@@ -1,7 +1,11 @@
 // whole.c : THE WHOLE-POSSESSION MODEL, run. Everything it works out is worked out here, in WebAssembly's own sums (adding, multiplying,
 // dividing, square roots: the same to the bit in every browser), so a game staged on two devices is the same game.
 // Weights are whole numbers of 8 bits a column's own size apart (3 MB); what they are laid over is taken to 14 bits a row.
+#ifdef PLAIN
+#include "plain.h"
+#else
 #include <wasm_simd128.h>
+#endif
 #include <stdint.h>
 typedef v128_t V;
 #define A 10
@@ -34,7 +38,18 @@ static void takem(Mat*m,int k,int n){ m->k=k; m->n=n; m->w=take((uint32_t)k*n); 
 static int MAXT;
 // rows of x (k wide, f32) -> rows of y (n wide)
 static void lin(const Mat*m,const float*x,int rows,int kx,float*y){ int k=m->k,n=m->n; int16_t*q=XQ;
-  for(int r=0;r<rows;r++){ const float*a=x+r*kx; V mx=sp(0); for(int i=0;i<k;i+=4) mx=wasm_f32x4_max(mx,wasm_f32x4_abs(ld(a+i))); mx=wasm_f32x4_max(mx,wasm_i32x4_shuffle(mx,mx,2,3,0,1)); mx=wasm_f32x4_max(mx,wasm_i32x4_shuffle(mx,mx,1,0,3,2)); float t=wasm_f32x4_extract_lane(mx,0); float s=t>0?8191.f/t:0.f; Scale[r]=t>0?t/8191.f:0.f; V S=sp(s); int16_t*o=q+r*k; for(int i=0;i<k;i+=8) st(o+i,wasm_i16x8_narrow_i32x4(wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(mul(ld(a+i),S))),wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(mul(ld(a+i+4),S))))); }
+  for(int r=0;r<rows;r++){ const float*a=x+r*kx; V mx=sp(0); for(int i=0;i<k;i+=4) mx=wasm_f32x4_max(mx,wasm_f32x4_abs(ld(a+i))); mx=wasm_f32x4_max(mx,wasm_i32x4_shuffle(mx,mx,2,3,0,1)); mx=wasm_f32x4_max(mx,wasm_i32x4_shuffle(mx,mx,1,0,3,2)); float t=wasm_f32x4_extract_lane(mx,0); float s=t>0?8191.f/t:0.f; Scale[r]=t>0?t/8191.f:0.f;
+#ifdef PLAIN
+    int16_t*o=q+r*k; for(int i=0;i<k;i++) o[i]=(int16_t)__builtin_wasm_trunc_saturate_s_i32_f32(__builtin_rintf(a[i]*s));  }
+#else
+    V S=sp(s); int16_t*o=q+r*k; for(int i=0;i<k;i+=8) st(o+i,wasm_i16x8_narrow_i32x4(wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(mul(ld(a+i),S))),wasm_i32x4_trunc_sat_f32x4(wasm_f32x4_nearest(mul(ld(a+i+4),S))))); }
+#endif
+#ifdef PLAIN
+  // two rows in one 64-bit number, a product for both at once: whole numbers, so the same sums however they are added up
+  static int64_t W[2048]; for(int r=0;r<rows;r+=2){ const int16_t*a=q+r*k,*b=a+k; int two=r+1<rows; for(int i=0;i<k;i++) W[i]=a[i]+(two?(int64_t)b[i]<<32:0);
+    for(int c=0;c<n;c+=4){ const int8_t*p=m->w+(uint32_t)(c&~15)*k+(c&15)*2; int64_t x0=0,x1=0,x2=0,x3=0; for(int i=0;i<k;i+=2,p+=32){ int64_t u=W[i],v=W[i+1]; x0+=p[0]*u+p[1]*v; x1+=p[2]*u+p[3]*v; x2+=p[4]*u+p[5]*v; x3+=p[6]*u+p[7]*v; }
+      int64_t X[4]={x0,x1,x2,x3}; for(int j=0;j<4;j++){ int32_t lo=(int32_t)X[j],hi=(int32_t)((X[j]-lo)>>32); float S=m->s[c+j],B=m->b[c+j]; y[r*n+c+j]=(float)lo*S*Scale[r]+B; if(two) y[(r+1)*n+c+j]=(float)hi*S*Scale[r+1]+B; } } } }
+#else
   for(int c=0;c<n;c+=16){ const int8_t*w=m->w+(uint32_t)c*k; V s0=ld(m->s+c),s1=ld(m->s+c+4),s2=ld(m->s+c+8),s3=ld(m->s+c+12),b0=ld(m->b+c),b1=ld(m->b+c+4),b2=ld(m->b+c+8),b3=ld(m->b+c+12); int r=0;
     for(;r+2<=rows;r+=2){ const int32_t*a=(const int32_t*)(q+r*k),*b=(const int32_t*)(q+(r+1)*k); const int8_t*p=w; V x0=sp(0),x1=x0,x2=x0,x3=x0,y0=x0,y1=x0,y2=x0,y3=x0;
       for(int i=0;i<k/2;i++,p+=32){ V u=wasm_v128_load32_splat(a+i),v=wasm_v128_load32_splat(b+i),e; e=wasm_i16x8_load8x8(p); x0=wasm_i32x4_add(x0,wasm_i32x4_dot_i16x8(e,u)); y0=wasm_i32x4_add(y0,wasm_i32x4_dot_i16x8(e,v)); e=wasm_i16x8_load8x8(p+8); x1=wasm_i32x4_add(x1,wasm_i32x4_dot_i16x8(e,u)); y1=wasm_i32x4_add(y1,wasm_i32x4_dot_i16x8(e,v)); e=wasm_i16x8_load8x8(p+16); x2=wasm_i32x4_add(x2,wasm_i32x4_dot_i16x8(e,u)); y2=wasm_i32x4_add(y2,wasm_i32x4_dot_i16x8(e,v)); e=wasm_i16x8_load8x8(p+24); x3=wasm_i32x4_add(x3,wasm_i32x4_dot_i16x8(e,u)); y3=wasm_i32x4_add(y3,wasm_i32x4_dot_i16x8(e,v)); }
@@ -42,10 +57,15 @@ static void lin(const Mat*m,const float*x,int rows,int kx,float*y){ int k=m->k,n
 #define OUT(j,X,S,B) st(o+j,mad(mul(wasm_f32x4_convert_i32x4(X),S),z,B));
       OUT(0,x0,s0,b0) OUT(4,x1,s1,b1) OUT(8,x2,s2,b2) OUT(12,x3,s3,b3) z=sp(Scale[r+1]); o+=n; OUT(0,y0,s0,b0) OUT(4,y1,s1,b1) OUT(8,y2,s2,b2) OUT(12,y3,s3,b3) }
     for(;r<rows;r++){ const int32_t*a=(const int32_t*)(q+r*k); const int8_t*p=w; V x0=sp(0),x1=x0,x2=x0,x3=x0; for(int i=0;i<k/2;i++,p+=32){ V u=wasm_v128_load32_splat(a+i); x0=wasm_i32x4_add(x0,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p),u)); x1=wasm_i32x4_add(x1,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p+8),u)); x2=wasm_i32x4_add(x2,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p+16),u)); x3=wasm_i32x4_add(x3,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p+24),u)); } V z=sp(Scale[r]); float*o=y+r*n+c; OUT(0,x0,s0,b0) OUT(4,x1,s1,b1) OUT(8,x2,s2,b2) OUT(12,x3,s3,b3) } } }
+#endif
 // C (M x N) = a (M x K, la) * b (K x N, lb); N a multiple of 8
+#ifdef PLAIN
+static void mm(int M,int N,int K,const float*a,int la,const float*b,int lb,float*c,int lc){ for(int n=0;n<N;n+=4) for(int m=0;m<M;m++){ const float*p=a+m*la,*B=b+n; float x0=0,x1=0,x2=0,x3=0; for(int k=0;k<K;k++,B+=lb){ float s=p[k]; x0=s*B[0]+x0; x1=s*B[1]+x1; x2=s*B[2]+x2; x3=s*B[3]+x3; } float*o=c+m*lc+n; o[0]=x0; o[1]=x1; o[2]=x2; o[3]=x3; } }
+#else
 static void mm(int M,int N,int K,const float*a,int la,const float*b,int lb,float*c,int lc){ for(int n=0;n<N;n+=8){ int m=0; const float*B=b+n;
     for(;m+2<=M;m+=2){ const float*p=a+m*la,*q=p+la; V x0=sp(0),x1=x0,y0=x0,y1=x0; for(int k=0;k<K;k++){ V u=ld(B+k*lb),v=ld(B+k*lb+4),s=wasm_v128_load32_splat(p+k),t=wasm_v128_load32_splat(q+k); x0=mad(s,u,x0); x1=mad(s,v,x1); y0=mad(t,u,y0); y1=mad(t,v,y1); } float*o=c+m*lc+n; st(o,x0); st(o+4,x1); o+=lc; st(o,y0); st(o+4,y1); }
     for(;m<M;m++){ const float*p=a+m*la; V x0=sp(0),x1=x0; for(int k=0;k<K;k++){ V s=wasm_v128_load32_splat(p+k); x0=mad(s,ld(B+k*lb),x0); x1=mad(s,ld(B+k*lb+4),x1); } float*o=c+m*lc+n; st(o,x0); st(o+4,x1); } } }
+#endif
 static void softmax(float*s,int n){ int e=UP(n,4); for(int i=n;i<e;i++) s[i]=-1e9f; V m=ld(s); for(int i=4;i<e;i+=4) m=wasm_f32x4_max(m,ld(s+i)); m=wasm_f32x4_max(m,wasm_i32x4_shuffle(m,m,2,3,0,1)); m=wasm_f32x4_max(m,wasm_i32x4_shuffle(m,m,1,0,3,2)); V t=sp(0); for(int i=0;i<e;i+=4){ V v=vexp(sub(ld(s+i),m)); st(s+i,v); t=add(t,v); } V q=sp(1.f/hsum(t)); for(int i=0;i<e;i+=4) st(s+i,mul(ld(s+i),q)); }
 static void normmod(const float*x,int n,const float*sc,const float*sh,float*o){ V one=sp(1); for(int r=0;r<n;r++){ const float*a=x+r*D; float*u=o+r*D; V m=sp(0),v=m; for(int k=0;k<D;k+=4) m=add(m,ld(a+k)); V mu=sp(hsum(m)/D); for(int k=0;k<D;k+=4){ V q=sub(ld(a+k),mu); v=mad(q,q,v); } V s=sp(1.f/__builtin_sqrtf(hsum(v)/D+1e-5f)); for(int k=0;k<D;k+=4) st(u+k,mad(mul(sub(ld(a+k),mu),s),add(one,ld(sc+k)),ld(sh+k))); } }
 static void addg(float*x,const float*g,const float*y,int n){ V one=sp(1); for(int r=0;r<n;r++) for(int k=0;k<D;k+=4){ float*o=x+r*D+k; st(o,mad(add(one,ld(g+k)),ld(y+r*D+k),ld(o))); } }

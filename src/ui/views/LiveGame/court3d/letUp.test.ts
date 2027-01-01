@@ -2,7 +2,7 @@ import { assert, beforeAll, describe, test } from "vitest";
 import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { setNets } from "./learned/load.ts";
-import { parseNets } from "./learned/nets.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { givenUpAt } from "./letUp.ts";
 import { benchStates } from "./scene.ts";
 
@@ -63,21 +63,10 @@ const ending = (ahead: number, gid = 3) => {
 const median = (list: number[]) =>
 	list.toSorted((a, b) => a - b)[Math.floor(list.length / 2)]!;
 
-const importNode = (name: string) => import(/* @vite-ignore */ name);
-
 describe("3D: a game decided", () => {
 	// (The learned engine's weights in, as the game has them.)
 	beforeAll(async () => {
-		const { readFileSync } = await importNode("node:fs");
-		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
-		setNets(
-			parseNets(
-				buf.buffer.slice(
-					buf.byteOffset,
-					buf.byteOffset + buf.byteLength,
-				) as ArrayBuffer,
-			),
-		);
+		setNets(await netsForTests());
 	});
 
 	test("given up the sooner the further ahead, and never a close one", () => {

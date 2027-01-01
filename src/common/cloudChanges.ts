@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2551,
+		date: "2027-01-01",
+		text: "3D games now play whole possessions the way NBA teams do. All ten players move together from the moment a team has the ball until the shot, learned from 631 real NBA games: better spacing, fewer players bunched up in the same spot, and passes, cuts and help defense that go together. Results and box scores don't change, and games take a little less time to build.",
+	},
+	{
+		n: 2550,
+		date: "2027-01-01",
+		text: "On phones that have to build a 3D game before they can show it, the game now opens once its first quarter is built, where you used to wait for the whole game. Each next quarter is built at the break. Two-minute Key Plays are built half a game at a time.",
+	},
+	{
+		n: 2549,
+		date: "2027-01-01",
+		text: "Leagues take up far less room on your device, with nothing lost: saved replays about 30 times less, and past seasons' box scores about 9 times less. A league you already have is repacked bit by bit while you have it open, and you can keep playing meanwhile. Exported files are about half the size.",
+	},
+	{
 		n: 2548,
 		date: "2027-01-01",
 		text: "3D: players keep a foot on the floor about as often as real players do, where they still floated along with both feet in the air for a moment. Their legs pass through each other far less when they slide, and elbows no longer fold tighter than a real arm can.",

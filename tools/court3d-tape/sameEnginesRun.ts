@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { rolldown } from "rolldown";
 import { getRolldownTarget } from "../lib/browserslist.ts";
+import { WHOLE_ON } from "../../src/ui/views/LiveGame/court3d/learned/load.ts";
 import { jsonUrlsDefine } from "../lib/jsonUrls.ts";
 import { sportFunctions } from "../lib/rolldownPlugins/sportFunctions.ts";
 
@@ -76,7 +77,7 @@ export const stageInEngines = (
 						[
 							script,
 							gamePath,
-							"public/img/possessions/engine.bin",
+							`public/img/possessions/${WHOLE_ON ? "whole" : "engine"}.bin`,
 							prefix,
 							opts.possession ? "possession" : "plays",
 							String(opts.parts ?? 0),
