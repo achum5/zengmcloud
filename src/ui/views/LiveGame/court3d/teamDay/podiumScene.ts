@@ -7,9 +7,10 @@ import {
 } from "../canvases.ts";
 import { cutPaint } from "../cut.ts";
 import { makeCourtRng } from "../../courtRng.ts";
-import { dress, faceFor, inCloth, type CrewMember } from "../crew.ts";
+import { dress, faceFor, inCloth, type CrewMember } from "../crewWho.ts";
 import type { Beat } from "../draftStage.ts";
-import { lightness, shade, type Look } from "../figure.ts";
+import { lightness, shade } from "../colors.ts";
+import type { Look } from "../dress.ts";
 import { mood, type Mood } from "../mood.ts";
 import type { AnimName } from "../poses.ts";
 import type { Sat } from "../seated.ts";

@@ -30,9 +30,9 @@ import {
 	evalBall,
 	evalPlayer,
 	armsDrawn,
-	fastAtIn,
 	poseOf,
 } from "../../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import { fastAtIn } from "../../../src/ui/views/LiveGame/court3d/pictureSpeed.ts";
 import { withFloor } from "../../../src/ui/views/LiveGame/court3d/floor/inGame.ts";
 import {
 	handsKeptOff,

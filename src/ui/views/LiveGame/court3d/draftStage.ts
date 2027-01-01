@@ -1,7 +1,7 @@
 import type { Authored } from "./authored.ts";
 import { held, lookFor, seenOf, settling, steady } from "./camerawork.ts";
 import type { Rig } from "./camera.ts";
-import { dress, faceFor, inCloth, type CrewMember } from "./crew.ts";
+import { dress, faceFor, inCloth, type CrewMember } from "./crewWho.ts";
 import type { CourtTimeline, Move, Track } from "./director.ts";
 import { kinFace, realFace, type Kid, type RealKin } from "./draftKin.ts";
 import type { Cap } from "./cap.ts";

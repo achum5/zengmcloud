@@ -1,4 +1,4 @@
-import { type PicPen } from "./canvases.ts";
+import type { PicPen } from "./canvases.ts";
 // A TEAM'S CAP ON HIS HEAD - a draft pick's (see draftStage.ts): the crown in
 // the team's main color, the panels at its sides in its second, the button
 // on top and the piping along the peak in its third.

@@ -1,5 +1,5 @@
 import { makeCanvas, type PicCanvas, type PicPen, pen2d } from "./canvases.ts";
-import type { Look } from "./figure.ts";
+import type { Look } from "./dress.ts";
 import { armLine, FLAT, neckLine } from "./hungFlat.ts";
 import {
 	ART_H,

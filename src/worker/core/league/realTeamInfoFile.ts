@@ -7,9 +7,9 @@ import {
 	realTrophySchema,
 	splitRealTeamInfo,
 } from "../../../common/realTeamLooks.ts";
-import { realGearSchema } from "../../../common/realGear.ts";
-import { realShoesSchema } from "../../../common/realShoes.ts";
-import { realBallsSchema } from "../../../common/realBall.ts";
+import { realGearSchema } from "../../../common/realGearSchema.ts";
+import { realShoesSchema } from "../../../common/realShoesSchema.ts";
+import { realBallsSchema } from "../../../common/realBallSchema.ts";
 import { realTrophyShapesSchema } from "../../../common/realTrophyShapes.ts";
 import {
 	realSchoolInfoSchema,

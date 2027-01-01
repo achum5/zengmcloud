@@ -3,7 +3,7 @@ import type { Cam } from "./draftStage.ts";
 import { poseOf, type PlayerState, withBody } from "./evaluate.ts";
 import { COURT_H, endX, type Pt3 } from "./geometry.ts";
 import { type Body, headOf } from "./poses.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // HOW A SCENE IS FILMED (every scene with no game played in it: the team's
 // day, a draft night, a press conference): what a cameraman and a director

@@ -7,7 +7,7 @@ import {
 } from "./canvases.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { MARK, PODIUM, STAGE } from "./draftStage.ts";
-import { lightness, shade } from "./figure.ts";
+import { lightness, shade } from "./colors.ts";
 import { logoPicture } from "./logoPicture.ts";
 import type { PicSlot, Room } from "./teamDay/room.ts";
 

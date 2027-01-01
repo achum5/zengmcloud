@@ -7,7 +7,7 @@ import {
 	type PicSource,
 	sourceDecoded,
 } from "./canvases.ts";
-import type { Kit } from "./figure.ts";
+import type { Kit } from "./dress.ts";
 import { TEMPLATE_SEEN } from "./kitSeen.data.ts";
 import { letGoOf } from "./letGo.ts";
 

@@ -1,6 +1,6 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
+import { BALL_R } from "./geometry.ts";
 import {
-	BALL_R,
 	facingAt,
 	floorSpotTo,
 	forgetTurns,

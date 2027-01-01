@@ -1,4 +1,4 @@
-import { type PicPen } from "./canvases.ts";
+import type { PicPen } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
 import type { Pt } from "./geometry.ts";
 import { courtStrips, LINE_W, type Strip } from "../courtStrips.ts";

@@ -5,7 +5,7 @@ import { floorSpotOf, forgetTurns, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 import { clipTill } from "./withinShot.ts";
 
 // DUNKED ON. A man going up for a dunk with one of theirs in his way goes up

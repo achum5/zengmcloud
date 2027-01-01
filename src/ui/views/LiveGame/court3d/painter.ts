@@ -1,4 +1,4 @@
-import { type PicCanvas, type PicPen } from "./canvases.ts";
+import type { PicCanvas, PicPen } from "./canvases.ts";
 import { project, type Camera } from "./camera.ts";
 import type { Pt3 } from "./geometry.ts";
 import { drawable, drawableNow } from "./letGo.ts";

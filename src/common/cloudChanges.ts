@@ -1,20 +1,20 @@
-import { TRADING_CARDS_SHOWN } from "./tradingCardsShown.ts";
-
 // WHAT'S CHANGED in this game, newest first - shown once to everybody, the
 // first time they load it after (see checkCloudChanges). Every update adds
 // one: a number one past the last, the day, and what changed in a sentence
 // or two, the way the league will want to hear it. (`quiet`: taken back out
 // - its number kept, so the next one is still one past it, and never shown.)
-export type CloudChange = {
-	n: number;
-	date: string;
-	text: string;
-	quiet?: boolean;
-	// About trading cards: not shown while they are hidden (TRADING_CARDS_SHOWN).
-	cards?: boolean;
-};
+//
+// Nothing but the list in this file: it is fetched as data and let go of once
+// read, not held as a script for as long as the game is open - 9 MB of a
+// phone's memory (see dataFiles.ts in tools/lib/rolldownPlugins).
+import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
+	{
+		n: 2557,
+		date: "2027-01-01",
+		text: "Watching a 3D game takes up less of a phone's memory from the opening tip on, so a phone is less likely to run short in the middle of a game. Nothing about the games themselves or how they look has changed.",
+	},
 	{
 		n: 2556,
 		date: "2027-01-01",
@@ -12831,13 +12831,3 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "3D game: shooters get their own shots off their own way - step-backs, side-steps, hesitation pull-ups, crossovers, fadeaways and elbow turnarounds, by their handle, shooting and go-to moves. A hard closeout can get shot-faked and driven past.",
 	},
 ];
-
-// The changes somebody who has seen up to `last` has not (all of them if
-// he has never seen any), newest first.
-export const unseenChanges = (last: number | undefined): CloudChange[] =>
-	CLOUD_CHANGES.filter(
-		(c) =>
-			!c.quiet &&
-			(!c.cards || TRADING_CARDS_SHOWN) &&
-			(last === undefined || c.n > last),
-	);

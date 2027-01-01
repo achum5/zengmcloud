@@ -1,7 +1,7 @@
 import type { ArmPose } from "./evaluate.ts";
 import type { Hand } from "./poses.ts";
 import type { Signal } from "./signals.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // THE SHAPE OF AN ARM SAYING SOMETHING (see signals.ts for who says what,
 // and when). Off the 2025 Cup final: hardly ever a straight arm - half bent,

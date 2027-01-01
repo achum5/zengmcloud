@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { rngOf } from "./engine.ts";
+import { rngOf } from "./rng.ts";
 import { lookPlace, ORDINARY_SHOT, shotLook, toTheLook } from "./shotLook.ts";
 
 const N = 4000;

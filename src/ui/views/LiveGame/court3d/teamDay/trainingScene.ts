@@ -6,9 +6,10 @@ import {
 	pen2d,
 } from "../canvases.ts";
 import { makeCourtRng } from "../../courtRng.ts";
-import { dress, faceFor, type CrewMember } from "../crew.ts";
+import { dress, faceFor, type CrewMember } from "../crewWho.ts";
 import type { Beat } from "../draftStage.ts";
-import { lightness, shade, type Look } from "../figure.ts";
+import { lightness, shade } from "../colors.ts";
+import type { Look } from "../dress.ts";
 import type { AnimName } from "../poses.ts";
 import { FONT, paintName } from "./gymScene.ts";
 import { paintScreen } from "./lockerScene.ts";

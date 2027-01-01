@@ -7,9 +7,9 @@ import {
 	bounceOf,
 	crossSample,
 	eachContact,
-	lastT0,
 	type CrossSegment,
 } from "./dribbleClock.ts";
+import { lastT0 } from "./lastOf.ts";
 import { DOWN, inHandOf } from "./bounce.ts";
 import { MOVE_BALL } from "./poses.ts";
 

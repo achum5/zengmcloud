@@ -5,7 +5,7 @@ import {
 	pen2d,
 	workCanvas,
 } from "./canvases.ts";
-import type { Look } from "./figure.ts";
+import type { Look } from "./dress.ts";
 
 // WHO HAS THE BALL, NAMED UNDER HIS FEET as a broadcast names him: his
 // number on his team's color, his name in the condensed bold of TV graphics

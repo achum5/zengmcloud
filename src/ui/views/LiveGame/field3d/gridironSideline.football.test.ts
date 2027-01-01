@@ -1,5 +1,5 @@
 import { assert, beforeAll, test } from "vitest";
-import type { Look } from "../court3d/figure.ts";
+import type { Look } from "../court3d/dress.ts";
 import { compileField, type FieldTimeline } from "./director.ts";
 import { momentAt, playAt } from "./evaluate.ts";
 import { gridironBody } from "./gridiron.ts";

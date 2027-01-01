@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { newActing } from "./acting.ts";
-import { type Track } from "./director.ts";
+import type { Track } from "./director.ts";
 import { stillTimeline } from "./timelineBits.ts";
 import type { PlayerState } from "./evaluate.ts";
 import {

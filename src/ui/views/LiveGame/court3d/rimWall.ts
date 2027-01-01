@@ -5,7 +5,7 @@ import type { Pt } from "./geometry.ts";
 import { isJumperAnim } from "./jumpers.ts";
 import { type AnimName, contestWith } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // UP WITH HIM. Whoever of theirs is right there as a man finishes in close
 // goes up with him: his arms up as the shooter gathers, off the floor about

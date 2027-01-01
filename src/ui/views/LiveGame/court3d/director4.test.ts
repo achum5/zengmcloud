@@ -1,14 +1,21 @@
 import { assert, describe, test } from "vitest";
 import {
 	BALL_R,
+	attackDir,
+	COURT_H,
+	COURT_W,
+	RIM_R,
+	RIM_Z,
+	rimX,
+} from "./geometry.ts";
+import {
 	FLOW_MS,
 	evalBall,
 	evalPlayer,
-	fastAt,
 	offenseAt,
 	poseOf,
 } from "./evaluate.ts";
-import { attackDir, COURT_H, COURT_W, RIM_R, RIM_Z, rimX } from "./geometry.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { runMs } from "./motion.ts";
 import { compile, compileLaid } from "./testGame.ts";
 import { bodyFor, cutBetween, sampleTimes } from "./directorTesting.ts";

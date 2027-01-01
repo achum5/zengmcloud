@@ -2,7 +2,7 @@ import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
 import { clipFrom, clipTill } from "../withinShot.ts";
 import { realHigh } from "../film/leaps.ts";
-import { hash01 } from "../stepper.ts";
+import { hash01 } from "../hash01.ts";
 import {
 	facingOf,
 	type Lands,

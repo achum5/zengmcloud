@@ -14,7 +14,7 @@
 // Only numbers and plain arithmetic: every device stages the same one.
 
 import { LOB_MET } from "./poses.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // How hard he is thrown up, and drawn back down (feet a second a second): a
 // man as ours are has further to go to get his hand over the rim than an NBA

@@ -1,7 +1,7 @@
 import type { CourtTimeline, RawEvent } from "./director.ts";
 import { whistledAt } from "./reviews.ts";
 import { clockAt } from "./timeline.ts";
-import { shownFast } from "./evaluate.ts";
+import { shownFast } from "./pictureSpeed.ts";
 
 // THE CLOCKS ON SCREEN.
 //

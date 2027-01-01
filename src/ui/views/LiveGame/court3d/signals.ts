@@ -2,7 +2,7 @@ import type { BallSeg, CourtTimeline, Gesture, Track } from "./director.ts";
 import { floorSpotTo, liveSeg } from "./evaluate.ts";
 import { COURT_H, rimX, withEndsAt } from "./geometry.ts";
 import type { RatingKey } from "./ratings.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // WHAT HE SAYS WITH HIS HANDS DURING PLAY. Nobody on an NBA floor plays in
 // silence: a man with room shows his hands for it, a man rolling to the rim

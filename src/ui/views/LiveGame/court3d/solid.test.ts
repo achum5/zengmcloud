@@ -1,12 +1,12 @@
 import { assert, describe, test } from "vitest";
 import {
 	BALL_R,
-	EMBRACES,
-	evalBall,
-	evalPlayer,
-	floorSpotOf,
-} from "./evaluate.ts";
-import { BLOCKS, outOfBlock, STANCHION_BACK, TABLE_X0 } from "./geometry.ts";
+	BLOCKS,
+	outOfBlock,
+	STANCHION_BACK,
+	TABLE_X0,
+} from "./geometry.ts";
+import { EMBRACES, evalBall, evalPlayer, floorSpotOf } from "./evaluate.ts";
 import { bodyOf, overheadHeights } from "./poses.ts";
 import { OVER_CLEAR, OVER_ENDS } from "./learned/overTop.ts";
 import { BALL_ROOM, BODY_MIN, keepBodiesSolid } from "./solid.ts";

@@ -19,7 +19,7 @@ import {
 	hemFor,
 	kitsFor,
 	type TeamDress,
-} from "./figure.ts";
+} from "./dress.ts";
 import { leftyOf } from "./lefty.ts";
 import { pickOf, sameShoe, sleeveArm } from "./ownGear.ts";
 import { nearestLength } from "./shortsEra.ts";

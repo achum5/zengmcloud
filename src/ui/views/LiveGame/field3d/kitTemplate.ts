@@ -1,4 +1,4 @@
-import { type PicCanvas } from "../court3d/canvases.ts";
+import type { PicCanvas } from "../court3d/canvases.ts";
 import { ART_H, ART_W, type KitArt } from "../court3d/kitArt.ts";
 import { closeGaps, letteringBox, templateOf } from "../court3d/kitTemplate.ts";
 import { footballBody } from "./body.ts";

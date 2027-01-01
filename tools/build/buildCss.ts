@@ -6,7 +6,7 @@ import { PurgeCSS } from "purgecss";
 import { render } from "sass-embedded";
 import { fileHash } from "./fileHash.ts";
 import { getBrowserslist } from "../lib/browserslist.ts";
-import { type ReplaceInfo } from "./replace.ts";
+import type { ReplaceInfo } from "./replace.ts";
 
 export const buildCss = async (
 	watch: boolean = false,

@@ -1,6 +1,6 @@
-import { type PicPen } from "./canvases.ts";
+import type { PicPen } from "./canvases.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
-import { shade } from "./figure.ts";
+import { shade } from "./colors.ts";
 import type { Pt3 } from "./geometry.ts";
 
 // A PIECE OF THE BUILDING BUILT IN BLENDER (see tools/court3d-arena): solid

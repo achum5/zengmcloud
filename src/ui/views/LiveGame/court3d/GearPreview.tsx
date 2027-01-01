@@ -20,7 +20,7 @@ import {
 	kitsFor,
 	type Look,
 	type TeamDress,
-} from "./figure.ts";
+} from "./dress.ts";
 import { dressKit, kitArtOf, type KitArt, loadKitPicture } from "./kitArt.ts";
 import { leftyOf } from "./lefty.ts";
 import { loadMesh, meshReady } from "./meshBody.ts";

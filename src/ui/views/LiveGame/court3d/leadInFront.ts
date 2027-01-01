@@ -1,4 +1,4 @@
-import { cardUp, type LeadInGraphic } from "./leadIn.ts";
+import { cardUp, type LeadInGraphic } from "./leadInTimes.ts";
 
 // THE LEAD-IN UP TO THE ARENA, the way a broadcast comes on the air: the city
 // the game is in, from the air - one short look, nothing over it; the

@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { cleanPlayerGear } from "../../../../common/playerGear.ts";
 import type { RealShoe } from "../../../../common/realShoes.ts";
-import { gearFor, kitsFor } from "./figure.ts";
+import { gearFor, kitsFor } from "./dress.ts";
 import { gearShare } from "./gearEra.ts";
 import { randomGear } from "./randomGear.ts";
 

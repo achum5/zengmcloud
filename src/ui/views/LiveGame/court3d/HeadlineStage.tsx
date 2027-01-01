@@ -17,7 +17,7 @@ import { ASK_AGAIN_MS } from "./draftClock.ts";
 import { withGuests } from "./draftGuests.ts";
 import { stageDraftNight, surpriseOf, takeOf } from "./draftStage.ts";
 import { draftLook } from "./draftDress.ts";
-import type { Look } from "./figure.ts";
+import type { Look } from "./dress.ts";
 import { logoPicture } from "./logoPicture.ts";
 import type { RoomData } from "./teamDay/room.ts";
 import { loadHall, useDraftHall } from "./useDraftHall.ts";

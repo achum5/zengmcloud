@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { minify } from "html-minifier-terser";
-import { type ReplaceInfo } from "./replace.ts";
+import type { ReplaceInfo } from "./replace.ts";
 import { bySport } from "../lib/bySport.ts";
 import type { Sport } from "../lib/getSport.ts";
 import { LOGO_SPINNERS } from "../logo-spinners/render/constants.ts";

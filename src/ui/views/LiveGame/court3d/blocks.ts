@@ -6,7 +6,7 @@ import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
 import { type Body, bodyOf, standingReach } from "./poses.ts";
 import { along, ballTo, goingAt, layRuns } from "./poster.ts";
 import type { RatingKey } from "./ratings.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // HIS HAND ON THE BALL. The game says who blocks which shot, and the floor has him
 // on his way in as NBA men who blocked one came (learned/closeRuns.ts). What is left

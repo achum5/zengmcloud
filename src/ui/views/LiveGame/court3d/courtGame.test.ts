@@ -1,7 +1,8 @@
 import { assert, describe, test } from "vitest";
 import { buildClocks } from "./clock.ts";
 import { courtHears, makeHeard } from "./courtEnd.ts";
-import { type CourtLook, type GameOf, makeCourtGame } from "./courtGame.ts";
+import { type CourtLook, makeCourtGame } from "./courtGame.ts";
+import type { GameOf } from "./pageTells.ts";
 import { compileCourtPart } from "./director.ts";
 import { makeFollow, saidAs, stagedAs, stagedFully } from "./follow.ts";
 import { KEY_PLAY_DEFAULTS, planKeyPlays } from "./keyPlays.ts";

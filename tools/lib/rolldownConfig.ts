@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { BuildOptions } from "rolldown";
 import { getRolldownTarget } from "./browserslist.ts";
-import { type Sport } from "./getSport.ts";
+import type { Sport } from "./getSport.ts";
 import { jsonUrlsDefine, type JsonHashes } from "./jsonUrls.ts";
 // @ts-expect-error
 import blacklist from "rollup-plugin-blacklist";

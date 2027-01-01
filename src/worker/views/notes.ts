@@ -1,11 +1,7 @@
 import { season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import {
-	type ByConf,
-	type PlayerStatType,
-	type TeamSeason,
-} from "../../common/types.ts";
+import type { ByConf, PlayerStatType, TeamSeason } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import { getPlayoffsByConf } from "../core/season/getPlayoffsByConf.ts";
 import { processDraftPicks } from "./draftPicks.ts";

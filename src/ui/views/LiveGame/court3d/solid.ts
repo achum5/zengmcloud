@@ -63,9 +63,9 @@ import {
 	type Pt3,
 	STANCHION_FRONT,
 	TABLE_Y,
+	BALL_R,
 } from "./geometry.ts";
 import {
-	BALL_R,
 	ballLetGoAt,
 	nearEnough,
 	EMBRACES,

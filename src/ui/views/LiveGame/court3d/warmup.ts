@@ -1,4 +1,5 @@
-import { lightness, type Look } from "./figure.ts";
+import { lightness } from "./colors.ts";
+import type { Look } from "./dress.ts";
 
 // HIS WARM-UP TOP, on the bench, in warm-ups and in his locker room: a
 // long-sleeved shirt in the warm-up color, the team's logo on the front - or

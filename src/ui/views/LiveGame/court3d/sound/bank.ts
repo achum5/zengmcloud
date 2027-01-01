@@ -3,7 +3,7 @@ import type { CueKind } from "./cues.ts";
 import { holdSize } from "../held.ts";
 import type { ReactionKind } from "./crowd.ts";
 import { fileBytes, keepOnly } from "./files.ts";
-import type { MusicKind } from "./music.ts";
+import type { MusicKind } from "./tunes.ts";
 
 // THE SOUNDS THEMSELVES: real recordings, a few takes of each so nothing
 // repeats exactly - every one free to use (CC0), from Freesound, kept in

@@ -46,7 +46,8 @@ import {
 } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
-import { hash01, STEP_MS } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
+import { STEP_MS } from "./stepper.ts";
 
 type Level = (pid: number, keys: RatingKey[]) => number | undefined;
 

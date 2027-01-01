@@ -1,7 +1,8 @@
 import { makeCourtRng } from "../../courtRng.ts";
-import { dress, faceFor, type CrewMember } from "../crew.ts";
+import { dress, faceFor, type CrewMember } from "../crewWho.ts";
 import type { Beat } from "../draftStage.ts";
-import { lightness, type Look } from "../figure.ts";
+import { lightness } from "../colors.ts";
+import type { Look } from "../dress.ts";
 import type { AnimName } from "../poses.ts";
 import { travelDress } from "./busScene.ts";
 import type { Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";

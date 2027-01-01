@@ -2,7 +2,8 @@ import { assert, describe, test } from "vitest";
 import { heightInAir } from "./bounce.ts";
 import { crossMs } from "./dribbleClock.ts";
 import { physiqueOf } from "./ratings.ts";
-import { BALL_R, holdOf, poseOf, type PlayerState } from "./evaluate.ts";
+import { BALL_R } from "./geometry.ts";
+import { holdOf, poseOf, type PlayerState } from "./evaluate.ts";
 import { CLEAN } from "./jumpers.ts";
 import {
 	ANIMS,

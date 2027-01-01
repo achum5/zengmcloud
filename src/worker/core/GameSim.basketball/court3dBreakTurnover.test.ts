@@ -3,10 +3,8 @@ import {
 	compileCourt,
 	type CourtTimeline,
 } from "../../../ui/views/LiveGame/court3d/director.ts";
-import {
-	evalPlayer,
-	fastAt,
-} from "../../../ui/views/LiveGame/court3d/evaluate.ts";
+import { evalPlayer } from "../../../ui/views/LiveGame/court3d/evaluate.ts";
+import { fastAt } from "../../../ui/views/LiveGame/court3d/pictureSpeed.ts";
 import {
 	attackDir,
 	COURT_H,

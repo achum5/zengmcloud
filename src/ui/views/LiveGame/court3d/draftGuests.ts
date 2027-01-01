@@ -1,7 +1,7 @@
 import type { Authored } from "./authored.ts";
 import { makeCamera, project } from "./camera.ts";
 import { makeCourtRng } from "../courtRng.ts";
-import { dress, faceFor, inCloth, type CrewMember } from "./crew.ts";
+import { dress, faceFor, inCloth, type CrewMember } from "./crewWho.ts";
 import {
 	isFemale,
 	kinBuild,

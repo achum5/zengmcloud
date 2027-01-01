@@ -1,7 +1,8 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { expect, test } from "vitest";
-import { crewAt, crewFor } from "./crew.ts";
+import { crewAt } from "./crew.ts";
+import { crewFor } from "./crewWho.ts";
 import { compileCourtPart } from "./director.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { bodyOf } from "./poses.ts";

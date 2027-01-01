@@ -12,7 +12,7 @@ import {
 	startersAt,
 	WIPE_MS,
 	wipeAt,
-} from "./leadIn.ts";
+} from "./leadInTimes.ts";
 import { bodyOf } from "./poses.ts";
 import { warmupMoment } from "./pregame.ts";
 import {

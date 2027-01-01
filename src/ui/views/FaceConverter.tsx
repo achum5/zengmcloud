@@ -36,6 +36,7 @@ import {
 	type BatchEntry,
 } from "../../common/faceBatch.ts";
 import { NotDone } from "../../common/notDone.ts";
+import { useFacePrompt } from "../hooks/useFacePrompt.ts";
 import { parseFaceJson } from "../../common/repairFaceJson.ts";
 import type { FaceConverterPlayer } from "../../worker/api/index.ts";
 
@@ -312,6 +313,7 @@ const FaceConverter = () => {
 	useTitleBar({ title: "Face Converter" });
 	const { lid } = useLocal(["lid"]);
 
+	const prompt = useFacePrompt();
 	const [classes, setClasses] = useState<{ year: number; count: number }[]>();
 	const [year, setYear] = useState<number>();
 	const [players, setPlayers] = useState<FaceConverterPlayer[]>();
@@ -859,9 +861,10 @@ const FaceConverter = () => {
 								<div className="d-flex flex-wrap gap-2 mb-3">
 									<button
 										className="btn btn-primary"
+										disabled={prompt === undefined}
 										onClick={() => {
 											void copyText(
-												buildBatchPrompt(batch, source, sheetSpec),
+												buildBatchPrompt(prompt!, batch, source, sheetSpec),
 											).then((ok) => {
 												if (ok) {
 													showNotification({
@@ -908,7 +911,7 @@ const FaceConverter = () => {
 									) : (
 										<button
 											className="btn btn-primary"
-											disabled={busy !== undefined}
+											disabled={busy !== undefined || prompt === undefined}
 											onClick={() =>
 												run("files", async () => {
 													const blobs = await buildFiles(
@@ -924,7 +927,14 @@ const FaceConverter = () => {
 													files.push({
 														name: "prompt.md",
 														blob: new Blob(
-															[buildBatchPrompt(batch, source, sheetSpec)],
+															[
+																buildBatchPrompt(
+																	prompt!,
+																	batch,
+																	source,
+																	sheetSpec,
+																),
+															],
 															{
 																type: "text/markdown",
 															},

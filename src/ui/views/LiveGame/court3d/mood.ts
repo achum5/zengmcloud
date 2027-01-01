@@ -1,12 +1,12 @@
 import type { TeamDay, TeamDayLast } from "../../../../common/teamDay.ts";
-import { sideWith } from "./crew.ts";
+import { sideWith } from "./crewSide.ts";
 import type { CourtTimeline } from "./director.ts";
 import type { Side } from "./geometry.ts";
 import type { DraftMood } from "./draftStage.ts";
 import { feltAt } from "./outburst.ts";
 import { clipFrom } from "./withinShot.ts";
 import { isFinal } from "./scoreBug.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // HOW HE FEELS (see acting.ts for what of it shows, on his face, in his
 // shoulders, in where he looks). Two things of it, as those who study it

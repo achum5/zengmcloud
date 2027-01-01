@@ -1,7 +1,7 @@
 import type { FaceConfig } from "facesjs";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import type { OnFace } from "./faceLayers.ts";
-import { gearFor, kitsFor, maskOf } from "./figure.ts";
+import { gearFor, kitsFor, maskOf } from "./dress.ts";
 import { headbandWorn } from "./gearEra.ts";
 import { bareFace } from "./offCourt.ts";
 

@@ -11,7 +11,7 @@ import {
 import * as fakeIndexedDB from "fake-indexeddb";
 import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import { schoolTid, sidOfTid } from "../../common/college.ts";
-import { type LegacySchoolSeason } from "../../common/collegeTypes.ts";
+import type { LegacySchoolSeason } from "../../common/collegeTypes.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { STORES } from "../db/Cache.ts";
 import { connectLeague, idb } from "../db/index.ts";

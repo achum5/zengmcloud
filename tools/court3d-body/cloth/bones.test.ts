@@ -20,7 +20,7 @@ import {
 	evalBall,
 	evalPlayer,
 } from "../../../src/ui/views/LiveGame/court3d/evaluate.ts";
-import { kitsFor } from "../../../src/ui/views/LiveGame/court3d/figure.ts";
+import { kitsFor } from "../../../src/ui/views/LiveGame/court3d/dress.ts";
 import { handsOffBodies } from "../../../src/ui/views/LiveGame/court3d/handsOff.ts";
 import { netsForTests } from "../../../src/ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../../src/ui/views/LiveGame/court3d/learned/load.ts";

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 import { pickThrowIn } from "./throwIns.ts";
 
 const men = [

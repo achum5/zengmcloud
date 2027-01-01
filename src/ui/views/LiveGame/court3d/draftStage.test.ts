@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { makeCamera, project } from "./camera.ts";
-import type { CrewRole } from "./crew.ts";
+import type { CrewRole } from "./crewWho.ts";
 import {
 	boardCam,
 	BROTHER,

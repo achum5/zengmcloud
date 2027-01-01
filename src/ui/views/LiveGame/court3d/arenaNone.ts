@@ -1,5 +1,5 @@
 import { makeCanvas } from "./canvases.ts";
-import type { CrewMember } from "./crew.ts";
+import type { CrewMember } from "./crewWho.ts";
 import type { ArenaPaint, Venue } from "./scene.ts";
 
 // No building: a room of its own instead (see Venue.room), so none of the

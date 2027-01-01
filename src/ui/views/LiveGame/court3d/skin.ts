@@ -41,7 +41,7 @@
 // going off again on the bench.
 
 import type { CourtTimeline } from "./director.ts";
-import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
+import { KEY_LEFT, KEY_TOWARD } from "./keyLight.ts";
 
 // ---- the building's lights (see meshGl.ts realLit) ---------------------------
 

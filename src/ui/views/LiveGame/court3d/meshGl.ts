@@ -1,7 +1,8 @@
 import type { Camera } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { FaceTex } from "./faces.ts";
-import { type Look, underJaw } from "./figure.ts";
+import type { Look } from "./dress.ts";
+import { underJaw } from "./figure.ts";
 import {
 	GARB,
 	inOwnCloth,

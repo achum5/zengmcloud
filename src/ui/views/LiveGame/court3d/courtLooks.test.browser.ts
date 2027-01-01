@@ -1,7 +1,8 @@
 import { assert, describe, test } from "vitest";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import { courtHears, makeHeard } from "./courtEnd.ts";
-import { type LooksOf, makeCourtLooks, sameLooks } from "./courtLooks.ts";
+import { makeCourtLooks } from "./courtLooks.ts";
+import { type LooksOf, sameLooks } from "./pageTells.ts";
 import { makeCourtGame } from "./courtGame.ts";
 import { makeFollow } from "./follow.ts";
 import type { PlayClock } from "./playback.ts";

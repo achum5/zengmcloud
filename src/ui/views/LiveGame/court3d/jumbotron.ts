@@ -30,7 +30,7 @@ import { oldBoardPicture } from "./oldBoards.ts";
 import type { SideSums } from "./scoreBug.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
-import { rgbOf, shade } from "./figure.ts";
+import { rgbOf, shade } from "./colors.ts";
 import type { BoardStyle, BuildingBoard, OwnBoard } from "./gpu/scoreboard.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 import { drawTexturedPlane, type TexturedPlane } from "./planes.ts";

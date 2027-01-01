@@ -1,6 +1,6 @@
 import { nameOf, periodOf, sidesOf } from "./archBoards.ts";
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
-import { type PicCanvas, type PicPen } from "./canvases.ts";
+import type { PicCanvas, PicPen } from "./canvases.ts";
 import { dotStep, drawDots } from "./dotLetters.ts";
 import {
 	drawLogo,

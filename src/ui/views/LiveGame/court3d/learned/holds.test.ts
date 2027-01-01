@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { rngOf } from "./engine.ts";
+import { rngOf } from "./rng.ts";
 import { goAt, goLeast, heldOdds, holdFive } from "./holds.ts";
 
 describe("when they hold it", () => {

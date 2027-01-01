@@ -16,7 +16,7 @@ import {
 	UNIFORM,
 } from "../../../../common/playerGear.ts";
 import { readShoe } from "../../../../common/realShoes.ts";
-import { type Gear, gearColorOf, gearFor, type Kit } from "./figure.ts";
+import { type Gear, gearColorOf, gearFor, type Kit } from "./dress.ts";
 import { nearestSock, SOCK_TOP, sockTopFor } from "./gearEra.ts";
 import { leftyOf } from "./lefty.ts";
 

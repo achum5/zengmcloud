@@ -1,8 +1,10 @@
 import { assert, describe, test } from "vitest";
-import { crewAt, crewFor } from "./crew.ts";
+import { crewAt } from "./crew.ts";
+import { crewFor } from "./crewWho.ts";
 import { ballSpot, lastIndex } from "./crewSense.ts";
 import type { CourtTimeline } from "./director.ts";
-import { cameraCuts, fastAt, offenseAt, shownAt, whereIs } from "./evaluate.ts";
+import { cameraCuts, offenseAt, shownAt, whereIs } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { atBreakOfficial, atThrowIn, COURT_H, COURT_W } from "./geometry.ts";
 import { officialsAt, officialsPlanAt } from "./officials.ts";
 import { depthOf, givenAt, shooterSpot, strongOf } from "./officialsPlan.ts";

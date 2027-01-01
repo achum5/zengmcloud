@@ -1,7 +1,7 @@
 import type { Gesture, RawEvent } from "./director.ts";
 import type { Pt, Side } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // WHAT JUST HAPPENED TO HIM, AND WHAT HE SHOWS OF IT, with the game going on
 // (see mood.ts for how a man feels at all: this is where the moods of a game
