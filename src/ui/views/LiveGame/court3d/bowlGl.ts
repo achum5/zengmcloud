@@ -31,6 +31,7 @@ import {
 	roofOver,
 } from "./bowlData.ts";
 import { boxInSight } from "./bowlChunks.ts";
+import { onTheCard, toHand } from "./forCard.ts";
 import {
 	mixOf,
 	seatDrawn,
@@ -1545,6 +1546,7 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 	if (had) {
 		return had;
 	}
+	toHand(bowl);
 	const bufs: WebGLBuffer[] = [];
 	const buffer = (data: ArrayBufferView, target?: number) => {
 		const b = bufferOn(gl, data, target);
@@ -1645,6 +1647,7 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 		ceiling: ceilingOver(bowl),
 		roof: roofOver(bowl),
 	};
+	onTheCard(bowl, ["pos", "uv", "lightMat", "lm", "index"]);
 	return w.built.put(gl, bowl, built, () => {
 		gl.deleteVertexArray(shellVao);
 		seatsFrom.drop();

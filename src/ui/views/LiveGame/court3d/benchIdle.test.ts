@@ -128,7 +128,9 @@ test("a man coming off is greeted at his chair: up, a slap of the hands, sat bac
 	const greets = greetsFor(tl, roster);
 	for (const sd of tl.sitDowns ?? []) {
 		// Who stands up for him, and his own first moment at his chair.
-		const g = greets.find((x) => x.pid === sd.pid && x.t === sd.t);
+		const g = greets
+			.near(sd.t, sd.t)
+			.find((x) => x.pid === sd.pid && x.t === sd.t);
 		const up = new Set(g?.greeters.map((x) => x.pid));
 		let prev: Map<number, PlayerState> | undefined;
 		for (let t = sd.t - 3000; t < sd.t + 4500; t += FRAME) {

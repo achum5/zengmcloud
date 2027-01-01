@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2559,
+		date: "2027-01-01",
+		text: "3D games hold on to less of your phone's memory while they play, and a long game no longer holds more and more of it: only the part of the game you are watching is kept open. Everything looks and plays the same.",
+	},
+	{
 		n: 2558,
 		date: "2027-01-01",
 		text: "Players in 3D games who are up against each other now step round each other's legs instead of through them, and players who run past each other leave the room real NBA players do. Battles for position are as close as before.",

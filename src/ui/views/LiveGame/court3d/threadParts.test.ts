@@ -6,7 +6,8 @@ import { momentAt } from "./scene.ts";
 import { keepParts, stageCourt, stridesIn } from "./stageCourt.ts";
 import { startsOf } from "./starts.ts";
 import { fakeGame } from "./testGame.ts";
-import { partsHearer, partsTeller, type PartsSaid } from "./threadParts.ts";
+import { partsHearer } from "./partsHeard.ts";
+import { partsTeller, type PartsSaid } from "./threadParts.ts";
 
 // A stand-in for a builder: each part a moment later, its strides after it -
 // but one part's, which are not to be had.
