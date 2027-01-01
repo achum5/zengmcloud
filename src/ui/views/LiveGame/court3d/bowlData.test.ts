@@ -433,7 +433,12 @@ describe("the real buildings", () => {
 			["PHI", "Philadelphia", 1983, "spectrum83"],
 			["PHI", "Philadelphia", 1982, "spectrum73"],
 			["PHI", "Philadelphia", 1970, "spectrum68"],
-			["CHQ", "Charlotte", 1995, "charlotte"],
+			["CHQ", "Charlotte", 2026, "charlotte"],
+			["CHA", "Charlotte", 2006, "charlotte"],
+			["CHA", "Charlotte", 2005, "charlotteColiseum"],
+			["CHH", "Charlotte", 2002, "charlotteColiseum"],
+			["CHQ", "Charlotte", 1995, "charlotteColiseum"],
+			["CHH", "Charlotte", 1989, "charlotteColiseum"],
 			// (The same team in another town: not the new town's.)
 			["PHV", "Philadelphia", 1950, DEFAULT_ARENA],
 			["SDC", "San Diego", 1980, DEFAULT_ARENA],
