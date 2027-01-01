@@ -668,6 +668,20 @@ const MCNICHOLS96 = {
 } as const;
 // HemisFair Arena, San Antonio: dark red ones round the floor, dull blue ones behind
 // them, pale ones along the top; orange at the ends once it had its upper level.
+// The Salt Palace: blue ones all round, red ones behind them, plum chairs on the floor.
+const SALT_PALACE = {
+	stands: {
+		seat: "#22479c",
+		seatShell: "#22479c",
+		seatDark: "#26282d",
+		seatThird: "#633650",
+		seatUpper: "#8c2f1e",
+		trim: "#d9cfb8",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
 const HEMISFAIR = {
 	stands: {
 		seat: "#7c2226",
@@ -922,6 +936,7 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"PHX|Phoenix|sunsColiseum": SUNS_COLISEUM,
 	"PHX|Phoenix|sunsColiseum82": SUNS_COLISEUM,
 	"PHX|Phoenix|phoenixColiseum": SUNS_COLISEUM,
+	"UTA|Utah|saltPalace": SALT_PALACE,
 	"SAS|San Antonio|hemisfair": HEMISFAIR,
 	"SAS|San Antonio|hemisfair79": HEMISFAIR,
 	"SAS|San Antonio|hemisfair87": HEMISFAIR,

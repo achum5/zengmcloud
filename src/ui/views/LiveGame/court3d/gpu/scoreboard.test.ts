@@ -313,6 +313,12 @@ const NAMES = new Set([
 	"cloSignA",
 	"cloSignB",
 	"cloSignC",
+	// (The Salt Palace's.)
+	"saltLamps",
+	"saltScore",
+	"saltStrip",
+	"saltSignA",
+	"saltSignB",
 	// (McNichols Arena's.)
 	"mcnLamps",
 	"mcnVideo",

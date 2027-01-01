@@ -728,6 +728,22 @@ const MCNICHOLS = {
 	ceiling: "#3c3b39",
 };
 const MCNICHOLS_FLOOR = { side: 8, end: 8, color: "#7f7d77" };
+const SALT_PALACE = {
+	trim: "#d9cfb8",
+	plaster: "#cfc4ae",
+	cream: "#b29c6f",
+	// (The drum's underside, lit blue off the floor round the court.)
+	gold: "#d9c07b",
+	leather: "#232026",
+	boxFront: "#8a2620",
+	tread: "#8f8878",
+	riser: "#6a6458",
+	slab: "#7d7666",
+	tunnelWall: "#3a3734",
+	steel: "#4a4845",
+	ceiling: "#b7a475",
+};
+const SALT_PALACE_FLOOR = { side: 8, end: 8, color: "#7d7666" };
 const HEMISFAIR = {
 	trim: "#d8d3c6",
 	plaster: "#c9c7c0",
@@ -1948,6 +1964,17 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		colors: HEMISFAIR,
 		floor: HEMISFAIR_FLOOR,
 		board: "hemisfairVideo",
+	},
+	// The Salt Palace, Salt Lake City (the Jazz's from their first season there, 1979, to
+	// the spring of 1991): a board on the wall at either end, loudspeakers over the floor.
+	saltPalace: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "UTA", region: "Utah", from: 1980, to: 1991 }],
+		colors: SALT_PALACE,
+		floor: SALT_PALACE_FLOOR,
+		board: "saltLamps",
 	},
 	// The Charlotte Coliseum on Tyvola Road (1988): the Hornets' to 2002, the Bobcats'
 	// first season's.

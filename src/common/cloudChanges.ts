@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2540,
+		date: "2026-12-31",
+		text: "The Jazz's old home is in 3D: the Salt Palace in Salt Lake City, where they played from 1979 to 1991, built to its real size. It's round, with blue seats all the way around and red ones climbing to the wall on both sides, a shallow ceiling of lamps around a big white drum, and scoreboards on the walls behind the baskets instead of one over the floor.",
+	},
+	{
 		n: 2539,
 		date: "2026-12-31",
 		text: "In online leagues, a phone that comes back online no longer spoils a sim that is under way. A change made without a connection, like releasing a player, could go up in the middle of a league mate's week or month, and the whole sim was taken back. Now it waits until the sim is done.",
