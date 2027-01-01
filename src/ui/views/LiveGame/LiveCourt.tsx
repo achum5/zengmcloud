@@ -1,4 +1,4 @@
-import { blockP } from "./court3d/mackey.ts";
+import { blockP, mackeyLines } from "./court3d/mackey.ts";
 import { RuppFloor } from "./court3d/RuppFloor.tsx";
 import { ruppPaths } from "./court3d/ruppMark.ts";
 import { novaPath, novaEdges } from "./court3d/phillyMark.ts";
@@ -1848,7 +1848,7 @@ const LiveCourt = ({
 	const mackey = !!mackeyVenue && college && !home?.court && home?.region === "Purdue";
 	const rupp = !!ruppVenue && college && !home?.court && home?.region === "Kentucky";
 	const nova = !!phillyVenue && college && !home?.court && home?.region === "Villanova";
-	const ink = courtInkOf(mackey ? { lines: "#111" } : nova ? { lines: "#00205b" } : court);
+	const ink = courtInkOf(mackey ? mackeyLines : nova ? { lines: "#00205b" } : court);
 	const inkKey = JSON.stringify(ink);
 	const woodFill = court?.floor || "#c9a165";
 	const floorPattern = court?.floorPattern ?? "hardwood";
@@ -2703,6 +2703,8 @@ const LiveCourt = ({
 				{fiserv ? <FiservFloor real={marquette} team={home?.name ?? ""} word={home?.region ?? ""} center={marquette && !centerLogoURL && !floorTrophy} /> : null}
 				{mackey ? (
 					<g fill="#cfb991" fillRule="evenodd">
+						<text x="53.5" y="45" fill="#111" fontFamily="serif" fontWeight="bold"
+							fontSize="1.2" textLength="10" lengthAdjust="spacingAndGlyphs">KEADY COURT</text>
 						{[0, 180].map(angle => (
 							<g key={angle} transform={`rotate(${angle} 47 25) translate(9.5 25) rotate(90)`}>
 								<path d="M-4.5-2H-2Q0-2-1 0Q0 2-2 2H-4.5Z M-3.3-1.2V-.45H-2V-1.2Z M-3.3.4V1.2H-2V.4Z" />
@@ -2750,16 +2752,6 @@ const LiveCourt = ({
 							const color = courtInk(ink, part);
 							return color ? <path key={part} d={d} stroke={color} /> : null;
 						})}
-						{mackey ? (
-							<>
-								<clipPath id={`${clipId}-keys`}>
-									<path d="M0 19H19V31H0Z M75 19H94V31H75Z" />
-								</clipPath>
-								<g clipPath={`url(#${clipId}-keys)`} stroke="white">
-									{linePaths(college).map(([part, d]) => <path key={part} d={d} />)}
-								</g>
-							</>
-						) : null}
 						{basket(false)}
 						{basket(true)}
 					</g>

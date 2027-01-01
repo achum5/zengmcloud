@@ -3,6 +3,7 @@ import {
 	facingOf,
 	feetHeld,
 	goesRound,
+	type Lands,
 	N3,
 	ownSide,
 	pivotHeld,
@@ -182,6 +183,8 @@ export type Stretch = {
 	down: Uint8Array;
 	// The foot he turns on as the frames made so far end, if he does (see pivotHeld).
 	pivot?: number;
+	// How long each foot has been down as he is the game's again (see body.ts Lands).
+	lands?: Lands;
 };
 // (The least of him there is to make between the two.)
 export const LEAST = 10;
@@ -1022,8 +1025,10 @@ const finish = (net: Net): void => {
 		const leaps = says.leaps?.(ms(0) - most, ms(n) + most) ?? [];
 		const up = (t: number) =>
 			leaps.some((l) => Math.abs(l.t - ms(t)) < halfUp(l.high) + FRAME_MS);
-		comesDown(X, DOWN, n, PAST, last, HZ, pace, up, (t, s) => v(t, NX - 2 + s));
-		quickSteps(X, DOWN, n, PAST, last, HZ, pace, up);
+		const sure = (t: number, s: number) => v(t, NX - 2 + s);
+		const lands = last < n ? st.lands : undefined;
+		comesDown(X, DOWN, n, PAST, last, HZ, pace, up, sure, lands);
+		quickSteps(X, DOWN, n, PAST, last, HZ, pace, up, lands);
 		ownSide(X, DOWN, n, PAST, last);
 		goesRound(X, DOWN, n, PAST, last);
 	}

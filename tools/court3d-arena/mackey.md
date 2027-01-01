@@ -37,3 +37,16 @@ The campus board, game-generated honors, light rig, access openings
 and signage still need a season-specific comparison. No sponsor text
 or banner years inferred. Renderer checks use a staged possession and
 empty title history, not a saved league.
+
+### Hardwood follow-up
+
+[Section 108](https://aviewfrommyseat.com/venue/mackey%2Barena/108/)
+shows dark lines on maple, light marks inside the black lanes and a
+short inscription to the broadcast right of center, toward the near
+sideline. Purdue confirms the Keady Court name. The lettering box
+(x 53.5–63.5 ft from the left baseline, baseline y 45 ft from the far
+sideline) is a visual estimate against the 94 × 50 ft rectangle.
+The photograph's season and typeface remain uncertain. The GPU draws
+its own lines after the SVG is rasterized, so use the same line style
+for both paths. Leave custom courts and generic college3 games alone.
+This change needs no rebake of the shared dome or seating.

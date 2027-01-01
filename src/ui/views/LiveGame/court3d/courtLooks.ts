@@ -2,7 +2,7 @@ import { mackeyCrest } from "./mackeyMark.ts";
 import { ruppBanners } from "./ruppBanners.ts";
 import { ruppCrest } from "./ruppMark.ts";
 import { mackeyStudents } from "./mackeyStudents.ts";
-import { atMackey } from "./mackey.ts";
+import { atMackey, mackeyLines } from "./mackey.ts";
 import { ruppStudents } from "./ruppStudents.ts";
 import { atRupp } from "./rupp.ts";
 import { phillyBanners } from "./phillyBanners.ts";
@@ -1667,8 +1667,12 @@ export const makeCourtLooks = ({
 		// top, each side's colors [road, home] for the lights at the
 		// starting lineups, the practice gym.
 		const homePad = floorHome?.colors?.[0] ?? DEFAULT_PAD;
-		const lineInk = lineInkOf([floorHome?.court], () =>
-			courtInkOf(floorHome?.court),
+		const lineStyle = !host && !site && !practiceGym && !of.arena?.own &&
+			!home?.own && !home?.court && bowlKey === "college3" &&
+			home?.region === "Purdue" && atMackey(home, schoolSid, season)
+			? mackeyLines : floorHome?.court;
+		const lineInk = lineInkOf([lineStyle], () =>
+			courtInkOf(lineStyle),
 		);
 		const collegeLines = !!home?.collegeFloor || schoolSid !== undefined;
 		const apron: string =

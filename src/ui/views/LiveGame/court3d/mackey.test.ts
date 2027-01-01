@@ -73,3 +73,12 @@ test("a neutral Purdue game keeps its assigned building", () => {
 	expect(gameBowlKey(home, 2026, arena)).toBe("philadelphia");
 	expect(gameVenueName(home, 2026, arena)).toBeUndefined();
 });
+
+test("Keady Court leaves the restricted area visible on black paint", async () => {
+	const { courtInk, courtInkOf } = await import("../../../../common/courtInks.ts");
+	const { mackeyLines } = await import("./mackey.ts");
+	const ink = courtInkOf(mackeyLines);
+	expect(courtInk(ink, "arc")).toBe("#111111");
+	expect(courtInk(ink, "key")).toBe("#ffffff");
+	expect(courtInk(ink, "inner")).toBeUndefined();
+});

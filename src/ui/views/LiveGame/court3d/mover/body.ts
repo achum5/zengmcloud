@@ -319,6 +319,12 @@ export const turnsRound = (
 	}
 };
 
+// BACK IN THE GAME'S OWN MAN, he is on a foot that one has had down for a while: it came
+// down so many frames before the first of his that is known, `last` (right, left). Shown
+// only that one, a network has him come down just then, and he floats till it is there.
+export type Lands = readonly [number, number];
+const NO_LANDS: Lands = [0, 0];
+
 // NOBODY GOES WITHOUT A STEP. Off a leap, a man on the go is never off the floor for
 // longer than AIR of a second: he comes down on every step he takes. A network not sure
 // that a foot is down says neither is, and he skims over the floor for a step or two. So
@@ -328,6 +334,11 @@ const AIR = 0.14;
 const ON_THE_GO = 3;
 const LOW_BY = 0.35;
 const SLOWER = 0.75;
+// (The longer he would be off the floor without one, the less it has to look like a step:
+// so much higher and faster over this many frames more. And the one he was on last, or is
+// on next, so near, is the less likely: he would hop.)
+const LESS_LIKE = [0.3, 0.3, 5] as const;
+const HOPS = [0.6, 5] as const;
 export const comesDown = (
 	X: Float64Array,
 	down: Uint8Array,
@@ -338,6 +349,7 @@ export const comesDown = (
 	pace: (t: number) => number,
 	up: (t: number) => boolean,
 	sure: (t: number, s: number) => number,
+	lands: Lands = NO_LANDS,
 ): void => {
 	const goes = (t: number, s: number) => {
 		const a = SIDES[s]![2] * 3;
@@ -346,12 +358,26 @@ export const comesDown = (
 		const y = X[j * N3 + a + 1]! - X[i * N3 + a + 1]!;
 		return (Math.sqrt(x * x + y * y) / 2) * hz;
 	};
-	const stands = (t: number, s: number) =>
+	const stands = (t: number, s: number, more: number) =>
 		t >= past &&
 		t < last &&
 		t + 1 < n &&
-		X[t * N3 + SIDES[s]![3] * 3 + 2]! < LOW_BY &&
-		goes(t, s) < SLOWER * pace(t);
+		X[t * N3 + SIDES[s]![3] * 3 + 2]! < LOW_BY + LESS_LIKE[0] * more &&
+		goes(t, s) < (SLOWER + LESS_LIKE[1] * more) * pace(t);
+	const hops = (t: number, s: number) => {
+		for (let g = 1; g <= HOPS[1]; g++) {
+			const own =
+				(t >= g && down[(t - g) * 2 + s]) ||
+				(t + g < n && down[(t + g) * 2 + s]);
+			const other =
+				(t >= g && down[(t - g) * 2 + 1 - s]) ||
+				(t + g < n && down[(t + g) * 2 + 1 - s]);
+			if (own || other) {
+				return own && !other ? HOPS[0] : 0;
+			}
+		}
+		return 0;
+	};
 	const most = Math.round(AIR * hz);
 	for (let t = past; t < last; t++) {
 		if (down[t * 2] || down[t * 2 + 1]) {
@@ -362,13 +388,19 @@ export const comesDown = (
 			from--;
 		}
 		let to = t;
-		while (to + 1 < n && !down[(to + 1) * 2] && !down[(to + 1) * 2 + 1]) {
+		while (
+			to + 1 < n &&
+			!down[(to + 1) * 2] &&
+			!down[(to + 1) * 2 + 1] &&
+			to + 1 < last - Math.max(lands[0], lands[1])
+		) {
 			to++;
 		}
 		if (to - from + 1 <= most) {
 			t = to;
 			continue;
 		}
+		const more = Math.min(1, (to - from - most) / LESS_LIKE[2]);
 		let best = -Infinity;
 		let at = -1;
 		let foot = 0;
@@ -377,8 +409,8 @@ export const comesDown = (
 				continue;
 			}
 			for (const s of [0, 1]) {
-				const q = sure(k, s);
-				if (q > best && stands(k, s)) {
+				const q = sure(k, s) - hops(k, s);
+				if (q > best && stands(k, s, more)) {
 					best = q;
 					at = k;
 					foot = s;
@@ -391,7 +423,7 @@ export const comesDown = (
 		}
 		down[at * 2 + foot] = 1;
 		const other = sure(at - 1, foot) > sure(at + 1, foot) ? at - 1 : at + 1;
-		if (other > from && other < to && stands(other, foot)) {
+		if (other > from && other < to && stands(other, foot, more)) {
 			down[other * 2 + foot] = 1;
 		}
 		// (Again from where he was off it: what is left of it either side.)
@@ -448,6 +480,7 @@ export const quickSteps = (
 	pace: (t: number) => number,
 	// (Up in a leap of his then: down again when the floor is there.)
 	up: (t: number) => boolean,
+	lands: Lands = NO_LANDS,
 ): void => {
 	const reach = (THIGH + SHIN) * 0.985;
 	// (The foot `at` he let go of at `b`, down again at `c`: so many frames longer he stays
@@ -582,12 +615,20 @@ export const quickSteps = (
 			let less = Math.round((is - stepTime(far, v) * hz) * much);
 			// (Two frames of it off the floor, at the least.)
 			less = Math.max(push, Math.min(less, c - b - 3));
+			// (So much sooner at the least: as far as his leg goes, see Lands.)
+			let soon = c === last ? Math.min(lands[s]!, c - b - 3 - push) : 0;
+			const own = less;
+			less = Math.max(less, push + soon);
 			if (less > 0) {
 				let best = Infinity;
 				let off = 0;
 				let on = 0;
 				for (; less > 0 && less >= push && best === Infinity; less--) {
-					for (let e = push; e <= less; e++) {
+					if (less < push + soon) {
+						soon--;
+						less = Math.max(own, push + soon);
+					}
+					for (let e = push; e <= less - soon; e++) {
 						const l = less - e;
 						// (What he has done already he has done.)
 						if ((e > 0 && b < past - 1) || c - l < past || c > last) {
@@ -1123,6 +1164,41 @@ export const clearOf = (
 	}
 };
 
+// HOW HIGH HIS SOLE IS BY HOW FAR HE IS FROM WHERE HE STANDS (men with markers, 5 to 20
+// ft/s): a foot comes down onto its spot out of the air, near two inches up till half a
+// foot short of it, and leaves it the sooner the faster he goes: at a sprint it is five up
+// by half a foot and eight by one. Lowered by time instead, his sole skimmed in an inch
+// off the floor for the last foot of it, which is a foot that slides. `gone` and `left`,
+// ft from the spot it was on and to the one it comes down on; `pace` ft/s, `ahead` 1 for
+// one who goes the way he faces to 0 for one who slides or backs up. Of the middle man's,
+// as much as nearly all of them have.
+const HIGH_OF = 0.95;
+const LANDS_IN = 0.22;
+const LEAVES_IN = 0.5;
+const soleHigh = (
+	gone: number,
+	left: number,
+	pace: number,
+	ahead: number,
+): number => {
+	const goes = Math.max(0, Math.min(1, (pace - 2) / 6.5));
+	const fast = Math.max(0, Math.min(pace, 17) - 8.5) * 0.065 * ahead;
+	return (
+		HIGH_OF *
+		Math.min(
+			(0.25 * goes + fast) * (1 - Math.exp(-gone / LEAVES_IN)),
+			0.165 * goes * (1 - Math.exp(-left / LANDS_IN)) +
+				Math.max(0, left - 1.5) * 0.2,
+		)
+	);
+};
+// (And between two frames, `far` ft apart over the floor, he up in the one and down in
+// the other: how much of its height it has, `off` of the way from where it is down.)
+export const rising = (off: number, far: number, lands: boolean): number => {
+	const by = far / (lands ? LANDS_IN : LEAVES_IN);
+	return by < 0.01 ? off : (1 - Math.exp(-off * by)) / (1 - Math.exp(-by));
+};
+
 // HIS SHINS CLEAR OF EACH OTHER, as his legs are in the end: nowhere nearer than SHINS
 // (feet, from the middle of one to the middle of the other). Where they are, the foot on
 // its way then goes round by more, or - if they still are as it comes down, a man
@@ -1364,6 +1440,33 @@ const comesUp = (
 	}
 	return rises;
 };
+// (How fast he goes, ft/s, and how far that is the way he faces.)
+const paceOf = (
+	X: ArrayLike<number>,
+	t: number,
+	n: number,
+	hz: number,
+): [number, number] => {
+	const [i, j] = [Math.max(0, t - 2), Math.min(n - 1, t + 2)];
+	const by = (c: number) =>
+		((X[j * N3 + c]! +
+			X[j * N3 + 3 + c]! -
+			X[i * N3 + c]! -
+			X[i * N3 + 3 + c]!) *
+			hz) /
+		2 /
+		Math.max(1, j - i);
+	const [x, y] = [by(18), by(19)];
+	const pace = Math.sqrt(x * x + y * y);
+	const faces = facingOf(X, t * N3);
+	return [
+		pace,
+		Math.max(
+			0,
+			(x * Math.cos(faces) + y * Math.sin(faces)) / Math.max(pace, 0.5),
+		),
+	];
+};
 export const feetHeld = (
 	X: Float64Array,
 	down: Uint8Array,
@@ -1529,6 +1632,29 @@ export const feetHeld = (
 			}
 			i = j;
 		}
+		// (The frames either side of `t` he is down on it in, and how far the ball of it is
+		// from there.)
+		let before = -1;
+		let after = -1;
+		const spots = (t: number) => {
+			if (before < 0 || before > t || t > after) {
+				before = t;
+				while (before >= 0 && !held[before] && !down[before * 2 + s]) {
+					before--;
+				}
+				after = t;
+				while (after < n && !held[after] && !down[after * 2 + s]) {
+					after++;
+				}
+			}
+		};
+		const off = (t: number, k: number) =>
+			k < 0 || k >= n
+				? Infinity
+				: Math.sqrt(
+						(Q[t * 9 + 3]! - Q[k * 9 + 3]!) ** 2 +
+							(Q[t * 9 + 4]! - Q[k * 9 + 4]!) ** 2,
+					);
 		for (let t = past; t < last; t++) {
 			if (held[t]) {
 				bears[t * 2 + s] = 1;
@@ -1566,6 +1692,15 @@ export const feetHeld = (
 				till++;
 			}
 			clearOf(Q, t * 9, goes, till);
+			spots(t);
+			const high =
+				SOLE + soleHigh(off(t, before), off(t, after), ...paceOf(X, t, n, hz));
+			const under = high - Math.min(Q[t * 9 + 5]!, Q[t * 9 + 8]!);
+			if (under > 0) {
+				for (let p = 2; p < 9; p += 3) {
+					Q[t * 9 + p] = Q[t * 9 + p]! + under;
+				}
+			}
 		}
 		return Q;
 	});

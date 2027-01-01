@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2553,
+		date: "2027-01-01",
+		text: "Players in 3D games now run with feet that stay put: a foot comes down onto its spot from above and is lifted off it, as real players' are, where it used to skim along just over the floor at both ends of a step. A planted foot slides about half as much at a run, and a third as much at a jog.",
+	},
+	{
 		n: 2552,
 		date: "2027-01-01",
 		text: "Players in 3D games now speed up the way real ones do: the back leg pushes until it is all but straight and the hips rise with it, where it used to leave the floor still bent. A player who turns with the ball in his hands now turns on his planted foot, where the foot used to stay behind and bend his knee the wrong way.",

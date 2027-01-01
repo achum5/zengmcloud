@@ -34,6 +34,7 @@ import {
 	ownSide,
 	pivotHeld,
 	quickSteps,
+	rising,
 	turnsRound,
 } from "./body.ts";
 import { jointsOf, legWhole, setNet } from "./men.ts";
@@ -569,6 +570,47 @@ describe("a man moving by himself", () => {
 		assert.isAbove(steps, 0);
 	});
 
+	test("a runner's sole comes down out of the air onto its spot, and is up sooner the faster he goes", () => {
+		const n = 30;
+		// (His right foot from a stride behind him to one ahead over frames 12 to 20, an
+		// inch off the floor all the way.)
+		const soles = (pace: number) => {
+			const X = new Float64Array(n * N3);
+			const down = new Uint8Array(n * 2);
+			const foot = (i: number) => {
+				const u = Math.max(0, Math.min(1, (i - 12) / 8));
+				return (pace * (i < 16 ? 12 : 20)) / 15 + (u - (i < 16 ? 0 : 1)) * 3;
+			};
+			for (let i = 0; i < n; i++) {
+				X.set(at((i * pace) / 15, 0), i * N3);
+				down[i * 2] = i <= 12 || i >= 20 ? 1 : 0;
+				for (const p of [11, 13, 15]) {
+					const q = i * N3 + p * 3;
+					X[q] = X[q]! - (i * pace) / 15 + foot(i);
+					X[q + 2] = X[q + 2]! + (down[i * 2] ? 0 : 1 / 12);
+				}
+				X[i * N3 + 20]! -= 0.6;
+				X[i * N3 + 23]! -= 0.6;
+			}
+			feetHeld(X, down, n, 8);
+			return (i: number) =>
+				Math.min(X[i * N3 + 41]!, X[i * N3 + 47]!) -
+				Math.min(X[20 * N3 + 41]!, X[20 * N3 + 47]!);
+		};
+		const [runs, sprints, creeps] = [soles(10), soles(16), soles(1)];
+		// (.4 ft from where it lands, real men's are an inch and a half off it.)
+		assert.isAbove(runs(19), 0.1);
+		assert.isBelow(runs(19), 0.2);
+		assert.isAbove(sprints(14), runs(14) + 0.15);
+		assert.closeTo(creeps(19), 1 / 12, 0.04);
+		assert.closeTo(runs(20), 0, 0.01);
+		// (Between two frames as well: more of its height left than of its way.)
+		assert.isAbove(rising(0.5, 0.4, true), 0.65);
+		assert.closeTo(rising(1, 0.4, true), 1, 1e-9);
+		assert.closeTo(rising(0, 0.4, true), 0, 1e-9);
+		assert.closeTo(rising(0.5, 0, false), 0.5, 1e-9);
+	});
+
 	test("a foot in the air comes along with him, and does not pull him down", () => {
 		const n = 40;
 		const X = new Float64Array(n * N3);
@@ -710,6 +752,35 @@ describe("a man moving by himself", () => {
 			for (let i = 11; i < 18; i++) {
 				assert.isAtLeast(x(X, i), x(X, i - 1) - 1e-9, `${i}`);
 			}
+		});
+
+		test("the game's own man down for a while already, he came down then", () => {
+			// (Off at 10, the game's again from frame 17 on, when that one has been on his
+			// left foot for three frames.)
+			const lands = (by: number) => {
+				const { own, down } = stepped(1.2, 17, 14);
+				for (let i = 0; i < n; i++) {
+					own[i * N3 + 20]! -= 0.4;
+				}
+				quickSteps(
+					own,
+					down,
+					n,
+					8,
+					17,
+					15,
+					() => 14,
+					() => false,
+					[0, by],
+				);
+				return down;
+			};
+			assert.strictEqual(lands(0)[16 * 2 + 1], 0);
+			const down = lands(3);
+			assert.deepEqual(
+				[13, 14, 15, 16].map((i) => down[i * 2 + 1]),
+				[0, 1, 1, 1],
+			);
 		});
 
 		test("one quick enough, a runner's and one up in a leap are his own", () => {
@@ -856,6 +927,37 @@ describe("a man moving by himself", () => {
 				assert.strictEqual(down[20 * 2 + 1], leaps ? 0 : 1);
 				assert.strictEqual(down[20 * 2], 0);
 			}
+		});
+
+		test("the longer off the floor, the less it has to look like a step; the other foot first", () => {
+			// (Both as fast as he goes, half a foot up, his right the surer, and down either side.)
+			const steps = (long: number) => {
+				const { X, down } = stands((i) => i * 0.6);
+				for (let i = 15; i < 15 + long; i++) {
+					down.fill(0, i * 2, i * 2 + 2);
+					for (let p = 10; p < 16; p++) {
+						X[i * N3 + p * 3 + 2] = X[i * N3 + p * 3 + 2]! + 0.45;
+					}
+				}
+				down[14 * 2 + 1] = 0;
+				down[(15 + long) * 2 + 1] = 0;
+				comesDown(
+					X,
+					down,
+					n,
+					8,
+					n,
+					15,
+					() => 9.5,
+					() => false,
+					(_, s) => (s ? -0.3 : -0.1),
+				);
+				return Array.from(down.slice(30, (15 + long) * 2));
+			};
+			assert.notInclude(steps(3), 1);
+			const long = steps(8);
+			assert.include(long, 1);
+			assert.strictEqual(long.indexOf(1) % 2, 1);
 		});
 
 		test("a foot comes down on its own side, not across the other", () => {
