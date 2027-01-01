@@ -176,7 +176,7 @@ export const charlotteBoardPicture = (
 			};
 		}
 		default: {
-			const place = /^clo(Head|Foot|Sign)([ABC])$/.exec(name);
+			const place = /^clo(Head|Foot|Sign)([A-C])$/.exec(name);
 			if (!place) {
 				return undefined;
 			}

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2527,
+		date: "2026-12-31",
+		text: "The Hornets' first home is in 3D: the Charlotte Coliseum on Tyvola Road, where they played from 1988 to 2002, with its 23,000 teal seats all the way round, the white cloth roof over the steel, the eight-sided scoreboard and the signs of the time. The Bobcats' first season, 2004-05, is played there too.",
+	},
+	{
 		n: 2526,
 		date: "2026-12-31",
 		text: "3D games on phones are up almost a second sooner again when you skip the opening. The picture now gets ready while the players' steps are still being worked out, instead of after.",
