@@ -16,20 +16,12 @@ import { fakeGame, gidOf } from "../testGame.ts";
 import { bodyOf, overheadHeights } from "../poses.ts";
 import { asListed, catchedBy } from "./inGame.ts";
 import { LOB_WIND } from "./lobs.ts";
-import { setNets } from "./load.ts";
-import { type Nets, parseNets } from "./nets.ts";
+import { type Engine, setNets } from "./load.ts";
+import { netsForTests } from "./forTests.ts";
 
-const importNode = (name: string) => import(/* @vite-ignore */ name);
-let N: Nets;
+let N: Engine;
 beforeAll(async () => {
-	const fs = await importNode("node:fs");
-	const buf: Uint8Array = fs.readFileSync("public/img/possessions/engine.bin");
-	N = parseNets(
-		buf.buffer.slice(
-			buf.byteOffset,
-			buf.byteOffset + buf.byteLength,
-		) as ArrayBuffer,
-	);
+	N = await netsForTests();
 	setNets(N);
 });
 afterAll(() => {

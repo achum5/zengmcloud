@@ -629,9 +629,9 @@ each net's outputs on real held-out states, from where they were fitted, and
 
 ## The whole possession
 
-(`whole.ts`, `public/img/possessions/whole.bin`; off till its plays beat the
-engine's: `WHOLE_ON` in `load.ts`.) One network in place of the four above and all
-that has been laid round them: it lays the whole of a possession at once, all ten
+(`whole.ts`, `public/img/possessions/whole.bin`; what the game plays by since
+2027-01-01: `WHOLE_ON` in `load.ts`, off, goes back to the engine above.) One network
+in place of the four above and all that has been laid round them: it lays the whole of a possession at once, all ten
 men's ways and who has the ball, from the moment they have it to the shot the game
 has, so what comes last is in it from the first. A man's step is not picked, then the
 next man's to go with it: they are made out together.
@@ -641,8 +641,9 @@ his pace wearing off, drifting to where his kind stand; the man who guards him i
 drawn to between him and the rim, and goes with him; and pushes at random on all ten
 (`prior.py`, fitted so that they are as far from where they began, and from each
 other, as the NBA's after any time from 0.2 to 14 s). What the network lays is what
-men do beyond that. It does it in three passes over the whole possession: each sees
-the ten as the last left them, with less noise on them each time.
+men do beyond that. It does it in four passes over the whole possession: each sees
+the ten as the last left them, with less noise on them each time. Who has the ball is
+settled by the second, and the men are laid round it after.
 
 **Told**, the first pass on: who shoots, from where, what kind, made or not, off whose
 pass, who guards him, who gets the board, the shot clock, how they came by the ball,
@@ -650,7 +651,7 @@ each man's position and ratings, and the last 2 s of all ten. The shooter ends o
 spot by the least more push all along his way (`pin` in `whole.c`).
 
 **Taught** on 631 NBA games of tracking (2015-16, 185,000 stretches of play): first to
-get a play back out of the noise put on it, then to lay one in three passes, by a
+get a play back out of the noise put on it, then to lay one in four passes, by a
 second network taught at the same time to tell its plays from the NBA's, and by what
 the NBA's come to in all: how near mates and guards stand, how they go, who fills the
 corners, every two seconds of a play (`tools/court3d-whole`). Nothing of it is a
@@ -663,5 +664,13 @@ whom each man has, by who is nearest over the whole of it. A play whose last pas
 another man's than the game has, or which a guard is nowhere near at the shot, is laid
 again from other noise, four times at the most; then the director's stays.
 
+**What the NBA's men do and the game doesn't allow.** They stand in the lane past the
+count in one play in four, and no whistle blows; the game has no such call in its
+play-by-play. So a man about to overstay takes a step out, or to a man of theirs, a
+while before (`clearCounts` in `rules.ts`), and nobody runs on over a line
+(`keepOnFloor`). Whoever would have to run faster than men run is laid again.
+
 The same sums on every device: all of it is WebAssembly's own single-precision sums,
-which are the same to the bit everywhere, its program in the file with the weights.
+which are the same to the bit everywhere, its program in the file with the weights. A
+browser without four sums at once (Safari before 16.4) has the same program one at a
+time, `whole-plain.wasm`, to the same bits (`bits.mjs` in `tools/court3d-whole`).

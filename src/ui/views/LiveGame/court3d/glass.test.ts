@@ -4,24 +4,14 @@ import { floorSpotOf } from "./evaluate.ts";
 import { shotWindows, withFloor } from "./floor/inGame.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import { GLASS_LAST } from "./glass.ts";
-import { setNets } from "./learned/load.ts";
-import { type Nets, parseNets } from "./learned/nets.ts";
+import { type Engine, setNets } from "./learned/load.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
 describe("3D game: the glass in a staged game", () => {
-	const importNode = (name: string) => import(/* @vite-ignore */ name);
-	let N: Nets;
+	let N: Engine;
 	beforeAll(async () => {
-		const fs = await importNode("node:fs");
-		const buf: Uint8Array = fs.readFileSync(
-			"public/img/possessions/engine.bin",
-		);
-		N = parseNets(
-			buf.buffer.slice(
-				buf.byteOffset,
-				buf.byteOffset + buf.byteLength,
-			) as ArrayBuffer,
-		);
+		N = await netsForTests();
 		setNets(N);
 	});
 	afterAll(() => {

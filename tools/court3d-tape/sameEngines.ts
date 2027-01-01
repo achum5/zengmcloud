@@ -1,7 +1,7 @@
 // THE SAME GAME IN TWO ENGINES (see sameEngines.test.ts): bundled, and run
 // by each JavaScript engine asked for -
 //
-//   <engine> sameEngines.mjs <game.json> <engine.bin> <out> [possession] [parts] [every]
+//   <engine> sameEngines.mjs <game.json> <whole.bin> <out> [possession] [parts] [every]
 //
 // - it stages a game a part at a time as the court worker does (see
 // src/court), each part then its strides (see starts.ts), puts the parts
@@ -23,8 +23,12 @@ import {
 	evalPlayer,
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
 import { setFilm } from "../../src/ui/views/LiveGame/court3d/film/load.ts";
-import { setNets } from "../../src/ui/views/LiveGame/court3d/learned/load.ts";
+import {
+	setNets,
+	WHOLE_ON,
+} from "../../src/ui/views/LiveGame/court3d/learned/load.ts";
 import { parseNets } from "../../src/ui/views/LiveGame/court3d/learned/nets.ts";
+import { openWhole } from "../../src/ui/views/LiveGame/court3d/learned/whole.ts";
 import {
 	mergeCourt,
 	partsOf,
@@ -95,21 +99,21 @@ export const printOf = (root: unknown): string => {
 	return (h >>> 0).toString(16).padStart(8, "0");
 };
 
-const run = () => {
+const run = async () => {
 	const argv: string[] = (globalThis as any).process.argv;
 	const [gamePath, binPath, out, mode, upTo, every] = argv.slice(2);
 	const game = JSON.parse(readFileSync(gamePath!, "utf8"));
 	const b = readFileSync(binPath!);
-	setNets(
-		parseNets(
-			b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer,
-		),
-	);
+	const file = b.buffer.slice(
+		b.byteOffset,
+		b.byteOffset + b.byteLength,
+	) as ArrayBuffer;
+	setNets(WHOLE_ON ? await openWhole(file) : parseNets(file));
 	// (And the film its men go by, beside them.)
 	setFilm(
 		gunzipSync(
 			readFileSync(
-				binPath!.replace("possessions/engine.bin", "moves/motion.bin"),
+				binPath!.replace(/possessions\/\w+\.bin$/, "moves/motion.bin"),
 			),
 		),
 	);
@@ -188,5 +192,5 @@ const run = () => {
 };
 
 if ((globalThis as any).process?.argv?.[1]?.endsWith("sameEngines.mjs")) {
-	run();
+	await run();
 }

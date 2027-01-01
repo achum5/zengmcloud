@@ -27,7 +27,7 @@ import {
 } from "../../src/ui/views/LiveGame/court3d/clock.ts";
 import { compileCourt } from "../../src/ui/views/LiveGame/court3d/director.ts";
 import { withFloor } from "../../src/ui/views/LiveGame/court3d/floor/inGame.ts";
-import { parseNets } from "../../src/ui/views/LiveGame/court3d/learned/nets.ts";
+import { netsForTests } from "../../src/ui/views/LiveGame/court3d/learned/forTests.ts";
 import {
 	evalBall,
 	evalPlayer,
@@ -61,7 +61,7 @@ const STEPPING = new Set([
 ]);
 const SHOT_PLAYS = /^(fg|miss|tp|ast|tov|stl|pf|blk|orb|drb)/;
 
-const load = (game: string) => {
+const load = async (game: string) => {
 	if (game.endsWith(".json")) {
 		const { events, players } = JSON.parse(readFileSync(game, "utf8"));
 		// (Stepped, as every game the court plays is - see stageCourt. With
@@ -79,14 +79,7 @@ const load = (game: string) => {
 		// (TAPE_LEARNED: each shot's half court by the learned engine instead
 		// - see learned/ - the weights from public/img/possessions.)
 		if (process.env.TAPE_FLOOR || process.env.TAPE_LEARNED) {
-			const nets = process.env.TAPE_LEARNED
-				? parseNets(
-						(({ buffer, byteOffset, byteLength }) =>
-							buffer.slice(byteOffset, byteOffset + byteLength))(
-							readFileSync("public/img/possessions/engine.bin"),
-						) as ArrayBuffer,
-					)
-				: undefined;
+			const nets = process.env.TAPE_LEARNED ? await netsForTests() : undefined;
 			const { played } = withFloor(tl, events, players, 1, nets);
 			const name = game
 				.split("/")
@@ -105,10 +98,10 @@ const load = (game: string) => {
 
 test.skipIf(!process.env.TAPE_GAMES)(
 	"3D game tape",
-	() => {
+	async () => {
 		showWhole(!!process.env.TAPE_WHOLE);
 		for (const game of process.env.TAPE_GAMES!.split(",")) {
-			const { tl, clocks } = load(game);
+			const { tl, clocks } = await load(game);
 			const tracks = [...tl.tracks.values()].filter((t) => t.pid >= 0);
 			const name = game
 				.split("/")

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2551,
+		date: "2027-01-01",
+		text: "3D games now play whole possessions the way NBA teams do. All ten players move together from the moment a team has the ball until the shot, learned from 631 real NBA games: better spacing, fewer players bunched up in the same spot, and passes, cuts and help defense that go together. Results and box scores don't change, and games take a little less time to build.",
+	},
+	{
 		n: 2550,
 		date: "2027-01-01",
 		text: "On phones that have to build a 3D game before they can show it, the game now opens once its first quarter is built, where you used to wait for the whole game. Each next quarter is built at the break. Two-minute Key Plays are built half a game at a time.",

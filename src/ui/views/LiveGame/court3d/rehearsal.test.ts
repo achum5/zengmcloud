@@ -1,7 +1,7 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
 import { compileStaged, stopGoing } from "./director.ts";
 import { setNets } from "./learned/load.ts";
-import { parseNets } from "./learned/nets.ts";
+import { netsForTests } from "./learned/forTests.ts";
 import { partsOf, type Staged } from "./parts.ts";
 import { rehearsal } from "./rehearsal.ts";
 import { withSpots } from "./shotSpots.ts";
@@ -9,7 +9,6 @@ import { startsForPage, startsOf } from "./starts.ts";
 import { packedForPage } from "./runs.ts";
 import { fakeGame } from "./testGame.ts";
 
-const importNode = (name: string) => import(/* @vite-ignore */ name);
 const as = {
 	step: true,
 	possession: true,
@@ -19,18 +18,7 @@ const as = {
 };
 
 beforeAll(async () => {
-	const { readFileSync } = await importNode("node:fs");
-	const file = readFileSync(
-		new URL(
-			"../../../../../public/img/possessions/engine.bin",
-			import.meta.url,
-		),
-	);
-	setNets(
-		parseNets(
-			file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
-		),
-	);
+	setNets(await netsForTests());
 });
 afterAll(() => {
 	setNets(undefined);
