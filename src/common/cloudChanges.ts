@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2544,
+		date: "2026-12-31",
+		text: "The Nightly Recap's first play no longer stutters on phones. If the phone was busy while the recap got ready, its 3D picture could come only a few times a second for the next several seconds; now it is smooth again right away.",
+	},
+	{
 		n: 2543,
 		date: "2026-12-31",
 		text: "In online leagues, a phone that was asleep asks who is simming before it sends anything. In its first seconds awake it went by what it knew from before, so a change made right then could still go into the middle of a league mate's sim and undo it.",
