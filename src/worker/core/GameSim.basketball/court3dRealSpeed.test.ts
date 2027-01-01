@@ -29,7 +29,7 @@ const LOOKS = 258_000;
 let tl: CourtTimeline;
 let lines: any[];
 beforeAll(async () => {
-	const { events, players } = await simRealGame(22);
+	const { events, players } = await simRealGame(25);
 	lines = events;
 	tl = compileCourt({ events, players, gid: 1 });
 }, 120_000);
