@@ -24,13 +24,8 @@ import {
 	OWN,
 } from "./cardWire.ts";
 import { isFar } from "./farOf.ts";
-import {
-	keepWhole,
-	makeFollowed,
-	mostWords,
-	putMoved,
-	viewsOf,
-} from "./follow.ts";
+import { mostWords, viewsOf } from "./follow.ts";
+import { followedBy } from "./quickFollow.ts";
 import { attribsIn, type Block, blocksIn, wordsIn } from "./shaderWords.ts";
 
 // THE CARD, FROM A THREAD OF THE COURT'S OWN: a canvas and its card as far as
@@ -146,7 +141,7 @@ export const makeFarCard = (
 		B = new Uint8Array(I.buffer);
 		W = viewsOf(I.buffer);
 	};
-	const followed = makeFollowed(follows);
+	const { followed, keep, put } = followedBy(follows);
 	let n = 0;
 	let big: unknown[] = [];
 	const room = (words: number): number => {
@@ -184,9 +179,9 @@ export const makeFarCard = (
 			I[at + 2] = FOLLOWED - place * 2 - (begins ? 0 : 1);
 			if (begins) {
 				F.set(k === list.length ? list : list.subarray(0, k), at + 3);
-				keepWhole(kept, W, at + 3, k);
+				keep(kept, W, at + 3, k);
 			} else {
-				n = putMoved(kept, v as Float32Array, k, W, at + 3);
+				n = put(kept, v as Float32Array, k, W, at + 3);
 			}
 			return;
 		}

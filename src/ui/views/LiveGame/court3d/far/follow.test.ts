@@ -134,7 +134,7 @@ test("more of it, or less, from one frame to the next", () => {
 });
 
 test("only lists sent again and again have a place - the one longest unsent lets go of its", () => {
-	const f = makeFollowed();
+	const f = makeFollowed(() => true, makeKept);
 	const lists = Array.from(
 		{ length: PLACES + 1 },
 		() => new Float32Array(2000),
@@ -153,7 +153,7 @@ test("only lists sent again and again have a place - the one longest unsent lets
 
 test("no time to: each sent whole as any other, and from the start again after", () => {
 	let on = true;
-	const f = makeFollowed(() => on);
+	const f = makeFollowed(() => on, makeKept);
 	const list = new Float32Array(2000);
 	f.placeOf(list, 2000);
 	expect(f.placeOf(list, 2000)).toMatchObject({ begins: true });
