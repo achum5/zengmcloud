@@ -112,13 +112,17 @@ export const ballsOf = (
 // (Each two balls that could meet, at each of those moments: the way from the one
 // to the other across the floor, how near they come before they touch, and how
 // far a radian of it takes them there.)
-const MOST = 700;
+const MOST = 1300;
 const FIELDS = 4;
 const near = new Float64Array(MOST * FIELDS);
 let count = 0;
 let meets = false;
 // (Leaning no more than this, radians, is all there is to be had.)
 const FURTHEST = 0.45;
+// (Looked for this far, all the same: too deep in each other to be had clear, they
+// are leant all they can be the nearest way out of it - not stood up straight again,
+// just where they are the most in each other.)
+const LOOKED = 1.3;
 export const startApart = (): void => {
 	count = 0;
 	meets = false;
@@ -206,7 +210,7 @@ export const leanApart = (): { x: number; y: number } | undefined => {
 	if (!meets) {
 		return undefined;
 	}
-	let best = FURTHEST;
+	let best = LOOKED;
 	let way = 0;
 	const look = (to: number) => {
 		const n = leanThat(Math.cos(to), Math.sin(to), best);
@@ -225,9 +229,10 @@ export const leanApart = (): { x: number; y: number } | undefined => {
 		look(from + by);
 		by /= 2;
 	}
-	if (best >= FURTHEST) {
+	if (best >= LOOKED) {
 		return undefined;
 	}
+	best = Math.min(best, FURTHEST);
 	lean.x = Math.cos(way) * best;
 	lean.y = Math.sin(way) * best;
 	return lean;

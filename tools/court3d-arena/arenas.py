@@ -30963,3 +30963,304 @@ def _hinkle():
 # (One building for all: its seats' color is a school's own - bowlData.ts, and
 # college/arenas.csv for Butler.)
 ARENAS["hinkle"] = _hinkle()
+
+
+# THE CHARLOTTE COLISEUM on Tyvola Road (1988): the Hornets' first home, to 2002, and the
+# Bobcats' first season's. No plan or spec sheet of it was found: all measured off a photo
+# of the full hall from its top row and TV's wide shot of 1995, their cameras solved
+# together from the court's lines, a model of the seats seen from straight over, film of
+# the empty hall of 1988 (arenas/charlotte-coliseum/measure).
+#   One oval all through: 24,000 seats in two decks alike all the way round, the biggest
+# house in the league. Five rows over a pale wall, a walk round the whole bowl, sixteen
+# rows more; the upper deck over the way round behind them, 23 rows in 44 sections, lit
+# ways in down through every second one. The trucks come in under the right end, behind
+# rows that fold out over the gap; ramps up to the locker rooms in the corners by it; at
+# the left end four small ways in, a block of seats within the curve of the wall.
+# All of it in feet from the middle of the floor.
+_CCO_SB, _CCO_EB, _CCO_RC = 35.0, 83.0, 38.0
+_CCO_OX = 47.0 + _CCO_EB - _CCO_RC
+_CCO_S = (_CCO_OX**2 + (25.0 + _CCO_SB) ** 2 - _CCO_RC**2) / (2 * (25.0 + _CCO_SB - _CCO_RC))
+_CCO_OY = _CCO_S - 25.0 - _CCO_SB
+_CCO_ARC = (_CCO_OX, _CCO_OY, _CCO_S - _CCO_SB, _CCO_RC - _CCO_SB)
+_CCO_LOW = {"front": _CCO_SB, "rows": 5, "rd": 3.0, "z0": 9.0, "rise": (1.2, 0.0)}
+_CCO_WALK = (50.0, 54.0, 15.0)  # the walk round the bowl: from, to, its floor
+_CCO_MID = {"front": 54.0, "rows": 16, "rd": 2.8, "z0": 16.0, "rise": (1.1, 0.0)}
+_CCO_BACK = 54.0 + 16 * 2.8
+_CCO_HALL = 32.5  # the floor of the way round behind them
+_CCO_FACE = (103.5, 43.0, 48.4)  # the upper deck's front: how far out, its foot, its top
+_CCO_UP = {"front": 104.0, "rows": 23, "rd": 2.65, "z0": 47.0, "rise": (1.5, 0.0)}
+_CCO_WALL = 169.0
+_CCO_TOP = 97.0  # of the wall
+_CCO_CREST = (105.0, 60.0, 112.0)  # where the cloth under the roof stops, round its open middle
+_CCO_RING = (150.0, 91.0, 84.5)  # the steel ring the lamps hang on
+_CCO_CAT = (190.0, 118.0, 91.0)  # the black catwalk outside it
+
+
+def _cco_xy(a, D):
+    ox, oy, s, e = _CCO_ARC
+    t = math.radians(a)
+    if t <= math.atan2(ox, oy):
+        return (s + D) * math.sin(t), (s + D) * math.cos(t) - oy
+    return ox + (e + D) * math.sin(t), (e + D) * math.cos(t)
+
+
+def _cco_st(x, y):
+    ox, oy, s, e = _CCO_ARC
+    if x * oy > ox * (y + oy):
+        return math.degrees(math.atan2(x - ox, y)), math.hypot(x - ox, y) - e
+    return math.degrees(math.atan2(x, y + oy)), math.hypot(x, y + oy) - s
+
+
+def _cco_part(f, D):
+    # So far along a quarter of the bowl that far out, from the side's middle (0) to the
+    # end's (1): the way out there.
+    ox, oy, s, e = _CCO_ARC
+    t0 = math.atan2(ox, oy)
+    a, b = t0 * (s + D), (math.pi / 2 - t0) * (e + D)
+    v = f * (a + b)
+    return math.degrees(v / (s + D) if v < a else t0 + (v - a) / (e + D))
+
+
+def _cco_polar(p, D=52.0):
+    # The way out of the point so many degrees round the floor's middle, that far out.
+    lo, hi = 0.0, 90.0
+    for _ in range(40):
+        m = (lo + hi) / 2
+        x, y = _cco_xy(m, D)
+        lo, hi = (m, hi) if math.degrees(math.atan2(x, y)) < p else (lo, m)
+    return lo
+
+
+def _charlotte_coliseum():
+    low, mid, up = _CCO_LOW, _CCO_MID, _CCO_UP
+    Q = (("fl", -1, -1), ("fr", 1, -1), ("nl", -1, 1), ("nr", 1, 1))
+    at = lambda q, a, D, z: (47.0 + q[1] * _cco_xy(a, D)[0], 25.0 + q[2] * _cco_xy(a, D)[1], z)  # noqa: E731
+    aisles = [A(_cco_polar(p)) for p in (11.0, 28.2, 42.9, 53.9, 62.3, 69.1, 74.1, 80.5, 84.8)]
+    tops = [_cco_part((k - 0.5) / 11, 120.0) for k in range(1, 12)]
+    mids = [_cco_part(k / 11, 120.0) for k in range(12)]
+    seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.6, "handrails": False, "rail": 0.0, "aisleW": 3.4, "pad": 0.3}
+    way = {"stairs": (), "side": 0, "exit": False, "sign": 0.9, "lip": 0.0, "h0": 1.4, "h1": 1.0}
+    pale = {"accent": "plaster", "outMat": "plaster", "wayMat": "plaster", "signMat": "plaster", "endMat": "tunnelWall"}
+    # The gap the trucks come through at the right end.
+    gate = 27.0
+    cut = lambda D: A(90.0 - math.degrees(math.asin(gate / (_CCO_ARC[3] + D))))  # noqa: E731
+    round_ = lambda D: ("from", "nr", cut(D), "fr", cut(D))  # noqa: E731
+    ramp, doors = A(16.9), (A(16.6), A(25.8))
+    decks = [
+        # Five rows over the floor's wall, all round but at the gap.
+        {
+            "span": round_(40.0), **low, **seats, "kind": "lower", "edge": [(D, cut(D)) for D in (35.0, 38.0, 42.0, 46.0, 50.0)], "wall": "plaster", "foot": 0.0, "lip": 0.5, "ends": [(0.0, "plaster", 0.0)], "on": _CCO_WALK[2],
+            "aisles": aisles[:8],
+            "ways": [
+                {**way, **pale, "at": [ramp], "only": ("fr", "nr"), "w": 14.0, "rows": (0, 5), "foot": 0.0, "door": 9.5, "deep": 12.0, "h0": 3.0, "h1": 2.4},
+                {**way, **pale, "at": list(doors), "only": ("fl", "nl"), "w": 8.0, "rows": (0, 5), "foot": 0.0, "door": 9.5, "deep": 6.0},
+            ],
+        },
+        {
+            "span": ("ring",), **mid, **seats, "kind": "lower", "wall": "concreteL", "foot": _CCO_WALK[2], "lip": 0.0, "on": _CCO_HALL, "aisles": aisles,
+            "cuts": [{"q": ("fr", "nr"), "rows": (0, 8), "lines": ([(120.0, gate), (200.0, gate)], [(120.0, gate), (200.0, gate)])}],
+        },
+        {
+            "span": ("ring",), **up, **seats, "kind": "upper", "wall": None, "aisles": [A(a) for a in tops],
+            "ways": [{**way, "at": [A(a) for a in mids[0::2]], "w": 8.0, "rows": (0, 5), "foot": 46.6, "door": 7.4, "deep": 9.0, "accent": "concreteL", "outMat": "concreteL", "wayMat": "gold", "signMat": "gold", "endMat": "gold", "wash": ((1.0, 0.72, 0.3), 3000.0)}],
+        },
+    ]
+
+    strips = []
+    put = lambda mat, pts, span=("ring",), **kw: strips.append({"span": span, "mat": mat, "pts": pts, "step": 14.0, **kw})  # noqa: E731
+    d0, d1, z = _CCO_WALK
+    put("slab", [(d0, z), (d1, z)], round_(52.0))
+    # The way round behind the lower rows, under the upper deck.
+    put("slab", [(_CCO_BACK, _CCO_HALL), (122.0, _CCO_HALL)])
+    put("tunnelWall", [(122.0, _CCO_HALL), (122.0, 43.4)])
+    f, z0, z1 = _CCO_FACE
+    put("concreteL", [(122.0, z0 + 0.4), (f, z0)])
+    put("plaster", [(f, z0), (f, z1), (f + 0.5, z1), (f + 0.5, up["z0"])])
+    # The low pale walls before every second way out to it.
+    for k in range(10):
+        # (36 sections: the middle of a side is one's, the middle of an end another's.)
+        if k % 2 == 0 and k < 9:
+            a = 0.0 if k == 0 else (aisles[k - 1][1] + aisles[k][1]) / 2
+            b = _CCO_BACK + 0.2
+            put("cream", [(b, _CCO_HALL - 0.5), (b, _CCO_HALL + 4.2), (b + 0.6, _CCO_HALL + 4.2), (b + 0.6, _CCO_HALL)], ("at", (*A(a), b), 8.0), ends="cream")
+    # Behind the last row: its floor, the pale wall up to the roof, a wide dark window in it over
+    # one section, a small square one over the next.
+    last = up["front"] + up["rows"] * up["rd"]
+    z = up["z0"] + (up["rows"] - 1) * up["rise"][0]
+    put("slab", [(last, z), (_CCO_WALL, z)])
+    put("cream", [(_CCO_WALL, z), (_CCO_WALL, _CCO_TOP)])
+    put("tunnelWall", [(_CCO_WALL, _CCO_TOP), (_CCO_WALL, 119.5)])
+    for k, a in enumerate(mids):
+        w = 14.0 if k % 2 else 3.7
+        zs = (84.0, 92.0) if k % 2 else (85.0, 92.0)
+        put("tunnelWall", [(_CCO_WALL - 0.12, zs[0]), (_CCO_WALL - 0.12, zs[1])], ("at", (*A(a), _CCO_WALL), w))
+        if k % 2:
+            put("plaster", [(_CCO_WALL - 0.1, 82.6), (_CCO_WALL - 1.3, 82.6), (_CCO_WALL - 1.3, 84.0), (_CCO_WALL - 0.1, 84.0)], ("at", (*A(a), _CCO_WALL), w + 1.0), ends="plaster")
+
+    panels, cables = [], []
+    pipe = lambda mat, r, *line: cables.append({"mat": mat, "line": [(47.0 + x, 25.0 + y, z) for x, y, z in line], "r": r, "n": 4})  # noqa: E731
+    # THE ROOF. Under its dark deck pale cloth in bands, hung between ribs from the wall up
+    # to the open middle, a slit between each and the next; in the middle and under all of
+    # it the steel: a truss along each rib, in to a ring over the board.
+    cx, cy, cz = _CCO_CREST
+    rx, ry, rz = _CCO_RING
+
+    def rib(f):
+        # Rib f (0 to 22 round the hall from a side's middle): its foot on the wall, its head.
+        k = f / 22 * 4
+        j, t = int(k) % 4, k - int(k)
+        q = (Q[3], Q[1], Q[0], Q[2])[j]
+        a = _cco_part(t if j % 2 == 0 else 1 - t, _CCO_WALL)
+        x, y = _cco_xy(a, _CCO_WALL - 0.4)
+        x, y = q[1] * x, q[2] * y
+        g = math.atan2(y / 192.0, x / 262.0)
+        return (x, y), g
+
+    def hang(f, s, sag=0.0):
+        (x, y), g = rib(f)
+        u, v = cx * math.cos(g), cy * math.sin(g)
+        rise = math.sin(s * math.pi / 2)
+        return (47.0 + x + (u - x) * s, 25.0 + y + (v - y) * s, _CCO_TOP + (cz - _CCO_TOP) * (0.4 * s + 0.6 * rise) - sag)
+
+    BANDS, CUTS = 14, 6
+    for i in range(22):
+        for b in range(BANDS):
+            s0, s1 = b / BANDS, (b + 0.96) / BANDS
+            for c in range(CUTS):
+                u0, u1 = (i + 0.03 + 0.94 * c / CUTS, i + 0.03 + 0.94 * (c + 1) / CUTS)
+                # (Each band a wave along its length, its middle hanging lower.)
+                w = lambda u, e: 0.5 + 0.55 * math.cos((u - i) * CUTS * math.pi + e * 0.8) * (1 if b % 2 else -1)  # noqa: B023, E731
+                m = (s0 + s1) / 2
+                for p, q_, g0, g1 in ((s0, m, 0.0, 1.0), (m, s1, 1.0, 0.0)):
+                    panels.append({"mat": "cream", "pts": [hang(u0, p, g0 + w(u0, 0)), hang(u1, p, g0 + w(u1, 0)), hang(u1, q_, g1 + w(u1, 0)), hang(u0, q_, g1 + w(u0, 0))], "out": (0, 0, -1)})
+    oval = lambda g, a, b, z: (a * math.cos(g), b * math.sin(g), z)  # noqa: E731
+    hub, heart = (46.0, 17.0, 86.0), (46.0, 17.0, 113.0)
+    gs = [rib(i)[1] for i in range(22)]
+    for i, g in enumerate(gs):
+        (x, y), _ = rib(i)
+        foot, edge = (x, y, _CCO_TOP - 2.5), oval(g, rx, ry, rz)
+        m = oval(g, (rx + hub[0]) / 2, (ry + hub[1]) / 2, 85.0)
+        pipe("steel", 0.5, foot, edge, m, oval(g, *hub))
+        head = tuple(c - o for c, o in zip(hang(i, 1.0), (47.0, 25.0, -1.0)))
+        pipe("steel", 0.45, (x, y, _CCO_TOP + 1.0), head, oval(g, *heart))
+        h = tuple(c - o for c, o in zip(hang(i, 0.55), (47.0, 25.0, 0.5)))
+        for a, b in ((edge, h), (edge, head), (m, head), (m, oval(g, *heart)), (oval(g, *hub), oval(g, *heart)), (foot, h)):
+            pipe("steel", 0.32, a, b)
+        n = gs[(i + 1) % 22]
+        for o, r in ((hub, 0.5), (heart, 0.45), ((cx, cy, cz + 1.0), 0.45), ((rx, ry, rz), 0.5)):
+            pipe("steel", r, oval(g, *o), oval(n, *o))
+        pipe("steel", 0.3, m, oval(n, *hub))
+    for s in (-1, 1):
+        for k in range(-2, 3):
+            pipe("steel", 0.35, (k * 18.0, s * hub[1] * math.sqrt(1 - (k * 18.0 / 46.0) ** 2), 86.0), (k * 18.0, -s * 2.0, 113.0))
+    # The catwalk: a black box all the way round.
+    K = 44
+    rx, ry, rz = _CCO_CAT
+    for i in range(K):
+        g0, g1 = 2 * math.pi * i / K, 2 * math.pi * (i + 1) / K
+        c = (math.cos((g0 + g1) / 2), math.sin((g0 + g1) / 2))
+        e = lambda g, d, z: (47.0 + (rx + d) * math.cos(g), 25.0 + (ry + d) * math.sin(g), z)  # noqa: E731
+        for a, b, out in (((-1.8, rz - 2.0), (-1.8, rz + 2.0), (-c[0], -c[1], 0)), ((1.8, rz - 2.0), (1.8, rz + 2.0), (*c, 0)), ((-1.8, rz - 2.0), (1.8, rz - 2.0), (0, 0, -1)), ((-1.8, rz + 2.0), (1.8, rz + 2.0), (0, 0, 1))):
+            panels.append({"mat": "black", "pts": [e(g0, *a), e(g1, *a), e(g1, *b), e(g0, *b)], "out": out})
+
+    # The trucks' gap: its two side walls, up to the rows they cut off.
+    for k in (-1, 1):
+        for e, out in ((0.0, -k), (0.12, k)):
+            # (In three pieces: each with no corner turned in.)
+            for xa, za, xb, zb in ((118.0, 8.8, 143.0, 13.6), (143.0, 13.6, 148.5, 15.4), (148.5, 15.4, 176.0, 25.0)):
+                panels.append({"mat": "plaster", "pts": [(47.0 + x, 25.0 + k * (gate + e), z) for x, z in ((xa, 0.0), (xb, 0.0), (xb, zb), (xa, za))], "out": (0, out, 0)})
+        # (Closed along the top and in front: nobody looks in between them.)
+        edge = [(118.0, 0.0), (118.0, 8.8), (143.0, 13.6), (148.5, 15.4), (176.0, 25.0)]
+        for (xa, za), (xb, zb) in zip(edge, edge[1:]):
+            y0, y1 = 25.0 + k * gate, 25.0 + k * (gate + 0.12)
+            panels.append({"mat": "plaster", "pts": [(47.0 + xa, y0, za), (47.0 + xb, y0, zb), (47.0 + xb, y1, zb), (47.0 + xa, y1, za)], "out": (-1, 0, 0) if xa == xb else (0, 0, 1)})
+        # (And the wall under the first rows behind the walk, on to the folded-out ones.)
+        panels.append({"mat": "concreteL", "pts": [(47.0 + 151.0, 25.0 + k * y, z) for y, z in ((25.0, 9.0), (39.0, 9.0), (39.0, 17.4), (25.0, 17.4))], "out": (-1, 0, 0)})
+    boxes = []
+    box = lambda mat, x, y, z, a, b, c: boxes.append({"mat": mat, "x": (47.0 + x - a, 47.0 + x + a), "y": (25.0 + y - b, 25.0 + y + b), "z": (z - c, z + c)})  # noqa: E731
+    # The white horns, in bunches round the board.
+    for x, y in ((50.0, 30.0), (18.0, 46.0)):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                X, Y = sx * x, sy * y
+                # (One straight down, four round it turned out a little.)
+                for ux, uy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                    k = 1.5 if ux or uy else 1.9
+                    top = [(X + ux * 1.3 + a * 0.5, Y + uy * 1.3 + b * 0.5, 58.0) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                    lip = [(X + ux * 3.3 + a * k, Y + uy * 3.3 + b * k, 53.6 + (a * ux + b * uy) * 0.8) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                    G = lambda p: (47.0 + p[0], 25.0 + p[1], p[2])  # noqa: E731
+                    for j, out in enumerate(((0, -1, 0), (1, 0, 0), (0, 1, 0), (-1, 0, 0))):
+                        m = (j + 1) % 4
+                        panels.append({"mat": "panel", "pts": [G(top[j]), G(top[m]), G(lip[m]), G(lip[j])], "out": out})
+                    panels.append({"mat": "panel", "pts": [G(p) for p in lip], "out": (0, 0, -1)})
+                pipe("steel", 0.15, (X, Y, 59.0), (X, Y, 86.0))
+
+    row = {"kind": "lower", "seatW": 1.6, "stepMat": "concreteL", "mats": ("tread", "riser"), "foot": 0.0, "aisleW": 3.4}
+    blocks = [
+        # The rows folded out along the sides, as far as the wall behind them goes round.
+        *({**row, "at": (47.0, 25.0 + s * 36.0), "face": 270.0 if s > 0 else 90.0, "w": 104.0, "rows": 9, "pitch": 2.7, "z0": 0.6, "rise": 0.95, "within": _CCO_SB, "aisles": (-37.0, -13.5, 13.5, 37.0)} for s in (-1, 1)),
+        # At the left end, in the curve of the wall.
+        {**row, "at": (47.0 - 87.0, 25.0), "face": 0.0, "w": 60.0, "rows": 15, "pitch": 2.75, "z0": 0.5, "rise": 0.5, "within": _CCO_SB, "aisles": (-13.0, 13.0)},
+        # At the right one, over the trucks' way in and up to the rows behind it.
+        {**row, "at": (47.0 + 84.0, 25.0), "face": 180.0, "w": 2 * gate - 0.6, "rows": 31, "pitch": 2.85, "z0": 0.5, "rise": 0.8, "aisles": (-13.0, 13.0)},
+    ]
+    return {
+        "OVAL": {"side": _CCO_S, "end": _CCO_RC, "pieces": (8, 24)},
+        "SIDE_BACK": _CCO_SB,
+        "END_BACK": _CCO_EB,
+        "SEAT_W": 1.6,
+        "WALL": "plain",
+        "SEAT": "#1f7a72",
+        "SEAT_UPPER": "#1f7a72",
+        "TRIM": "#1f7a72",
+        "PLASTER": "#b3ab97",
+        "CREAM": "#cfc5b2",
+        "GOLD": "#d8b04a",
+        "PANEL": "#e4e2da",
+        "TUNNEL_WALL": "#1a1a1c",
+        "TREAD": "#6b675f",
+        "RISER": "#504d48",
+        "SLAB": "#8f8778",
+        "STEPS": "#a09680",
+        "STEEL": "#a38f66",
+        "CEIL": "#2a2724",
+        "HOUSE": 0.12,
+        "GLOW_WHITE": 6.0,
+        # (The steel over the middle, lit warm from under it, as in the photos.)
+        "WASHES": (((47.0, 25.0, 84.0), (47.0, 25.0, 112.0), (170.0, 90.0), 60000.0, (1.0, 0.84, 0.6)),),
+        "ROOF": "grid",
+        "ROOF_Z": 119.0,
+        "CATWALK_Z": 84.0,
+        "GRID": {
+            "x": (), "y": (), "out": (264.0, 194.0), "plan": [_cco_xy(float(a), _CCO_WALL) for a in range(0, 91, 6)],
+            "foot": 86.0, "top": 118.0, "chord": (0.8, 0.8), "web": (0.7, 0.7),
+            "floods": {"at": [(20.0, 88.5, 86.0, 5, 8.0), (62.0, 81.0, 86.0, 5, 8.0), (99.0, 66.0, 86.0, 4, 7.0), (127.0, 45.0, 86.0, 3, 6.0)], "size": (1.0, 0.8), "power": 0.8},
+            "glow": (88.0, 300.0, 180.0, 0.8),
+            "lamps": [], "lampZ": 84.0,
+        },
+        "SPEAKERS": [],
+        "FLOOR_RING": "slab",
+        "FLOOR_OUT": 72.0,
+        "FLOOR_SAG": 4.0,
+        "BANNERS_BACK": 0.0,
+        "BANNERS_END": 47.0 - 128.0,
+        "BANNERS_END_Z": 78.0,
+        "BANNERS_NEXT": 47.0 - 128.0,
+        "BANNERS_LONG": 80.0,
+        "DECKS": {
+            "at": {"ribbon": _CCO_FACE[0], "ribbons": [_CCO_FACE[1:], _CCO_FACE[1:]], "upper": (up["front"], up["z0"]), "top": (last, 80.0)},
+            "bends": True,
+            "aisleW": 3.4,
+            "stepLights": False,
+            "railMat": "alum",
+            "decks": decks,
+            "strips": strips,
+            "panels": panels,
+            "boxes": boxes,
+            "cables": cables,
+            "blocks": blocks,
+        },
+    }
+
+
+ARENAS["charlotteColiseum"] = _charlotte_coliseum()

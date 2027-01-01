@@ -621,6 +621,19 @@ const SUMMIT = {
 	},
 	jumbotron: { style: "halo", board: "ring" },
 } as const;
+// The Charlotte Coliseum: teal ones all through.
+const CHARLOTTE_COLISEUM = {
+	stands: {
+		seat: "#16786f",
+		seatShell: "#16786f",
+		seatDark: "#16786f",
+		seatUpper: "#16786f",
+		trim: "#16786f",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
 // McNichols Arena: orange ones, gold ones behind them, dark ones upstairs; burgundy for
 // the orange by its last years, along the top of the table's side too.
 const MCNICHOLS = {
@@ -892,6 +905,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"PHX|Phoenix|sunsColiseum": SUNS_COLISEUM,
 	"PHX|Phoenix|sunsColiseum82": SUNS_COLISEUM,
 	"PHX|Phoenix|phoenixColiseum": SUNS_COLISEUM,
+	"CHA|Charlotte|charlotteColiseum": CHARLOTTE_COLISEUM,
+	"CHQ|Charlotte|charlotteColiseum": CHARLOTTE_COLISEUM,
+	"CHH|Charlotte|charlotteColiseum": CHARLOTTE_COLISEUM,
 	"DEN|Denver|mcnichols": MCNICHOLS,
 	"DNN|Denver|mcnichols": MCNICHOLS,
 	"DEN|Denver|mcnichols87": MCNICHOLS87,
