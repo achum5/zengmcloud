@@ -45,7 +45,6 @@ import { keepIn } from "./keepRound.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
 	armsDrawn,
-	BALL_R,
 	bodyPoint,
 	curveThrough,
 	EMBRACES,
@@ -65,6 +64,7 @@ import {
 	stepOf,
 	withBody,
 } from "./evaluate.ts";
+import { BALL_R } from "./geometry.ts";
 import { DAPS, dapsOn } from "./embrace.ts";
 import { type Feel, handBetween, handOnHim, overHim, rodsOf } from "./feel.ts";
 import type { Pt3 } from "./geometry.ts";

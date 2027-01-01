@@ -4,10 +4,10 @@ import {
 	readShoe,
 	realShoeFor,
 	realShoesOf,
-	realShoesSchema,
 	shoeWornIn,
 	wornShoe,
 } from "./realShoes.ts";
+import { realShoesSchema } from "./realShoesSchema.ts";
 import { splitRealTeamInfo } from "./realTeamLooks.ts";
 
 const LINK = (n: number) => `https://example.com/shoes/${n}.png`;

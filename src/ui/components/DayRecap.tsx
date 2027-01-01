@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type RecapLink, type SentenceGame } from "../util/linkifyRecap.ts";
+import type { RecapLink, SentenceGame } from "../util/linkifyRecap.ts";
 import { RecapBanner } from "./RecapBanner.tsx";
 import {
 	isDayNoteExpanded,

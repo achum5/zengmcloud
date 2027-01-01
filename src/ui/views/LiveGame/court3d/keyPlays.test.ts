@@ -17,7 +17,7 @@ import {
 import { makeFollow } from "./follow.ts";
 import { askForHighlights } from "../../../util/highlightsAsk.ts";
 import { stepPlay, type PlayClock } from "./playback.ts";
-import { fastAt } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import {
 	compileCourt,
 	compileCourtPart,

@@ -32,6 +32,7 @@ const STAGING = [
 	"director.ts",
 	"shotSpots.ts",
 	"learned/load.ts",
+	"learned/engine.ts",
 	"parts.ts",
 	"starts.ts",
 ];

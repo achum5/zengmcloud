@@ -1,4 +1,4 @@
-import { hash01 } from "../stepper.ts";
+import { hash01 } from "../hash01.ts";
 import { facingOf } from "./body.ts";
 import type { Says } from "./mover.ts";
 

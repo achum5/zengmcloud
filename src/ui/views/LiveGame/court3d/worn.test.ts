@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { SOCK_TOP } from "./gearEra.ts";
-import type { Gear } from "./figure.ts";
+import type { Gear } from "./dress.ts";
 import type { RGB } from "./gameBall.ts";
 import { sockUpOf } from "./sculpt.ts";
 import {

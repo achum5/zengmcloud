@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { makeCamera, MAIN_RIG } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
-import { kitsFor, type Look } from "./figure.ts";
+import { kitsFor, type Look } from "./dress.ts";
 import { loadMesh, MESH_BONES, meshData, skinned } from "./meshBody.ts";
 import { type AnimName, bodyOf } from "./poses.ts";
 import { build, meshRig, MESH_KEEPS } from "./sculpt.ts";

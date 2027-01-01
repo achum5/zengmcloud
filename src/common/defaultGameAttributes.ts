@@ -8,12 +8,12 @@ import {
 } from "./constants.ts";
 import { registerGlobal } from "./registerGlobal.ts";
 import { bySport } from "./sportFunctions.ts";
-import {
-	type AwardSettingIndividual,
-	type AwardSettingTeam,
-	type GameAttributeKey,
-	type GameAttributesLeagueWithHistory,
-	type GameAttributeWithHistory,
+import type {
+	AwardSettingIndividual,
+	AwardSettingTeam,
+	GameAttributeKey,
+	GameAttributesLeagueWithHistory,
+	GameAttributeWithHistory,
 } from "./types.ts";
 
 export const wrapFromStart = <T>(value: T): GameAttributeWithHistory<T> => [

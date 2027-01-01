@@ -16,7 +16,7 @@ import {
 	stoodTo,
 } from "./mingle.ts";
 import { HUG_APART, HUG_MS, HUG_SIDE } from "./poses.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // THE GAME DECIDED, AND ONLY THE CLOCK LEFT TO RUN. The side with it far
 // enough ahead, nobody goes on playing: the man with the ball walks it up,

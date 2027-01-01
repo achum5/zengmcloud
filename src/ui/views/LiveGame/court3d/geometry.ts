@@ -12,6 +12,8 @@ export type Pt3 = { x: number; y: number; z: number };
 
 export const RIM_Z = 10;
 export const RIM_R = 0.75;
+// A basketball is 9.4 inches across.
+export const BALL_R = 0.39;
 // WHERE A WRIST IS WITH ITS HAND ON THE IRON: this far out from the middle of
 // the ring, out in front of it, and this far under it, the hand up and in over
 // it from there (see ironHands.ts).

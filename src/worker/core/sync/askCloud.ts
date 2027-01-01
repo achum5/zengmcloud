@@ -1,8 +1,8 @@
-import {
-	type DocumentData,
-	type DocumentReference,
-	type DocumentSnapshot,
-	type Firestore,
+import type {
+	DocumentData,
+	DocumentReference,
+	DocumentSnapshot,
+	Firestore,
 } from "firebase/firestore";
 import { runTransaction } from "./untilReplaced.ts";
 

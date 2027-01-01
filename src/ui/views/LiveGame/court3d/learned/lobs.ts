@@ -1,6 +1,6 @@
 import { GRAVITY } from "../bounce.ts";
 import type { AnimName } from "../poses.ts";
-import { hash01 } from "../stepper.ts";
+import { hash01 } from "../hash01.ts";
 
 // THE ALLEY-OOP: a finish at the rim off a mate's pass, the pass a lob that
 // meets him up in the air instead of in his hands on his way in (see

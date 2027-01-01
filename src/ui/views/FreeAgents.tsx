@@ -27,9 +27,9 @@ import { wrappedCurrency } from "../components/wrappedCurrency.ts";
 import { range } from "../../common/utils.ts";
 import type { DropdownOption } from "../hooks/useDropdownOptions.tsx";
 import type { FreeAgentTransaction } from "../../worker/views/freeAgents.ts";
-import {
-	type DataTableHandle,
-	type DataTableRow,
+import type {
+	DataTableHandle,
+	DataTableRow,
 } from "../components/DataTable/index.tsx";
 import { NegotiateButtons } from "../components/NegotiateButtons.tsx";
 import { SalaryCapInfo } from "../components/SalaryCapInfo.tsx";

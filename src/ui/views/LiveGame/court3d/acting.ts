@@ -20,7 +20,7 @@ import { type Mood, ownMood } from "./mood.ts";
 import { ANIMS, type AnimName, type Body, poseAt } from "./poses.ts";
 import type { Moment } from "./scene.ts";
 import { isFinal } from "./scoreBug.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // HOW PEOPLE ARE WITH EACH OTHER (every scene with no game played in it: a
 // draft night, a press conference, the team's day - and the floor once the

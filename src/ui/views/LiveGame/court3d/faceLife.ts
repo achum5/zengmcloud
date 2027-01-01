@@ -20,7 +20,7 @@ import {
 import { type FaceRig, rigAtRest, rigNow, RIG_VEC4 } from "./faceRig.ts";
 import { type Face, JAW, LID, newFace, UNIT_AT } from "./faceUnits.ts";
 import type { AnimName } from "./poses.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // HIS FACE THROUGH THE GAME (moved on his head by faceRig.ts): what he is
 // doing says how his face goes, as a man's does out there - from what his

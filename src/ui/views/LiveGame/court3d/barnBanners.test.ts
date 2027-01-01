@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { realBannersSchema } from "../../../../common/realBanners.ts";
+import { realBannersSchema } from "../../../../common/realBannersSchema.ts";
 import type { ArenaLooks } from "../../../../common/types.ts";
 import { bannersHung } from "./arena.ts";
 import { bannerLogoURLs, barnBannerLooks, barnWall, styledBanners } from "./bannerStyle.ts";

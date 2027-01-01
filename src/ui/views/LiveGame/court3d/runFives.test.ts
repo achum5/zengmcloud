@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { pickRun } from "./runFives.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 const men = [
 	{ depth: 84, across: 20, up: 2, over: 0 },

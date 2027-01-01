@@ -1,9 +1,10 @@
 import { makeCanvas, pen2d, type PicCanvas } from "./canvases.ts";
 import { CARD_FILES } from "./hairCards.ts";
 import type { Cap } from "./cap.ts";
-import { rgbOf, lightness, type Look } from "./figure.ts";
+import { rgbOf, lightness } from "./colors.ts";
+import type { Look } from "./dress.ts";
 import type { HeadDeep } from "./headGeo.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 import { bareLook } from "./offCourt.ts";
 
 // THE CHAMPIONS' SHIRTS AND CAPS, handed out as a title is won: a T-shirt

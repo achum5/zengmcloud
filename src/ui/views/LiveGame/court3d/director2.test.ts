@@ -12,10 +12,10 @@ import {
 	FLOW_MS,
 	evalBall,
 	evalPlayer,
-	fastAt,
 	floorSpotOf,
 	offenseAt,
 } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import {
 	buildClocks,
 	gameClockAt,

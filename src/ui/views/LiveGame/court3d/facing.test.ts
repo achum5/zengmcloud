@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { compileCourt } from "./director.ts";
-import { evalPlayer, facingAt, fastAt } from "./evaluate.ts";
+import { evalPlayer, facingAt } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { FACE_INPUTS, type FaceSees, facesLike, facesOut } from "./facing.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import { fakeGame, gidOf } from "./testGame.ts";

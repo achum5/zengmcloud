@@ -1,4 +1,4 @@
-import { type PicCanvas } from "../court3d/canvases.ts";
+import type { PicCanvas } from "../court3d/canvases.ts";
 import type { HelmetLook } from "../../../../common/types.ts";
 import type { HairCut, HairStyle } from "../court3d/faces.ts";
 import type { KitArt } from "../court3d/kitArt.ts";

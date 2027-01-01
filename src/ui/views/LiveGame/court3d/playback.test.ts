@@ -25,7 +25,7 @@ import {
 	wipeAt,
 	type PlayClock,
 } from "./playback.ts";
-import { FAST, fastAtIn } from "./evaluate.ts";
+import { FAST, fastAtIn } from "./pictureSpeed.ts";
 import {
 	compileCourt,
 	isLineItem,

@@ -2,7 +2,7 @@ import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
 import { clipFrom, clipTill } from "../withinShot.ts";
 import { realHigh } from "../film/leaps.ts";
-import { hash01 } from "../stepper.ts";
+import { hash01 } from "../hash01.ts";
 import {
 	facingOf,
 	type Lands,
@@ -40,6 +40,7 @@ import {
 } from "./mover.ts";
 import { FRAMES, type Net } from "./net.ts";
 import { roundHimself } from "./roundHimself.ts";
+import { legsOf, type Other, roundOthers } from "./roundOthers.ts";
 import {
 	catchesOf,
 	fakedAt,
@@ -1925,9 +1926,44 @@ const bit = (game: Game, c: Chain): void => {
 		c.k = 0;
 		under = undefined;
 		if (game.hoopX !== undefined) {
-			armsOwn(c, made, Math.min(st.n, st.most - PAST));
+			const to = Math.min(st.n, st.most - PAST);
+			legsBy(c, made, to);
+			armsOwn(c, made, to);
 		}
 	}
+};
+// (Those frames as he goes on from them, too.)
+const goesOnFrom =
+	({ st }: Chain) =>
+	(f: number) => {
+		const k = f - (st.n - PAST);
+		return st.raw && k >= 0 ? { X: st.raw, at: k * N3 } : undefined;
+	};
+// His feet over those frames where the other men's legs, as far as they are made, leave
+// them room.
+const legsBy = (c: Chain, from: number, to: number): void => {
+	const { tl, tr, st, by } = c;
+	const t0 = st.t0 + (from - 1) * FRAME_MS;
+	const others: Other[] = [];
+	for (const pid of menIn(tl).keys()) {
+		if (pid !== tr.pid) {
+			others.push((h, out) => {
+				const t = t0 + (h * FRAME_MS) / 2;
+				const o = chainAt(tl, pid, t);
+				if (!o) {
+					return false;
+				}
+				const f = (t - o.st.t0) / FRAME_MS;
+				if (!isMade(o.st, f) || shareAt(o, f) < 0.5) {
+					return false;
+				}
+				const i = Math.floor(f);
+				legsOf(o.st.X, i * N3, (i + 1) * N3, f - i, out, 0, by / o.by);
+				return true;
+			});
+		}
+	}
+	roundOthers(st.X, st.down, from, to, st.most - PAST, others, goesOnFrom(c));
 };
 // His arms round himself over those frames of his: not one that has the ball, and in
 // and out of that over so many frames.
@@ -1966,10 +2002,7 @@ const armsOwn = (c: Chain, from: number, to: number): void => {
 			}
 			return free;
 		},
-		(f) => {
-			const k = f - (st.n - PAST);
-			return st.raw && k >= 0 ? { X: st.raw, at: k * N3 } : undefined;
-		},
+		goesOnFrom(c),
 	);
 };
 const doneAt = (c: Chain): number =>

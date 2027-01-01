@@ -1,10 +1,4 @@
-import {
-	type IndividualRealTeamInfo,
-	type Team,
-	type RealTeamInfo,
-	individualRealTeamInfoSchema,
-} from "./types.ts";
-import { REAL_LOOK_KEYS } from "./realTeamLooks.ts";
+import type { IndividualRealTeamInfo, Team, RealTeamInfo } from "./types.ts";
 
 const POTENTIAL_OVERRIDES = [
 	"abbrev",
@@ -102,13 +96,8 @@ export const applyRealTeamInfo = (
 		realInfoRoot,
 		...seasons.map((season) => realInfoSeasons[season]),
 	);
-	// (Not its look, which isn't put on here - see realTeamLooks - and is
-	// already checked: its pictures can be big.)
-	delete merged.seasons;
-	for (const key of REAL_LOOK_KEYS) {
-		delete merged[key];
-	}
-	const realInfoMerged = individualRealTeamInfoSchema.parse(merged);
 
-	return applyToObject(t, realInfoMerged);
+	// (Nothing of it is checked: that was done as the file came in, see
+	// realTeamInfoFile.)
+	return applyToObject(t, merged);
 };

@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { helpers } from "../../../util/helpers.ts";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import type { DraftFeed } from "./DraftBroadcast.tsx";
-import { lightness } from "./figure.ts";
+import { lightness } from "./colors.ts";
 
 // THE PRESS CONFERENCE, AS IT IS BROADCAST (see pressStage.ts,
 // PressStage.tsx): the team's colors and logo over everything while the room

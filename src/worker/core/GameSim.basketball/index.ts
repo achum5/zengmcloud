@@ -20,11 +20,11 @@ import type {
 import GameSimBase from "../GameSim/GameSimBase.ts";
 import { GarbageTime } from "../GameSim/GarbageTime.ts";
 import { maxBy } from "../../../common/utils.ts";
-import {
-	type BlockType,
-	type FgaType,
-	type FgMakeType,
-	type FgMissType,
+import type {
+	BlockType,
+	FgaType,
+	FgMakeType,
+	FgMissType,
 } from "./PlayByPlayLogger.ts";
 import getWinner from "../../../common/getWinner.ts";
 import { formatClock } from "../../../common/formatClock.ts";

@@ -9,13 +9,8 @@ import {
 	settling,
 	steady,
 } from "./camerawork.ts";
-import {
-	coachDress,
-	crewBody,
-	faceFor,
-	inCloth,
-	type CrewMember,
-} from "./crew.ts";
+import { coachDress, faceFor, inCloth, type CrewMember } from "./crewWho.ts";
+import { crewBody } from "./crew.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
 	castState,

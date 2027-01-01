@@ -1,6 +1,6 @@
 import type { Camera } from "../camera.ts";
 import { bodyPoint, type PlayerState, poseOf } from "../evaluate.ts";
-import type { Look } from "../figure.ts";
+import type { Look } from "../dress.ts";
 import type { Pt3 } from "../geometry.ts";
 import { coarseHere } from "../here.ts";
 import { type Body, skeleton } from "../poses.ts";

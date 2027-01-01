@@ -3,10 +3,10 @@ import {
 	bodyPoint,
 	cameraCuts,
 	evalPlayer,
-	fastAt,
 	poseOf,
 	withBody,
 } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { type AnimName, baseOf, bodyOf, legPhases, skeleton } from "./poses.ts";
 import type { CourtTimeline } from "./director.ts";
 import type { Pt3 } from "./geometry.ts";

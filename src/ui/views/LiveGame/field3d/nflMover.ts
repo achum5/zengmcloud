@@ -19,7 +19,7 @@ import {
 	type V3,
 	v3,
 } from "../court3d/poses.ts";
-import { hash01 } from "../court3d/stepper.ts";
+import { hash01 } from "../court3d/hash01.ts";
 import type { BallHold, BallSeg, Leg, Part, Play } from "./director.ts";
 import { facesIn, flightOf, type HandsOf, manAt, spotIn } from "./evaluate.ts";
 import type { Role } from "./formations.ts";

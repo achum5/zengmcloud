@@ -4,7 +4,7 @@ import { finishOf } from "../../../../common/liveGameWording.basketball.ts";
 import { isLine } from "../../../util/filterPlayerHighlights.ts";
 import type { CourtTimeline } from "./director.ts";
 import type { Beats } from "./timeline.ts";
-import { fastAtIn } from "./evaluate.ts";
+import { fastAtIn } from "./pictureSpeed.ts";
 import { lengthsOf, momentsOf, type GameMoment } from "../winProb.ts";
 
 // KEY PLAYS. A game watched as its big moments: a reel of them - the dunks,

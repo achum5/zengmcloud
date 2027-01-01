@@ -1,5 +1,5 @@
 import type { BODY_LODS } from "./bodyLods.data.ts";
-import type { StreetBottom, StreetTop } from "./figure.ts";
+import type { StreetBottom, StreetTop } from "./dress.ts";
 import { STREET_BOTTOMS, STREET_TOPS } from "./streetWear.ts";
 
 // HIS COARSER BODIES IN HIS STREET CLOTHES, in every pair of them somebody is

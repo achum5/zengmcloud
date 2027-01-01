@@ -1,6 +1,7 @@
 import { assert, test } from "vitest";
 import { evalPlayer } from "./evaluate.ts";
-import { crewAt, crewFor } from "./crew.ts";
+import { crewAt } from "./crew.ts";
+import { crewFor } from "./crewWho.ts";
 import { STRIP_MS } from "./timelineBits.ts";
 import { inWarmup } from "./scene.ts";
 import { compile, gidOf } from "./testGame.ts";

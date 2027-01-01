@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
-import { lightness } from "./figure.ts";
+import { lightness } from "./colors.ts";
 import { useScreenPicture } from "./bugScale.ts";
 
 // THE SCORE BUG: the bar along the bottom of the picture, the way the

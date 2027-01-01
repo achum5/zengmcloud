@@ -51,7 +51,7 @@ import {
 	type ShoesCommon,
 	wornShoe,
 } from "../../../common/realShoes.ts";
-import { kitsFor } from "../LiveGame/court3d/figure.ts";
+import { kitsFor } from "../LiveGame/court3d/dress.ts";
 import {
 	CALF_SLEEVES_FROM,
 	gearWorn,

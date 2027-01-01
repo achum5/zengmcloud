@@ -6,7 +6,6 @@ import {
 } from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
 import type { HeadDeep } from "./headGeo.ts";
-import { HEAD_SCULPT } from "./headSculpt.ts";
 import { buildHead, headsDone } from "./headWorker.ts";
 import { loadPlain, plainHead } from "./plainHead.ts";
 import { betweenFrames } from "./betweenFrames.ts";
@@ -702,7 +701,7 @@ const askOf = (
 	grow,
 	beards,
 	drawn: HEADS.drawn,
-	sculpt: HEAD_SCULPT.on,
+	sculpt: GL_LOOK.sculpt,
 	...(cast && { small: true, castOnly: true }),
 });
 // HIS CAST LOOKED FOR FIRST, whatever else is on. A head kept on the device

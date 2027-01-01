@@ -13,12 +13,12 @@
 // Nothing here knows about the plan or the timeline: the stepper says when
 // he is his own (loop.ts), hands over to his acts, and keeps the time.
 
-import { type Pt, type Side } from "../geometry.ts";
+import type { Pt, Side } from "../geometry.ts";
 import type { AnimName } from "../poses.ts";
 import { type CourtRatings, levelOf } from "../ratings.ts";
 import type { Body } from "./body.ts";
 import type { Seen } from "./defense.ts";
-import { type Goal, type Mover } from "./movement.ts";
+import type { Goal, Mover } from "./movement.ts";
 
 // What an attacker is like off the ball, from his ratings.
 export type Attacker = {

@@ -23,7 +23,8 @@ import {
 	type PlayerState,
 	type Stride,
 } from "./evaluate.ts";
-import { drawHeadAt, headOf, type Look } from "./figure.ts";
+import { drawHeadAt, headOf } from "./figure.ts";
+import type { Look } from "./dress.ts";
 import {
 	ANIMS,
 	bodyOf,
@@ -35,7 +36,8 @@ import {
 	type HoldOn,
 } from "./poses.ts";
 import { sculpt } from "./sculpt.ts";
-import { glCard, glForced, glOff, glSculpt, glTook } from "./sculptGl.ts";
+import { glForced } from "./cardAsked.ts";
+import { glCard, glOff, glSculpt, glTook } from "./sculptGl.ts";
 import { MESH_KINDS, meshReady } from "./meshBody.ts";
 import { meshGlOk } from "./meshGl.ts";
 

@@ -20,8 +20,7 @@ import { detailNow, onDetailChange } from "./detail.ts";
 import { isCollegeGid, schoolSideSid } from "../../../../common/college.ts";
 import { type CourtInk, courtInkOf } from "../../../../common/courtInks.ts";
 import { schoolCourtColors } from "../../../../common/courtMarks.ts";
-import type { RealBall } from "../../../../common/realBall.ts";
-import type { ArenaLooks, CourtStyle } from "../../../../common/types.ts";
+import type { CourtStyle } from "../../../../common/types.ts";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import {
 	courtsideFor,
@@ -72,7 +71,8 @@ import type { RosterPlayer } from "./courtInput.ts";
 import type { Painted } from "./courtFrames.ts";
 import { changed, type CourtLook, type Deps, memoCell } from "./courtGame.ts";
 import type { CourtPicture } from "./courtTexture.ts";
-import { crewBody, crewFor, type CrewMember } from "./crew.ts";
+import { crewBody } from "./crew.ts";
+import { crewFor, type CrewMember } from "./crewWho.ts";
 import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import {
 	headColors,
@@ -93,8 +93,8 @@ import {
 	hemFor,
 	kitsFor,
 	type Look,
-	shade,
-} from "./figure.ts";
+} from "./dress.ts";
+import { shade } from "./colors.ts";
 import { type FloorAround, floorAround, type OwnFloor } from "./floorAround.ts";
 import { setBallSeason } from "./gameBall.ts";
 import { LOOK } from "./gpu/look.ts";
@@ -138,13 +138,9 @@ import {
 	onCourtAlone,
 } from "./arenaNone.ts";
 import type { Authored } from "./authored.ts";
-import {
-	gymVenueOf,
-	inGym,
-	loadGymRoom,
-	type PracticeGym,
-	practiceGymOf,
-} from "./teamDay/gymGame.ts";
+import { gymVenueOf, inGym, loadGymRoom } from "./teamDay/gymGame.ts";
+import { type PracticeGym, practiceGymOf } from "./teamDay/practiceGym.ts";
+import { DEFAULT_PAD, type LooksOf } from "./pageTells.ts";
 import type { RoomData } from "./teamDay/room.ts";
 import { type Side, withEnds } from "./geometry.ts";
 import type { ChampsTeam } from "./champs.ts";
@@ -184,68 +180,11 @@ const MESH_HEAD = MESH_KINDS.includes("head");
 
 // A player whose face is a photo is drawn in this, head to toe.
 const SILHOUETTE = "#101012";
-// The home team's color, if it has none.
-export const DEFAULT_PAD = "#8c1d40";
 // (The league's trophy on a banner: its longer side, px.)
 const TROPHY_PX = 512;
 // (The later heads held no longer than this, ms, from the scene's start:
 // see start.)
 const START_HOLD_MOST_MS = 45_000;
-
-// HOW THE GAME LOOKS, as the page has it: its box score's gid and season,
-// its teams [home, away] with that night's looks laid over each (see
-// courtInput.ts courtTeamsOf), the jersey pictures the box score's own
-// teams have now [visitors' away, home's home] (see kitArt.ts
-// kitSkinChoices), the home building that night (its looks, the gate, a
-// playoff game or not), the ball (see gameBall.ts), the practice gym it is
-// played in, whether it is a look at the court or a scene of the page's own,
-// who is dressed and each side's starters.
-export type LooksOf = {
-	gid: number | undefined;
-	season: number | undefined;
-	teams: any[];
-	skinsNow: [unknown, unknown];
-	arena: ArenaLooks | undefined;
-	att: number | undefined;
-	playoffs: boolean;
-	ball: RealBall | undefined;
-	practiceGym: unknown;
-	// The sponsors on its boards that night, if not the home team's own (a
-	// national network's game: see NationalBroadcast.arenaAds).
-	boardAds: CourtStyle["arenaAds"] | undefined;
-	ownScene: boolean;
-	roster: RosterPlayer[];
-	starters: [number[], number[]];
-	// A title can be won tonight, the trophy to be presented on the floor
-	// (see titleStage.ts).
-	title: boolean;
-	// The league's own trophy that season, if it has one.
-	trophy: TrophyShape | undefined;
-};
-
-const sameList = (a: readonly unknown[], b: readonly unknown[]) =>
-	a.length === b.length && a.every((x, i) => x === b[i]);
-
-// (Anything of how the game looks changed since it was last told the
-// court.)
-export const sameLooks = (a: LooksOf | undefined, b: LooksOf): boolean =>
-	!!a &&
-	a.gid === b.gid &&
-	a.season === b.season &&
-	a.teams === b.teams &&
-	sameList(a.skinsNow, b.skinsNow) &&
-	a.arena === b.arena &&
-	a.att === b.att &&
-	a.playoffs === b.playoffs &&
-	a.ball === b.ball &&
-	a.practiceGym === b.practiceGym &&
-	a.boardAds === b.boardAds &&
-	a.ownScene === b.ownScene &&
-	a.roster === b.roster &&
-	a.title === b.title &&
-	a.trophy === b.trophy &&
-	sameList(a.starters[0], b.starters[0]) &&
-	sameList(a.starters[1], b.starters[1]);
 
 const NO_LOOKS: LooksOf = {
 	gid: undefined,

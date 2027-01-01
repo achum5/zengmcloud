@@ -3,7 +3,7 @@ import { makeCanvas, pen2d } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
 import { stillTimeline } from "./timelineBits.ts";
 import type { PlayerState } from "./evaluate.ts";
-import type { Look } from "./figure.ts";
+import type { Look } from "./dress.ts";
 import type { HeadDeep } from "./headGeo.ts";
 import { css } from "./gpu/gl.ts";
 import {

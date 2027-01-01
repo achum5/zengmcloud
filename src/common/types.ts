@@ -5840,7 +5840,8 @@ import type {
 	TeamStatAttr as TeamStatAttrHockey,
 } from "./types.hockey.ts";
 import type { REAL_DRAFT_RATINGS, TIEBREAKERS } from "./constants.ts";
-import { realBannersSchema, type BannerSet } from "./realBanners.ts";
+import type { BannerSet } from "./realBanners.ts";
+import { realBannersSchema } from "./realBannersSchema.ts";
 import type { ScheduleRule } from "./scheduleTime.ts";
 import type { LeagueClock } from "./leagueClock.ts";
 import type { CoarseRowFacts } from "./coarsenRating.ts";

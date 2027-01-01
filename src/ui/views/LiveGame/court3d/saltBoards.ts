@@ -1,7 +1,7 @@
 import { nameOf, periodOf, sidesOf } from "./archBoards.ts";
-import { type PicCanvas } from "./canvases.ts";
+import type { PicCanvas } from "./canvases.ts";
 import { dotStep, drawDots } from "./dotLetters.ts";
-import { type BoardPic, type JumboLive, type JumboTeams } from "./jumbotron.ts";
+import type { BoardPic, JumboLive, JumboTeams } from "./jumbotron.ts";
 import { type Clock, clockFace, lit, onFace, paintClock } from "./keyBoards.ts";
 
 // THE SALT PALACE'S BOARDS, in Salt Lake City: on the wall's middle at either end a

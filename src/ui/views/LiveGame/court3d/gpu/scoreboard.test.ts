@@ -9,7 +9,6 @@ import {
 	BUILDING_BOARDS,
 	type BoardData,
 	type BoardFile,
-	type BoardStyle,
 	boardInTheWay,
 	parseBoard,
 } from "./scoreboard.ts";
@@ -704,7 +703,7 @@ describe("the boards over center court built in Blender", () => {
 	}
 
 	test("each arena's board is one of its kind of board", () => {
-		const seen = new Set<BoardStyle>();
+		const seen = new Set<BoardFile>();
 		for (let tid = 0; tid < 60; tid++) {
 			const spec = arenaSpecFor({
 				abbrev: `T${tid}`,

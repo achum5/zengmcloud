@@ -16,6 +16,7 @@
 // him, and up 3.2 feet on from there .8 seconds later (35 games) - and in
 // 2025-26 there are 4 post-ups in a hundred trips.
 
+import { apart } from "./apart.ts";
 import { BACK_MS, TURN_OUT } from "./backed.ts";
 import type { Act, BallSeg, CourtTimeline, Move, Track } from "./director.ts";
 import {
@@ -33,7 +34,7 @@ import type { Hand } from "./poses.ts";
 import { type Level, postsOn } from "./learned/postUp.ts";
 import type { RatingKey } from "./ratings.ts";
 import { COUNT, toLeaveLane } from "./rules.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 import { wrapAngle } from "./turnCurve.ts";
 
 // Down there: no further from the rim than this (feet) from the start of it,
@@ -531,78 +532,80 @@ const posted = (
 		}
 		return till - from;
 	};
-	for (let t = t0; ; t += 60) {
-		if (up - t < 1200) {
-			// (No time for the fake, or too far off for the one step: without.)
-			if (!fake && how !== "upUnder") {
-				break;
+	apart(() => {
+		for (let t = t0; ; t += 60) {
+			if (up - t < 1200) {
+				// (No time for the fake, or too far off for the one step: without.)
+				if (!fake && how !== "upUnder") {
+					break;
+				}
+				fake = false;
+				how = how === "upUnder" ? "dropStep" : how;
+				M = MOVES[how];
+				ms = M.ms;
+				t = t0 - 60;
+				continue;
 			}
-			fake = false;
-			how = how === "upUnder" ? "dropStep" : how;
-			M = MOVES[how];
-			ms = M.ms;
-			t = t0 - 60;
-			continue;
-		}
-		S0 = runSpotOf(tr, t);
-		V0 = goingAt(tr, t);
-		const pace = len(V0);
-		const r0 = off(S0);
-		if (r0 < NEAR || pace > RUNNING || near(man, t) > MAN) {
-			continue;
-		}
-		// (Where he pulls up, coming in there.)
-		brakes = pace / BRAKES;
-		P0 = {
-			x: S0.x + (V0.x * brakes) / 2,
-			y: S0.y + (V0.y * brakes) / 2,
-		};
-		set =
-			t +
-			Math.max(
-				brakes * 1000,
-				t - caught < 400 && bounced === 0 ? SETTLE.caught : SETTLE.bouncing,
-			);
-		turns = up - ms;
-		if (turns - set < 400) {
-			continue;
-		}
-		Q = wants(ms);
-		if (how === "upUnder") {
-			// (Under him on the one step till he is up off the floor.)
-			const d = Math.hypot(Q.x - rises.x, Q.y - rises.y);
-			const k = Math.min(1, PIVOTS / Math.max(PIVOTS, d));
-			Q = {
-				x: rises.x + (Q.x - rises.x) * k,
-				y: rises.y + (Q.y - rises.y) * k,
+			S0 = runSpotOf(tr, t);
+			V0 = goingAt(tr, t);
+			const pace = len(V0);
+			const r0 = off(S0);
+			if (r0 < NEAR || pace > RUNNING || near(man, t) > MAN) {
+				continue;
+			}
+			// (Where he pulls up, coming in there.)
+			brakes = pace / BRAKES;
+			P0 = {
+				x: S0.x + (V0.x * brakes) / 2,
+				y: S0.y + (V0.y * brakes) / 2,
 			};
+			set =
+				t +
+				Math.max(
+					brakes * 1000,
+					t - caught < 400 && bounced === 0 ? SETTLE.caught : SETTLE.bouncing,
+				);
+			turns = up - ms;
+			if (turns - set < 400) {
+				continue;
+			}
+			Q = wants(ms);
+			if (how === "upUnder") {
+				// (Under him on the one step till he is up off the floor.)
+				const d = Math.hypot(Q.x - rises.x, Q.y - rises.y);
+				const k = Math.min(1, PIVOTS / Math.max(PIVOTS, d));
+				Q = {
+					x: rises.x + (Q.x - rises.x) * k,
+					y: rises.y + (Q.y - rises.y) * k,
+				};
+			}
+			// (No further in than that, coming from here; and never backed away.)
+			const far = Math.hypot(Q.x - P0.x, Q.y - P0.y);
+			const can = (backs * (turns - set)) / 1000 + 0.4;
+			if (far > can) {
+				Q = {
+					x: Q.x + ((P0.x - Q.x) * (far - can)) / far,
+					y: Q.y + ((P0.y - Q.y) * (far - can)) / far,
+				};
+			}
+			const left =
+				how === "upUnder"
+					? Math.hypot(rises.x - Q.x, rises.y - Q.y)
+					: Math.hypot(P1.x - Q.x, P1.y - Q.y);
+			const most = how === "upUnder" ? PIVOTS + 0.05 : (INTO * M.ms) / 1000;
+			if (left > most || off(Q) > r0 + 1) {
+				continue;
+			}
+			// (THREE SECONDS (rules.ts): in the lane no longer than that by when he
+			// goes up - or gives it up and is out of there. Started later, else.)
+			if (inThere(t) > COUNT * 100) {
+				continue;
+			}
+			t0 = t;
+			found = true;
+			break;
 		}
-		// (No further in than that, coming from here; and never backed away.)
-		const far = Math.hypot(Q.x - P0.x, Q.y - P0.y);
-		const can = (backs * (turns - set)) / 1000 + 0.4;
-		if (far > can) {
-			Q = {
-				x: Q.x + ((P0.x - Q.x) * (far - can)) / far,
-				y: Q.y + ((P0.y - Q.y) * (far - can)) / far,
-			};
-		}
-		const left =
-			how === "upUnder"
-				? Math.hypot(rises.x - Q.x, rises.y - Q.y)
-				: Math.hypot(P1.x - Q.x, P1.y - Q.y);
-		const most = how === "upUnder" ? PIVOTS + 0.05 : (INTO * M.ms) / 1000;
-		if (left > most || off(Q) > r0 + 1) {
-			continue;
-		}
-		// (THREE SECONDS (rules.ts): in the lane no longer than that by when he
-		// goes up - or gives it up and is out of there. Started later, else.)
-		if (inThere(t) > COUNT * 100) {
-			continue;
-		}
-		t0 = t;
-		found = true;
-		break;
-	}
+	});
 	if (!found) {
 		return undefined;
 	}
@@ -852,90 +855,92 @@ const posted = (
 	// - and up into his hands off the last of them.
 	const h: Hand = hand === 1 ? "R" : "L";
 	const B = tl.ball;
-	let at = q.i;
-	while (at < q.j && B[at + 1]!.t0 < t0) {
-		at++;
-	}
-	const last = B[at]!;
-	const bouncing = last.kind === "hold" && last.style !== "hold";
-	// (On his dribble already: on with it from the top of a bounce, in the
-	// hand he has it in then.)
-	let on = set;
-	let had = h;
-	if (bouncing) {
-		if (last.style === "cross") {
-			const ms = crossMs(last);
-			on = last.t0 + Math.ceil((t0 - last.t0) / ms - 1e-6) * ms;
-			had = crossHand(last, on + 1);
-		} else {
-			const from = dribbleStart(B, at);
-			on = beatTime(B, from, Math.ceil(beatsAt(B, from, t0) - 1e-6));
+	apart(() => {
+		let at = q.i;
+		while (at < q.j && B[at + 1]!.t0 < t0) {
+			at++;
 		}
-		if (!(on >= t0 && on < turns - each / 2)) {
-			on = t0;
+		const last = B[at]!;
+		const bouncing = last.kind === "hold" && last.style !== "hold";
+		// (On his dribble already: on with it from the top of a bounce, in the
+		// hand he has it in then.)
+		let on = set;
+		let had = h;
+		if (bouncing) {
+			if (last.style === "cross") {
+				const ms = crossMs(last);
+				on = last.t0 + Math.ceil((t0 - last.t0) / ms - 1e-6) * ms;
+				had = crossHand(last, on + 1);
+			} else {
+				const from = dribbleStart(B, at);
+				on = beatTime(B, from, Math.ceil(beatsAt(B, from, t0) - 1e-6));
+			}
+			if (!(on >= t0 && on < turns - each / 2)) {
+				on = t0;
+			}
 		}
-	}
-	const segs: BallSeg[] = [];
-	for (let k = q.i; k <= q.j; k++) {
-		const s = B[k]!;
-		if (s.t0 < (bouncing ? on : t0)) {
-			segs.push(s);
+		const segs: BallSeg[] = [];
+		for (let k = q.i; k <= q.j; k++) {
+			const s = B[k]!;
+			if (s.t0 < (bouncing ? on : t0)) {
+				segs.push(s);
+			}
 		}
-	}
-	if (!used) {
-		if (bouncing || set - t0 < 120) {
-			// (On his dribble already: on with it into the first of them.)
-			const n = Math.max(1, Math.round((turns - on) / each));
-			const rate = (n * 1000) / (turns - on);
-			segs.push({
-				kind: "hold",
-				t0: on,
-				pid,
-				style: "dribble",
-				hand: had,
-				rate,
-			});
-			if (had !== h && n > 1) {
-				// (Over to the far one on the first bounce.)
-				const t = on + 1000 / rate;
+		if (!used) {
+			if (bouncing || set - t0 < 120) {
+				// (On his dribble already: on with it into the first of them.)
+				const n = Math.max(1, Math.round((turns - on) / each));
+				const rate = (n * 1000) / (turns - on);
 				segs.push({
 					kind: "hold",
-					t0: t,
+					t0: on,
 					pid,
 					style: "dribble",
-					hand: h,
+					hand: had,
 					rate,
 				});
+				if (had !== h && n > 1) {
+					// (Over to the far one on the first bounce.)
+					const t = on + 1000 / rate;
+					segs.push({
+						kind: "hold",
+						t0: t,
+						pid,
+						style: "dribble",
+						hand: h,
+						rate,
+					});
+				}
+			} else {
+				segs.push(
+					{ kind: "hold", t0, pid, style: "hold" },
+					{
+						kind: "hold",
+						t0: set,
+						pid,
+						style: "dribble",
+						hand: h,
+						rate: 1000 / each,
+					},
+				);
 			}
-		} else {
-			segs.push(
-				{ kind: "hold", t0, pid, style: "hold" },
-				{
-					kind: "hold",
-					t0: set,
-					pid,
-					style: "dribble",
-					hand: h,
-					rate: 1000 / each,
-				},
-			);
 		}
-	}
-	segs.push({ kind: "hold", t0: used ? t0 : turns, pid, style: "hold" });
-	B.splice(q.i, q.j - q.i + 1, ...segs);
-	forgetTurns([tr, man]);
-	// (From how he is turned coming in there - and round, by the end of it, to
-	// how he is turned going up with it, or giving it up.)
-	const end = yaw.length - 1;
-	const comes = wrapAngle(turnedTo(tl, tr, t0) - yaw[0]!);
-	const over = wrapAngle(turnedTo(tl, tr, up + TURN_OUT) - yaw[end]!);
-	for (let k = 0; k <= end; k++) {
-		const t = k * BACK_MS;
-		yaw[k]! +=
-			comes * (1 - ease(t / rounds)) + over * ease((t0 + t - turns) / ahead);
-	}
-	(tr.backs ??= []).push({ t0, t1: t0 + end * BACK_MS, yaw });
-	tr.backs.sort((a, b) => a.t0 - b.t0);
-	forgetTurns([tr]);
+		segs.push({ kind: "hold", t0: used ? t0 : turns, pid, style: "hold" });
+		B.splice(q.i, q.j - q.i + 1, ...segs);
+		forgetTurns([tr, man]);
+		// (From how he is turned coming in there - and round, by the end of it, to
+		// how he is turned going up with it, or giving it up.)
+		const end = yaw.length - 1;
+		const comes = wrapAngle(turnedTo(tl, tr, t0) - yaw[0]!);
+		const over = wrapAngle(turnedTo(tl, tr, up + TURN_OUT) - yaw[end]!);
+		for (let k = 0; k <= end; k++) {
+			const t = k * BACK_MS;
+			yaw[k]! +=
+				comes * (1 - ease(t / rounds)) + over * ease((t0 + t - turns) / ahead);
+		}
+		(tr.backs ??= []).push({ t0, t1: t0 + end * BACK_MS, yaw });
+		tr.backs.sort((a, b) => a.t0 - b.t0);
+		forgetTurns([tr]);
+	});
 	return { pid, man: man.pid, t0, turns, t1: up, how, fake, bumps };
 };

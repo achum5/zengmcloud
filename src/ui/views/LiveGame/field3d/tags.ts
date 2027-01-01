@@ -1,4 +1,4 @@
-import { type PicPen } from "../court3d/canvases.ts";
+import type { PicPen } from "../court3d/canvases.ts";
 import { project, type Camera } from "../court3d/camera.ts";
 import { drawPixelText, pixelTextWidth } from "../court3d/pixelFont.ts";
 import { FIGURE_SCALE } from "./body.ts";

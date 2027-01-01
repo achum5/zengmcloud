@@ -16,6 +16,13 @@ import { parseAst } from "rolldown/parseAst";
 // So import("./x.data.ts") here is a fetch of the same exports as JSON. (Not
 // in tests or in development, where it is the file itself: the same either
 // way.)
+//
+// So is WHAT'S CHANGED (src/common/cloudChanges.ts), by its own name: read once
+// as the game loads, and as a script 9 MB of a phone's memory from then on.
+const DATA = /(?:\.data|\/cloudChanges)\.ts$/;
+const nameOf = (file: string) =>
+	path.basename(file, file.endsWith(".data.ts") ? ".data.ts" : ".ts");
+
 type Node = {
 	type: string;
 	start: number;
@@ -37,7 +44,7 @@ const asksIn = (code: string, id: string) => {
 			if (
 				x.type === "ImportExpression" &&
 				typeof source?.value === "string" &&
-				source.value.endsWith(".data.ts")
+				DATA.test(source.value)
 			) {
 				out.push({ start: x.start, end: x.end, file: source.value });
 			}
@@ -68,7 +75,7 @@ export const dataFiles = (folder: string) =>
 	({
 		name: "data-files",
 		transform: {
-			filter: { code: ".data.ts" },
+			filter: { code: /(?:\.data|\/cloudChanges)\.ts/ },
 			async handler(code, id) {
 				const asks = asksIn(code, id);
 				if (asks.length === 0) {
@@ -79,7 +86,7 @@ export const dataFiles = (folder: string) =>
 				for (const { start, end, file } of asks) {
 					const from = path.resolve(path.dirname(id), file);
 					const { fileName, json } = dataFile(
-						path.basename(from, ".data.ts"),
+						nameOf(from),
 						(await import(pathToFileURL(from).href)) as Record<string, unknown>,
 					);
 					this.addWatchFile(from);

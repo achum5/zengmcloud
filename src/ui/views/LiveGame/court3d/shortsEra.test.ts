@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { hemFor } from "./figure.ts";
+import { hemFor } from "./dress.ts";
 import {
 	HEM_TODAY,
 	SHORTS_HEM,

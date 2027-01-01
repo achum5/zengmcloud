@@ -1,8 +1,15 @@
 import type { Shot } from "./camera.ts";
 import { ballSpot } from "./crewSense.ts";
 import type { ArenaShot, CourtTimeline } from "./director.ts";
-import { BALL_R, whereIs } from "./evaluate.ts";
-import { COURT_H, COURT_W, type Pt, type Pt3, TOSS } from "./geometry.ts";
+import {
+	BALL_R,
+	COURT_H,
+	COURT_W,
+	type Pt,
+	type Pt3,
+	TOSS,
+} from "./geometry.ts";
+import { whereIs } from "./evaluate.ts";
 
 // THE OPENING TIP, THE WAY IT IS SHOWN ON TV (NBC, Prime Video, the Hawks',
 // December 2026): one shot, from the floor at the near sideline about

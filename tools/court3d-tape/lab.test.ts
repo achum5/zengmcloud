@@ -37,15 +37,15 @@ import {
 	bodyPoint,
 	evalBall,
 	evalPlayer,
-	fastAt,
 	poseOf,
 	withBody,
 	type PlayerState,
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import { fastAt } from "../../src/ui/views/LiveGame/court3d/pictureSpeed.ts";
 import {
 	kitsFor,
 	type Look,
-} from "../../src/ui/views/LiveGame/court3d/figure.ts";
+} from "../../src/ui/views/LiveGame/court3d/dress.ts";
 import {
 	bodyOf,
 	skeleton,

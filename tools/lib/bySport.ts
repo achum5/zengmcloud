@@ -1,4 +1,4 @@
-import { type Sport } from "./getSport.ts";
+import type { Sport } from "./getSport.ts";
 
 export const bySport = <T>(
 	sport: Sport,

@@ -24,10 +24,10 @@ import {
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
 import { setFilm } from "../../src/ui/views/LiveGame/court3d/film/load.ts";
 import {
+	openPlays,
 	setNets,
 	WHOLE_ON,
 } from "../../src/ui/views/LiveGame/court3d/learned/load.ts";
-import { parseNets } from "../../src/ui/views/LiveGame/court3d/learned/nets.ts";
 import { openWhole } from "../../src/ui/views/LiveGame/court3d/learned/whole.ts";
 import {
 	mergeCourt,
@@ -108,7 +108,7 @@ const run = async () => {
 		b.byteOffset,
 		b.byteOffset + b.byteLength,
 	) as ArrayBuffer;
-	setNets(WHOLE_ON ? await openWhole(file) : parseNets(file));
+	setNets(WHOLE_ON ? await openWhole(file) : await openPlays(file));
 	// (And the film its men go by, beside them.)
 	setFilm(
 		gunzipSync(

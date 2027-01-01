@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { useLogoOnColor } from "../../../util/logoOnColor.ts";
 import { helpers } from "../../../util/helpers.ts";
 import type { TeamTape } from "../../../../worker/views/liveGameInfo.ts";
-import { lightness, shade } from "./figure.ts";
+import { lightness, shade } from "./colors.ts";
 
 // THE MATCHUP BOARD over the building once it has opened, in the pregame
 // show (see pregameShow.ts), the way the broadcasts put the two teams up

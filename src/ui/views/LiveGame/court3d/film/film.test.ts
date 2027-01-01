@@ -13,7 +13,8 @@ import {
 import { bodyOf, JUMPER, skeleton } from "../poses.ts";
 import { compileStaged } from "../director.ts";
 import { partsOf } from "../parts.ts";
-import { startsOf, withStarts } from "../starts.ts";
+import { startsOf } from "../starts.ts";
+import { withStarts } from "../startsKept.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 import { type FilmChain, FILM_MS, stepsOn, turnedAt } from "./chain.ts";
 import { chosen, PAD } from "./choose.ts";

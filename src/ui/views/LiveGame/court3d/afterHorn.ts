@@ -2,7 +2,7 @@ import { coachesMeet } from "./crew.ts";
 import type { Act, CourtTimeline, Track } from "./director.ts";
 import { BLOWS, JOYS } from "./gameEnd.ts";
 import { shownAt, whereIs } from "./evaluate.ts";
-import { type Pt, type Pt3, type Side } from "./geometry.ts";
+import type { Pt, Pt3, Side } from "./geometry.ts";
 import { cameraFor, type Lens, middleOf } from "./lens.ts";
 
 // AFTER THE HORN, THE WAY IT IS SHOWN ON TV. The game over, the picture goes

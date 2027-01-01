@@ -1,3 +1,7 @@
+import { apart } from "./apart.ts";
+import { fastAt, shownFast, showsWhole } from "./pictureSpeed.ts";
+import { KEPT_ROUND, KEPT_SPAN, KEPT_STEP, keptStepsOf } from "./keptSteps.ts";
+import { lastFirst, lastIndex, lastT0 } from "./lastOf.ts";
 import type { Acting } from "./acting.ts";
 import {
 	addApart,
@@ -34,7 +38,6 @@ import {
 	eachContact,
 	type FeetApart,
 	liveDribble,
-	lastT0,
 	otherHand,
 	rateOf,
 	type ContactSink,
@@ -103,6 +106,7 @@ import {
 	type Pt,
 	type Pt3,
 	type Side,
+	BALL_R,
 } from "./geometry.ts";
 import {
 	alongShape,
@@ -126,14 +130,7 @@ import {
 	turnsOf,
 } from "./physics.ts";
 import { floorRollAt } from "./floorRoll.ts";
-import {
-	pow,
-	sameCos,
-	sameEverywhere,
-	sameExp,
-	sameHypot,
-	sameLog,
-} from "./sameMath.ts";
+import { pow, sameCos, sameEverywhere, sameHypot } from "./sameMath.ts";
 import {
 	LEG_SHARE,
 	type OwnGait,
@@ -589,43 +586,6 @@ import { clipFrom, PUT_MS } from "./withinShot.ts";
 
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
 const ease = (u: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(u));
-
-// Index of the last item with key <= t (items sorted by key), or -1.
-const lastIndex = <T>(list: T[], t: number, key: (x: T) => number): number => {
-	let lo = 0;
-	let hi = list.length - 1;
-	let ans = -1;
-	while (lo <= hi) {
-		const mid = (lo + hi) >> 1;
-		if (key(list[mid]!) <= t) {
-			ans = mid;
-			lo = mid + 1;
-		} else {
-			hi = mid - 1;
-		}
-	}
-	return ans;
-};
-
-// The same for lists ordered by the first value in each pair.
-const lastFirst = (
-	list: readonly { readonly 0: number }[],
-	t: number,
-): number => {
-	let lo = 0;
-	let hi = list.length - 1;
-	let ans = -1;
-	while (lo <= hi) {
-		const mid = (lo + hi) >> 1;
-		if (list[mid]![0] <= t) {
-			ans = mid;
-			lo = mid + 1;
-		} else {
-			hi = mid - 1;
-		}
-	}
-	return ans;
-};
 
 // WHAT IS OFF HIS HEAD: the point `by` of it (his head's own units - across
 // his face, down it, out of it: see gpu/heads3d.ts headPose) is at `at` (feet,
@@ -1395,50 +1355,63 @@ type LenAt = {
 // staging tried and let go stayed till their turn in it came round: a few
 // megabytes more at the top of a part.)
 const MOVE_KEEP = 4096;
-const moveMemos: { forget: (k: Move) => void }[] = [];
-class MoveMemo<V> {
-	private readonly m = new WeakMap<Move, V>();
-	private readonly ring: (WeakRef<Move> | undefined)[] = [];
-	private at = 0;
-	// (Told of each one put out - let go of, or another put in its place.)
-	private readonly out: ((was: V) => void) | undefined;
-	constructor(out?: (was: V) => void) {
-		this.out = out;
-		moveMemos.push(this);
-	}
-	get(k: Move): V | undefined {
-		return this.m.get(k);
-	}
-	forget(k: Move): void {
-		if (this.out) {
-			const was = this.m.get(k);
-			if (was !== undefined) {
-				this.out(was);
-			}
+// ALL OF IT ON ONE NOTE A MOVE, one thing of it known weakly. (A map and a
+// ring of its own for each of the twelve that are kept: thirty thousand of
+// them all told in the middle of a game, and every clean-up had each to see
+// to - 2027-01-01.)
+type MoveNote = {
+	move: WeakRef<Move>;
+	run: RunKept | undefined;
+	groundSpeed: number | undefined;
+	backward: boolean | undefined;
+	sideways: boolean | undefined;
+	givingGround: boolean | undefined;
+	offStance: boolean | undefined;
+	slowBack: boolean | undefined;
+	upOnBall: boolean | undefined;
+	rawPace: AnimName | undefined;
+	keptPace: AnimName | undefined;
+	heldPace: AnimName | undefined;
+};
+const moveNotes = new WeakMap<Move, MoveNote>();
+const lastNoted: WeakRef<Move>[] = [];
+let notedAt = 0;
+const forgetMove = (mv: Move): void => {
+	const note = moveNotes.get(mv);
+	if (note) {
+		if (note.run) {
+			note.run.kept = false;
 		}
-		this.m.delete(k);
+		moveNotes.delete(mv);
 	}
-	set(k: Move, v: V): void {
-		const out = this.out;
-		if (!this.m.has(k)) {
-			const old = this.ring[this.at]?.deref();
-			if (old !== undefined) {
-				if (out) {
-					const was = this.m.get(old);
-					if (was !== undefined) {
-						out(was);
-					}
-				}
-				this.m.delete(old);
-			}
-			this.ring[this.at] = new WeakRef(k);
-			this.at = (this.at + 1) % MOVE_KEEP;
-		} else if (out) {
-			out(this.m.get(k)!);
+};
+const noteOf = (mv: Move): MoveNote => {
+	let note = moveNotes.get(mv);
+	if (!note) {
+		const old = lastNoted[notedAt]?.deref();
+		if (old) {
+			forgetMove(old);
 		}
-		this.m.set(k, v);
+		note = {
+			move: new WeakRef(mv),
+			run: undefined,
+			groundSpeed: undefined,
+			backward: undefined,
+			sideways: undefined,
+			givingGround: undefined,
+			offStance: undefined,
+			slowBack: undefined,
+			upOnBall: undefined,
+			rawPace: undefined,
+			keptPace: undefined,
+			heldPace: undefined,
+		};
+		lastNoted[notedAt] = note.move;
+		notedAt = (notedAt + 1) % MOVE_KEEP;
+		moveNotes.set(mv, note);
 	}
-}
+	return note;
+};
 // (Worked out once a run - again only if the runs either side of it, or its
 // times, are not what they were.) The runs either side are only pointed at,
 // never held: held, each kept entry kept its neighbours' runs alive, they kept
@@ -1456,9 +1429,6 @@ export type RunKept = {
 	// see seenRuns.)
 	kept: boolean;
 };
-const runs = new MoveMemo<RunKept>((was) => {
-	was.kept = false;
-});
 const sameMove = (r: WeakRef<Move> | undefined, m: Move | undefined) =>
 	r === undefined ? m === undefined : m !== undefined && r.deref() === m;
 // WHILE NOBODY MOVES. All the men's runs, and what eases them aside, as they
@@ -1619,7 +1589,7 @@ const runFound = (tr: Track, k: number): Run => {
 	const mv = runMove(tr, k);
 	const prev = runMoveOr(tr, k - 1);
 	const next = runMoveOr(tr, k + 1);
-	let got = runs.get(mv);
+	let got = moveNotes.get(mv)?.run;
 	if (
 		!(
 			got &&
@@ -1630,14 +1600,18 @@ const runFound = (tr: Track, k: number): Run => {
 		)
 	) {
 		got = {
-			prev: prev && new WeakRef(prev),
-			next: next && new WeakRef(next),
+			prev: prev && noteOf(prev).move,
+			next: next && noteOf(next).move,
 			t0: mv.t0,
 			t1: mv.t1,
 			run: workRun(tr, mv, prev, next),
 			kept: true,
 		};
-		runs.set(mv, got);
+		const note = noteOf(mv);
+		if (note.run) {
+			note.run.kept = false;
+		}
+		note.run = got;
 	}
 	if (seen !== undefined) {
 		seen.k = k;
@@ -1878,9 +1852,8 @@ const gaitFor = (v: number): AnimName =>
 // (see keepOff, keepApart in director.ts): his legs go at that, not slower.
 // (The middle third of it: a step aside eased back as he sets off is not
 // the pace he goes at.)
-const groundSpeeds = new MoveMemo<number>();
 const groundSpeed = (tr: Track, run: Run): number => {
-	let v = groundSpeeds.get(run.mv);
+	let v = moveNotes.get(run.mv)?.groundSpeed;
 	if (v === undefined) {
 		v = 0;
 		const { s0, s1 } = run;
@@ -1909,7 +1882,7 @@ const groundSpeed = (tr: Track, run: Run): number => {
 				v = Math.max(v, Math.hypot(wX - px, wY - py) / 0.02);
 			}
 		}
-		groundSpeeds.set(run.mv, v);
+		noteOf(run.mv).groundSpeed = v;
 	}
 	return v;
 };
@@ -2052,9 +2025,8 @@ const runAnim = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 // Whether a run goes the way his back faces, slowly enough to backpedal:
 // asked halfway along it, once a run. (The new possession sim's men: see
 // stepWayAt.)
-const backwards = new MoveMemo<boolean>();
 const backward = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let b = backwards.get(run.mv);
+	let b = moveNotes.get(run.mv)?.backward;
 	if (b === undefined) {
 		const dx = run.mv.to.x - run.mv.from.x;
 		const dy = run.mv.to.y - run.mv.from.y;
@@ -2066,7 +2038,7 @@ const backward = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 			const yaw = yawAt(tl, tr, (run.s0 + run.s1) / 2);
 			b = (dx * Math.cos(yaw) + dy * Math.sin(yaw)) / d < -0.4;
 		}
-		backwards.set(run.mv, b);
+		noteOf(run.mv).backward = b;
 	}
 	return b;
 };
@@ -6016,9 +5988,7 @@ const together = <V>(
 export const forgetRuns = (tracks: Iterable<Track>) => {
 	for (const tr of tracks) {
 		for (const mv of tr.moves) {
-			for (const memo of moveMemos) {
-				memo.forget(mv);
-			}
+			forgetMove(mv);
 		}
 	}
 };
@@ -8148,9 +8118,8 @@ const guardHands = (tl: CourtTimeline, man: number, t: number): number => {
 // toward or away from it (drop steps): decided for the whole run, by how he
 // faces halfway along it, so his feet never switch from one to the other
 // mid-stride.
-const sidewaysRuns = new MoveMemo<boolean>();
 const sideways = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let s = sidewaysRuns.get(run.mv);
+	let s = moveNotes.get(run.mv)?.sideways;
 	if (s === undefined) {
 		const dx = run.mv.to.x - run.mv.from.x;
 		const dy = run.mv.to.y - run.mv.from.y;
@@ -8161,23 +8130,22 @@ const sideways = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 			const yaw = yawAt(tl, tr, (run.s0 + run.s1) / 2);
 			s = Math.abs(Math.cos(yaw) * dy - Math.sin(yaw) * dx) / d > 0.6;
 		}
-		sidewaysRuns.set(run.mv, s);
+		noteOf(run.mv).sideways = s;
 	}
 	return s;
 };
 
 // Whether a run takes him the way his back faces, by how he faces halfway
 // along it: once a run.
-const givingGrounds = new MoveMemo<boolean>();
 const givingGround = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let g = givingGrounds.get(run.mv);
+	let g = moveNotes.get(run.mv)?.givingGround;
 	if (g === undefined) {
 		const yaw = yawAt(tl, tr, (run.s0 + run.s1) / 2);
 		g =
 			(run.mv.to.x - run.mv.from.x) * Math.cos(yaw) +
 				(run.mv.to.y - run.mv.from.y) * Math.sin(yaw) <
 			0;
-		givingGrounds.set(run.mv, g);
+		noteOf(run.mv).givingGround = g;
 	}
 	return g;
 };
@@ -8380,9 +8348,8 @@ const backWalks = (
 // at a walking-backward pace straight off runs down in his stance - and the
 // stretch shorter than STANCE_LEAST: he goes on up into something else, a
 // run, a quicker backpedal. Longer, he has stood up and walks backward.)
-const offStances = new MoveMemo<boolean>();
 const offStance = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let off = offStances.get(run.mv);
+	let off = moveNotes.get(run.mv)?.offStance;
 	if (off === undefined) {
 		off = false;
 		let k = runBefore(tr, run.mv.t0);
@@ -8416,13 +8383,12 @@ const offStance = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 				off = runT1(tr, b) - runT0(tr, a) < STANCE_LEAST;
 			}
 		}
-		offStances.set(run.mv, off);
+		noteOf(run.mv).offStance = off;
 	}
 	return off;
 };
-const slowBacks = new MoveMemo<boolean>();
 const slowBack = (tr: Track, run: Run, depth = 0): boolean => {
-	let slow = slowBacks.get(run.mv);
+	let slow = moveNotes.get(run.mv)?.slowBack;
 	if (slow === undefined) {
 		const v = pacedOver(tr, (run.s0 + run.s1) / 2, BACK_PACE_DT);
 		if (v <= BACK_WALK_FTPS - GAIT_BAND || v > BACK_WALK_FTPS + GAIT_BAND) {
@@ -8440,7 +8406,7 @@ const slowBack = (tr: Track, run: Run, depth = 0): boolean => {
 					? slowBack(tr, runOf(tr, k - 1), depth + 1)
 					: v <= BACK_WALK_FTPS;
 		}
-		slowBacks.set(run.mv, slow);
+		noteOf(run.mv).slowBack = slow;
 	}
 	return slow;
 };
@@ -8832,9 +8798,8 @@ const lenIn = (len: number, most: number, a: AnimName, b: AnimName) =>
 // the other: only beaten, behind him, does he turn and run. (Asked halfway
 // along a run, once a run.)
 const ON_BALL_FT = 8;
-const onBallRuns = new MoveMemo<boolean>();
 const upOnBall = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let on = onBallRuns.get(run.mv);
+	let on = moveNotes.get(run.mv)?.upOnBall;
 	if (on === undefined) {
 		on = false;
 		const t = (run.s0 + run.s1) / 2;
@@ -8851,7 +8816,7 @@ const upOnBall = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 					Math.hypot(B.x - rim, B.y - COURT_H / 2);
 			}
 		}
-		onBallRuns.set(run.mv, on);
+		noteOf(run.mv).upOnBall = on;
 	}
 	return on;
 };
@@ -8882,8 +8847,6 @@ const PACE_LEAST = 150;
 const DRIBBLE_PACE = new Set<AnimName>(["dribble", "dribbleWalk"]);
 const LOW_PACE = new Set<AnimName>(["slide", "shuffle", "back"]);
 const UP_PACE = new Set<AnimName>(["walk", "jog", "run", "sprint", "drift"]);
-const heldPaces = new MoveMemo<AnimName>();
-const rawPaces = new MoveMemo<AnimName>();
 // HIS GAIT HELD (the new possession sim's men): up from a walk to a jog, or a
 // jog to a run, only once his pace is GAIT_BAND (ft/s) past where the one
 // gives way to the other - and back down only once it is that far under it.
@@ -8894,13 +8857,12 @@ const rawPaces = new MoveMemo<AnimName>();
 // this one, back no further than GAIT_BACK of them, joined end to end.)
 const GAIT_BAND = 1;
 const GAIT_BACK = 12;
-const steadyPaces = new MoveMemo<AnimName>();
 const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	const own = tl.gaits?.get(tr.pid);
 	if (!own) {
 		return paceAnim(tl, tr, run);
 	}
-	let got = steadyPaces.get(run.mv);
+	let got = moveNotes.get(run.mv)?.heldPace;
 	if (got !== undefined) {
 		return got;
 	}
@@ -8926,7 +8888,7 @@ const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 		}
 		got = prev ?? got;
 	}
-	steadyPaces.set(run.mv, got);
+	noteOf(run.mv).heldPace = got;
 	return got;
 };
 // (From gait `was` to `now` at pace v: only as far as v is GAIT_BAND past
@@ -8977,10 +8939,10 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	if (!own) {
 		return paceAnim(tl, tr, run);
 	}
-	let got = heldPaces.get(run.mv);
+	let got = moveNotes.get(run.mv)?.keptPace;
 	if (got === undefined) {
 		got = heldPaceOf(tl, tr, run, own);
-		heldPaces.set(run.mv, got);
+		noteOf(run.mv).keptPace = got;
 	}
 	return got;
 };
@@ -9001,10 +8963,10 @@ const heldPaceOf = (
 	}
 	const raw = (j: number) => {
 		const mv = runMove(tr, j);
-		let p = rawPaces.get(mv);
+		let p = moveNotes.get(mv)?.rawPace;
 		if (p === undefined) {
 			p = paceAnim(tl, tr, mv === run.mv ? run : runOf(tr, j));
-			rawPaces.set(mv, p);
+			noteOf(mv).rawPace = p;
 		}
 		return p;
 	};
@@ -10124,8 +10086,8 @@ const doingNow = (
 			? undefined
 			: standing;
 	const shot = act && filmShotAt(tl, tr, t);
-	let anim: AnimName;
-	let phase: number;
+	let anim!: AnimName;
+	let phase!: number;
 	let z = 0;
 	let dunk: PlayerState["dunk"];
 	let tap: PlayerState["tap"];
@@ -10141,184 +10103,186 @@ const doingNow = (
 	let drive = 0;
 	let bank = 0;
 	let keys: ActKeys | undefined;
-	if (shot) {
-		// (All of him the film's but how high he is.)
-		anim = "ready";
-		const a = ANIMS.ready;
-		phase = loopPhase(t, (a.kind === "loop" ? a.fps : 2) / a.n, pid);
-		z = jumpZ(act, (t - act.t0) / (act.t1 - act.t0));
-		if (act.reach && act.jump) {
-			reach = act.jump[2];
-		}
-	} else if (act && easesIn(act.anim)) {
-		// (Stood about: what he does in it is laid over how he stands - see
-		// atEase.ts.)
-		anim = "easy";
-		const a = ANIMS.easy;
-		phase = loopPhase(t, (a.kind === "loop" ? a.fps : 2) / a.n, pid);
-	} else if (act) {
-		mirrored = act.mirror === true || act.oneHand === "L";
-		const u = (t - act.t0) / (act.t1 - act.t0);
-		anim = actAnimOf(tl, pid, act);
-		const a = ANIMS[anim];
-		// (A loop on the same beat as when he does it standing of his own
-		// accord - so one held for a while and then just stood in, a
-		// defender's stance, say, goes on as it was, not to another frame.)
-		phase =
-			a.kind === "act"
-				? actPhase(anim, actClock(act, clamp01(u)), act.t1 - act.t0)
-				: anim === "guard"
-					? guardWave(tl, act, u)
-					: a.kind === "loop"
-						? loopPhase(t, a.fps / a.n, pid)
-						: (t - act.t0) / 1000;
-		keys =
-			fallKeys(act) ??
-			filmedKeys(tl, tr, act, anim)?.keys ??
-			(act.rim && act.zKeys
-				? dunkKeysOf(anim, act.oneFoot, hungOn(act), act.thrownUp)
-				: undefined);
-		if (anim === "chairSit") {
-			({ anim, phase } = huddleSat(tl, pid, act, t));
-		}
-		// (Filmed, its keys are laid over his move as the act goes through
-		// it: see moves/finish.ts.)
-		if (keys) {
-			phase = actClock(act, clamp01(u));
-		}
-		z = Math.max(jumpZ(act, u), stillUp(tr, act, t));
-		if (act.fell && anim === "offFeet") {
-			z += fallUp(act, t, tl.gaits?.get(pid)?.inches);
-		}
-		if (act.reach && act.jump) {
-			reach = act.jump[2];
-		}
-		if (act.caught !== undefined) {
-			catching = catchingAt(act.t0, act.caught, t);
-		}
-		aim = act.aim;
-		if (act.tap) {
-			const { at, w, inches } = act.tap;
-			tap = {
-				at,
-				w: keyAt(w, clamp01(u)),
-				up: {
-					reach: inches === undefined ? TYPICAL_REACH : standsTo(inches),
-					leap: act.jump![2],
-				},
-				...(inches === undefined ? {} : { wrist: true as const }),
-			};
-		}
-		if (act.rim && act.zKeys) {
-			dunk = {
-				leap: Math.max(...act.zKeys.map((k) => k[1])),
-				rim: act.rim.at,
-				grip: keyAt(act.rim.grip, clamp01(u)),
-				...(act.rim.one ? { one: true } : {}),
-			};
-		}
-	} else if (here.moving && here.run) {
-		({
-			anim,
-			phase,
-			len: stepLen,
-		} = gaitOf(tl, tr, here.moveIndex, here.run, t));
-		gait = { k: here.moveIndex, at: t };
-		z = liftOf(anim, phase, stepLen);
-		drive = driveOf(tr, anim, t);
-		bank = bankOf(tr, anim, t);
-		const k = here.moveIndex;
-		down = footDownAt(tr, k, t);
-	} else if ((bridged = bridgeAt(tl, tr, t))) {
-		({ anim, phase, down, len: stepLen, gait } = bridged);
-		drive = driveOf(tr, anim, t);
-	} else {
-		const seg = ballSegAt(tl, t);
-		// A dribble move: all of him through each bounce of it.
-		const move =
-			seg?.kind === "hold" && seg.pid === pid && seg.style === "cross"
-				? crossMoveAt(tl, seg, t)
-				: undefined;
-		const jump = jumpBallAt(tl, t);
-		const stop = jump ? undefined : easeAt(tl, pid, t);
-		if (move) {
-			anim = moveWith(moveAnim(move.move, move.from), pid);
-		} else if (seg && seg.kind === "hold" && seg.pid === pid) {
-			// (With the ball himself - at the line, say - it is dead till he
-			// makes it live.)
-			anim =
-				seg.style === "hold"
-					? heldStance(
-							tl,
-							tr,
-							t,
-							here,
-							(!tl.warmup && stoppageAt(tl, t) !== undefined) || !!jump,
-						)
-					: "dribbleIdle";
-		} else if (stop) {
-			anim = "easy";
-		} else if (jump || sideAt(tl, tr, t) === tr.team) {
+	apart(() => {
+		if (shot) {
+			// (All of him the film's but how high he is.)
 			anim = "ready";
+			const a = ANIMS.ready;
+			phase = loopPhase(t, (a.kind === "loop" ? a.fps : 2) / a.n, pid);
+			z = jumpZ(act, (t - act.t0) / (act.t1 - act.t0));
+			if (act.reach && act.jump) {
+				reach = act.jump[2];
+			}
+		} else if (act && easesIn(act.anim)) {
+			// (Stood about: what he does in it is laid over how he stands - see
+			// atEase.ts.)
+			anim = "easy";
+			const a = ANIMS.easy;
+			phase = loopPhase(t, (a.kind === "loop" ? a.fps : 2) / a.n, pid);
+		} else if (act) {
+			mirrored = act.mirror === true || act.oneHand === "L";
+			const u = (t - act.t0) / (act.t1 - act.t0);
+			anim = actAnimOf(tl, pid, act);
+			const a = ANIMS[anim];
+			// (A loop on the same beat as when he does it standing of his own
+			// accord - so one held for a while and then just stood in, a
+			// defender's stance, say, goes on as it was, not to another frame.)
+			phase =
+				a.kind === "act"
+					? actPhase(anim, actClock(act, clamp01(u)), act.t1 - act.t0)
+					: anim === "guard"
+						? guardWave(tl, act, u)
+						: a.kind === "loop"
+							? loopPhase(t, a.fps / a.n, pid)
+							: (t - act.t0) / 1000;
+			keys =
+				fallKeys(act) ??
+				filmedKeys(tl, tr, act, anim)?.keys ??
+				(act.rim && act.zKeys
+					? dunkKeysOf(anim, act.oneFoot, hungOn(act), act.thrownUp)
+					: undefined);
+			if (anim === "chairSit") {
+				({ anim, phase } = huddleSat(tl, pid, act, t));
+			}
+			// (Filmed, its keys are laid over his move as the act goes through
+			// it: see moves/finish.ts.)
+			if (keys) {
+				phase = actClock(act, clamp01(u));
+			}
+			z = Math.max(jumpZ(act, u), stillUp(tr, act, t));
+			if (act.fell && anim === "offFeet") {
+				z += fallUp(act, t, tl.gaits?.get(pid)?.inches);
+			}
+			if (act.reach && act.jump) {
+				reach = act.jump[2];
+			}
+			if (act.caught !== undefined) {
+				catching = catchingAt(act.t0, act.caught, t);
+			}
+			aim = act.aim;
+			if (act.tap) {
+				const { at, w, inches } = act.tap;
+				tap = {
+					at,
+					w: keyAt(w, clamp01(u)),
+					up: {
+						reach: inches === undefined ? TYPICAL_REACH : standsTo(inches),
+						leap: act.jump![2],
+					},
+					...(inches === undefined ? {} : { wrist: true as const }),
+				};
+			}
+			if (act.rim && act.zKeys) {
+				dunk = {
+					leap: Math.max(...act.zKeys.map((k) => k[1])),
+					rim: act.rim.at,
+					grip: keyAt(act.rim.grip, clamp01(u)),
+					...(act.rim.one ? { one: true } : {}),
+				};
+			}
+		} else if (here.moving && here.run) {
+			({
+				anim,
+				phase,
+				len: stepLen,
+			} = gaitOf(tl, tr, here.moveIndex, here.run, t));
+			gait = { k: here.moveIndex, at: t };
+			z = liftOf(anim, phase, stepLen);
+			drive = driveOf(tr, anim, t);
+			bank = bankOf(tr, anim, t);
+			const k = here.moveIndex;
+			down = footDownAt(tr, k, t);
+		} else if ((bridged = bridgeAt(tl, tr, t))) {
+			({ anim, phase, down, len: stepLen, gait } = bridged);
+			drive = driveOf(tr, anim, t);
 		} else {
-			// Up on the man with the ball, or set in his stance off it.
-			const man = seg?.kind === "hold" ? tl.tracks.get(seg.pid) : undefined;
-			const on =
-				man !== undefined &&
-				man.team !== tr.team &&
-				dist2(spotAt(man, t), here) < 7 * 7;
-			// (The new possession sim's men: up on his feet off the ball -
-			// down in his stance only up on the man with it.)
-			anim = on ? "guard" : tl.gaits?.has(pid) ? "help" : "stance";
-		}
-		const a = ANIMS[anim];
-		const fps = a.kind === "loop" ? a.fps : 2;
-		phase = move
-			? move.ph
-			: anim === "guard" && seg?.kind === "hold"
-				? guardHands(tl, seg.pid, t)
-				: loopPhase(t, fps / a.n, pid);
-		const life:
-			| { anim: AnimName; phase: number; mirror?: boolean }
-			| undefined = jumpBallAt(tl, t)
-			? undefined
-			: anim === "ready" || anim === "stance"
-				? offBall(tl, tr, t, anim)
+			const seg = ballSegAt(tl, t);
+			// A dribble move: all of him through each bounce of it.
+			const move =
+				seg?.kind === "hold" && seg.pid === pid && seg.style === "cross"
+					? crossMoveAt(tl, seg, t)
+					: undefined;
+			const jump = jumpBallAt(tl, t);
+			const stop = jump ? undefined : easeAt(tl, pid, t);
+			if (move) {
+				anim = moveWith(moveAnim(move.move, move.from), pid);
+			} else if (seg && seg.kind === "hold" && seg.pid === pid) {
+				// (With the ball himself - at the line, say - it is dead till he
+				// makes it live.)
+				anim =
+					seg.style === "hold"
+						? heldStance(
+								tl,
+								tr,
+								t,
+								here,
+								(!tl.warmup && stoppageAt(tl, t) !== undefined) || !!jump,
+							)
+						: "dribbleIdle";
+			} else if (stop) {
+				anim = "easy";
+			} else if (jump || sideAt(tl, tr, t) === tr.team) {
+				anim = "ready";
+			} else {
+				// Up on the man with the ball, or set in his stance off it.
+				const man = seg?.kind === "hold" ? tl.tracks.get(seg.pid) : undefined;
+				const on =
+					man !== undefined &&
+					man.team !== tr.team &&
+					dist2(spotAt(man, t), here) < 7 * 7;
+				// (The new possession sim's men: up on his feet off the ball -
+				// down in his stance only up on the man with it.)
+				anim = on ? "guard" : tl.gaits?.has(pid) ? "help" : "stance";
+			}
+			const a = ANIMS[anim];
+			const fps = a.kind === "loop" ? a.fps : 2;
+			phase = move
+				? move.ph
 				: anim === "guard" && seg?.kind === "hold"
-					? swipeAt(tl, tr, t, seg.pid)
-					: seg?.kind === "hold" &&
-						  seg.pid === pid &&
-						  anim !== "hold" &&
-						  // (Going by film, he does as that man did.)
-						  !(filmFor(tl) && filmOf(tl, tr, footPlanOf(tl, tr), t))
-						? heldLife(tl, tr, t, here)
-						: undefined;
-		if (
-			(anim === "ready" ||
-				anim === "stance" ||
-				anim === "help" ||
-				anim === "guard" ||
-				STOOD.has(anim)) &&
-			steppingAt(tr, t)
-		) {
-			// Eased aside off a man: he steps over, not slides (up on his
-			// feet, a step across). (The new possession sim's men down in
-			// their stance only up on the man with the ball: anybody else
-			// eased over a step is not thrown down into a defender's slide,
-			// arms out, and straight back up out of it.)
-			asideAt(tr, t);
-			anim =
-				anim === "help" || (tl.gaits?.has(pid) === true && anim !== "guard")
-					? "sideStep"
-					: "shuffle";
-			phase = asideD / strideOf(anim);
-			aside = true;
-		} else if (life) {
-			anim = life.anim;
-			phase = life.phase;
-			mirrored = life.mirror === true;
+					? guardHands(tl, seg.pid, t)
+					: loopPhase(t, fps / a.n, pid);
+			const life:
+				| { anim: AnimName; phase: number; mirror?: boolean }
+				| undefined = jumpBallAt(tl, t)
+				? undefined
+				: anim === "ready" || anim === "stance"
+					? offBall(tl, tr, t, anim)
+					: anim === "guard" && seg?.kind === "hold"
+						? swipeAt(tl, tr, t, seg.pid)
+						: seg?.kind === "hold" &&
+							  seg.pid === pid &&
+							  anim !== "hold" &&
+							  // (Going by film, he does as that man did.)
+							  !(filmFor(tl) && filmOf(tl, tr, footPlanOf(tl, tr), t))
+							? heldLife(tl, tr, t, here)
+							: undefined;
+			if (
+				(anim === "ready" ||
+					anim === "stance" ||
+					anim === "help" ||
+					anim === "guard" ||
+					STOOD.has(anim)) &&
+				steppingAt(tr, t)
+			) {
+				// Eased aside off a man: he steps over, not slides (up on his
+				// feet, a step across). (The new possession sim's men down in
+				// their stance only up on the man with the ball: anybody else
+				// eased over a step is not thrown down into a defender's slide,
+				// arms out, and straight back up out of it.)
+				asideAt(tr, t);
+				anim =
+					anim === "help" || (tl.gaits?.has(pid) === true && anim !== "guard")
+						? "sideStep"
+						: "shuffle";
+				phase = asideD / strideOf(anim);
+				aside = true;
+			} else if (life) {
+				anim = life.anim;
+				phase = life.phase;
+				mirrored = life.mirror === true;
+			}
 		}
-	}
+	});
 	// An act on the run with only his arms in it - a catch, a pass, a hand
 	// at the ball, a man fought off - his legs keep on with his stride, not
 	// stood still under him while he goes on at a run.
@@ -11615,7 +11579,7 @@ const armSeens = [
 	new WeakMap<Gesture, boolean>(),
 ];
 const seenOnScreen = (tl: CourtTimeline, g: Gesture): boolean => {
-	const armSeen = armSeens[whole && tl.calm ? 1 : 0]!;
+	const armSeen = armSeens[showsWhole(tl) ? 1 : 0]!;
 	let seen = armSeen.get(g);
 	if (seen === undefined) {
 		let screen = 0;
@@ -20864,12 +20828,6 @@ const onOver = (
 	};
 	return [...out, ...next];
 };
-// (A stretch kept: when, how many steps of each foot, and how many of them go
-// round somebody's leg - then each step, and which those are, each with how
-// far: see FootStep.round.)
-const KEPT_SPAN = 6;
-const KEPT_STEP = 5;
-const KEPT_ROUND = 2;
 // (And those lifted higher than its film has them, so many on: FootStep.up.)
 const KEPT_UP = 65536;
 // (Each piece of film he goes by: from, till, when its first frame is, how many
@@ -20877,21 +20835,6 @@ const KEPT_UP = 65536;
 // from, so many times over, and the frame of film it is there.)
 const KEPT_FILM = 5;
 const FILM_FRAMES = 65536;
-// (A man's stretches as kept - see KeptSteps - and where each is in them.)
-export const keptStepsOf = (
-	a: Float64Array,
-): { a: Float64Array; at: Map<string, number> } => {
-	const at = new Map<string, number>();
-	for (let i = 0; i < a.length;) {
-		at.set(`${a[i]}|${a[i + 1]}`, i);
-		i +=
-			KEPT_SPAN +
-			KEPT_STEP * (a[i + 2]! + a[i + 3]!) +
-			KEPT_ROUND * a[i + 4]! +
-			a[i + 5]!;
-	}
-	return { a, at };
-};
 // Striding, a foot swinging through goes as his stride's own picture has it
 // (fit to how people run and walk: the heel folded up behind him, the knee
 // driven through) - its leg over to that from where it came up off the
@@ -30372,8 +30315,6 @@ export type BallState = {
 export const BACKSPIN = 3;
 const PASS_SPIN = 2;
 
-// A basketball is 9.4 inches across.
-export const BALL_R = 0.39;
 export { GRAVITY };
 
 // The ball's hand-overs from one move to the next - a dribble picked up, a
@@ -32480,112 +32421,6 @@ export const recentFx = (
 		}
 	}
 	return undefined;
-};
-
-// Through a fast stretch the picture runs this many times over - its speed
-// never changing quicker than the eye follows: by at most QUICKEN (the rate
-// its log changes, a ms of the time the viewer sees), the same few percent
-// quicker or slower every moment, never a lurch.
-export const FAST = 18;
-// Up to speed, it gets going at that rate straight from real speed, so it
-// never lurches away from what just happened: in step with the timeline a
-// steady climb, up to speed this long (ms) in - about half a second of the
-// viewer's time.
-const FAST_IN = 2800;
-const QUICKEN = (FAST - 1) / FAST_IN;
-// Back down into what comes next, it is braked over the viewer's time, eased
-// on and eased off (smoothstep in the log of its speed) - no quicker at its
-// most than it got up to speed: about 0.7 s of the viewer's time, so the
-// play it slows into comes up out of the blur and is at real speed a beat
-// before it starts (Alex's pick, 2026-12-08: it was 0.18 s, the picture
-// jolting from 18x to 1x). Worked out in the viewer's time once (see
-// BRAKE), the speed then read by how far a moment is from the end.
-const BRAKE_MS = (1.5 * sameLog(FAST)) / QUICKEN;
-// The brake, laid out: the picture's speed every BRAKE_STEP ms of the
-// timeline back from the end of a fast stretch, out to where it is up at
-// full speed - each of BRAKE_BITS steps of the viewer's time covering as
-// much of the timeline as the picture runs through in it. (Worked out with
-// nothing but adding, multiplying and sameMath's sums, the same to the bit
-// on every device: staging reads it too - see Director.flashes.)
-const BRAKE_STEP = 5;
-const BRAKE_BITS = 2000;
-const BRAKE: Float64Array = (() => {
-	const lnFast = sameLog(FAST);
-	const dv = BRAKE_MS / BRAKE_BITS;
-	const far = new Float64Array(BRAKE_BITS + 1);
-	const speed = new Float64Array(BRAKE_BITS + 1);
-	speed[0] = 1;
-	for (let j = 1; j <= BRAKE_BITS; j++) {
-		const u = j / BRAKE_BITS;
-		speed[j] = sameExp(lnFast * u * u * (3 - 2 * u));
-		far[j] = far[j - 1]! + ((speed[j - 1]! + speed[j]!) / 2) * dv;
-	}
-	const out = new Float64Array(Math.ceil(far[BRAKE_BITS]! / BRAKE_STEP) + 1);
-	let j = 0;
-	for (let k = 0; k < out.length; k++) {
-		const d = k * BRAKE_STEP;
-		while (j < BRAKE_BITS && far[j + 1]! < d) {
-			j++;
-		}
-		out[k] =
-			j < BRAKE_BITS
-				? speed[j]! +
-					((speed[j + 1]! - speed[j]!) * (d - far[j]!)) /
-						(far[j + 1]! - far[j]!)
-				: FAST;
-	}
-	return out;
-})();
-// The picture's speed this long (ms of the timeline) before the end of a
-// fast stretch, braking into it.
-const brakeAt = (d: number): number => {
-	const x = d / BRAKE_STEP;
-	const k = Math.floor(x);
-	if (k >= BRAKE.length - 1) {
-		return FAST;
-	}
-	return BRAKE[k]! + (BRAKE[k + 1]! - BRAKE[k]!) * (x - k);
-};
-// How fast the picture is going this long (ms of the timeline) into a fast
-// stretch, getting up to speed - and how long before the end of one it is
-// back down under `speed`, braking.
-export const speedInto = (ms: number): number =>
-	Math.min(FAST, 1 + QUICKEN * ms);
-export const brakeFrom = (speed: number): number => {
-	let k = 0;
-	while (k < BRAKE.length - 1 && BRAKE[k + 1]! < speed) {
-		k++;
-	}
-	if (k >= BRAKE.length - 1) {
-		return k * BRAKE_STEP;
-	}
-	return (k + (speed - BRAKE[k]!) / (BRAKE[k + 1]! - BRAKE[k]!)) * BRAKE_STEP;
-};
-// Whether this device watches whole possessions (see pacing.ts): only the
-// dead ball run through fast, the ball brought up and the set got going
-// played at real speed. Set by the page; never where a game is staged, so
-// every device stages the same game.
-let whole = false;
-export const showWhole = (on: boolean) => {
-	whole = on;
-};
-// The stretches the picture runs through fast, as this device shows them.
-export const shownFast = (tl: CourtTimeline): [number, number][] =>
-	whole && tl.calm ? tl.calm : tl.fast;
-export const fastAt = (tl: CourtTimeline, t: number): number =>
-	fastAtIn(shownFast(tl), t);
-// The same, in a list of stretches of its own (where a game is staged: the
-// picture as it is shown by default). A stretch too short to get all the
-// way up to speed and down again is run through as fast as it can be, the
-// way up and the way down the same as ever: never got up or down any
-// quicker for it.
-export const fastAtIn = (list: [number, number][], t: number): number => {
-	const i = lastFirst(list, t);
-	const f = i >= 0 ? list[i] : undefined;
-	if (!f || t >= f[1]) {
-		return 1;
-	}
-	return Math.min(speedInto(t - f[0]), brakeAt(f[1] - t));
 };
 
 // The look round the building (see ArenaShot) showing at t, if any.

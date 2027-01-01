@@ -1,11 +1,8 @@
-import type { ValidateFunction } from "ajv";
-import Ajv from "ajv";
-import schema from "../../../build/files/league-schema.json";
-import { g, helpers, toUIWithoutWaiting } from "../util/index.ts";
 import type { Conditions } from "../../common/types.ts";
 import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
 import { LEAGUE_DATABASE_VERSION, PLAYER } from "../../common/constants.ts";
 import { type PlayerList, PlayerListBuilder } from "../../common/playerList.ts";
+import { g, toUIWithoutWaiting } from "../util/index.ts";
 import { packRow } from "../../common/packedRow/packRow.ts";
 import {
 	isStoredPacked,
@@ -31,7 +28,7 @@ import { fillInFilePlayer } from "../core/league/pickedPlayers.ts";
 // college feats and schools were saved in the games store, p.stats,
 // teamSeasons/teamStats, the schedule store, the awards store, the
 // playerFeats store and the teams store.
-type LeagueFileKey =
+export type LeagueFileKey =
 	| LeagueDBStoreNames
 	| CumulativeObjects
 	| "releasedPlayers"
@@ -91,57 +88,10 @@ const LEAGUE_FILE_KEYS: Record<LeagueFileKey, undefined> = {
 export const isLeagueFileKey = (key: string) =>
 	Object.hasOwn(LEAGUE_FILE_KEYS, key);
 
-// We have one big JSON Schema file for everything, but we need to run it on individual objects as they stream though. So break it up into parts.
-const makeValidators = () => {
-	const ajv = new Ajv({
-		allErrors: true,
-		verbose: true,
-	});
-
-	const validators: Record<
-		string,
-		{
-			required: boolean;
-			validate: ValidateFunction;
-		}
-	> = {};
-
-	const baseSchema = {
-		$schema: schema.$schema,
-		$id: schema.$id,
-
-		// Used in some parts
-		definitions: schema.definitions,
-
-		// These don't matter
-		title: "",
-		description: "",
-	};
-
-	const parts = helpers.keys(schema.properties) satisfies LeagueFileKey[];
-
-	for (const part of parts) {
-		const cumulative = CUMULATIVE_OBJECTS.has(part);
-
-		const subset = cumulative
-			? schema.properties[part]
-			: (schema.properties[part] as any).items;
-
-		const partSchema = {
-			...baseSchema,
-			$id: `${baseSchema.$id}#${part}`,
-			...subset,
-		};
-		validators[part] = {
-			required: schema.required.includes(part),
-			validate: ajv.compile(partSchema),
-		};
-	}
-
-	return validators;
-};
-
-let validators: ReturnType<typeof makeValidators> | undefined;
+// (Loaded with the first file looked at, not with the game: 5 MB of memory for as
+// long as the game is open, for what most never do.)
+type MakeValidators = typeof import("./leagueFileValidators.ts").makeValidators;
+let validators: ReturnType<MakeValidators> | undefined;
 
 // A list of all of a file's players (all of a huge league's as they are would
 // be more than a phone can hold), or its draft prospects themselves.
@@ -214,9 +164,7 @@ const getBasicInfo = async ({
 	const playerList =
 		includePlayersInBasicInfo === "list" ? new PlayerListBuilder() : undefined;
 
-	if (!validators) {
-		validators = makeValidators();
-	}
+	validators ??= (await import("./leagueFileValidators.ts")).makeValidators();
 
 	const schemaErrors: unknown[] = [];
 	let numSchemaErrors = 0;

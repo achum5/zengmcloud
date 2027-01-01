@@ -8,7 +8,7 @@ import {
 	LOOP_MS,
 	segAt,
 	type LeadInSeg,
-} from "./leadIn.ts";
+} from "./leadInTimes.ts";
 import { bodyOf } from "./poses.ts";
 import { WARMUP_MS, warmupMoment } from "./pregame.ts";
 import { planShow, showAhead, showAim, showWarmAt } from "./pregameShow.ts";

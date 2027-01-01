@@ -14,10 +14,10 @@ import {
 	TABLE_Y,
 } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
-import { TABLE_SEAT_Y, TABLE_SEATS } from "./crew.ts";
+import { TABLE_SEAT_Y, TABLE_SEATS } from "./crewWho.ts";
 import type { CrowdFace } from "./crowdFaces.ts";
 import { SECOND_ROW_BACK } from "./farFloor.ts";
-import { shade } from "./figure.ts";
+import { shade } from "./colors.ts";
 import type { Pt3 } from "./geometry.ts";
 import type { Painter } from "./painter.ts";
 

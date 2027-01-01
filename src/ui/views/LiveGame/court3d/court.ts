@@ -5,6 +5,7 @@ import { type CourtGame, makeCourtGame } from "./courtGame.ts";
 import { type CourtLooks, makeCourtLooks } from "./courtLooks.ts";
 import type { PicCanvas } from "./canvases.ts";
 import { type Follow, makeFollow } from "./follow.ts";
+import { loadFinishes } from "./moves/finish.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 
 // THE COURT, WHEREVER IT RUNS: its end of the wall (see wall.ts) and what it
@@ -46,6 +47,8 @@ export const makeCourt = ({
 	// ever a court on the page's own thread.
 	scene: { current: Authored | undefined };
 }): Court => {
+	// (The finishes at the rim from film, drawn here: see moves/finish.ts.)
+	loadFinishes().catch(() => undefined);
 	const heard = makeHeard(court);
 	const looks = makeCourtLooks({ court, scene });
 	const play = { current: makePlay(paused, skips) };

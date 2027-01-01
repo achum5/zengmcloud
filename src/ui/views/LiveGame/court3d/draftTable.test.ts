@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { faceFor } from "./crew.ts";
+import { faceFor } from "./crewWho.ts";
 import { stageOnTheClock } from "./draftClock.ts";
 import { GUEST_PID, withGuests } from "./draftGuests.ts";
 import { realFace, type Kid, type RealKin } from "./draftKin.ts";

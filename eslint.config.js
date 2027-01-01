@@ -49,6 +49,8 @@ export default defineConfig(
 		rules: {
 			"@nkzw/no-instanceof": "off",
 			"@typescript-eslint/no-explicit-any": "off",
+			// `import { type X }` still loads the file it is from, and all that file loads: 1.5 MB of script the 3D game had no use for, 40 MB of a phone's memory
+			"@typescript-eslint/no-import-type-side-effects": "error",
 			// Really just want to disable in TSX files, where this pattern is actually needed https://github.com/typescript-eslint/typescript-eslint/issues/4062
 			"@typescript-eslint/no-unnecessary-type-constraint": "off",
 			"import-x/extensions": ["error", "ignorePackages"],

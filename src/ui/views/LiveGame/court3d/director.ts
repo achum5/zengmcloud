@@ -1,3 +1,4 @@
+import { apart as onItsOwn, apartDone } from "./apart.ts";
 import { STRIP_MS } from "./timelineBits.ts";
 import { askedAgain } from "./askedAgain.ts";
 import { afterShotWay } from "./afterShot.ts";
@@ -185,10 +186,8 @@ import {
 	SEP_STEP,
 	TURN_RATE,
 	airIn,
-	brakeFrom,
 	evalBall,
 	plainly,
-	fastAtIn,
 	floorSpotOf,
 	forgetRuns,
 	forgetTurns,
@@ -196,8 +195,8 @@ import {
 	letGo,
 	liveSeg,
 	shortOfRim,
-	speedInto,
 } from "./evaluate.ts";
+import { brakeFrom, fastAtIn, speedInto } from "./pictureSpeed.ts";
 import { dunkHeight } from "./dunkFlight.ts";
 import { dunkUp, goesOffOne, letGoBy, UP_G } from "./dunkUp.ts";
 import {
@@ -14224,162 +14223,164 @@ class Director {
 						? simGap !== undefined &&
 							simGap < Math.min(12, BREAK_GAP[start] + BREAK_FROM[shot])
 						: this.rng() < BREAK_SHARE[start])));
-		if (phase === "inboundBase" && !changed) {
-			// After a basket: taken out under the basket and inbounded, then up
-			// the floor - every man back on his own man. Now and then - right
-			// after a field goal - in quick and pushed before the defense is back.
-			this.guarding.clear();
-			transition = fast || (resultOf(last)?.kind === "make" && quick("make"));
-			// (At the buzzer, in to the man who lets it go - and in a hurry off
-			// a basket, the clock running.)
-			t = this.inboundAfterMake(
-				team,
-				t,
-				transition || (heave && resultOf(last)?.kind === "make"),
-				heave
-					? shooter
-					: (fouled ??
+		onItsOwn(() => {
+			if (phase === "inboundBase" && !changed) {
+				// After a basket: taken out under the basket and inbounded, then up
+				// the floor - every man back on his own man. Now and then - right
+				// after a field goal - in quick and pushed before the defense is back.
+				this.guarding.clear();
+				transition = fast || (resultOf(last)?.kind === "make" && quick("make"));
+				// (At the buzzer, in to the man who lets it go - and in a hurry off
+				// a basket, the clock running.)
+				t = this.inboundAfterMake(
+					team,
+					t,
+					transition || (heave && resultOf(last)?.kind === "make"),
+					heave
+						? shooter
+						: (fouled ??
+								his ??
+								(fast
+									? this.pusher(team, shooter, feeder, made, shot)
+									: undefined)),
+					heave ? undefined : this.inAt,
+					fast ? shooter : undefined,
+				);
+				into = "flow";
+			} else if (phase === "loose" || phase === "tip" || phase === "set") {
+				if (this.holder === undefined || this.teamOf(this.holder) !== team) {
+					// Loose ball (or it was ours to take): the nearest man picks it up.
+					const b = this.ballPoint();
+					const near = this.slots(team).sort(
+						(a, c) => dist(this.posOf(a), b) - dist(this.posOf(c), b),
+					)[0]!;
+					t = this.pickUp(near, t, RUN) + 300;
+				}
+				const handler = this.posOf(this.holder ?? 0);
+				transition =
+					(phase === "loose" || fast) &&
+					this.inBackcourt(team, handler) &&
+					quick(last === "stl" || last === "tov" ? "steal" : "board");
+				// (Back from as soon as it is theirs - the board, the steal - not
+				// once this is staged, the ball chinned or picked up. Off a miss,
+				// read off the rim: see getBack.)
+				// (Stopped since it was won, to bring somebody on: nobody's run out,
+				// and the men getting back all off as it is played again.)
+				// (And off a tip, from as it is tipped - see TIP_OFF.)
+				if (phase === "loose" || phase === "tip") {
+					const b = this.beats.at(-1);
+					const live =
+						b?.type === "drb" ||
+						b?.type === "stl" ||
+						b?.type === "tov" ||
+						b?.type === "jumpBall";
+					const how =
+						b?.type === "drb"
+							? "board"
+							: b?.type === "jumpBall"
+								? "tip"
+								: "steal";
+					const missed = b?.type === "drb" ? this.missedAt() : undefined;
+					const out = live && this.inBackcourt(team, handler);
+					this.getBack(
+						other(team),
+						live ? Math.min(t, b.actionStart) : t,
+						transition,
+						live ? how : undefined,
+						out ? this.tripU(this.holder!, this.wonAt(team, t)) : undefined,
+						missed,
+					);
+					if (out) {
+						this.runningOut(team, t, shot ? simGap : undefined, how, missed);
+					}
+				}
+				// No break on: he turns and brings it up (fast, below).
+			} else {
+				// A dead ball: the inbound, from wherever it went dead - in the
+				// frontcourt into a set or a play drawn up for it, in the backcourt
+				// then up the floor.
+				const at = this.inboundAt;
+				this.guarding.clear();
+				if (at && !this.inBackcourt(team, at)) {
+					// Next to no clock for it - a shot right off the inbound (a
+					// putback the sim has after a timeout, say): the ball goes in to
+					// the man who shoots it, where he shoots it from. No set.
+					const quickTo =
+						(shot !== undefined || heave) &&
+						shooter !== undefined &&
+						(fast || (gap !== undefined && gap < QUICK_IN))
+							? shooter
+							: undefined;
+					// (Over only seconds in: in to the man it happens to, and no
+					// play drawn up for it.)
+					const inTo = fouled ?? his;
+					run =
+						quickTo === undefined &&
+						inTo === undefined &&
+						(heave || this.tempo?.until === undefined)
+							? call?.(!heave && this.tempo?.simple ? "flow" : "inbound")
+							: undefined;
+					if (run && (run.play.cat === "blob" || run.play.cat === "slob")) {
+						t = this.inboundPlay(run, t);
+					} else {
+						t = this.inboundFrom(
+							team,
+							t,
+							at,
+							quickTo !== undefined
+								? {
+										pid: quickTo,
+										at: this.quickSpot(team, shot ?? "three", at),
+									}
+								: inTo !== undefined
+									? {
+											pid: inTo,
+											at: clampPt({
+												x: at.x + attackDir(team) * 6,
+												y: at.y < COURT_H / 2 ? 9 : COURT_H - 9,
+											}),
+										}
+									: undefined,
+						);
+						if (run) {
+							t = this.flowToPlay(run, t);
+						}
+						this.quickIn = quickTo;
+					}
+					into = "set";
+				} else {
+					// (At the buzzer, in to the man who lets it go, a few strides up
+					// the floor from it.)
+					const baseline = at !== undefined && (at.x < 0 || at.x > COURT_W);
+					const inTo = heave
+						? shooter
+						: (fouled ??
 							his ??
 							(fast
 								? this.pusher(team, shooter, feeder, made, shot)
-								: undefined)),
-				heave ? undefined : this.inAt,
-				fast ? shooter : undefined,
-			);
-			into = "flow";
-		} else if (phase === "loose" || phase === "tip" || phase === "set") {
-			if (this.holder === undefined || this.teamOf(this.holder) !== team) {
-				// Loose ball (or it was ours to take): the nearest man picks it up.
-				const b = this.ballPoint();
-				const near = this.slots(team).sort(
-					(a, c) => dist(this.posOf(a), b) - dist(this.posOf(c), b),
-				)[0]!;
-				t = this.pickUp(near, t, RUN) + 300;
-			}
-			const handler = this.posOf(this.holder ?? 0);
-			transition =
-				(phase === "loose" || fast) &&
-				this.inBackcourt(team, handler) &&
-				quick(last === "stl" || last === "tov" ? "steal" : "board");
-			// (Back from as soon as it is theirs - the board, the steal - not
-			// once this is staged, the ball chinned or picked up. Off a miss,
-			// read off the rim: see getBack.)
-			// (Stopped since it was won, to bring somebody on: nobody's run out,
-			// and the men getting back all off as it is played again.)
-			// (And off a tip, from as it is tipped - see TIP_OFF.)
-			if (phase === "loose" || phase === "tip") {
-				const b = this.beats.at(-1);
-				const live =
-					b?.type === "drb" ||
-					b?.type === "stl" ||
-					b?.type === "tov" ||
-					b?.type === "jumpBall";
-				const how =
-					b?.type === "drb"
-						? "board"
-						: b?.type === "jumpBall"
-							? "tip"
-							: "steal";
-				const missed = b?.type === "drb" ? this.missedAt() : undefined;
-				const out = live && this.inBackcourt(team, handler);
-				this.getBack(
-					other(team),
-					live ? Math.min(t, b.actionStart) : t,
-					transition,
-					live ? how : undefined,
-					out ? this.tripU(this.holder!, this.wonAt(team, t)) : undefined,
-					missed,
-				);
-				if (out) {
-					this.runningOut(team, t, shot ? simGap : undefined, how, missed);
-				}
-			}
-			// No break on: he turns and brings it up (fast, below).
-		} else {
-			// A dead ball: the inbound, from wherever it went dead - in the
-			// frontcourt into a set or a play drawn up for it, in the backcourt
-			// then up the floor.
-			const at = this.inboundAt;
-			this.guarding.clear();
-			if (at && !this.inBackcourt(team, at)) {
-				// Next to no clock for it - a shot right off the inbound (a
-				// putback the sim has after a timeout, say): the ball goes in to
-				// the man who shoots it, where he shoots it from. No set.
-				const quickTo =
-					(shot !== undefined || heave) &&
-					shooter !== undefined &&
-					(fast || (gap !== undefined && gap < QUICK_IN))
-						? shooter
-						: undefined;
-				// (Over only seconds in: in to the man it happens to, and no
-				// play drawn up for it.)
-				const inTo = fouled ?? his;
-				run =
-					quickTo === undefined &&
-					inTo === undefined &&
-					(heave || this.tempo?.until === undefined)
-						? call?.(!heave && this.tempo?.simple ? "flow" : "inbound")
-						: undefined;
-				if (run && (run.play.cat === "blob" || run.play.cat === "slob")) {
-					t = this.inboundPlay(run, t);
-				} else {
-					t = this.inboundFrom(
-						team,
-						t,
-						at,
-						quickTo !== undefined
+								: undefined));
+					const to =
+						at && inTo !== undefined
 							? {
-									pid: quickTo,
-									at: this.quickSpot(team, shot ?? "three", at),
+									pid: inTo,
+									at: clampPt({
+										x: at.x + attackDir(team) * (baseline ? 12 : 6),
+										y: baseline
+											? at.y + (COURT_H / 2 - at.y) * 0.3
+											: at.y < COURT_H / 2
+												? 8
+												: COURT_H - 8,
+									}),
 								}
-							: inTo !== undefined
-								? {
-										pid: inTo,
-										at: clampPt({
-											x: at.x + attackDir(team) * 6,
-											y: at.y < COURT_H / 2 ? 9 : COURT_H - 9,
-										}),
-									}
-								: undefined,
-					);
-					if (run) {
-						t = this.flowToPlay(run, t);
-					}
-					this.quickIn = quickTo;
+							: undefined;
+					t = at
+						? this.inboundFrom(team, t, at, to, fast ? shooter : undefined)
+						: this.ballTo(this.slots(team)[0]!, t);
+					into = "flow";
+					transition = fast;
 				}
-				into = "set";
-			} else {
-				// (At the buzzer, in to the man who lets it go, a few strides up
-				// the floor from it.)
-				const baseline = at !== undefined && (at.x < 0 || at.x > COURT_W);
-				const inTo = heave
-					? shooter
-					: (fouled ??
-						his ??
-						(fast
-							? this.pusher(team, shooter, feeder, made, shot)
-							: undefined));
-				const to =
-					at && inTo !== undefined
-						? {
-								pid: inTo,
-								at: clampPt({
-									x: at.x + attackDir(team) * (baseline ? 12 : 6),
-									y: baseline
-										? at.y + (COURT_H / 2 - at.y) * 0.3
-										: at.y < COURT_H / 2
-											? 8
-											: COURT_H - 8,
-								}),
-							}
-						: undefined;
-				t = at
-					? this.inboundFrom(team, t, at, to, fast ? shooter : undefined)
-					: this.ballTo(this.slots(team)[0]!, t);
-				into = "flow";
-				transition = fast;
 			}
-		}
+		});
 
 		const handlerPos = this.posOf(this.holder ?? this.slots(team)[0]!);
 		// A trip the sim ends in a whistle only seconds in - fouled at once
@@ -18183,275 +18184,278 @@ class Director {
 		// The others near the drive stunt at it as it goes by: a hard step or
 		// two at the ball - to slow it, to make the driver look - and straight
 		// back out to his man.
-		const lag = run.play.cat === "break" ? 500 : 150;
-		const stunts = new Map<number, { at: Pt; from: number; peak: number }>();
-		if (
-			drive &&
-			holder !== undefined &&
-			run.play.cat !== "break" &&
-			dist(drive.from, rim) < 32
-		) {
-			const dx = drive.to.x - drive.from.x;
-			const dy = drive.to.y - drive.from.y;
-			const L2 = dx * dx + dy * dy || 1;
-			const dur = drive.t1 - drive.t0;
-			for (const [d, P] of targets) {
-				const man = manOf.get(d);
-				if (
-					man === undefined ||
-					man === holder ||
-					d === help?.d ||
-					via.has(d) ||
-					late.has(d)
-				) {
-					continue;
-				}
-				// The gap he stands in, off the drive's line.
-				const u = Math.min(
-					1,
-					Math.max(
-						0,
-						((P.x - drive.from.x) * dx + (P.y - drive.from.y) * dy) / L2,
-					),
-				);
-				const q = { x: drive.from.x + dx * u, y: drive.from.y + dy * u };
-				const off = dist(P, q);
-				if (off < 3 || off > 14 || this.rng() > 0.6) {
-					continue;
-				}
-				// With his man first, at the ball as it comes by, and back on
-				// his man by the time the step is done - if he has the time.
-				const from = Math.max(t0 + 120, drive.t0 + dur * (0.1 + u * 0.35));
-				const peak = Math.min(
-					drive.t0 + dur * (0.4 + u * 0.45),
-					t1 + lag - 400,
-				);
-				if (
-					peak - from < 180 ||
-					dist(this.posOf(d), P) > ((from - t0 - 120) / 1000) * 18 + 1.5
-				) {
-					continue;
-				}
-				const step = Math.min(3.2, off * 0.45, ((peak - from) / 1000) * 14);
-				const w = unitVec(P, q);
-				stunts.set(d, {
-					at: clampPt({ x: P.x + w.x * step, y: P.y + w.y * step }),
-					from,
-					peak,
-				});
-			}
-		}
-		// The screener rolling to the rim off a ball screen his own man
-		// jumped out on - a hedge, a blitz - is open going there: the low man
-		// (the help nearest where he is going) steps up into his path to tag
-		// him, then gets back out to his own man.
-		let tag: { d: number; at: Pt; from: number; peak: number } | undefined;
-		const roller =
-			sc?.ball && (sc.coverage === "hedge" || sc.coverage === "blitz")
-				? sc.screeners[0]
-				: undefined;
-		const roll =
-			roller === undefined
-				? undefined
-				: this.track(roller)
-						?.moves.filter((m) => m.t0 >= t0 - 1)
-						.findLast(
-							(m) =>
-								dist(m.from, rim) - dist(m.to, rim) > 6 && dist(m.to, rim) < 11,
-						);
-		if (roll && run.play.cat !== "break") {
-			let low: number | undefined;
-			let near = 17;
-			for (const [d, P] of targets) {
-				const man = manOf.get(d);
-				if (
-					man === undefined ||
-					man === holder ||
-					man === roller ||
-					d === help?.d ||
-					via.has(d) ||
-					late.has(d) ||
-					stunts.has(d)
-				) {
-					continue;
-				}
-				const away = dist(P, roll.to);
-				if (away < near) {
-					near = away;
-					low = d;
-				}
-			}
-			if (low !== undefined && this.rng() < 0.75) {
-				const P = targets.get(low)!;
-				// Off as the screen is set, in his path as he gets there: square
-				// in it, a step short of where he is going - or as far toward
-				// it as he can get.
-				const from = Math.max(t0 + 120, roll.t0 - 200);
-				const peak = Math.min(roll.t1 - 80, t1 + lag - 450);
-				const u = unitVec(roll.to, roll.from);
-				const want = clampPt({
-					x: roll.to.x + u.x * 2.4,
-					y: roll.to.y + u.y * 2.4,
-				});
-				const reach = Math.min(dist(P, want), ((peak - from) / 1000) * 19);
-				const w = unitVec(P, want);
-				if (
-					peak - from >= 300 &&
-					reach >= 3 &&
-					dist(this.posOf(low), P) <= ((from - t0 - 120) / 1000) * 18 + 1.5
-				) {
-					tag = {
-						d: low,
-						at: clampPt({ x: P.x + w.x * reach, y: P.y + w.y * reach }),
+		onItsOwn(() => {
+			const lag = run.play.cat === "break" ? 500 : 150;
+			const stunts = new Map<number, { at: Pt; from: number; peak: number }>();
+			if (
+				drive &&
+				holder !== undefined &&
+				run.play.cat !== "break" &&
+				dist(drive.from, rim) < 32
+			) {
+				const dx = drive.to.x - drive.from.x;
+				const dy = drive.to.y - drive.from.y;
+				const L2 = dx * dx + dy * dy || 1;
+				const dur = drive.t1 - drive.t0;
+				for (const [d, P] of targets) {
+					const man = manOf.get(d);
+					if (
+						man === undefined ||
+						man === holder ||
+						d === help?.d ||
+						via.has(d) ||
+						late.has(d)
+					) {
+						continue;
+					}
+					// The gap he stands in, off the drive's line.
+					const u = Math.min(
+						1,
+						Math.max(
+							0,
+							((P.x - drive.from.x) * dx + (P.y - drive.from.y) * dy) / L2,
+						),
+					);
+					const q = { x: drive.from.x + dx * u, y: drive.from.y + dy * u };
+					const off = dist(P, q);
+					if (off < 3 || off > 14 || this.rng() > 0.6) {
+						continue;
+					}
+					// With his man first, at the ball as it comes by, and back on
+					// his man by the time the step is done - if he has the time.
+					const from = Math.max(t0 + 120, drive.t0 + dur * (0.1 + u * 0.35));
+					const peak = Math.min(
+						drive.t0 + dur * (0.4 + u * 0.45),
+						t1 + lag - 400,
+					);
+					if (
+						peak - from < 180 ||
+						dist(this.posOf(d), P) > ((from - t0 - 120) / 1000) * 18 + 1.5
+					) {
+						continue;
+					}
+					const step = Math.min(3.2, off * 0.45, ((peak - from) / 1000) * 14);
+					const w = unitVec(P, q);
+					stunts.set(d, {
+						at: clampPt({ x: P.x + w.x * step, y: P.y + w.y * step }),
 						from,
 						peak,
-					};
+					});
 				}
 			}
-		}
-		// Whoever meets the shot gives a step toward it - but stays on his man:
-		// the shot brings him in, in time to get there from wherever he is
-		// (see shoot). Not gone to the spot steps ahead of it and stood there,
-		// seconds of his man left alone in the corner.
-		if (o && run.help && run.help.length > 0) {
-			const shooter = run.roles[o.shooter]!;
-			// (Once the step that gets him there is laid out, from where it
-			// has him - not where the set would have had him.)
-			const final = k === (o.branch.length > 0 ? last + 1 : last);
-			const S =
-				o.at === "rim"
-					? this.nearRim(team, this.posOf(shooter))
-					: final
-						? this.posOf(shooter)
-						: this.at(run, o.at);
-			const u = unitVec(S, rim);
-			const H = clampPt({ x: S.x + u.x * 2.4, y: S.y + u.y * 2.4 });
-			for (const d of run.help) {
-				const cur = targets.get(d);
-				const man = manOf.get(d);
-				// Up on the ball, he stays on it till the step it goes to the
-				// shot in.
-				if (cur && d === onBall && man === holder && k < o.after && !final) {
+			// The screener rolling to the rim off a ball screen his own man
+			// jumped out on - a hedge, a blitz - is open going there: the low man
+			// (the help nearest where he is going) steps up into his path to tag
+			// him, then gets back out to his own man.
+			let tag: { d: number; at: Pt; from: number; peak: number } | undefined;
+			const roller =
+				sc?.ball && (sc.coverage === "hedge" || sc.coverage === "blitz")
+					? sc.screeners[0]
+					: undefined;
+			const roll =
+				roller === undefined
+					? undefined
+					: this.track(roller)
+							?.moves.filter((m) => m.t0 >= t0 - 1)
+							.findLast(
+								(m) =>
+									dist(m.from, rim) - dist(m.to, rim) > 6 &&
+									dist(m.to, rim) < 11,
+							);
+			if (roll && run.play.cat !== "break") {
+				let low: number | undefined;
+				let near = 17;
+				for (const [d, P] of targets) {
+					const man = manOf.get(d);
+					if (
+						man === undefined ||
+						man === holder ||
+						man === roller ||
+						d === help?.d ||
+						via.has(d) ||
+						late.has(d) ||
+						stunts.has(d)
+					) {
+						continue;
+					}
+					const away = dist(P, roll.to);
+					if (away < near) {
+						near = away;
+						low = d;
+					}
+				}
+				if (low !== undefined && this.rng() < 0.75) {
+					const P = targets.get(low)!;
+					// Off as the screen is set, in his path as he gets there: square
+					// in it, a step short of where he is going - or as far toward
+					// it as he can get.
+					const from = Math.max(t0 + 120, roll.t0 - 200);
+					const peak = Math.min(roll.t1 - 80, t1 + lag - 450);
+					const u = unitVec(roll.to, roll.from);
+					const want = clampPt({
+						x: roll.to.x + u.x * 2.4,
+						y: roll.to.y + u.y * 2.4,
+					});
+					const reach = Math.min(dist(P, want), ((peak - from) / 1000) * 19);
+					const w = unitVec(P, want);
+					if (
+						peak - from >= 300 &&
+						reach >= 3 &&
+						dist(this.posOf(low), P) <= ((from - t0 - 120) / 1000) * 18 + 1.5
+					) {
+						tag = {
+							d: low,
+							at: clampPt({ x: P.x + w.x * reach, y: P.y + w.y * reach }),
+							from,
+							peak,
+						};
+					}
+				}
+			}
+			// Whoever meets the shot gives a step toward it - but stays on his man:
+			// the shot brings him in, in time to get there from wherever he is
+			// (see shoot). Not gone to the spot steps ahead of it and stood there,
+			// seconds of his man left alone in the corner.
+			if (o && run.help && run.help.length > 0) {
+				const shooter = run.roles[o.shooter]!;
+				// (Once the step that gets him there is laid out, from where it
+				// has him - not where the set would have had him.)
+				const final = k === (o.branch.length > 0 ? last + 1 : last);
+				const S =
+					o.at === "rim"
+						? this.nearRim(team, this.posOf(shooter))
+						: final
+							? this.posOf(shooter)
+							: this.at(run, o.at);
+				const u = unitVec(S, rim);
+				const H = clampPt({ x: S.x + u.x * 2.4, y: S.y + u.y * 2.4 });
+				for (const d of run.help) {
+					const cur = targets.get(d);
+					const man = manOf.get(d);
+					// Up on the ball, he stays on it till the step it goes to the
+					// shot in.
+					if (cur && d === onBall && man === holder && k < o.after && !final) {
+						continue;
+					}
+					late.delete(d);
+					if (cur && man !== undefined) {
+						const n = dist(cur, H);
+						const s = Math.min(n * 0.3, 4);
+						if (n > 0.1) {
+							targets.set(
+								d,
+								clampPt({
+									x: cur.x + ((H.x - cur.x) * s) / n,
+									y: cur.y + ((H.y - cur.y) * s) / n,
+								}),
+							);
+						}
+						continue;
+					}
+					special(d, H);
+				}
+			}
+			for (const [d, P] of targets) {
+				const v = via.get(d);
+				const rd = ride.get(d);
+				if (rd) {
+					this.trapRide(d, rd, t0 + 80, team);
+				} else if (v) {
+					this.shadow(d, v.at, t0 + 80, v.by, team);
+				}
+				const st = stunts.get(d);
+				if (st && manOf.get(d) !== undefined) {
+					// With his man; at the ball as it goes by; back on him.
+					this.shadow(d, P, t0 + 120, st.from, team, manOf.get(d));
+					this.goBy(
+						d,
+						st.at,
+						st.from,
+						st.peak,
+						"slide",
+						-attackDir(team) as 1 | -1,
+					);
+					this.shadow(d, P, st.peak + 60, t1 + lag, team, manOf.get(d));
 					continue;
 				}
-				late.delete(d);
-				if (cur && man !== undefined) {
-					const n = dist(cur, H);
-					const s = Math.min(n * 0.3, 4);
-					if (n > 0.1) {
-						targets.set(
-							d,
-							clampPt({
-								x: cur.x + ((H.x - cur.x) * s) / n,
-								y: cur.y + ((H.y - cur.y) * s) / n,
-							}),
-						);
+				if (tag?.d === d && manOf.get(d) !== undefined) {
+					// With his man; in the roller's path; back out to his man.
+					this.shadow(d, P, t0 + 120, tag.from, team, manOf.get(d));
+					const n = dist(this.posOf(d), tag.at);
+					this.goBy(
+						d,
+						tag.at,
+						tag.from,
+						tag.peak,
+						n > 9 ? "run" : "slide",
+						n > 9 ? undefined : (-attackDir(team) as 1 | -1),
+					);
+					this.shadow(d, P, tag.peak + 120, t1 + lag + 250, team, manOf.get(d));
+					continue;
+				}
+				if (help?.d === d) {
+					// With his man, until he leaves him to help.
+					this.shadow(d, P, t0 + 120, help.from, team, manOf.get(d));
+					const n = dist(this.posOf(d), help.at);
+					this.goBy(
+						d,
+						help.at,
+						help.from,
+						help.by,
+						n > 9 ? "run" : "slide",
+						n > 9 ? undefined : (-attackDir(team) as 1 | -1),
+					);
+					continue;
+				}
+				// (Only if he can be up on him there before he goes: still getting
+				// back down the floor, he would be sent to where the drive started
+				// long after it had gone.)
+				const upOn =
+					drive && this.defensePoint(team, drive.from, drive.from, true);
+				if (
+					d === onBall &&
+					drive &&
+					upOn &&
+					goes !== undefined &&
+					goes - Math.max(t0, this.free.get(d) ?? 0) > 400 &&
+					Math.max(t0 + 120, this.free.get(d) ?? 0) +
+						runMs(dist(this.posOf(d), upOn), RUN) <
+						goes
+				) {
+					// Up on him where he waits with it, then with him as he goes.
+					this.shadow(d, upOn, t0 + 120, goes, team, manOf.get(d));
+					this.shadow(
+						d,
+						P,
+						goes,
+						t1 + lag + (late.get(d) ?? 0),
+						team,
+						manOf.get(d),
+					);
+					continue;
+				}
+				const ch = chase.get(d);
+				if (ch && ch.from - Math.max(t0, this.free.get(d) ?? 0) > 400) {
+					if (ch.from >= t1) {
+						// His man only goes once the step is done: on him where he
+						// is, all of it - the chase is the next step's.
+						this.shadow(d, ch.at, t0 + 120, t1 + lag, team, ch.man);
+					} else {
+						this.shadow(d, ch.at, t0 + 120, ch.from, team, ch.man);
+						this.shadow(d, P, ch.from, t1 + lag + (late.get(d) ?? 0), team);
 					}
 					continue;
 				}
-				special(d, H);
-			}
-		}
-		for (const [d, P] of targets) {
-			const v = via.get(d);
-			const rd = ride.get(d);
-			if (rd) {
-				this.trapRide(d, rd, t0 + 80, team);
-			} else if (v) {
-				this.shadow(d, v.at, t0 + 80, v.by, team);
-			}
-			const st = stunts.get(d);
-			if (st && manOf.get(d) !== undefined) {
-				// With his man; at the ball as it goes by; back on him.
-				this.shadow(d, P, t0 + 120, st.from, team, manOf.get(d));
-				this.goBy(
-					d,
-					st.at,
-					st.from,
-					st.peak,
-					"slide",
-					-attackDir(team) as 1 | -1,
-				);
-				this.shadow(d, P, st.peak + 60, t1 + lag, team, manOf.get(d));
-				continue;
-			}
-			if (tag?.d === d && manOf.get(d) !== undefined) {
-				// With his man; in the roller's path; back out to his man.
-				this.shadow(d, P, t0 + 120, tag.from, team, manOf.get(d));
-				const n = dist(this.posOf(d), tag.at);
-				this.goBy(
-					d,
-					tag.at,
-					tag.from,
-					tag.peak,
-					n > 9 ? "run" : "slide",
-					n > 9 ? undefined : (-attackDir(team) as 1 | -1),
-				);
-				this.shadow(d, P, tag.peak + 120, t1 + lag + 250, team, manOf.get(d));
-				continue;
-			}
-			if (help?.d === d) {
-				// With his man, until he leaves him to help.
-				this.shadow(d, P, t0 + 120, help.from, team, manOf.get(d));
-				const n = dist(this.posOf(d), help.at);
-				this.goBy(
-					d,
-					help.at,
-					help.from,
-					help.by,
-					n > 9 ? "run" : "slide",
-					n > 9 ? undefined : (-attackDir(team) as 1 | -1),
-				);
-				continue;
-			}
-			// (Only if he can be up on him there before he goes: still getting
-			// back down the floor, he would be sent to where the drive started
-			// long after it had gone.)
-			const upOn =
-				drive && this.defensePoint(team, drive.from, drive.from, true);
-			if (
-				d === onBall &&
-				drive &&
-				upOn &&
-				goes !== undefined &&
-				goes - Math.max(t0, this.free.get(d) ?? 0) > 400 &&
-				Math.max(t0 + 120, this.free.get(d) ?? 0) +
-					runMs(dist(this.posOf(d), upOn), RUN) <
-					goes
-			) {
-				// Up on him where he waits with it, then with him as he goes.
-				this.shadow(d, upOn, t0 + 120, goes, team, manOf.get(d));
 				this.shadow(
 					d,
 					P,
-					goes,
+					t0 + 120,
 					t1 + lag + (late.get(d) ?? 0),
 					team,
 					manOf.get(d),
 				);
-				continue;
 			}
-			const ch = chase.get(d);
-			if (ch && ch.from - Math.max(t0, this.free.get(d) ?? 0) > 400) {
-				if (ch.from >= t1) {
-					// His man only goes once the step is done: on him where he
-					// is, all of it - the chase is the next step's.
-					this.shadow(d, ch.at, t0 + 120, t1 + lag, team, ch.man);
-				} else {
-					this.shadow(d, ch.at, t0 + 120, ch.from, team, ch.man);
-					this.shadow(d, P, ch.from, t1 + lag + (late.get(d) ?? 0), team);
-				}
-				continue;
-			}
-			this.shadow(
-				d,
-				P,
-				t0 + 120,
-				t1 + lag + (late.get(d) ?? 0),
-				team,
-				manOf.get(d),
-			);
-		}
+		});
 	}
 
 	private clockGap(e: RawEvent): number | undefined {
@@ -19930,160 +19934,162 @@ class Director {
 		const out = dist(P, rim);
 		// (Got to where he shoots from by a move of the set's own.)
 		let staged = false;
-		if (o.zone === "rim" && out > 4.5 && !stride) {
-			// Caught short of the rim: one hard dribble and up. (Hit on his cut
-			// in, he goes up in stride.)
-			this.hold(shooter, t, "dribble");
-			t = this.go(
-				shooter,
-				this.nearRim(team, P, 3),
-				t,
-				RUN * 0.85,
-				"dribble",
-				dir,
-			);
-		} else if (o.zone === "post" && out < 3.5) {
-			// Caught under the rim: a dribble back out to the block to shoot
-			// it from.
-			const u =
-				out > 0.5
-					? unitVec(rim, P)
-					: { x: -dir * 0.6, y: P.y >= rim.y ? 0.8 : -0.8 };
-			this.hold(shooter, t, "dribble");
-			t = this.go(
-				shooter,
-				clampPt({ x: rim.x + u.x * 6.5, y: rim.y + u.y * 6.5 }),
-				t,
-				DRIBBLE * 0.5,
-				"dribble",
-				dir,
-			);
-		} else if (o.zone === "post" && out > 11) {
-			// Caught out on the baseline: a dribble or two in to where a post
-			// shot comes from.
-			this.hold(shooter, t, "dribble");
-			t = this.go(
-				shooter,
-				this.nearRim(team, P, 9),
-				t,
-				DRIBBLE * 0.6,
-				"dribble",
-			);
-		} else if (o.zone === "mid" && out < 8) {
-			// Too deep for a jumper: a step back out to shoot it.
-			staged = true;
-			const u = unitVec(rim, P);
-			t = this.go(
-				shooter,
-				clampPt({ x: rim.x + u.x * 10, y: rim.y + u.y * 10 }),
-				t,
-				9,
-				"back",
-				dir,
-			);
-		} else if (
-			o.kind === "pull_up" &&
-			(o.zone === "three" ||
-				(o.zone === "mid" && run.screen?.handed !== undefined)) &&
-			this.holder === shooter &&
-			run.screen?.ball === true &&
-			run.screen.user === shooter &&
-			run.screen.step === last &&
-			(this.track(shooter)?.moves.at(-1)?.t1 ?? -Infinity) < run.screen.set
-		) {
-			// A pull-up three off a ball screen he has not used yet: off it
-			// first - a hard dribble or two past the big's shoulder, the way he
-			// turns the corner - and up behind it, his man caught on it. Not
-			// stood where he was all along and shooting over it.
-			// (Off a handoff he took on the move - for three, or from the
-			// elbow - he goes on with it as he has it, the way he was going,
-			// past the man who gave it him: not stood with it beside him while
-			// he turns to screen, nor up off the catch with the two of them
-			// shoulder to shoulder.)
-			staged = true;
-			const sc = run.screen;
-			const S = this.posOf(sc.screeners[0]!);
-			const ur = unitVec(P, rim);
-			const came = this.track(shooter)?.moves.at(-1);
-			const way =
-				sc.handed !== undefined && came && dist(came.from, came.to) > 1
-					? unitVec(came.from, came.to)
-					: undefined;
-			const side =
-				Math.sign(
-					way
-						? way.x * -ur.y + way.y * ur.x
-						: (S.x - P.x) * -ur.y + (S.y - P.y) * ur.x,
-				) || (shooter % 2 ? 1 : -1);
-			const off = sc.handed !== undefined ? PULL_UP_OFF : TURN_THE_CORNER;
-			let Q = clampPt({
-				x: P.x - ur.y * side * off + ur.x * 0.8,
-				y: P.y + ur.x * side * off + ur.y * 0.8,
-			});
-			const out = o.zone === "three" ? 24.4 : MID_PULL_UP_IN;
-			if (o.zone === "three" ? dist(Q, rim) < out : dist(Q, rim) > out) {
-				// (A three still well behind the line; a jumper from the elbow
-				// still inside it.)
-				const u = unitVec(rim, Q);
-				Q = clampPt({ x: rim.x + u.x * out, y: rim.y + u.y * out });
-			}
-			if (sc.handed !== undefined) {
-				t = sc.handed;
-				this.hold(shooter, t, "hold");
-				this.hold(shooter, t + GATHER_MS, "dribble");
-			} else {
-				t = Math.max(t, sc.set + SCREEN_USE);
+		onItsOwn(() => {
+			if (o.zone === "rim" && out > 4.5 && !stride) {
+				// Caught short of the rim: one hard dribble and up. (Hit on his cut
+				// in, he goes up in stride.)
 				this.hold(shooter, t, "dribble");
-			}
-			const off0 = t;
-			t = this.go(shooter, Q, t, DRIBBLE * 0.7, "dribble", dir);
-			if (sc.handed === undefined) {
-				// The man who set it doesn't stand there at his shoulder as he
-				// goes up: as the ball comes off it, he rolls to the rim - or
-				// pops, if that is what the set has him do next.
-				const big = sc.screeners[0]!;
-				const role = run.roles.indexOf(big);
-				const then = play.steps[last + 1]?.find(
-					(a) => a.type === "move" && a.who === role,
+				t = this.go(
+					shooter,
+					this.nearRim(team, P, 3),
+					t,
+					RUN * 0.85,
+					"dribble",
+					dir,
 				);
-				this.playMove(
-					run,
-					big,
-					then?.type === "move" ? then.to : "rim",
-					then?.type === "move" ? then.style : "roll",
-					off0,
-					sc,
+			} else if (o.zone === "post" && out < 3.5) {
+				// Caught under the rim: a dribble back out to the block to shoot
+				// it from.
+				const u =
+					out > 0.5
+						? unitVec(rim, P)
+						: { x: -dir * 0.6, y: P.y >= rim.y ? 0.8 : -0.8 };
+				this.hold(shooter, t, "dribble");
+				t = this.go(
+					shooter,
+					clampPt({ x: rim.x + u.x * 6.5, y: rim.y + u.y * 6.5 }),
+					t,
+					DRIBBLE * 0.5,
+					"dribble",
+					dir,
 				);
+			} else if (o.zone === "post" && out > 11) {
+				// Caught out on the baseline: a dribble or two in to where a post
+				// shot comes from.
+				this.hold(shooter, t, "dribble");
+				t = this.go(
+					shooter,
+					this.nearRim(team, P, 9),
+					t,
+					DRIBBLE * 0.6,
+					"dribble",
+				);
+			} else if (o.zone === "mid" && out < 8) {
+				// Too deep for a jumper: a step back out to shoot it.
+				staged = true;
+				const u = unitVec(rim, P);
+				t = this.go(
+					shooter,
+					clampPt({ x: rim.x + u.x * 10, y: rim.y + u.y * 10 }),
+					t,
+					9,
+					"back",
+					dir,
+				);
+			} else if (
+				o.kind === "pull_up" &&
+				(o.zone === "three" ||
+					(o.zone === "mid" && run.screen?.handed !== undefined)) &&
+				this.holder === shooter &&
+				run.screen?.ball === true &&
+				run.screen.user === shooter &&
+				run.screen.step === last &&
+				(this.track(shooter)?.moves.at(-1)?.t1 ?? -Infinity) < run.screen.set
+			) {
+				// A pull-up three off a ball screen he has not used yet: off it
+				// first - a hard dribble or two past the big's shoulder, the way he
+				// turns the corner - and up behind it, his man caught on it. Not
+				// stood where he was all along and shooting over it.
+				// (Off a handoff he took on the move - for three, or from the
+				// elbow - he goes on with it as he has it, the way he was going,
+				// past the man who gave it him: not stood with it beside him while
+				// he turns to screen, nor up off the catch with the two of them
+				// shoulder to shoulder.)
+				staged = true;
+				const sc = run.screen;
+				const S = this.posOf(sc.screeners[0]!);
+				const ur = unitVec(P, rim);
+				const came = this.track(shooter)?.moves.at(-1);
+				const way =
+					sc.handed !== undefined && came && dist(came.from, came.to) > 1
+						? unitVec(came.from, came.to)
+						: undefined;
+				const side =
+					Math.sign(
+						way
+							? way.x * -ur.y + way.y * ur.x
+							: (S.x - P.x) * -ur.y + (S.y - P.y) * ur.x,
+					) || (shooter % 2 ? 1 : -1);
+				const off = sc.handed !== undefined ? PULL_UP_OFF : TURN_THE_CORNER;
+				let Q = clampPt({
+					x: P.x - ur.y * side * off + ur.x * 0.8,
+					y: P.y + ur.x * side * off + ur.y * 0.8,
+				});
+				const out = o.zone === "three" ? 24.4 : MID_PULL_UP_IN;
+				if (o.zone === "three" ? dist(Q, rim) < out : dist(Q, rim) > out) {
+					// (A three still well behind the line; a jumper from the elbow
+					// still inside it.)
+					const u = unitVec(rim, Q);
+					Q = clampPt({ x: rim.x + u.x * out, y: rim.y + u.y * out });
+				}
+				if (sc.handed !== undefined) {
+					t = sc.handed;
+					this.hold(shooter, t, "hold");
+					this.hold(shooter, t + GATHER_MS, "dribble");
+				} else {
+					t = Math.max(t, sc.set + SCREEN_USE);
+					this.hold(shooter, t, "dribble");
+				}
+				const off0 = t;
+				t = this.go(shooter, Q, t, DRIBBLE * 0.7, "dribble", dir);
+				if (sc.handed === undefined) {
+					// The man who set it doesn't stand there at his shoulder as he
+					// goes up: as the ball comes off it, he rolls to the rim - or
+					// pops, if that is what the set has him do next.
+					const big = sc.screeners[0]!;
+					const role = run.roles.indexOf(big);
+					const then = play.steps[last + 1]?.find(
+						(a) => a.type === "move" && a.who === role,
+					);
+					this.playMove(
+						run,
+						big,
+						then?.type === "move" ? then.to : "rim",
+						then?.type === "move" ? then.style : "roll",
+						off0,
+						sc,
+					);
+				}
+			} else if (
+				o.kind === "step_back" &&
+				(plan.what === undefined || plan.what === "stepBack") &&
+				!this.track(shooter)?.acts.some(
+					(a) => a.anim === "stepBack" && a.t1 > t - 200,
+				)
+			) {
+				// Into his man, then the hop back to where he shoots from (unless
+				// the set's last dribble was just that).
+				const u = unitVec(P, rim);
+				this.hold(shooter, t, "dribble");
+				t = this.go(
+					shooter,
+					clampPt({ x: P.x + u.x * 2.6, y: P.y + u.y * 2.6 }),
+					t,
+					DRIBBLE * 0.6,
+					"dribble",
+					dir,
+				);
+				t = Math.max(t, this.hold(shooter, t, "hold"));
+				const hop = t;
+				t = this.go(shooter, P, t + 40, 9, "back", dir, {
+					effort: this.spring(shooter),
+				});
+				this.act(shooter, "stepBack", hop, t, {
+					face: dir,
+					jump: [0.25, 0.85, hopFor(t - hop, this.hopShare(shooter))],
+				});
 			}
-		} else if (
-			o.kind === "step_back" &&
-			(plan.what === undefined || plan.what === "stepBack") &&
-			!this.track(shooter)?.acts.some(
-				(a) => a.anim === "stepBack" && a.t1 > t - 200,
-			)
-		) {
-			// Into his man, then the hop back to where he shoots from (unless
-			// the set's last dribble was just that).
-			const u = unitVec(P, rim);
-			this.hold(shooter, t, "dribble");
-			t = this.go(
-				shooter,
-				clampPt({ x: P.x + u.x * 2.6, y: P.y + u.y * 2.6 }),
-				t,
-				DRIBBLE * 0.6,
-				"dribble",
-				dir,
-			);
-			t = Math.max(t, this.hold(shooter, t, "hold"));
-			const hop = t;
-			t = this.go(shooter, P, t + 40, 9, "back", dir, {
-				effort: this.spring(shooter),
-			});
-			this.act(shooter, "stepBack", hop, t, {
-				face: dir,
-				jump: [0.25, 0.85, hopFor(t - hop, this.hopShare(shooter))],
-			});
-		}
+		});
 		t = Math.max(t, this.hold(shooter, t, "hold"));
 		const said = this.asSaid(run, shooter, t, dir, plan.what, staged);
 		if (said) {
@@ -20925,335 +20931,337 @@ class Director {
 				? plan.lobber
 				: undefined;
 		// How he gets his own shot off.
-		let style: ShotStyle = "plain";
+		let style = "plain" as ShotStyle;
 		let lobber = lob;
 		// The post move the set is run for, if it is.
 		let called: PostMove | undefined;
-		if (lob !== undefined) {
-			t = this.setUpLob(team, shooter, lob, t);
-		} else if (heaveSecs !== undefined && !putback) {
-			// (Fouled on it, it is the man who fouls him who comes after him.)
-			t = this.raceToHeave(
-				team,
-				shooter,
-				t,
-				gap,
-				true,
-				plan.kind === "make" &&
-					plan.fouler !== undefined &&
-					this.teamOf(plan.fouler) !== team
-					? plan.fouler
-					: undefined,
-			);
-		} else if (!putback || this.holder !== shooter) {
-			let run: Running | undefined;
-			if (!putback) {
-				this.boardOff =
-					plan.kind === "miss" &&
-					plan.rebounder !== undefined &&
-					this.teamOf(plan.rebounder) !== team
-						? { shooter, by: plan.rebounder }
-						: undefined;
-				// (Where it is to be taken from known already, a set whose own
-				// shot is from near there - see callForShot.)
-				const dev = this.develop(
+		onItsOwn(() => {
+			if (lob !== undefined) {
+				t = this.setUpLob(team, shooter, lob, t);
+			} else if (heaveSecs !== undefined && !putback) {
+				// (Fouled on it, it is the man who fouls him who comes after him.)
+				t = this.raceToHeave(
 					team,
+					shooter,
 					t,
 					gap,
-					heaveSecs === undefined
-						? (entry) =>
-								this.callForShot(
-									entry,
-									team,
-									shooter,
-									zone,
-									plan,
-									gap,
-									clock,
-									at,
-								)
+					true,
+					plan.kind === "make" &&
+						plan.fouler !== undefined &&
+						this.teamOf(plan.fouler) !== team
+						? plan.fouler
 						: undefined,
-					zone,
-					false,
-					shooter,
-					undefined,
-					undefined,
-					plan.kind === "make" ? plan.assist : undefined,
-					at,
-					plan.kind === "make"
-						? true
-						: plan.kind === "miss" || plan.kind === "block"
-							? false
-							: undefined,
 				);
-				this.boardOff = undefined;
-				t = dev.t;
-				run = dev.run;
-				// (Pushed, he has run out to where he shoots it from - see
-				// pushBreak.)
-				if (this.tempo?.fast && this.runTo) {
-					P ??= this.runTo;
-				}
-				this.runTo = undefined;
-			} else {
-				this.setOffense(t, team);
-				if (this.holder === undefined) {
-					// It is lying loose: he gets to it first.
-					t = this.pickUp(shooter, t, RUN) + 300;
-				}
-			}
-			if (run?.option) {
-				const shot = this.playToShot(run, t, plan);
-				t = shot.t;
-				style = shot.style;
-				lobber = shot.lob;
-				called = shot.move;
-			} else {
-				let handler = this.holder ?? this.slots(team)[0]!;
-				// In to him off the inbound with no time for anything else: he
-				// goes straight up with it.
-				const quickIn = this.quickIn === shooter && handler === shooter;
-				this.quickIn = undefined;
-				// (Or pushed up the floor for it with none - see onTime.)
-				const bare = this.tempo?.fast === "bare";
-				// Who sets him up: the real assister on a make; on a miss, the handler
-				// about half the time, so a pass never gives the result away.
-				let passer = quickIn
-					? undefined
-					: (plan.assist ??
-						(plan.kind !== "make" &&
-						handler !== shooter &&
-						(this.rng() < 0.55 || this.tempo?.fast !== undefined)
-							? handler
-							: undefined));
-				if (passer === shooter) {
-					passer = undefined;
-				}
-				if (
-					passer !== undefined &&
-					passer !== handler &&
-					this.teamOf(passer) === team
-				) {
-					t = this.passTo(handler, passer, t);
-					handler = passer;
-				}
-				if (this.runOn?.pid === shooter && handler !== shooter) {
-					// (Out ahead of it on a push up the floor: see runAhead.)
-					t = this.takeAhead(handler, spotNow(), t);
-					t = Math.max(t, this.hold(shooter, t, "hold"));
-					this.respace(team, handler, shooter);
-				} else if (passer !== undefined && this.teamOf(passer) === team) {
-					// An entry pass to the post: he seals his man first, a hand up
-					// for it, and it comes in to him as he has him sealed - then
-					// he backs him down.
-					// (For a shot he works for there.)
-					const entry =
-						zone === "lowPost" &&
-						this.rng() < 0.9 &&
-						this.tempo?.fast === undefined &&
-						(what === undefined || what === "hook" || what === "fade");
-					// Fed from up the floor - not handed it from a step away by a
-					// man down in the lane with him (see entryFrom).
-					const H = this.posOf(handler);
-					const P = spotNow();
-					if (
-						entry &&
-						(dist(H, P) < 11 || dist(H, rim) < 11) &&
-						this.holder === handler
-					) {
-						this.hold(handler, t, "dribble");
-						t = this.go(
-							handler,
-							this.entryFrom(team, handler, P),
-							t,
-							DRIBBLE,
-							"dribble",
-						);
-					}
-					// (In to the rim for it: there as it can be thrown to him -
-					// the man with it free to - not stood under it waiting on
-					// him: see leadTheCut.)
-					const free = Math.max(t, this.free.get(handler) ?? 0);
-					const due =
-						zone === "atRim" && !entry
-							? free +
-								RELEASE_MS +
-								OVERHEAD_WIND +
-								passMs(dist(this.posAt(handler, free), P)) * 1.15
-							: -Infinity;
-					const arrive = this.go(
-						shooter,
-						P,
-						this.setOff(shooter, P, t, due, RUN, false).start,
-						RUN,
-						"run",
-					);
-					const d = dist(this.posOf(handler), P);
-					const held = entry
-						? this.seal(shooter, handler, arrive, dir)
-						: undefined;
-					const send = Math.max(t, arrive - passMs(d) - 120);
-					const caught = this.passTo(
-						handler,
-						shooter,
-						send,
-						entry ? (this.rng() < 0.6 ? "bounce" : "chest") : undefined,
-					);
-					held?.(caught - 110);
-					if (zone === "atRim" && !entry) {
-						this.inAsItComes(shooter, P, caught);
-					}
-					this.respace(team, handler, shooter);
-					t = Math.max(arrive, caught);
-					if (entry) {
-						style = "post";
-						t = this.backDown(shooter, t, dir);
-					}
-				} else if (
-					!quickIn &&
-					handler === shooter &&
-					plan.kind !== "make" &&
-					heaveSecs === undefined &&
-					(zone === "three" || zone === "midRange") &&
-					dist(this.posOf(shooter), rim) < 12 &&
-					this.kickOutTo(team, shooter) !== undefined
-				) {
-					// In under the rim with it himself, his shot a jumper out at
-					// the line - off an offensive board, say - and nothing on the
-					// line to say he got it up on his own: he kicks it out and
-					// goes out to get it back, rather than dribbling all the way
-					// back out. His man goes with him.
-					const mate = this.kickOutTo(team, shooter)!;
-					t = this.passTo(shooter, mate, t);
-					// Out to an open spot, not to where he threw it - and a pass
-					// away from him, not a throw back across the floor.
-					const S0 = this.posOf(shooter);
-					const M = this.posOf(mate);
-					const others = this.slots(team)
-						.filter((m) => m !== shooter)
-						.map((m) => this.posOf(m));
-					const cost = (X: Pt) =>
-						dist(X, S0) + Math.max(0, dist(X, M) - KICK_BACK) * 0.8;
-					const Q = at
-						? spotNow()
-						: ((zone === "three"
-								? RESPACE_SPOTS
-								: [
-										"L_elbow",
-										"R_elbow",
-										"L_mid_wing",
-										"R_mid_wing",
-										"high_post",
-									]
-							)
-								.map((name) => this.spotFor(team, 1, name))
-								.filter((X) => others.every((m) => dist(m, X) >= 10))
-								.sort((a, b) => cost(a) - cost(b))[0] ?? spotNow());
-					P = Q;
-					const arrive = this.go(shooter, Q, t, RUN, "run");
-					const g = this.defenderOf(shooter);
-					if (g !== undefined) {
-						this.shadow(
-							g,
-							this.defensePoint(team, Q, this.posOf(mate), false),
-							t + 200,
-							arrive + 250,
-							team,
-							shooter,
-						);
-					}
-					const send = Math.max(
-						t + 250,
-						arrive - passMs(dist(this.posOf(mate), Q)) - 250,
-					);
-					t = Math.max(arrive, this.passTo(mate, shooter, send));
-					t = Math.max(t, this.hold(shooter, t, "hold"));
-				} else {
-					if (handler !== shooter) {
-						t = this.passTo(handler, shooter, t);
-					}
-					// His own shot: a move to get it.
-					const r = this.rng();
-					const own =
-						!quickIn &&
-						!bare &&
-						this.rated.has(shooter) &&
-						(zone === "midRange" ||
-							(zone === "three" && heaveSecs === undefined))
-							? this.jumperMoveFor(
-									shooter,
-									zone,
-									r,
-									undefined,
-									gap !== undefined && gap >= LATE_GAP,
-									what !== undefined,
-								)
+			} else if (!putback || this.holder !== shooter) {
+				let run: Running | undefined;
+				if (!putback) {
+					this.boardOff =
+						plan.kind === "miss" &&
+						plan.rebounder !== undefined &&
+						this.teamOf(plan.rebounder) !== team
+							? { shooter, by: plan.rebounder }
 							: undefined;
-					// (A move to get by him at the rim: the better his handle,
-					// the more often - see byHandle.)
-					const cross = this.byHandle(shooter, 0.5, 0.25, 0.65);
-					const euro = this.byHandle(shooter, 0.72, 0.38, 0.9);
-					style = own
-						? own === "turnaround"
-							? "fade"
-							: own
-						: quickIn || bare
-							? "plain"
-							: zone === "atRim" || what === "layup"
-								? r < cross
-									? "crossover"
-									: r < euro && plan.finish === "layup"
-										? "euro"
-										: "plain"
-								: zone === "lowPost"
-									? "post"
-									: zone === "midRange"
-										? r < 0.28
-											? "stepBack"
-											: r < 0.44
-												? "fade"
-												: r < 0.66
-													? "crossover"
-													: "plain"
-										: zone === "three" && heaveSecs === undefined
+					// (Where it is to be taken from known already, a set whose own
+					// shot is from near there - see callForShot.)
+					const dev = this.develop(
+						team,
+						t,
+						gap,
+						heaveSecs === undefined
+							? (entry) =>
+									this.callForShot(
+										entry,
+										team,
+										shooter,
+										zone,
+										plan,
+										gap,
+										clock,
+										at,
+									)
+							: undefined,
+						zone,
+						false,
+						shooter,
+						undefined,
+						undefined,
+						plan.kind === "make" ? plan.assist : undefined,
+						at,
+						plan.kind === "make"
+							? true
+							: plan.kind === "miss" || plan.kind === "block"
+								? false
+								: undefined,
+					);
+					this.boardOff = undefined;
+					t = dev.t;
+					run = dev.run;
+					// (Pushed, he has run out to where he shoots it from - see
+					// pushBreak.)
+					if (this.tempo?.fast && this.runTo) {
+						P ??= this.runTo;
+					}
+					this.runTo = undefined;
+				} else {
+					this.setOffense(t, team);
+					if (this.holder === undefined) {
+						// It is lying loose: he gets to it first.
+						t = this.pickUp(shooter, t, RUN) + 300;
+					}
+				}
+				if (run?.option) {
+					const shot = this.playToShot(run, t, plan);
+					t = shot.t;
+					style = shot.style;
+					lobber = shot.lob;
+					called = shot.move;
+				} else {
+					let handler = this.holder ?? this.slots(team)[0]!;
+					// In to him off the inbound with no time for anything else: he
+					// goes straight up with it.
+					const quickIn = this.quickIn === shooter && handler === shooter;
+					this.quickIn = undefined;
+					// (Or pushed up the floor for it with none - see onTime.)
+					const bare = this.tempo?.fast === "bare";
+					// Who sets him up: the real assister on a make; on a miss, the handler
+					// about half the time, so a pass never gives the result away.
+					let passer = quickIn
+						? undefined
+						: (plan.assist ??
+							(plan.kind !== "make" &&
+							handler !== shooter &&
+							(this.rng() < 0.55 || this.tempo?.fast !== undefined)
+								? handler
+								: undefined));
+					if (passer === shooter) {
+						passer = undefined;
+					}
+					if (
+						passer !== undefined &&
+						passer !== handler &&
+						this.teamOf(passer) === team
+					) {
+						t = this.passTo(handler, passer, t);
+						handler = passer;
+					}
+					if (this.runOn?.pid === shooter && handler !== shooter) {
+						// (Out ahead of it on a push up the floor: see runAhead.)
+						t = this.takeAhead(handler, spotNow(), t);
+						t = Math.max(t, this.hold(shooter, t, "hold"));
+						this.respace(team, handler, shooter);
+					} else if (passer !== undefined && this.teamOf(passer) === team) {
+						// An entry pass to the post: he seals his man first, a hand up
+						// for it, and it comes in to him as he has him sealed - then
+						// he backs him down.
+						// (For a shot he works for there.)
+						const entry =
+							zone === "lowPost" &&
+							this.rng() < 0.9 &&
+							this.tempo?.fast === undefined &&
+							(what === undefined || what === "hook" || what === "fade");
+						// Fed from up the floor - not handed it from a step away by a
+						// man down in the lane with him (see entryFrom).
+						const H = this.posOf(handler);
+						const P = spotNow();
+						if (
+							entry &&
+							(dist(H, P) < 11 || dist(H, rim) < 11) &&
+							this.holder === handler
+						) {
+							this.hold(handler, t, "dribble");
+							t = this.go(
+								handler,
+								this.entryFrom(team, handler, P),
+								t,
+								DRIBBLE,
+								"dribble",
+							);
+						}
+						// (In to the rim for it: there as it can be thrown to him -
+						// the man with it free to - not stood under it waiting on
+						// him: see leadTheCut.)
+						const free = Math.max(t, this.free.get(handler) ?? 0);
+						const due =
+							zone === "atRim" && !entry
+								? free +
+									RELEASE_MS +
+									OVERHEAD_WIND +
+									passMs(dist(this.posAt(handler, free), P)) * 1.15
+								: -Infinity;
+						const arrive = this.go(
+							shooter,
+							P,
+							this.setOff(shooter, P, t, due, RUN, false).start,
+							RUN,
+							"run",
+						);
+						const d = dist(this.posOf(handler), P);
+						const held = entry
+							? this.seal(shooter, handler, arrive, dir)
+							: undefined;
+						const send = Math.max(t, arrive - passMs(d) - 120);
+						const caught = this.passTo(
+							handler,
+							shooter,
+							send,
+							entry ? (this.rng() < 0.6 ? "bounce" : "chest") : undefined,
+						);
+						held?.(caught - 110);
+						if (zone === "atRim" && !entry) {
+							this.inAsItComes(shooter, P, caught);
+						}
+						this.respace(team, handler, shooter);
+						t = Math.max(arrive, caught);
+						if (entry) {
+							style = "post";
+							t = this.backDown(shooter, t, dir);
+						}
+					} else if (
+						!quickIn &&
+						handler === shooter &&
+						plan.kind !== "make" &&
+						heaveSecs === undefined &&
+						(zone === "three" || zone === "midRange") &&
+						dist(this.posOf(shooter), rim) < 12 &&
+						this.kickOutTo(team, shooter) !== undefined
+					) {
+						// In under the rim with it himself, his shot a jumper out at
+						// the line - off an offensive board, say - and nothing on the
+						// line to say he got it up on his own: he kicks it out and
+						// goes out to get it back, rather than dribbling all the way
+						// back out. His man goes with him.
+						const mate = this.kickOutTo(team, shooter)!;
+						t = this.passTo(shooter, mate, t);
+						// Out to an open spot, not to where he threw it - and a pass
+						// away from him, not a throw back across the floor.
+						const S0 = this.posOf(shooter);
+						const M = this.posOf(mate);
+						const others = this.slots(team)
+							.filter((m) => m !== shooter)
+							.map((m) => this.posOf(m));
+						const cost = (X: Pt) =>
+							dist(X, S0) + Math.max(0, dist(X, M) - KICK_BACK) * 0.8;
+						const Q = at
+							? spotNow()
+							: ((zone === "three"
+									? RESPACE_SPOTS
+									: [
+											"L_elbow",
+											"R_elbow",
+											"L_mid_wing",
+											"R_mid_wing",
+											"high_post",
+										]
+								)
+									.map((name) => this.spotFor(team, 1, name))
+									.filter((X) => others.every((m) => dist(m, X) >= 10))
+									.sort((a, b) => cost(a) - cost(b))[0] ?? spotNow());
+						P = Q;
+						const arrive = this.go(shooter, Q, t, RUN, "run");
+						const g = this.defenderOf(shooter);
+						if (g !== undefined) {
+							this.shadow(
+								g,
+								this.defensePoint(team, Q, this.posOf(mate), false),
+								t + 200,
+								arrive + 250,
+								team,
+								shooter,
+							);
+						}
+						const send = Math.max(
+							t + 250,
+							arrive - passMs(dist(this.posOf(mate), Q)) - 250,
+						);
+						t = Math.max(arrive, this.passTo(mate, shooter, send));
+						t = Math.max(t, this.hold(shooter, t, "hold"));
+					} else {
+						if (handler !== shooter) {
+							t = this.passTo(handler, shooter, t);
+						}
+						// His own shot: a move to get it.
+						const r = this.rng();
+						const own =
+							!quickIn &&
+							!bare &&
+							this.rated.has(shooter) &&
+							(zone === "midRange" ||
+								(zone === "three" && heaveSecs === undefined))
+								? this.jumperMoveFor(
+										shooter,
+										zone,
+										r,
+										undefined,
+										gap !== undefined && gap >= LATE_GAP,
+										what !== undefined,
+									)
+								: undefined;
+						// (A move to get by him at the rim: the better his handle,
+						// the more often - see byHandle.)
+						const cross = this.byHandle(shooter, 0.5, 0.25, 0.65);
+						const euro = this.byHandle(shooter, 0.72, 0.38, 0.9);
+						style = own
+							? own === "turnaround"
+								? "fade"
+								: own
+							: quickIn || bare
+								? "plain"
+								: zone === "atRim" || what === "layup"
+									? r < cross
+										? "crossover"
+										: r < euro && plan.finish === "layup"
+											? "euro"
+											: "plain"
+									: zone === "lowPost"
+										? "post"
+										: zone === "midRange"
 											? r < 0.28
 												? "stepBack"
-												: r < 0.42
-													? "crossover"
-													: "plain"
-											: "plain";
-					// (Said to be something else, that: the move into it.)
-					if (what === "stepBack" || what === "fade") {
-						style = what;
-					} else if (what === "jumper" && own === undefined) {
-						style = "plain";
-					} else if (what === "floater" || what === "hook") {
-						style =
-							what === "hook" && zone === "lowPost" && !quickIn && !bare
-								? "post"
-								: "plain";
-					}
-					// (A great shooter, now and then, from way out.)
-					if (P === undefined && zone === "three") {
-						const deep = this.deepThree(shooter, t);
-						if (deep > 0) {
-							P = this.shotSpotNear(team, zone, this.posOf(shooter), deep);
+												: r < 0.44
+													? "fade"
+													: r < 0.66
+														? "crossover"
+														: "plain"
+											: zone === "three" && heaveSecs === undefined
+												? r < 0.28
+													? "stepBack"
+													: r < 0.42
+														? "crossover"
+														: "plain"
+												: "plain";
+						// (Said to be something else, that: the move into it.)
+						if (what === "stepBack" || what === "fade") {
+							style = what;
+						} else if (what === "jumper" && own === undefined) {
+							style = "plain";
+						} else if (what === "floater" || what === "hook") {
+							style =
+								what === "hook" && zone === "lowPost" && !quickIn && !bare
+									? "post"
+									: "plain";
 						}
-					}
-					t = this.driveTo(
-						shooter,
-						spotNow(),
-						t,
-						dir,
-						own === "turnaround" ? "plain" : style,
-					);
-					t = Math.max(t, this.hold(shooter, t, "hold"));
-					if (own === "turnaround") {
-						t = this.backDown(shooter, t, dir);
+						// (A great shooter, now and then, from way out.)
+						if (P === undefined && zone === "three") {
+							const deep = this.deepThree(shooter, t);
+							if (deep > 0) {
+								P = this.shotSpotNear(team, zone, this.posOf(shooter), deep);
+							}
+						}
+						t = this.driveTo(
+							shooter,
+							spotNow(),
+							t,
+							dir,
+							own === "turnaround" ? "plain" : style,
+						);
+						t = Math.max(t, this.hold(shooter, t, "hold"));
+						if (own === "turnaround") {
+							t = this.backDown(shooter, t, dir);
+						}
 					}
 				}
 			}
-		}
+		});
 		// (However he got to it, the shot it is said to be: see asSaid.)
 		if (what === "floater" || what === "hook" || what === "fade") {
 			if (style === "post") {
@@ -21493,9 +21501,9 @@ class Director {
 			);
 			this.fly(catchT - flight, catchT, { pid: lobber }, { pid: shooter });
 		}
-		let decided: number;
-		let arrive: number;
-		let target: Pt3;
+		let decided!: number;
+		let arrive!: number;
+		let target!: Pt3;
 		let atRim: AtRim | undefined;
 		// When he lands off a jumper, if that is what it is.
 		let landed: number | undefined;
@@ -21504,1155 +21512,1206 @@ class Director {
 		const faceRim = (rim.x >= P1.x ? 1 : -1) as 1 | -1;
 		const look = { x: rim.x, y: rim.y };
 
-		if (dunk) {
-			// A made dunk hangs on the rim; one that is stuffed or rattles out
-			// comes straight back down.
-			const hang = plan.kind === "make";
-			// (On a man: one hand, or up over his head.) His own ways of
-			// going up, each in its turn (see turnOf) - the draw it was
-			// still made, so all that comes after plays as it did.
-			this.rng();
-			const turn = this.dunkTurns.get(shooter) ?? 0;
-			this.dunkTurns.set(shooter, turn + 1);
-			// (The room he has for a show: none with a man there to meet him
-			// at the rim - to block it, be dunked on, foul him.)
-			const met = plan.kind === "block" || plan.finish === "poster" || andOne;
-			let room = met ? 0 : Infinity;
-			for (const d of met ? [] : this.slots(other(team))) {
-				room = Math.min(room, dist(this.posAt(d, gather), P1));
-			}
-			const picked = this.dunkFor(shooter, turnOf(shooter * 5 + 3, turn), room);
-			const own = lobber === undefined ? picked : lobDunk(picked);
-			// (Blocked, not a slam swung from back behind his head: it is
-			// met at the top, and that one is still back there then.)
-			const anim: AnimName =
-				(plan.finish === "poster" && own === "dunk") ||
-				(plan.kind === "block" && (own === "tomahawk" || own === "windmill"))
-					? "dunk1"
-					: plan.finish === "poster" && own === "dunkPump"
-						? "dunkPump1"
-						: own;
-			// How he goes up for it, and when each part of it comes.
-			const drawn = ownWay(anim, shooter, gather);
-			const lobbedUp = lobber !== undefined;
-			const keys = dunkKeysOf(drawn, oneFoot, hang, lobbedUp);
-			const timesOf = (on: boolean) =>
-				this.dunkTimes(
-					shooter,
-					gather,
-					lobber !== undefined
-						? "lob"
-						: SHOW_DUNKS.has(anim)
-							? "show"
-							: "plain",
-					oneFoot && lobber === undefined,
-					on,
-					lobber !== undefined ? undefined : slamLeap(drawn, keys),
-				);
-			const times = timesOf(hang);
-			const comes = (p: number) => gather + alongClock(times, p, 0);
-			const slamAt = comes(DUNK_SLAM);
-			// He goes up in front of the rim, on the side he comes at it from
-			// (see dunkSide.ts) - where his run in has brought him from, not
-			// where he stands as he gathers it, a step from it and maybe
-			// already off round its side - close enough that his hands go over
-			// the front of it; and a make, he holds on with the hand or hands
-			// used to finish.
-			const came = this.posAt(shooter, gather - DUNK_COME_MS);
-			const back = outAt(
-				rim.x,
-				dunkSideFrom(rim.x, dist(came, rim) > dist(P1, rim) ? came : P1),
-			);
-			// (Facing in along `back`, the ball out at the end of his arm at
-			// the slam - see slamHand - over the rim. His left, the way his
-			// body faces: see evaluate's bodyPoint.) Coming in at it from off
-			// to the side, he dunks it with his outside hand - the one on the
-			// baseline's side of him, as a layup goes up - his body out in
-			// front of the rim, not in under the glass behind his inside arm;
-			// from in front of it, with his own.
-			const outsideRight = back.y * dir > 0;
-			const left =
-				-dir * back.x < Math.cos(SLAM_OWN_SIDE)
-					? !outsideRight
-					: this.shootsLeft(shooter, anim, gather, look);
-			const hand = slamHand(drawn, keys, left);
-			const over = {
-				x: rim.x + back.x * (RIM_R - SLAM_IN),
-				y: rim.y + back.y * (RIM_R - SLAM_IN),
-			};
-			const under = clampPt({
-				x: over.x + back.x * hand.f + back.y * hand.s,
-				y: over.y + back.y * hand.f - back.x * hand.s,
-			});
-			// (What he looks at as he goes up: on along the way he faces, as
-			// far in as the rim - his body square to the way he came at it.)
-			const slamLook = {
-				x: under.x - back.x * (hand.f + RIM_R),
-				y: under.y - back.y * (hand.f + RIM_R),
-			};
-			// Dunked on: the man the words name meets him at the rim - there
-			// in time to be set, right in his way under it, facing him - goes up
-			// with him, and loses. Whoever had him on the way in, if somebody
-			// else, is a step behind it: beaten.
-			const victim = plan.defender;
-			if (
-				plan.finish === "poster" &&
-				victim !== undefined &&
-				this.teamOf(victim) !== team
-			) {
-				const across = { x: -back.y, y: back.x };
-				const V0 = this.posOf(victim);
-				const s =
-					(V0.x - rim.x) * across.x + (V0.y - rim.y) * across.y >= 0 ? 1 : -1;
-				const V = clampPt({
-					x: rim.x + back.x * 0.6 + across.x * s * 0.9,
-					y: rim.y + back.y * 0.6 + across.y * s * 0.9,
-				});
-				const d = dist(V0, V);
-				this.goBy(
-					victim,
-					V,
-					gather - Math.max(500, runMs(d, SPRINT) + 250),
-					gather + 60,
-					d > 6 ? "run" : "slide",
-					-faceRim as 1 | -1,
-				);
-				const leap = blockLeap(comes(DUNK_CATCH), this.leap(victim, 2.3));
-				this.act(victim, "block", leap.t0, leap.t1, {
-					face: -faceRim as 1 | -1,
-					look: { ...P1 },
-					jump: leap.jump,
-				});
-				// (And nobody else of theirs in there with them.)
-				this.clears.push({
-					team: other(team),
-					at: under,
-					out: unitVec(under, {
-						x: under.x + back.x - across.x * s,
-						y: under.y + back.y - across.y * s,
-					}),
-					r: POSTER_ROOM,
-					t0: gather - 150,
-					t1: gather + 900,
-					except: victim,
-					lane: dist(P1, under) > 0.3 ? unitVec(under, P1) : back,
-					meet: {
-						at: V,
-						by: gather + 60,
-						face: -faceRim as 1 | -1,
-						dunker: under,
-					},
-				});
-				const had = this.defenderOf(shooter);
-				for (const d of this.slots(other(team))) {
-					const Q = this.posOf(d);
-					if (d === victim || (d !== had && dist(Q, under) >= 4)) {
-						continue;
-					}
-					this.cutShort(d, gather - 150);
-					const away = dist(Q, under) > 0.5 ? unitVec(under, Q) : back;
-					// (Out at the edge of the room round it - never nearer him
-					// than the man he goes up over.)
-					const w = {
-						x: away.x + back.x - across.x * s,
-						y: away.y + back.y - across.y * s,
-					};
-					const L = Math.hypot(w.x, w.y);
-					const u = L > 0.3 ? { x: w.x / L, y: w.y / L } : away;
-					const B = offTheLane(
-						clampPt({
-							x: under.x + u.x * POSTER_ROOM,
-							y: under.y + u.y * POSTER_ROOM,
-						}),
-						this.clears.at(-1)!,
+		onItsOwn(() => {
+			if (dunk) {
+				// A made dunk hangs on the rim; one that is stuffed or rattles out
+				// comes straight back down.
+				const hang = plan.kind === "make";
+				// (On a man: one hand, or up over his head.) His own ways of
+				// going up, each in its turn (see turnOf) - the draw it was
+				// still made, so all that comes after plays as it did.
+				this.rng();
+				const turn = this.dunkTurns.get(shooter) ?? 0;
+				this.dunkTurns.set(shooter, turn + 1);
+				// (The room he has for a show: none with a man there to meet him
+				// at the rim - to block it, be dunked on, foul him.)
+				const met = plan.kind === "block" || plan.finish === "poster" || andOne;
+				let room = met ? 0 : Infinity;
+				for (const d of met ? [] : this.slots(other(team))) {
+					room = Math.min(room, dist(this.posAt(d, gather), P1));
+				}
+				onItsOwn(() => {
+					const picked = this.dunkFor(
+						shooter,
+						turnOf(shooter * 5 + 3, turn),
+						room,
 					);
-					this.goBy(d, B, gather - 150, slamAt - 360, "run");
-					if (d === had) {
-						this.act(d, "hack", slamAt - 480, slamAt - 480 + HACK_MS, {
-							look: { x: rim.x, y: rim.y },
-							jump: HACK_JUMP,
-							...(this.leftToBall(B, shooter, under)
-								? { mirror: true as const }
-								: {}),
+					const own = lobber === undefined ? picked : lobDunk(picked);
+					// (Blocked, not a slam swung from back behind his head: it is
+					// met at the top, and that one is still back there then.)
+					const anim: AnimName =
+						(plan.finish === "poster" && own === "dunk") ||
+						(plan.kind === "block" &&
+							(own === "tomahawk" || own === "windmill"))
+							? "dunk1"
+							: plan.finish === "poster" && own === "dunkPump"
+								? "dunkPump1"
+								: own;
+					// How he goes up for it, and when each part of it comes.
+					const drawn = ownWay(anim, shooter, gather);
+					const lobbedUp = lobber !== undefined;
+					const keys = dunkKeysOf(drawn, oneFoot, hang, lobbedUp);
+					const timesOf = (on: boolean) =>
+						this.dunkTimes(
+							shooter,
+							gather,
+							lobber !== undefined
+								? "lob"
+								: SHOW_DUNKS.has(anim)
+									? "show"
+									: "plain",
+							oneFoot && lobber === undefined,
+							on,
+							lobber !== undefined ? undefined : slamLeap(drawn, keys),
+						);
+					const times = timesOf(hang);
+					const comes = (p: number) => gather + alongClock(times, p, 0);
+					const slamAt = comes(DUNK_SLAM);
+					// He goes up in front of the rim, on the side he comes at it from
+					// (see dunkSide.ts) - where his run in has brought him from, not
+					// where he stands as he gathers it, a step from it and maybe
+					// already off round its side - close enough that his hands go over
+					// the front of it; and a make, he holds on with the hand or hands
+					// used to finish.
+					const came = this.posAt(shooter, gather - DUNK_COME_MS);
+					const back = outAt(
+						rim.x,
+						dunkSideFrom(rim.x, dist(came, rim) > dist(P1, rim) ? came : P1),
+					);
+					// (Facing in along `back`, the ball out at the end of his arm at
+					// the slam - see slamHand - over the rim. His left, the way his
+					// body faces: see evaluate's bodyPoint.) Coming in at it from off
+					// to the side, he dunks it with his outside hand - the one on the
+					// baseline's side of him, as a layup goes up - his body out in
+					// front of the rim, not in under the glass behind his inside arm;
+					// from in front of it, with his own.
+					const outsideRight = back.y * dir > 0;
+					const left =
+						-dir * back.x < Math.cos(SLAM_OWN_SIDE)
+							? !outsideRight
+							: this.shootsLeft(shooter, anim, gather, look);
+					const hand = slamHand(drawn, keys, left);
+					const over = {
+						x: rim.x + back.x * (RIM_R - SLAM_IN),
+						y: rim.y + back.y * (RIM_R - SLAM_IN),
+					};
+					const under = clampPt({
+						x: over.x + back.x * hand.f + back.y * hand.s,
+						y: over.y + back.y * hand.f - back.x * hand.s,
+					});
+					// (What he looks at as he goes up: on along the way he faces, as
+					// far in as the rim - his body square to the way he came at it.)
+					const slamLook = {
+						x: under.x - back.x * (hand.f + RIM_R),
+						y: under.y - back.y * (hand.f + RIM_R),
+					};
+					// Dunked on: the man the words name meets him at the rim - there
+					// in time to be set, right in his way under it, facing him - goes up
+					// with him, and loses. Whoever had him on the way in, if somebody
+					// else, is a step behind it: beaten.
+					const victim = plan.defender;
+					if (
+						plan.finish === "poster" &&
+						victim !== undefined &&
+						this.teamOf(victim) !== team
+					) {
+						const across = { x: -back.y, y: back.x };
+						const V0 = this.posOf(victim);
+						const s =
+							(V0.x - rim.x) * across.x + (V0.y - rim.y) * across.y >= 0
+								? 1
+								: -1;
+						const V = clampPt({
+							x: rim.x + back.x * 0.6 + across.x * s * 0.9,
+							y: rim.y + back.y * 0.6 + across.y * s * 0.9,
 						});
-					}
-				}
-			} else if (
-				onHim !== undefined &&
-				!(plan.kind === "block" && plan.blocker === onHim)
-			) {
-				// Beaten to the rim, his man is still after him: in a stride
-				// behind him as he goes up, a hand swiped at it too late.
-				const G = this.posOf(onHim);
-				if (andOne || dist(G, under) < 15) {
-					const away = dist(G, under) > 0.5 ? unitVec(under, G) : back;
-					const w = { x: away.x + back.x, y: away.y + back.y };
-					const L = Math.hypot(w.x, w.y);
-					const u = L > 0.5 ? { x: w.x / L, y: w.y / L } : away;
-					// (The man who fouls him is on him through the contact - by
-					// where he is most of the way from going up to the rim, not left back
-					// where he took off.)
-					const at = andOne
-						? {
-								x: under.x + (rim.x - under.x) * AND_ONE_IN,
-								y: under.y + (rim.y - under.y) * AND_ONE_IN,
+						const d = dist(V0, V);
+						this.goBy(
+							victim,
+							V,
+							gather - Math.max(500, runMs(d, SPRINT) + 250),
+							gather + 60,
+							d > 6 ? "run" : "slide",
+							-faceRim as 1 | -1,
+						);
+						const leap = blockLeap(comes(DUNK_CATCH), this.leap(victim, 2.3));
+						this.act(victim, "block", leap.t0, leap.t1, {
+							face: -faceRim as 1 | -1,
+							look: { ...P1 },
+							jump: leap.jump,
+						});
+						// (And nobody else of theirs in there with them.)
+						this.clears.push({
+							team: other(team),
+							at: under,
+							out: unitVec(under, {
+								x: under.x + back.x - across.x * s,
+								y: under.y + back.y - across.y * s,
+							}),
+							r: POSTER_ROOM,
+							t0: gather - 150,
+							t1: gather + 900,
+							except: victim,
+							lane: dist(P1, under) > 0.3 ? unitVec(under, P1) : back,
+							meet: {
+								at: V,
+								by: gather + 60,
+								face: -faceRim as 1 | -1,
+								dunker: under,
+							},
+						});
+						const had = this.defenderOf(shooter);
+						for (const d of this.slots(other(team))) {
+							const Q = this.posOf(d);
+							if (d === victim || (d !== had && dist(Q, under) >= 4)) {
+								continue;
 							}
-						: under;
-					const B = clampPt({ x: at.x + u.x * 2.6, y: at.y + u.y * 2.6 });
-					// (The man who fouls him gets there, from wherever he is -
-					// setting off in time to.)
-					const by = slamAt - 400;
-					let from = gather - 300;
-					for (let n = 0; andOne && n < 4; n++) {
-						const need =
-							runMs(dist(this.posAt(onHim, from), B), SPRINT, 0, BURST) + 60;
-						if (by - from >= need) {
-							break;
+							this.cutShort(d, gather - 150);
+							const away = dist(Q, under) > 0.5 ? unitVec(under, Q) : back;
+							// (Out at the edge of the room round it - never nearer him
+							// than the man he goes up over.)
+							const w = {
+								x: away.x + back.x - across.x * s,
+								y: away.y + back.y - across.y * s,
+							};
+							const L = Math.hypot(w.x, w.y);
+							const u = L > 0.3 ? { x: w.x / L, y: w.y / L } : away;
+							const B = offTheLane(
+								clampPt({
+									x: under.x + u.x * POSTER_ROOM,
+									y: under.y + u.y * POSTER_ROOM,
+								}),
+								this.clears.at(-1)!,
+							);
+							this.goBy(d, B, gather - 150, slamAt - 360, "run");
+							if (d === had) {
+								this.act(d, "hack", slamAt - 480, slamAt - 480 + HACK_MS, {
+									look: { x: rim.x, y: rim.y },
+									jump: HACK_JUMP,
+									...(this.leftToBall(B, shooter, under)
+										? { mirror: true as const }
+										: {}),
+								});
+							}
 						}
-						from = by - need;
+					} else if (
+						onHim !== undefined &&
+						!(plan.kind === "block" && plan.blocker === onHim)
+					) {
+						// Beaten to the rim, his man is still after him: in a stride
+						// behind him as he goes up, a hand swiped at it too late.
+						const G = this.posOf(onHim);
+						if (andOne || dist(G, under) < 15) {
+							const away = dist(G, under) > 0.5 ? unitVec(under, G) : back;
+							const w = { x: away.x + back.x, y: away.y + back.y };
+							const L = Math.hypot(w.x, w.y);
+							const u = L > 0.5 ? { x: w.x / L, y: w.y / L } : away;
+							// (The man who fouls him is on him through the contact - by
+							// where he is most of the way from going up to the rim, not left back
+							// where he took off.)
+							const at = andOne
+								? {
+										x: under.x + (rim.x - under.x) * AND_ONE_IN,
+										y: under.y + (rim.y - under.y) * AND_ONE_IN,
+									}
+								: under;
+							const B = clampPt({ x: at.x + u.x * 2.6, y: at.y + u.y * 2.6 });
+							// (The man who fouls him gets there, from wherever he is -
+							// setting off in time to.)
+							const by = slamAt - 400;
+							let from = gather - 300;
+							for (let n = 0; andOne && n < 4; n++) {
+								const need =
+									runMs(dist(this.posAt(onHim, from), B), SPRINT, 0, BURST) +
+									60;
+								if (by - from >= need) {
+									break;
+								}
+								from = by - need;
+							}
+							if ((this.free.get(onHim) ?? 0) > from) {
+								this.cutShort(onHim, from);
+							}
+							const there = this.goBy(
+								onHim,
+								B,
+								from,
+								by,
+								"run",
+								undefined,
+								BURST,
+							);
+							if (there < slamAt - 80) {
+								// (Up after it from behind him.)
+								const t0 = Math.max(there - 100, slamAt - 480);
+								this.act(onHim, "hack", t0, t0 + HACK_MS, {
+									look: { x: rim.x, y: rim.y },
+									jump: HACK_JUMP,
+									...(this.leftToBall(B, shooter, under)
+										? { mirror: true as const }
+										: {}),
+								});
+							}
+						}
 					}
-					if ((this.free.get(onHim) ?? 0) > from) {
-						this.cutShort(onHim, from);
+					// Up off the floor still going, he flies on in at the pace he left
+					// it at - nothing in the air to slow him - and on under the rim
+					// after the slam and down still going, as far as the floor there
+					// lets him and the glass over it does not stop him (see
+					// dunkTravel): a man going up for one in NBA tracking is still
+					// going six feet a second as he comes down (21 SportVU games),
+					// not pulled up dead under it. The man he goes up over is in his
+					// way, though.
+					// He flies in at it along that line, square to the rim, from out
+					// along it where he takes off - as far out as the pace he can get
+					// up to in the time carries him (DUNK_AIR at the most), never
+					// further out than he is: stood in close, he goes straight up.
+					const from = this.posOf(shooter);
+					const top = Math.max(
+						gather + 300,
+						gather + 60 + (dist(from, under) / SPRINT) * 1000,
+						slamAt,
+					);
+					const tOff = Math.min(comes(DUNK_OFF), top - 120);
+					const way = { x: -back.x, y: -back.y };
+					const out = Math.max(
+						0,
+						(from.x - under.x) * back.x + (from.y - under.y) * back.y,
+					);
+					const v = Math.min(DUNK_AIR, (out * 1000) / (top - tOff));
+					// (Where his hands go on it: his wrists out in front of the iron and
+					// under it, his hands up over it - see ironHands.ts.)
+					const rimAt = {
+						x: rim.x + back.x * LIP_R,
+						y: rim.y + back.y * LIP_R,
+						z: RIM_Z - LIP_DOWN,
+					};
+					const T = {
+						x: under.x - (way.x * v * (top - tOff)) / 1000,
+						y: under.y - (way.y * v * (top - tOff)) / 1000,
+					};
+					// (The way he faces all through it: on along that line, at what he
+					// looks at - see evaluate's FINISH_FACING.)
+					const facing = Math.atan2(way.y, way.x);
+					// (In his hands from when: all the way up, a lob from its catch -
+					// or never, not his to throw down, put back up off the rim. And
+					// till when: met at the rim - off a lob, once he has it - as the
+					// man who blocks it gets to it; hammered off the back iron, on
+					// its way there; thrown down at the top of the slam.)
+					const has =
+						lobber !== undefined
+							? caught
+							: this.holder === shooter
+								? Number.NEGATIVE_INFINITY
+								: Number.POSITIVE_INFINITY;
+					const contact = Math.max(comes(DUNK_TOP), caught + 100);
+					const blocked = plan.kind === "block" && plan.blocker !== undefined;
+					const lets = blocked
+						? contact - BLOCK_FLY_MS
+						: plan.kind === "miss"
+							? slamAt - MISS_FLY_MS
+							: slamAt;
+					const travel = (on: boolean) =>
+						this.dunkTravel(
+							drawn,
+							left,
+							on,
+							under,
+							way,
+							facing,
+							rim,
+							rimAt,
+							v,
+							plan.finish === "poster",
+							{
+								gather,
+								times: on === hang ? times : timesOf(on),
+								keys:
+									on === hang ? keys : dunkKeysOf(drawn, oneFoot, on, lobbedUp),
+								top,
+								has,
+								lets,
+							},
+						);
+					// (Coming in too fast for the rim to hold him, he throws it down
+					// and goes on through.)
+					const held = travel(hang);
+					const go = hang && held.weight < HANG_WEIGHT ? travel(false) : held;
+					this.act(shooter, anim, gather, gather + go.ms, {
+						face: faceRim,
+						hand: left ? "L" : "R",
+						look: slamLook,
+						zKeys: go.zKeys,
+						rim: {
+							at: rimAt,
+							grip: go.grip,
+							...(go.one ? { one: true as const } : {}),
+						},
+						clock: go.clock,
+						...(oneFoot ? { oneFoot: true as const } : {}),
+						...(lobbedUp ? { thrownUp: true as const } : {}),
+					});
+					// (From further out than a gather's steps cover in the time, he
+					// sets off for it sooner - as soon as he is free to - not shot
+					// across the floor to it.)
+					// (Coming in on the run, his run goes on into his last strides -
+					// not pulled up at the spot he gathers it on and off again.)
+					const on =
+						!putback && postMove === undefined
+							? this.runsOnTo(shooter, T, gather, tOff, v)
+							: undefined;
+					if (on) {
+						this.cutShort(shooter, on.t);
 					}
-					const there = this.goBy(onHim, B, from, by, "run", undefined, BURST);
-					if (there < slamAt - 80) {
-						// (Up after it from behind him.)
-						const t0 = Math.max(there - 100, slamAt - 480);
-						this.act(onHim, "hack", t0, t0 + HACK_MS, {
-							look: { x: rim.x, y: rim.y },
-							jump: HACK_JUMP,
-							...(this.leftToBall(B, shooter, under)
-								? { mirror: true as const }
-								: {}),
+					const s0 =
+						on?.t ??
+						Math.max(
+							this.free.get(shooter) ?? -Infinity,
+							Math.min(
+								gather + 60,
+								tOff - (dist(from, T) / DUNK_STEPS_FTPS) * 1000,
+							),
+						);
+					this.carry(shooter, T, s0, Math.max(120, tOff - s0), "run", faceRim, {
+						onFrom: true,
+						...(on ? { v0: on.v } : {}),
+						v1: v,
+					});
+					this.carry(shooter, under, tOff, top - tOff, "run", faceRim, {
+						onFrom: true,
+						v0: v,
+						v1: v,
+					});
+					// On through it as dunkTravel has him: the rim (or the hand that
+					// blocks it) takes what he cannot keep of his pace, he goes on at
+					// what that leaves him, comes down, and only his feet back on the
+					// floor pull him up.
+					for (let i = 1; i < go.path.length; i++) {
+						const a = go.path[i - 1]!;
+						const b = go.path[i]!;
+						this.carry(shooter, b.at, a.t, b.t - a.t, "run", faceRim, {
+							onFrom: true,
+							v0: a.v,
+							v1: b.v,
 						});
 					}
-				}
-			}
-			// Up off the floor still going, he flies on in at the pace he left
-			// it at - nothing in the air to slow him - and on under the rim
-			// after the slam and down still going, as far as the floor there
-			// lets him and the glass over it does not stop him (see
-			// dunkTravel): a man going up for one in NBA tracking is still
-			// going six feet a second as he comes down (21 SportVU games),
-			// not pulled up dead under it. The man he goes up over is in his
-			// way, though.
-			// He flies in at it along that line, square to the rim, from out
-			// along it where he takes off - as far out as the pace he can get
-			// up to in the time carries him (DUNK_AIR at the most), never
-			// further out than he is: stood in close, he goes straight up.
-			const from = this.posOf(shooter);
-			const top = Math.max(
-				gather + 300,
-				gather + 60 + (dist(from, under) / SPRINT) * 1000,
-				slamAt,
-			);
-			const tOff = Math.min(comes(DUNK_OFF), top - 120);
-			const way = { x: -back.x, y: -back.y };
-			const out = Math.max(
-				0,
-				(from.x - under.x) * back.x + (from.y - under.y) * back.y,
-			);
-			const v = Math.min(DUNK_AIR, (out * 1000) / (top - tOff));
-			// (Where his hands go on it: his wrists out in front of the iron and
-			// under it, his hands up over it - see ironHands.ts.)
-			const rimAt = {
-				x: rim.x + back.x * LIP_R,
-				y: rim.y + back.y * LIP_R,
-				z: RIM_Z - LIP_DOWN,
-			};
-			const T = {
-				x: under.x - (way.x * v * (top - tOff)) / 1000,
-				y: under.y - (way.y * v * (top - tOff)) / 1000,
-			};
-			// (The way he faces all through it: on along that line, at what he
-			// looks at - see evaluate's FINISH_FACING.)
-			const facing = Math.atan2(way.y, way.x);
-			// (In his hands from when: all the way up, a lob from its catch -
-			// or never, not his to throw down, put back up off the rim. And
-			// till when: met at the rim - off a lob, once he has it - as the
-			// man who blocks it gets to it; hammered off the back iron, on
-			// its way there; thrown down at the top of the slam.)
-			const has =
-				lobber !== undefined
-					? caught
-					: this.holder === shooter
-						? Number.NEGATIVE_INFINITY
-						: Number.POSITIVE_INFINITY;
-			const contact = Math.max(comes(DUNK_TOP), caught + 100);
-			const blocked = plan.kind === "block" && plan.blocker !== undefined;
-			const lets = blocked
-				? contact - BLOCK_FLY_MS
-				: plan.kind === "miss"
-					? slamAt - MISS_FLY_MS
-					: slamAt;
-			const travel = (on: boolean) =>
-				this.dunkTravel(
-					drawn,
-					left,
-					on,
-					under,
-					way,
-					facing,
-					rim,
-					rimAt,
-					v,
-					plan.finish === "poster",
-					{
-						gather,
-						times: on === hang ? times : timesOf(on),
-						keys: on === hang ? keys : dunkKeysOf(drawn, oneFoot, on, lobbedUp),
-						top,
-						has,
-						lets,
-					},
-				);
-			// (Coming in too fast for the rim to hold him, he throws it down
-			// and goes on through.)
-			const held = travel(hang);
-			const go = hang && held.weight < HANG_WEIGHT ? travel(false) : held;
-			this.act(shooter, anim, gather, gather + go.ms, {
-				face: faceRim,
-				hand: left ? "L" : "R",
-				look: slamLook,
-				zKeys: go.zKeys,
-				rim: {
-					at: rimAt,
-					grip: go.grip,
-					...(go.one ? { one: true as const } : {}),
-				},
-				clock: go.clock,
-				...(oneFoot ? { oneFoot: true as const } : {}),
-				...(lobbedUp ? { thrownUp: true as const } : {}),
-			});
-			// (From further out than a gather's steps cover in the time, he
-			// sets off for it sooner - as soon as he is free to - not shot
-			// across the floor to it.)
-			// (Coming in on the run, his run goes on into his last strides -
-			// not pulled up at the spot he gathers it on and off again.)
-			const on =
-				!putback && postMove === undefined
-					? this.runsOnTo(shooter, T, gather, tOff, v)
-					: undefined;
-			if (on) {
-				this.cutShort(shooter, on.t);
-			}
-			const s0 =
-				on?.t ??
-				Math.max(
-					this.free.get(shooter) ?? -Infinity,
-					Math.min(
-						gather + 60,
-						tOff - (dist(from, T) / DUNK_STEPS_FTPS) * 1000,
-					),
-				);
-			this.carry(shooter, T, s0, Math.max(120, tOff - s0), "run", faceRim, {
-				onFrom: true,
-				...(on ? { v0: on.v } : {}),
-				v1: v,
-			});
-			this.carry(shooter, under, tOff, top - tOff, "run", faceRim, {
-				onFrom: true,
-				v0: v,
-				v1: v,
-			});
-			// On through it as dunkTravel has him: the rim (or the hand that
-			// blocks it) takes what he cannot keep of his pace, he goes on at
-			// what that leaves him, comes down, and only his feet back on the
-			// floor pull him up.
-			for (let i = 1; i < go.path.length; i++) {
-				const a = go.path[i - 1]!;
-				const b = go.path[i]!;
-				this.carry(shooter, b.at, a.t, b.t - a.t, "run", faceRim, {
-					onFrom: true,
-					v0: a.v,
-					v1: b.v,
-				});
-			}
-			if (blocked) {
-				// Met at the rim - off a lob, once he has it. From a way off -
-				// chasing him down - he sets off for it in time to get there,
-				// whatever he was doing.
-				const b = plan.blocker;
-				const B = clampPt({ x: rim.x - dir * 1.7, y: 25 - 1.1 });
-				const by = contact - 300;
-				let from = gather - 300;
-				for (let n = 0; n < 4; n++) {
-					const need =
-						runMs(dist(this.posAt(b, from), B), SPRINT, 0, BURST) + 60;
-					if (by - from >= need) {
-						break;
+					if (blocked) {
+						// Met at the rim - off a lob, once he has it. From a way off -
+						// chasing him down - he sets off for it in time to get there,
+						// whatever he was doing.
+						const b = plan.blocker;
+						const B = clampPt({ x: rim.x - dir * 1.7, y: 25 - 1.1 });
+						const by = contact - 300;
+						let from = gather - 300;
+						for (let n = 0; n < 4; n++) {
+							const need =
+								runMs(dist(this.posAt(b, from), B), SPRINT, 0, BURST) + 60;
+							if (by - from >= need) {
+								break;
+							}
+							from = by - need;
+						}
+						if ((this.free.get(b) ?? 0) > from) {
+							this.cutShort(b, from);
+						}
+						this.goBy(b, B, from, by, "run", -faceRim as 1 | -1, BURST);
+						const left = this.leftToBall(
+							{ x: rim.x - dir * 1.7, y: 25 - 1.1 },
+							shooter,
+							P1,
+						);
+						const leap = blockLeap(contact, this.leap(b, 3.3));
+						this.act(b, "block", leap.t0, leap.t1, {
+							face: -faceRim as 1 | -1,
+							look: { ...P1 },
+							jump: leap.jump,
+							...(left ? { mirror: true as const } : {}),
+						});
+						this.fly(
+							lets,
+							contact,
+							{ pid: shooter },
+							{ pid: b, hand: left ? "far" : "near" },
+						);
+						decided = contact;
+						arrive = contact;
+						target = { x: rim.x - dir * 1.4, y: 25, z: RIM_Z - 0.3 };
+					} else if (plan.kind === "miss") {
+						// Hammered off the back iron.
+						decided = slamAt;
+						arrive = decided;
+						target = { x: rim.x + dir * (RIM_R + 0.1), y: 25, z: RIM_Z + 0.25 };
+						this.fly(lets, decided, { pid: shooter }, target);
+					} else {
+						// Thrown down at the top of the slam.
+						decided = slamAt;
+						arrive = decided;
+						target = rimPt(team, 0.45);
 					}
-					from = by - need;
-				}
-				if ((this.free.get(b) ?? 0) > from) {
-					this.cutShort(b, from);
-				}
-				this.goBy(b, B, from, by, "run", -faceRim as 1 | -1, BURST);
-				const left = this.leftToBall(
-					{ x: rim.x - dir * 1.7, y: 25 - 1.1 },
-					shooter,
-					P1,
-				);
-				const leap = blockLeap(contact, this.leap(b, 3.3));
-				this.act(b, "block", leap.t0, leap.t1, {
-					face: -faceRim as 1 | -1,
-					look: { ...P1 },
-					jump: leap.jump,
-					...(left ? { mirror: true as const } : {}),
+					// (Whoever of theirs is right there goes up with him - see wallUp.
+					// Not round a man dunked on: the room there is cleared.)
+					if (plan.finish !== "poster" && plan.kind !== "block") {
+						this.walls.push({ shooter, release: slamAt - 165 });
+					}
 				});
-				this.fly(
-					lets,
-					contact,
-					{ pid: shooter },
-					{ pid: b, hand: left ? "far" : "near" },
-				);
-				decided = contact;
-				arrive = contact;
-				target = { x: rim.x - dir * 1.4, y: 25, z: RIM_Z - 0.3 };
-			} else if (plan.kind === "miss") {
-				// Hammered off the back iron.
-				decided = slamAt;
-				arrive = decided;
-				target = { x: rim.x + dir * (RIM_R + 0.1), y: 25, z: RIM_Z + 0.25 };
-				this.fly(lets, decided, { pid: shooter }, target);
 			} else {
-				// Thrown down at the top of the slam.
-				decided = slamAt;
-				arrive = decided;
-				target = rimPt(team, 0.45);
-			}
-			// (Whoever of theirs is right there goes up with him - see wallUp.
-			// Not round a man dunked on: the room there is cleared.)
-			if (plan.finish !== "poster" && plan.kind !== "block") {
-				this.walls.push({ shooter, release: slamAt - 165 });
-			}
-		} else {
-			// "Tips it in": a one-handed tap at the top of the jump.
-			const tip = zone === "tipIn" && plan.finish === "tip" && !drove;
-			// A floater: one hand, off the wrong foot on the move, let go on the
-			// way up and lofted high.
-			const floater = style === "floater" && !close && !tip;
-			const finish =
-				close && !tip ? this.layupFor(shooter, gather, plan) : undefined;
-			let anim: AnimName = tip
-				? "tipShot"
-				: finish
-					? finish === "reverseLayup"
-						? "layup"
-						: finish
-					: floater
-						? "floater"
-						: "shoot";
-			if (postMove) {
-				anim =
-					postMove === "hook"
-						? "hook"
-						: postMove === "fade"
-							? "fade"
-							: postMove === "dropStep"
-								? "powerLayup"
-								: "layup";
-			} else if (style === "fade") {
-				anim = "fade";
-			} else if (style === "hook") {
-				anim = "hook";
-			}
-			// Come in along the baseline, now and then he goes on under the rim
-			// and lays it in off the far side of it - a reverse - facing along
-			// the baseline the way he goes, his hand nearer the rim up and back
-			// at it.
-			const depth = Math.abs(P1.x - (rim.x + dir * RIM_INSET));
-			const across = Math.abs(P1.y - rim.y);
-			const under = Math.sign(P1.y - rim.y) || 1;
-			const reverseTo = clampPt({
-				x: rim.x - dir * FINISH_FRONT,
-				y: rim.y - under * REVERSE_OUT,
-			});
-			const reverse =
-				close &&
-				!tip &&
-				anim !== "powerLayup" &&
-				postMove === undefined &&
-				style !== "euro" &&
-				zone === "atRim" &&
-				(plan.kind === "make" || plan.kind === "miss") &&
-				depth < 8 &&
-				across >= 2 &&
-				across <= 11 &&
-				finish === "reverseLayup" &&
-				dist(P1, reverseTo) <= REVERSE_REACH;
-			const far = reverseTo;
-			const going = unitVec(P1, far);
-			// (His left, going that way, and whether the rim is on it.)
-			const offLeft = (rim.x - far.x) * going.y - (rim.y - far.y) * going.x > 0;
-			if (reverse) {
-				anim = "reverseLayup";
-			}
-			// From way out as time runs out: a heave, not a jumper.
-			if (
-				heaveSecs !== undefined &&
-				!putback &&
-				lob === undefined &&
-				len >= HEAVE_FROM
-			) {
-				anim = "heave";
-			}
-			const heave = anim === "heave";
-			// A jumper takes a second from the dip to landing (the ball gone
-			// just past halfway: about two-thirds of a second off the catch,
-			// the league's typical catch-and-shoot).
-			const jumper = anim === "shoot" || anim === "fade";
-			// (Each shooter his own stroke, every time: a quick one off a low
-			// lift, or a slower one rising higher - up as long as gravity
-			// takes for the height.)
-			const form = jumper ? this.stroke(shooter, "tp", "fg") : 1;
-			// (His own out of the library - see jumpers.ts.)
-			const library =
-				anim === "shoot"
-					? this.jumperOf(shooter)
-					: anim === "fade"
-						? this.fadeOf(shooter)
-						: undefined;
-			// (A poor shooter's: nothing of it held after.)
-			const rough = library !== undefined && isRough(library);
-			const J = library ? jumperTiming(library) : JUMPER;
-			// How high he gets up: off one foot in close, or on a hook, up and
-			// down as gravity has him, not popped up and dropped. (A jumper -
-			// or a fade - as high as the time he is up in his stroke takes him:
-			// see below.)
-			// (A layup, a floater, a hook: out of the man and the moment - see
-			// goesUp.ts.)
-			const laid =
-				tip || heave || jumper
-					? undefined
-					: close
-						? "layup"
+				// "Tips it in": a one-handed tap at the top of the jump.
+				const tip = zone === "tipIn" && plan.finish === "tip" && !drove;
+				// A floater: one hand, off the wrong foot on the move, let go on the
+				// way up and lofted high.
+				const floater = style === "floater" && !close && !tip;
+				const finish =
+					close && !tip ? this.layupFor(shooter, gather, plan) : undefined;
+				let anim: AnimName = tip
+					? "tipShot"
+					: finish
+						? finish === "reverseLayup"
+							? "layup"
+							: finish
 						: floater
 							? "floater"
-							: anim === "hook"
-								? "hook"
-								: undefined;
-			const goes = laid && this.goingUp(shooter, laid, anim, gather, P1);
-			const peak = tip
-				? 2.8
-				: goes
-					? goes.peak
-					: zone === "lowPost" || zone === "midRange"
-						? 1.55
-						: 1.4;
-			const dur = heave
-				? HEAVE_MS
-				: goes
-					? goes.ms
-					: (tip ? 760 : zone === "lowPost" ? 900 : 1000) * form;
-			// A hand right up at it: now and then he leans away from it as he
-			// rises - off balance, away from the side his man comes at him
-			// from. (Only for a man the game has ratings for.)
-			let lean: "L" | "R" | undefined;
-			const tight =
-				anim === "shoot" && !rough && this.rated.has(shooter)
-					? roomFor(
-							shooter,
-							gather + dur * J.release,
-							zone,
-							plan.kind === "make",
-							this.possession,
-						)
-					: 3;
-			if (
-				tight <= 1 &&
-				this.defenderOf(shooter) !== undefined &&
-				hash01(shooter, Math.round(gather / 7)) < LEAN_ODDS
-			) {
-				// (Where his man meets the shot - see ahead: on his left, going
-				// at the rim, he leans right.)
-				const G = ahead(ROOM_FT[tight]!);
-				lean = toRim.x * (G.y - P1.y) - toRim.y * (G.x - P1.x) > 0 ? "R" : "L";
-			}
-			if (jumper) {
-				landed = gather + dur;
-				pushed = rough;
-			}
-			// (How high he goes up on one, and when: see jumpShot.ts.)
-			const up = this.jumpShot(shooter, gather, zone === "three", dur, J);
-			// (Where a jumper of his comes down, if not where he went up.)
-			let lands: Pt | undefined;
-			if (anim === "fade") {
-				// Drifting back as he rises, and on back coming down (see
-				// FADE_BACK).
-				const back = library ? FADE_BACK : 1.4;
-				this.carry(
-					shooter,
-					clampPt({
-						x: P1.x - (toRim.x / len) * back,
-						y: P1.y - (toRim.y / len) * back,
-					}),
-					gather + dur * up.off - 40,
-					library ? dur * (up.land - up.off) : 350,
-					"run",
-					faceRim,
-				);
-			} else if (heave) {
-				// On up the floor through it, the way he was going - slowing,
-				// and down a step on.
-				lands = clampPt({
-					x: P1.x + (toRim.x / len) * HEAVE_ON,
-					y: P1.y + (toRim.y / len) * HEAVE_ON,
+							: "shoot";
+				if (postMove) {
+					anim =
+						postMove === "hook"
+							? "hook"
+							: postMove === "fade"
+								? "fade"
+								: postMove === "dropStep"
+									? "powerLayup"
+									: "layup";
+				} else if (style === "fade") {
+					anim = "fade";
+				} else if (style === "hook") {
+					anim = "hook";
+				}
+				// Come in along the baseline, now and then he goes on under the rim
+				// and lays it in off the far side of it - a reverse - facing along
+				// the baseline the way he goes, his hand nearer the rim up and back
+				// at it.
+				const depth = Math.abs(P1.x - (rim.x + dir * RIM_INSET));
+				const across = Math.abs(P1.y - rim.y);
+				const under = Math.sign(P1.y - rim.y) || 1;
+				const reverseTo = clampPt({
+					x: rim.x - dir * FINISH_FRONT,
+					y: rim.y - under * REVERSE_OUT,
 				});
-				this.carry(
-					shooter,
-					lands,
-					gather,
-					dur * HEAVE_HOP.land,
-					"run",
-					faceRim,
-					{ onFrom: true, v1: 0 },
-				);
-			} else if (anim === "shoot" && this.rated.has(shooter)) {
-				// Each his own way of coming down, the same every time: most
-				// right where they went up, some a little ahead of it, some a
-				// touch back.
-				const k = hash01(shooter, 7801);
-				const by =
-					k < 0.4
-						? 0
-						: k < 0.75
-							? 0.4 + 0.6 * hash01(shooter, 7802)
-							: -(0.3 + 0.4 * hash01(shooter, 7802));
-				if (Math.abs(by) > 0.2) {
+				const reverse =
+					close &&
+					!tip &&
+					anim !== "powerLayup" &&
+					postMove === undefined &&
+					style !== "euro" &&
+					zone === "atRim" &&
+					(plan.kind === "make" || plan.kind === "miss") &&
+					depth < 8 &&
+					across >= 2 &&
+					across <= 11 &&
+					finish === "reverseLayup" &&
+					dist(P1, reverseTo) <= REVERSE_REACH;
+				const far = reverseTo;
+				const going = unitVec(P1, far);
+				// (His left, going that way, and whether the rim is on it.)
+				const offLeft =
+					(rim.x - far.x) * going.y - (rim.y - far.y) * going.x > 0;
+				if (reverse) {
+					anim = "reverseLayup";
+				}
+				// From way out as time runs out: a heave, not a jumper.
+				if (
+					heaveSecs !== undefined &&
+					!putback &&
+					lob === undefined &&
+					len >= HEAVE_FROM
+				) {
+					anim = "heave";
+				}
+				const heave = anim === "heave";
+				// A jumper takes a second from the dip to landing (the ball gone
+				// just past halfway: about two-thirds of a second off the catch,
+				// the league's typical catch-and-shoot).
+				const jumper = anim === "shoot" || anim === "fade";
+				// (Each shooter his own stroke, every time: a quick one off a low
+				// lift, or a slower one rising higher - up as long as gravity
+				// takes for the height.)
+				const form = jumper ? this.stroke(shooter, "tp", "fg") : 1;
+				// (His own out of the library - see jumpers.ts.)
+				const library =
+					anim === "shoot"
+						? this.jumperOf(shooter)
+						: anim === "fade"
+							? this.fadeOf(shooter)
+							: undefined;
+				// (A poor shooter's: nothing of it held after.)
+				const rough = library !== undefined && isRough(library);
+				const J = library ? jumperTiming(library) : JUMPER;
+				// How high he gets up: off one foot in close, or on a hook, up and
+				// down as gravity has him, not popped up and dropped. (A jumper -
+				// or a fade - as high as the time he is up in his stroke takes him:
+				// see below.)
+				// (A layup, a floater, a hook: out of the man and the moment - see
+				// goesUp.ts.)
+				const laid =
+					tip || heave || jumper
+						? undefined
+						: close
+							? "layup"
+							: floater
+								? "floater"
+								: anim === "hook"
+									? "hook"
+									: undefined;
+				const goes = laid && this.goingUp(shooter, laid, anim, gather, P1);
+				const peak = tip
+					? 2.8
+					: goes
+						? goes.peak
+						: zone === "lowPost" || zone === "midRange"
+							? 1.55
+							: 1.4;
+				const dur = heave
+					? HEAVE_MS
+					: goes
+						? goes.ms
+						: (tip ? 760 : zone === "lowPost" ? 900 : 1000) * form;
+				// A hand right up at it: now and then he leans away from it as he
+				// rises - off balance, away from the side his man comes at him
+				// from. (Only for a man the game has ratings for.)
+				let lean: "L" | "R" | undefined;
+				const tight =
+					anim === "shoot" && !rough && this.rated.has(shooter)
+						? roomFor(
+								shooter,
+								gather + dur * J.release,
+								zone,
+								plan.kind === "make",
+								this.possession,
+							)
+						: 3;
+				if (
+					tight <= 1 &&
+					this.defenderOf(shooter) !== undefined &&
+					hash01(shooter, Math.round(gather / 7)) < LEAN_ODDS
+				) {
+					// (Where his man meets the shot - see ahead: on his left, going
+					// at the rim, he leans right.)
+					const G = ahead(ROOM_FT[tight]!);
+					lean =
+						toRim.x * (G.y - P1.y) - toRim.y * (G.x - P1.x) > 0 ? "R" : "L";
+				}
+				if (jumper) {
+					landed = gather + dur;
+					pushed = rough;
+				}
+				// (How high he goes up on one, and when: see jumpShot.ts.)
+				const up = this.jumpShot(shooter, gather, zone === "three", dur, J);
+				// (Where a jumper of his comes down, if not where he went up.)
+				let lands: Pt | undefined;
+				if (anim === "fade") {
+					// Drifting back as he rises, and on back coming down (see
+					// FADE_BACK).
+					const back = library ? FADE_BACK : 1.4;
+					this.carry(
+						shooter,
+						clampPt({
+							x: P1.x - (toRim.x / len) * back,
+							y: P1.y - (toRim.y / len) * back,
+						}),
+						gather + dur * up.off - 40,
+						library ? dur * (up.land - up.off) : 350,
+						"run",
+						faceRim,
+					);
+				} else if (heave) {
+					// On up the floor through it, the way he was going - slowing,
+					// and down a step on.
 					lands = clampPt({
-						x: P1.x + (toRim.x / len) * by,
-						y: P1.y + (toRim.y / len) * by,
+						x: P1.x + (toRim.x / len) * HEAVE_ON,
+						y: P1.y + (toRim.y / len) * HEAVE_ON,
 					});
 					this.carry(
 						shooter,
 						lands,
-						gather + dur * up.off,
-						dur * (up.land - up.off),
+						gather,
+						dur * HEAVE_HOP.land,
 						"run",
 						faceRim,
+						{ onFrom: true, v1: 0 },
 					);
+				} else if (anim === "shoot" && this.rated.has(shooter)) {
+					// Each his own way of coming down, the same every time: most
+					// right where they went up, some a little ahead of it, some a
+					// touch back.
+					const k = hash01(shooter, 7801);
+					const by =
+						k < 0.4
+							? 0
+							: k < 0.75
+								? 0.4 + 0.6 * hash01(shooter, 7802)
+								: -(0.3 + 0.4 * hash01(shooter, 7802));
+					if (Math.abs(by) > 0.2) {
+						lands = clampPt({
+							x: P1.x + (toRim.x / len) * by,
+							y: P1.y + (toRim.y / len) * by,
+						});
+						this.carry(
+							shooter,
+							lands,
+							gather + dur * up.off,
+							dur * (up.land - up.off),
+							"run",
+							faceRim,
+						);
+					}
 				}
-			}
-			const jump: [number, number, number] = heave
-				? [
-						HEAVE_HOP.off,
-						HEAVE_HOP.land,
-						hopFor(dur, HEAVE_HOP.land - HEAVE_HOP.off),
-					]
-				: jumper
-					? up.jump
-					: goes
-						? [goes.loads / dur, (goes.loads + goes.air) / dur, peak]
-						: [0.24, 0.93, peak];
-			this.act(shooter, anim, gather, gather + dur, {
-				...(goes && laid
-					? { clock: upClock(laid, goes) }
+				const jump: [number, number, number] = heave
+					? [
+							HEAVE_HOP.off,
+							HEAVE_HOP.land,
+							hopFor(dur, HEAVE_HOP.land - HEAVE_HOP.off),
+						]
 					: jumper
-						? { clock: up.clock }
-						: {}),
-				face: faceRim,
-				look: reverse
-					? { x: far.x + going.x * 8, y: far.y + going.y * 8 }
-					: look,
-				jump,
-				...(reverse && offLeft ? { mirror: true as const } : {}),
-				...(lean ? { lean } : {}),
-				...(library ? { form: jumperAnim(library) } : {}),
-			});
-			const letGo = goes
-				? (goes.loads + goes.gone * goes.air) / dur
-				: jumper
-					? J.release
-					: heave
-						? HEAVE_HOP.release
-						: tip && close
-							? 0.6
-							: 0.55;
-			// (How far through his move that is.)
-			const gone = laid ? TURNS[laid].gone : letGo;
-			const release = gather + dur * letGo;
-			// Where it leaves his hand - and once it has, the last of his way
-			// in carries him on a foot or so in the air (see below).
-			let drift: Pt | undefined;
-			let landing:
-				| { v: number; at: number; stop: Pt; brakeMs: number }
-				| undefined;
-			if (close || floater) {
-				// The last strides in: up from a couple of feet out, where it
-				// can go up and over the front of the rim or off the glass - not
-				// from under it. (A floater, a shorter one, well short of it; a
-				// finish off the block, from the stride out his move took him.)
-				const out = floater
-					? 5.5
-					: postMove !== undefined
-						? POST_FINISH_OUT
-						: at
-							? laidFrom
-							: // (Gathered nearer than that, on in as far as his pace
-								// carries him.)
-								Math.min(
-									laidFrom,
-									Math.max(
-										FINISH_OUT,
-										len -
-											Math.min(
-												LAST_STRIDE,
-												this.paceInto(shooter, gather) * CARRIES_ON,
+						? up.jump
+						: goes
+							? [goes.loads / dur, (goes.loads + goes.air) / dur, peak]
+							: [0.24, 0.93, peak];
+				this.act(shooter, anim, gather, gather + dur, {
+					...(goes && laid
+						? { clock: upClock(laid, goes) }
+						: jumper
+							? { clock: up.clock }
+							: {}),
+					face: faceRim,
+					look: reverse
+						? { x: far.x + going.x * 8, y: far.y + going.y * 8 }
+						: look,
+					jump,
+					...(reverse && offLeft ? { mirror: true as const } : {}),
+					...(lean ? { lean } : {}),
+					...(library ? { form: jumperAnim(library) } : {}),
+				});
+				onItsOwn(() => {
+					const letGo = goes
+						? (goes.loads + goes.gone * goes.air) / dur
+						: jumper
+							? J.release
+							: heave
+								? HEAVE_HOP.release
+								: tip && close
+									? 0.6
+									: 0.55;
+					// (How far through his move that is.)
+					const gone = laid ? TURNS[laid].gone : letGo;
+					const release = gather + dur * letGo;
+					// Where it leaves his hand - and once it has, the last of his way
+					// in carries him on a foot or so in the air (see below).
+					let drift: Pt | undefined;
+					let landing:
+						| { v: number; at: number; stop: Pt; brakeMs: number }
+						| undefined;
+					if (close || floater) {
+						// The last strides in: up from a couple of feet out, where it
+						// can go up and over the front of the rim or off the glass - not
+						// from under it. (A floater, a shorter one, well short of it; a
+						// finish off the block, from the stride out his move took him.)
+						const out = floater
+							? 5.5
+							: postMove !== undefined
+								? POST_FINISH_OUT
+								: at
+									? laidFrom
+									: // (Gathered nearer than that, on in as far as his pace
+										// carries him.)
+										Math.min(
+											laidFrom,
+											Math.max(
+												FINISH_OUT,
+												len -
+													Math.min(
+														LAST_STRIDE,
+														this.paceInto(shooter, gather) * CARRIES_ON,
+													),
 											),
-									),
-								);
-				const step = Math.max(
-					0,
-					Math.min(floater ? 1.4 : LAYUP_STRIDE, len - out),
-				);
-				let S = reverse
-					? far
-					: clampPt({
-							x: P1.x + (toRim.x / len) * step,
-							y: P1.y + (toRim.y / len) * step,
+										);
+						const step = Math.max(
+							0,
+							Math.min(floater ? 1.4 : LAYUP_STRIDE, len - out),
+						);
+						let S = reverse
+							? far
+							: clampPt({
+									x: P1.x + (toRim.x / len) * step,
+									y: P1.y + (toRim.y / len) * step,
+								});
+						if (reverse) {
+							// (Going along the baseline, the hand up and back at the rim
+							// reaches out toward it: he goes up far enough out from it
+							// that the ball, not just he, is in front of the glass.)
+							const h = releaseAt("reverseLayup", gone);
+							const hs = offLeft ? -h.s : h.s;
+							const bx = going.x * h.f + going.y * hs;
+							const short =
+								-REVERSE_BALL_BEHIND - ((rim.x - far.x) * dir - bx * dir);
+							if (short > 0) {
+								S = clampPt({ x: far.x - dir * short, y: far.y });
+							}
+						}
+						if (!reverse) {
+							// (In front of the glass, and out from under the ring: see
+							// FINISH_FRONT.)
+							if ((rim.x - S.x) * dir < FINISH_FRONT) {
+								S = { x: rim.x - dir * FINISH_FRONT, y: S.y };
+							}
+							const r = dist(S, rim);
+							if (r < FINISH_OUT) {
+								const u = r > 0.3 ? unitVec(rim, S) : { x: -dir, y: 0 };
+								S = clampPt({
+									x: rim.x + u.x * FINISH_OUT,
+									y: rim.y + u.y * FINISH_OUT,
+								});
+							}
+						}
+						// Off the floor still going, he goes on in the air at the pace
+						// he left it at - up to where it leaves his hand, and on past it
+						// coming down - as far as there is room before the rim (on a
+						// reverse, out from under it the way he goes).
+						const from = this.posOf(shooter);
+						const tOff = gather + dur * jump[0];
+						const tLand = gather + dur * jump[1];
+						const up = Math.max(0.05, (release - tOff) / 1000);
+						const after = Math.max(0, (tLand - release) / 1000);
+						const rise = dist(from, S);
+						const way =
+							rise > 0.3
+								? unitVec(from, S)
+								: reverse
+									? going
+									: { x: toRim.x / len, y: toRim.y / len };
+						const room = reverse
+							? REVERSE_ROOM
+							: Math.max(0, dist(S, rim) - LAND_IN);
+						const travel = finishTravel(
+							Math.min(
+								floater ? FLOAT_AIR : reverse ? REVERSE_AIR : LAYUP_AIR,
+								// (Up to it as he loads, and on at it: with no more than a
+								// step to go, no quicker in the air than off the floor.)
+								rise / (up + Math.max(0, tOff - gather - 40) / 2000),
+							),
+							after,
+							room,
+							LAND_BRAKE,
+						);
+						const v = travel.speed;
+						const T = {
+							x: S.x - way.x * v * up,
+							y: S.y - way.y * v * up,
+						};
+						this.carry(
+							shooter,
+							T,
+							gather + 40,
+							Math.max(120, tOff - gather - 40),
+							"run",
+							faceRim,
+							{ onFrom: true, v1: v },
+						);
+						this.carry(shooter, S, tOff, release - tOff, "run", faceRim, {
+							onFrom: true,
+							v0: v,
+							v1: v,
 						});
-				if (reverse) {
-					// (Going along the baseline, the hand up and back at the rim
-					// reaches out toward it: he goes up far enough out from it
-					// that the ball, not just he, is in front of the glass.)
-					const h = releaseAt("reverseLayup", gone);
-					const hs = offLeft ? -h.s : h.s;
-					const bx = going.x * h.f + going.y * hs;
-					const short =
-						-REVERSE_BALL_BEHIND - ((rim.x - far.x) * dir - bx * dir);
-					if (short > 0) {
-						S = clampPt({ x: far.x - dir * short, y: far.y });
+						// Keep horizontal momentum until his feet reach the floor.
+						if (travel.airDistance > 1e-6) {
+							drift = clampPt({
+								x: S.x + way.x * travel.airDistance,
+								y: S.y + way.y * travel.airDistance,
+							});
+						}
+						const distance = travel.airDistance + travel.brakeDistance;
+						landing = {
+							v,
+							at: tLand,
+							stop: clampPt({
+								x: S.x + way.x * distance,
+								y: S.y + way.y * distance,
+							}),
+							brakeMs: travel.brakeSeconds * 1000,
+						};
 					}
-				}
-				if (!reverse) {
-					// (In front of the glass, and out from under the ring: see
-					// FINISH_FRONT.)
-					if ((rim.x - S.x) * dir < FINISH_FRONT) {
-						S = { x: rim.x - dir * FINISH_FRONT, y: S.y };
+					// The ball on his fingers then, as high as his jump has him.
+					const v = (letGo - jump[0]) / (jump[1] - jump[0]);
+					// (Up off his own jumper, the ball in his hand on it.)
+					let fingers = releaseAt(
+						library
+							? lean
+								? (`${jumperAnim(library)}_${lean}` as AnimName)
+								: jumperAnim(library)
+							: anim,
+						gone,
+					);
+					fingers.u += v > 0 && v < 1 ? 4 * jump[2] * v * (1 - v) : 0;
+					if (reverse) {
+						// (Facing along the baseline, not at the rim: put back as if he
+						// faced it, as the shot from there is worked out.)
+						const s = offLeft ? -fingers.s : fingers.s;
+						const wx = going.x * fingers.f + going.y * s;
+						const wy = going.y * fingers.f - going.x * s;
+						const u = unitVec(far, rim);
+						fingers = {
+							f: wx * u.x + wy * u.y,
+							s: wx * u.y - wy * u.x,
+							u: fingers.u,
+						};
+					} else if (this.offHisLeft(shooter)) {
+						fingers.s = -fingers.s;
 					}
-					const r = dist(S, rim);
-					if (r < FINISH_OUT) {
-						const u = r > 0.3 ? unitVec(rim, S) : { x: -dir, y: 0 };
-						S = clampPt({
-							x: rim.x + u.x * FINISH_OUT,
-							y: rim.y + u.y * FINISH_OUT,
-						});
-					}
-				}
-				// Off the floor still going, he goes on in the air at the pace
-				// he left it at - up to where it leaves his hand, and on past it
-				// coming down - as far as there is room before the rim (on a
-				// reverse, out from under it the way he goes).
-				const from = this.posOf(shooter);
-				const tOff = gather + dur * jump[0];
-				const tLand = gather + dur * jump[1];
-				const up = Math.max(0.05, (release - tOff) / 1000);
-				const after = Math.max(0, (tLand - release) / 1000);
-				const rise = dist(from, S);
-				const way =
-					rise > 0.3
-						? unitVec(from, S)
-						: reverse
-							? going
-							: { x: toRim.x / len, y: toRim.y / len };
-				const room = reverse
-					? REVERSE_ROOM
-					: Math.max(0, dist(S, rim) - LAND_IN);
-				const travel = finishTravel(
-					Math.min(
-						floater ? FLOAT_AIR : reverse ? REVERSE_AIR : LAYUP_AIR,
-						// (Up to it as he loads, and on at it: with no more than a
-						// step to go, no quicker in the air than off the floor.)
-						rise / (up + Math.max(0, tOff - gather - 40) / 2000),
-					),
-					after,
-					room,
-					LAND_BRAKE,
-				);
-				const v = travel.speed;
-				const T = {
-					x: S.x - way.x * v * up,
-					y: S.y - way.y * v * up,
-				};
-				this.carry(
-					shooter,
-					T,
-					gather + 40,
-					Math.max(120, tOff - gather - 40),
-					"run",
-					faceRim,
-					{ onFrom: true, v1: v },
-				);
-				this.carry(shooter, S, tOff, release - tOff, "run", faceRim, {
-					onFrom: true,
-					v0: v,
-					v1: v,
-				});
-				// Keep horizontal momentum until his feet reach the floor.
-				if (travel.airDistance > 1e-6) {
-					drift = clampPt({
-						x: S.x + way.x * travel.airDistance,
-						y: S.y + way.y * travel.airDistance,
-					});
-				}
-				const distance = travel.airDistance + travel.brakeDistance;
-				landing = {
-					v,
-					at: tLand,
-					stop: clampPt({
-						x: S.x + way.x * distance,
-						y: S.y + way.y * distance,
-					}),
-					brakeMs: travel.brakeSeconds * 1000,
-				};
-			}
-			// The ball on his fingers then, as high as his jump has him.
-			const v = (letGo - jump[0]) / (jump[1] - jump[0]);
-			// (Up off his own jumper, the ball in his hand on it.)
-			let fingers = releaseAt(
-				library
-					? lean
-						? (`${jumperAnim(library)}_${lean}` as AnimName)
-						: jumperAnim(library)
-					: anim,
-				gone,
-			);
-			fingers.u += v > 0 && v < 1 ? 4 * jump[2] * v * (1 - v) : 0;
-			if (reverse) {
-				// (Facing along the baseline, not at the rim: put back as if he
-				// faced it, as the shot from there is worked out.)
-				const s = offLeft ? -fingers.s : fingers.s;
-				const wx = going.x * fingers.f + going.y * s;
-				const wy = going.y * fingers.f - going.x * s;
-				const u = unitVec(far, rim);
-				fingers = {
-					f: wx * u.x + wy * u.y,
-					s: wx * u.y - wy * u.x,
-					u: fingers.u,
-				};
-			} else if (this.offHisLeft(shooter)) {
-				fingers.s = -fingers.s;
-			}
-			const d = dist(P1, rim);
-			// (In close, it goes up soft: up over the rim and down onto it -
-			// never up into the ring from under it.)
-			const lift = Math.sqrt(
-				2 * GRAVITY * Math.max(0.5, RIM_Z + LAYUP_LOFT - fingers.u),
-			);
-			const fall = Math.sqrt(
-				Math.max(
-					0,
-					lift * lift - 2 * GRAVITY * Math.max(0, RIM_Z + 0.2 - fingers.u),
-				),
-			);
-			const flight = close
-				? Math.max(300, ((lift + fall) / GRAVITY) * 1000)
-				: floater
-					? 760 + d * 24
-					: shotFlightMs(fingers.u, d);
-			// The man who fouls him on it: there as he goes up - from a way
-			// off, setting off in time to get there (not stood waiting for
-			// the moment to go flat out: on his way as soon as he is free) -
-			// and up with him, the hand at the ball and down across his arm
-			// with it.
-			const foulHim = (f: number) => {
-				const F = ahead(1.6);
-				const by = release - 180;
-				let from = gather - 300;
-				for (let n = 0; n < 4; n++) {
-					const need =
-						runMs(dist(this.posAt(f, from), F), SPRINT, 0, BURST) + 60;
-					if (by - from >= need) {
-						break;
-					}
-					from = by - need;
-				}
-				// (Paced to get there just as he fouls him: on his way as soon as
-				// he is free - not stood waiting to go flat out at the last, nor
-				// there early and stood about, or wandering off with his man
-				// meanwhile.)
-				const idle = Math.max(
-					by - FOUL_SET_OFF,
-					...(this.track(f)?.moves ?? [])
-						.filter((m) => m.t0 < from)
-						.map((m) => m.t1),
-				);
-				const paced = idle < from - 400;
-				if (paced) {
-					const d0 = dist(this.posAt(f, idle), F);
-					from = Math.max(idle, by - (d0 / FOUL_SLOWEST) * 1000);
-				}
-				if ((this.free.get(f) ?? 0) > from) {
-					this.cutShort(f, from);
-				}
-				if (paced) {
-					const v = (dist(this.posOf(f), F) * 1000) / Math.max(250, by - from);
-					this.go(f, F, from, v, v < JOG ? "jog" : "run", -faceRim as 1 | -1);
-				} else {
-					this.goBy(f, F, from, by, "run", -faceRim as 1 | -1, BURST);
-				}
-				// (His own run at him, and the way there - not reworked later to
-				// follow his own man, and left short of the shooter: see mark.)
-				this.ownRun(f, by, from - 1500);
-				this.act(f, "hack", release - 250, release - 250 + HACK_MS, {
-					face: -faceRim as 1 | -1,
-					look: { ...P1 },
-					jump: HACK_JUMP,
-					...(this.leftToBall(F, shooter, P1) ? { mirror: true as const } : {}),
-				});
-			};
-			if (plan.kind === "block" && plan.blocker !== undefined) {
-				const b = plan.blocker;
-				// He is there as it goes up, and gets a hand on it as it leaves
-				// his - from a way off, setting off in time to get there,
-				// whatever he was doing (not still on his way as it flies, the
-				// ball hung up in the air till he gets to it).
-				// (Ahead of where he comes down, a floater carried on in the air
-				// - not where he took off, the shooter drifting into him.)
-				const on = dist(P1, drift ?? this.posOf(shooter));
-				// Trailing the play, going in at the rim - off a break, say -
-				// he runs him down from behind instead: up beside him and a
-				// hand over his shoulder at it on its way to the glass (see
-				// CHASE_BEHIND), not round in front of him in no time.
-				const G0 = this.posAt(b, gather - 600);
-				const chase =
-					close &&
-					((G0.x - P1.x) * toRim.x + (G0.y - P1.y) * toRim.y) / len <
-						-CHASE_BEHIND;
-				const S1 = drift ?? this.posOf(shooter);
-				const sideOf =
-					Math.sign(
-						(G0.x - P1.x) * (toRim.y / len) - (G0.y - P1.y) * (toRim.x / len),
-					) || 1;
-				let B = chase
-					? clampPt({
-							x:
-								S1.x -
-								(toRim.x / len) * CHASE_BACK +
-								(toRim.y / len) * sideOf * CHASE_SIDE,
-							y:
-								S1.y -
-								(toRim.y / len) * CHASE_BACK -
-								(toRim.x / len) * sideOf * CHASE_SIDE,
-						})
-					: ahead(Math.min(2.6, Math.max(1.4, len - 1 - on)) + on);
-				// (Beside the way he goes on in, not on it: his way in bends
-				// off the straight line to the rim, round the front of it - and
-				// in close, on in under it after, carried on by his going up.)
-				if (!chase) {
-					const carried = close
-						? [
-								{
-									x: P1.x + (toRim.x / len) * Math.min(len, BLOCK_CARRY),
-									y: P1.y + (toRim.y / len) * Math.min(len, BLOCK_CARRY),
-								},
-							]
-						: [];
-					B = clampPt(
-						clearOfPath(
-							B,
-							[P1, this.posOf(shooter), ...(drift ? [drift] : []), ...carried],
-							BLOCK_CLEAR,
-							// (sideOf is 1 with him off to the right of it.)
-							-sideOf,
+					const d = dist(P1, rim);
+					// (In close, it goes up soft: up over the rim and down onto it -
+					// never up into the ring from under it.)
+					const lift = Math.sqrt(
+						2 * GRAVITY * Math.max(0.5, RIM_Z + LAYUP_LOFT - fingers.u),
+					);
+					const fall = Math.sqrt(
+						Math.max(
+							0,
+							lift * lift - 2 * GRAVITY * Math.max(0, RIM_Z + 0.2 - fingers.u),
 						),
 					);
-				}
-				const by = release - 80;
-				let from = gather - 600;
-				for (let n = 0; n < 4; n++) {
-					const need =
-						runMs(dist(this.posAt(b, from), B), SPRINT, 0, BURST) + 60;
-					if (by - from >= need) {
-						break;
-					}
-					from = by - need;
-				}
-				if ((this.free.get(b) ?? 0) > from) {
-					this.cutShort(b, from);
-				}
-				const there = this.goBy(
-					b,
-					B,
-					from,
-					by,
-					"run",
-					(chase ? faceRim : -faceRim) as 1 | -1,
-					BURST,
-				);
-				const contact = Math.max(
-					release + (chase ? CHASE_LATE : 110),
-					there + 180,
-				);
-				// With the hand on the ball's side, straight up at it.
-				const left = this.leftToBall(this.posOf(b), shooter, P1);
-				const leap = blockLeap(contact, this.leap(b, chase ? 3 : 2.5));
-				this.act(b, "block", leap.t0, leap.t1, {
-					face: (chase ? faceRim : -faceRim) as 1 | -1,
-					look: chase ? { x: rim.x, y: rim.y } : { ...P1 },
-					jump: leap.jump,
-					...(left ? { mirror: true as const } : {}),
-				});
-				this.fly(
-					release,
-					contact,
-					{ pid: shooter },
-					{ pid: b, hand: left ? "far" : "near" },
-				);
-				decided = contact;
-				arrive = contact;
-				target = { x: P1.x, y: P1.y, z: 9 };
-			} else if (plan.kind === "foul") {
-				const f = plan.fouler ?? guard;
-				if (f !== undefined) {
-					foulHim(f);
-				}
-				target = { x: rim.x - dir * (RIM_R + 0.1), y: 24.7, z: RIM_Z + 0.1 };
-				this.fly(release, release + flight, { pid: shooter }, target);
-				decided = release + 130;
-				arrive = release + flight;
-			} else {
-				atRim =
-					this.shootAtRim(
-						team,
-						shooter,
-						zone,
-						plan,
-						release,
-						close ? [380, 560] : [flight * 0.92, flight * 1.08],
-						fingers,
-					) ??
-					// Let go of in under the rim, it takes a higher one to get up
-					// over the iron and come down through it.
-					(close
-						? this.shootAtRim(
+					const flight = close
+						? Math.max(300, ((lift + fall) / GRAVITY) * 1000)
+						: floater
+							? 760 + d * 24
+							: shotFlightMs(fingers.u, d);
+					// The man who fouls him on it: there as he goes up - from a way
+					// off, setting off in time to get there (not stood waiting for
+					// the moment to go flat out: on his way as soon as he is free) -
+					// and up with him, the hand at the ball and down across his arm
+					// with it.
+					const foulHim = (f: number) => {
+						const F = ahead(1.6);
+						const by = release - 180;
+						let from = gather - 300;
+						for (let n = 0; n < 4; n++) {
+							const need =
+								runMs(dist(this.posAt(f, from), F), SPRINT, 0, BURST) + 60;
+							if (by - from >= need) {
+								break;
+							}
+							from = by - need;
+						}
+						// (Paced to get there just as he fouls him: on his way as soon as
+						// he is free - not stood waiting to go flat out at the last, nor
+						// there early and stood about, or wandering off with his man
+						// meanwhile.)
+						const idle = Math.max(
+							by - FOUL_SET_OFF,
+							...(this.track(f)?.moves ?? [])
+								.filter((m) => m.t0 < from)
+								.map((m) => m.t1),
+						);
+						const paced = idle < from - 400;
+						if (paced) {
+							const d0 = dist(this.posAt(f, idle), F);
+							from = Math.max(idle, by - (d0 / FOUL_SLOWEST) * 1000);
+						}
+						if ((this.free.get(f) ?? 0) > from) {
+							this.cutShort(f, from);
+						}
+						if (paced) {
+							const v =
+								(dist(this.posOf(f), F) * 1000) / Math.max(250, by - from);
+							this.go(
+								f,
+								F,
+								from,
+								v,
+								v < JOG ? "jog" : "run",
+								-faceRim as 1 | -1,
+							);
+						} else {
+							this.goBy(f, F, from, by, "run", -faceRim as 1 | -1, BURST);
+						}
+						// (His own run at him, and the way there - not reworked later to
+						// follow his own man, and left short of the shooter: see mark.)
+						this.ownRun(f, by, from - 1500);
+						this.act(f, "hack", release - 250, release - 250 + HACK_MS, {
+							face: -faceRim as 1 | -1,
+							look: { ...P1 },
+							jump: HACK_JUMP,
+							...(this.leftToBall(F, shooter, P1)
+								? { mirror: true as const }
+								: {}),
+						});
+					};
+					if (plan.kind === "block" && plan.blocker !== undefined) {
+						const b = plan.blocker;
+						// He is there as it goes up, and gets a hand on it as it leaves
+						// his - from a way off, setting off in time to get there,
+						// whatever he was doing (not still on his way as it flies, the
+						// ball hung up in the air till he gets to it).
+						// (Ahead of where he comes down, a floater carried on in the air
+						// - not where he took off, the shooter drifting into him.)
+						const on = dist(P1, drift ?? this.posOf(shooter));
+						// Trailing the play, going in at the rim - off a break, say -
+						// he runs him down from behind instead: up beside him and a
+						// hand over his shoulder at it on its way to the glass (see
+						// CHASE_BEHIND), not round in front of him in no time.
+						const G0 = this.posAt(b, gather - 600);
+						const chase =
+							close &&
+							((G0.x - P1.x) * toRim.x + (G0.y - P1.y) * toRim.y) / len <
+								-CHASE_BEHIND;
+						const S1 = drift ?? this.posOf(shooter);
+						const sideOf =
+							Math.sign(
+								(G0.x - P1.x) * (toRim.y / len) -
+									(G0.y - P1.y) * (toRim.x / len),
+							) || 1;
+						let B = chase
+							? clampPt({
+									x:
+										S1.x -
+										(toRim.x / len) * CHASE_BACK +
+										(toRim.y / len) * sideOf * CHASE_SIDE,
+									y:
+										S1.y -
+										(toRim.y / len) * CHASE_BACK -
+										(toRim.x / len) * sideOf * CHASE_SIDE,
+								})
+							: ahead(Math.min(2.6, Math.max(1.4, len - 1 - on)) + on);
+						// (Beside the way he goes on in, not on it: his way in bends
+						// off the straight line to the rim, round the front of it - and
+						// in close, on in under it after, carried on by his going up.)
+						if (!chase) {
+							const carried = close
+								? [
+										{
+											x: P1.x + (toRim.x / len) * Math.min(len, BLOCK_CARRY),
+											y: P1.y + (toRim.y / len) * Math.min(len, BLOCK_CARRY),
+										},
+									]
+								: [];
+							B = clampPt(
+								clearOfPath(
+									B,
+									[
+										P1,
+										this.posOf(shooter),
+										...(drift ? [drift] : []),
+										...carried,
+									],
+									BLOCK_CLEAR,
+									// (sideOf is 1 with him off to the right of it.)
+									-sideOf,
+								),
+							);
+						}
+						const by = release - 80;
+						let from = gather - 600;
+						for (let n = 0; n < 4; n++) {
+							const need =
+								runMs(dist(this.posAt(b, from), B), SPRINT, 0, BURST) + 60;
+							if (by - from >= need) {
+								break;
+							}
+							from = by - need;
+						}
+						if ((this.free.get(b) ?? 0) > from) {
+							this.cutShort(b, from);
+						}
+						const there = this.goBy(
+							b,
+							B,
+							from,
+							by,
+							"run",
+							(chase ? faceRim : -faceRim) as 1 | -1,
+							BURST,
+						);
+						const contact = Math.max(
+							release + (chase ? CHASE_LATE : 110),
+							there + 180,
+						);
+						// With the hand on the ball's side, straight up at it.
+						const left = this.leftToBall(this.posOf(b), shooter, P1);
+						const leap = blockLeap(contact, this.leap(b, chase ? 3 : 2.5));
+						this.act(b, "block", leap.t0, leap.t1, {
+							face: (chase ? faceRim : -faceRim) as 1 | -1,
+							look: chase ? { x: rim.x, y: rim.y } : { ...P1 },
+							jump: leap.jump,
+							...(left ? { mirror: true as const } : {}),
+						});
+						this.fly(
+							release,
+							contact,
+							{ pid: shooter },
+							{ pid: b, hand: left ? "far" : "near" },
+						);
+						decided = contact;
+						arrive = contact;
+						target = { x: P1.x, y: P1.y, z: 9 };
+					} else if (plan.kind === "foul") {
+						const f = plan.fouler ?? guard;
+						if (f !== undefined) {
+							foulHim(f);
+						}
+						target = {
+							x: rim.x - dir * (RIM_R + 0.1),
+							y: 24.7,
+							z: RIM_Z + 0.1,
+						};
+						this.fly(release, release + flight, { pid: shooter }, target);
+						decided = release + 130;
+						arrive = release + flight;
+					} else {
+						atRim =
+							this.shootAtRim(
 								team,
 								shooter,
 								zone,
 								plan,
 								release,
-								[560, 900],
+								close ? [380, 560] : [flight * 0.92, flight * 1.08],
 								fingers,
-							)
-						: undefined);
-				if (atRim) {
-					const p = atRim.found.play;
-					decided = atRim.t0 + atRim.line;
-					arrive = atRim.t0 + (p.made ? p.decided : p.end.t);
-					target = playAt(p.pts, arrive - atRim.t0, p.impacts);
-				} else {
-					target =
-						plan.kind === "make"
-							? rimPt(team, 0.35)
-							: {
-									x: rim.x + (this.rng() < 0.7 ? -dir : dir) * (RIM_R + 0.05),
-									y: 25 + this.rand(-0.5, 0.5),
-									z: RIM_Z + 0.12,
-								};
-					// (Let go of right under the ring, up high enough to come
-					// down through it - never up through it from under it.)
-					const fl = close
-						? this.overTheRing(shooter, release, fingers, target, flight)
-						: flight;
-					this.fly(release, release + fl, { pid: shooter }, target);
-					decided = release + fl;
-					arrive = decided;
-				}
-				// How much room he gets: at the rim, a body on him; out on the
-				// floor, anything from a hand in his face to nobody near.
-				let room = roomFor(
-					shooter,
-					release,
-					zone,
-					plan.kind === "make",
-					this.possession,
-				);
-				const outAt =
-					onHim === undefined
-						? release
-						: release + OPEN_LATE * hash01(onHim * 7 + 3, release);
-				if (
-					room === 3 &&
-					!andOne &&
-					onHim !== undefined &&
-					!this.helpOff(onHim, shooter, P1, rim, gather, outAt) &&
-					dist(this.posOf(onHim), P1) < ALONE_FT
-				) {
-					room = 2;
-				}
-				if (heave && andOne) {
-					// Fouled as he heaves it, and in anyway: the man who fouls
-					// him on him as it goes.
-					this.foulHeave(onHim!, shooter, release);
-				} else if (heave) {
-					// After him up the floor, not set in front of him: a hand up
-					// at it from behind, if he has caught him.
-					this.chaseHeave(onHim, shooter, release);
-				} else if (andOne) {
-					// Fouled on it, and in anyway.
-					foulHim(onHim!);
-				} else if (onHim !== undefined && room === 3 && !close) {
-					// Out of the help, or from wherever he was, flat out - only
-					// as it goes up: a hand up as it goes over him, if that.
-					this.closeOut(
-						onHim,
-						shooter,
-						ahead(ROOM_FT[1]),
-						gather,
-						release,
-						close,
-						0,
-						outAt,
-					);
-				} else if (onHim !== undefined) {
-					this.closeOut(
-						onHim,
-						shooter,
-						// (An arm's length off him at the least: his hand at the
-						// ball, not his body in the shooter's. In close, beside
-						// where he comes down - not stood in his way in, the
-						// shooter going up through him.)
-						close
-							? this.besideLanding(onHim, drift ?? this.posOf(shooter), toRim)
-							: ahead(ROOM_FT[room]!),
-						gather,
-						release,
-						close,
-						close ? 0 : CLOSE_LATE[room]!,
-						undefined,
-						close ? (drift ?? this.posOf(shooter)) : lands,
-						zone === "lowPost",
-					);
-				}
-				// (Anybody else of theirs right there goes up with him - see
-				// wallUp.)
-				if (close || floater) {
-					this.walls.push({ shooter, release });
-				}
+							) ??
+							// Let go of in under the rim, it takes a higher one to get up
+							// over the iron and come down through it.
+							(close
+								? this.shootAtRim(
+										team,
+										shooter,
+										zone,
+										plan,
+										release,
+										[560, 900],
+										fingers,
+									)
+								: undefined);
+						if (atRim) {
+							const p = atRim.found.play;
+							decided = atRim.t0 + atRim.line;
+							arrive = atRim.t0 + (p.made ? p.decided : p.end.t);
+							target = playAt(p.pts, arrive - atRim.t0, p.impacts);
+						} else {
+							target =
+								plan.kind === "make"
+									? rimPt(team, 0.35)
+									: {
+											x:
+												rim.x +
+												(this.rng() < 0.7 ? -dir : dir) * (RIM_R + 0.05),
+											y: 25 + this.rand(-0.5, 0.5),
+											z: RIM_Z + 0.12,
+										};
+							// (Let go of right under the ring, up high enough to come
+							// down through it - never up through it from under it.)
+							const fl = close
+								? this.overTheRing(shooter, release, fingers, target, flight)
+								: flight;
+							this.fly(release, release + fl, { pid: shooter }, target);
+							decided = release + fl;
+							arrive = decided;
+						}
+						// How much room he gets: at the rim, a body on him; out on the
+						// floor, anything from a hand in his face to nobody near.
+						let room = roomFor(
+							shooter,
+							release,
+							zone,
+							plan.kind === "make",
+							this.possession,
+						);
+						const outAt =
+							onHim === undefined
+								? release
+								: release + OPEN_LATE * hash01(onHim * 7 + 3, release);
+						if (
+							room === 3 &&
+							!andOne &&
+							onHim !== undefined &&
+							!this.helpOff(onHim, shooter, P1, rim, gather, outAt) &&
+							dist(this.posOf(onHim), P1) < ALONE_FT
+						) {
+							room = 2;
+						}
+						if (heave && andOne) {
+							// Fouled as he heaves it, and in anyway: the man who fouls
+							// him on him as it goes.
+							this.foulHeave(onHim!, shooter, release);
+						} else if (heave) {
+							// After him up the floor, not set in front of him: a hand up
+							// at it from behind, if he has caught him.
+							this.chaseHeave(onHim, shooter, release);
+						} else if (andOne) {
+							// Fouled on it, and in anyway.
+							foulHim(onHim!);
+						} else if (onHim !== undefined && room === 3 && !close) {
+							// Out of the help, or from wherever he was, flat out - only
+							// as it goes up: a hand up as it goes over him, if that.
+							this.closeOut(
+								onHim,
+								shooter,
+								ahead(ROOM_FT[1]),
+								gather,
+								release,
+								close,
+								0,
+								outAt,
+							);
+						} else if (onHim !== undefined) {
+							this.closeOut(
+								onHim,
+								shooter,
+								// (An arm's length off him at the least: his hand at the
+								// ball, not his body in the shooter's. In close, beside
+								// where he comes down - not stood in his way in, the
+								// shooter going up through him.)
+								close
+									? this.besideLanding(
+											onHim,
+											drift ?? this.posOf(shooter),
+											toRim,
+										)
+									: ahead(ROOM_FT[room]!),
+								gather,
+								release,
+								close,
+								close ? 0 : CLOSE_LATE[room]!,
+								undefined,
+								close ? (drift ?? this.posOf(shooter)) : lands,
+								zone === "lowPost",
+							);
+						}
+						// (Anybody else of theirs right there goes up with him - see
+						// wallUp.)
+						if (close || floater) {
+							this.walls.push({ shooter, release });
+						}
+					}
+					if (drift && landing) {
+						// On in the air from where it left his hand, and down.
+						this.carry(
+							shooter,
+							drift,
+							release,
+							landing.at - release,
+							"run",
+							faceRim,
+							{ onFrom: true, v0: landing.v, v1: landing.v },
+						);
+						this.carry(
+							shooter,
+							landing.stop,
+							landing.at,
+							landing.brakeMs,
+							"run",
+							faceRim,
+							{ onFrom: true, v0: landing.v, v1: 0 },
+						);
+					}
+				});
 			}
-			if (drift && landing) {
-				// On in the air from where it left his hand, and down.
-				this.carry(
-					shooter,
-					drift,
-					release,
-					landing.at - release,
-					"run",
-					faceRim,
-					{ onFrom: true, v0: landing.v, v1: landing.v },
-				);
-				this.carry(
-					shooter,
-					landing.stop,
-					landing.at,
-					landing.brakeMs,
-					"run",
-					faceRim,
-					{ onFrom: true, v0: landing.v, v1: 0 },
-				);
-			}
-		}
+		});
 
 		// A great shooter, sure of it, now and then doesn't wait to see it go
 		// in (see WALK_FROM).
@@ -27298,137 +27357,149 @@ class Director {
 		const gap = this.clockGap(e);
 		const type = e.type;
 
-		const zone = ATTEMPT_ZONE[type];
-		const result = resultOf(type);
+		if (
+			apartDone(() => {
+				const zone = ATTEMPT_ZONE[type];
+				const result = resultOf(type);
 
-		if (zone && d !== undefined && typeof e.pid === "number") {
-			// A shot goes up. Look ahead for what happens to it.
-			const next = this.peek(i, 2)[0]?.e;
-			const r = next ? resultOf(next.type) : undefined;
-			const plan: ShotPlan =
-				next && (next.type === "pfFG" || next.type === "pfTP")
-					? { kind: "foul", fouler: next.pid }
-					: r
-						? {
-								kind: r.kind,
-								assist:
-									typeof next?.pidAst === "number" ? next.pidAst : undefined,
-								blocker: r.kind === "block" ? next?.pid : undefined,
-								fouler:
-									typeof next?.pidFoul === "number" ? next.pidFoul : undefined,
-								finish: this.finishFor(next),
-								defender:
-									typeof next?.pidDefense === "number"
-										? next.pidDefense
-										: undefined,
-							}
-						: { kind: "miss" };
-			if (typeof e.pidPass === "number") {
-				plan.lobber = e.pidPass;
-			}
-			if (e.tip === true) {
-				plan.tip = true;
-			}
-			if (typeof e.kind === "string") {
-				plan.what = e.kind as ShotSaid;
-			}
-			const res = this.peek(i, 1)[0];
-			if (res) {
-				plan.rebounder = this.reboundBy(res.i);
-				plan.backUp = this.backUpBy(res.i);
-				plan.hunter = this.hunterAfter(res.i, d);
-			}
-			const heave =
-				zone === "three" &&
-				e.desperation === true &&
-				typeof e.clock === "number" &&
-				e.clock <= HEAVE_MAX_SECONDS
-					? e.clock
-					: undefined;
-			const shot = this.stageShot(
-				d,
-				e.pid,
-				zone,
-				plan,
-				T,
-				gap,
-				heave,
-				typeof e.clock === "number" ? e.clock : undefined,
-				shotAtOf(e, d),
-			);
-			this.pending = {
-				pid: e.pid,
-				team: d,
-				target: shot.target,
-				dunk: shot.dunk,
-				finish: plan.finish,
-				zone,
-				arrive: shot.arrive,
-				...(shot.rim ? { rim: shot.rim } : {}),
-			};
-			this.beat(
-				i,
-				type,
-				shot.gather,
-				shot.decided,
-				shot.tipped ? 0 : undefined,
-			);
-			this.phase = "set";
-			return;
-		}
+				if (zone && d !== undefined && typeof e.pid === "number") {
+					// A shot goes up. Look ahead for what happens to it.
+					const next = this.peek(i, 2)[0]?.e;
+					const r = next ? resultOf(next.type) : undefined;
+					const plan: ShotPlan =
+						next && (next.type === "pfFG" || next.type === "pfTP")
+							? { kind: "foul", fouler: next.pid }
+							: r
+								? {
+										kind: r.kind,
+										assist:
+											typeof next?.pidAst === "number"
+												? next.pidAst
+												: undefined,
+										blocker: r.kind === "block" ? next?.pid : undefined,
+										fouler:
+											typeof next?.pidFoul === "number"
+												? next.pidFoul
+												: undefined,
+										finish: this.finishFor(next),
+										defender:
+											typeof next?.pidDefense === "number"
+												? next.pidDefense
+												: undefined,
+									}
+								: { kind: "miss" };
+					if (typeof e.pidPass === "number") {
+						plan.lobber = e.pidPass;
+					}
+					if (e.tip === true) {
+						plan.tip = true;
+					}
+					if (typeof e.kind === "string") {
+						plan.what = e.kind as ShotSaid;
+					}
+					const res = this.peek(i, 1)[0];
+					if (res) {
+						plan.rebounder = this.reboundBy(res.i);
+						plan.backUp = this.backUpBy(res.i);
+						plan.hunter = this.hunterAfter(res.i, d);
+					}
+					const heave =
+						zone === "three" &&
+						e.desperation === true &&
+						typeof e.clock === "number" &&
+						e.clock <= HEAVE_MAX_SECONDS
+							? e.clock
+							: undefined;
+					const shot = this.stageShot(
+						d,
+						e.pid,
+						zone,
+						plan,
+						T,
+						gap,
+						heave,
+						typeof e.clock === "number" ? e.clock : undefined,
+						shotAtOf(e, d),
+					);
+					this.pending = {
+						pid: e.pid,
+						team: d,
+						target: shot.target,
+						dunk: shot.dunk,
+						finish: plan.finish,
+						zone,
+						arrive: shot.arrive,
+						...(shot.rim ? { rim: shot.rim } : {}),
+					};
+					this.beat(
+						i,
+						type,
+						shot.gather,
+						shot.decided,
+						shot.tipped ? 0 : undefined,
+					);
+					this.phase = "set";
+					return true;
+				}
 
-		if (result && d !== undefined && typeof e.pid === "number") {
-			const shooterTeam = result.kind === "block" ? other(d) : d;
-			let pending = this.pending;
-			// No attempt line before it (the sim never logs one for a putback):
-			// shoot it now, in this beat's lead-in. (A putback with no board of
-			// theirs to put back - the period over in between, say - is a shot
-			// at the rim like any other, worked for first.)
-			if (!pending || (result.kind !== "block" && pending.pid !== e.pid)) {
-				const shooter =
-					result.kind === "block"
-						? (this.holder ?? this.slots(shooterTeam)[0]!)
-						: e.pid;
-				const zone =
-					(result.zone === "putBack" || result.zone === "tipIn") &&
-					!this.offBoard(i, e.t)
-						? "atRim"
-						: result.zone;
-				const plan: ShotPlan = {
-					kind: result.kind,
-					assist: typeof e.pidAst === "number" ? e.pidAst : undefined,
-					blocker: result.kind === "block" ? e.pid : undefined,
-					fouler: typeof e.pidFoul === "number" ? e.pidFoul : undefined,
-					finish: this.finishFor(e),
-					defender: typeof e.pidDefense === "number" ? e.pidDefense : undefined,
-					rebounder: this.reboundBy(i),
-					reboundGap: this.reboundGapOf(i),
-					backUp: this.backUpBy(i),
-				};
-				const shot = this.stageShot(
-					shooterTeam,
-					shooter,
-					zone,
-					plan,
-					T,
-					gap,
-					undefined,
-				);
-				pending = {
-					pid: shooter,
-					team: shooterTeam,
-					target: shot.target,
-					dunk: shot.dunk,
-					finish: plan.finish,
-					zone,
-					arrive: shot.arrive,
-					...(shot.rim ? { rim: shot.rim } : {}),
-				};
-				this.beatShotResult(e, i, result.kind, pending, shot.decided);
-			} else {
-				this.beatShotResult(e, i, result.kind, pending, T);
-			}
-			this.pending = undefined;
+				if (result && d !== undefined && typeof e.pid === "number") {
+					const shooterTeam = result.kind === "block" ? other(d) : d;
+					let pending = this.pending;
+					// No attempt line before it (the sim never logs one for a putback):
+					// shoot it now, in this beat's lead-in. (A putback with no board of
+					// theirs to put back - the period over in between, say - is a shot
+					// at the rim like any other, worked for first.)
+					if (!pending || (result.kind !== "block" && pending.pid !== e.pid)) {
+						const shooter =
+							result.kind === "block"
+								? (this.holder ?? this.slots(shooterTeam)[0]!)
+								: e.pid;
+						const zone =
+							(result.zone === "putBack" || result.zone === "tipIn") &&
+							!this.offBoard(i, e.t)
+								? "atRim"
+								: result.zone;
+						const plan: ShotPlan = {
+							kind: result.kind,
+							assist: typeof e.pidAst === "number" ? e.pidAst : undefined,
+							blocker: result.kind === "block" ? e.pid : undefined,
+							fouler: typeof e.pidFoul === "number" ? e.pidFoul : undefined,
+							finish: this.finishFor(e),
+							defender:
+								typeof e.pidDefense === "number" ? e.pidDefense : undefined,
+							rebounder: this.reboundBy(i),
+							reboundGap: this.reboundGapOf(i),
+							backUp: this.backUpBy(i),
+						};
+						const shot = this.stageShot(
+							shooterTeam,
+							shooter,
+							zone,
+							plan,
+							T,
+							gap,
+							undefined,
+						);
+						pending = {
+							pid: shooter,
+							team: shooterTeam,
+							target: shot.target,
+							dunk: shot.dunk,
+							finish: plan.finish,
+							zone,
+							arrive: shot.arrive,
+							...(shot.rim ? { rim: shot.rim } : {}),
+						};
+						this.beatShotResult(e, i, result.kind, pending, shot.decided);
+					} else {
+						this.beatShotResult(e, i, result.kind, pending, T);
+					}
+					this.pending = undefined;
+					return true;
+				}
+				return false;
+			})
+		) {
 			return;
 		}
 		const inAir = this.pending;
@@ -27493,73 +27564,77 @@ class Director {
 			}
 			case "pfNonShooting":
 			case "pfBonus": {
-				const fouler = e.pid as number;
-				const team = other(this.teamOf(fouler));
-				const victim =
-					typeof e.pidShooting === "number" ? e.pidShooting : undefined;
-				// Fouled on purpose, late, to stop the clock: the man who goes
-				// to the line is the one they go after - the ball in to him.
-				const deliberate =
-					e.onPurpose === true ||
-					(gap !== undefined && gap < 4 && this.foulingToStopClock(fouler, e));
-				this.after = deliberate ? fouler : undefined;
-				// Some of a set, then the whistle.
-				const dev = this.develop(
-					team,
-					T,
-					gap,
-					(entry) =>
-						this.callForAny(
-							entry,
-							team,
-							gap,
-							typeof e.clock === "number" ? e.clock : undefined,
-						),
-					undefined,
-					false,
-					undefined,
-					undefined,
-					deliberate || this.tempo?.his ? victim : undefined,
-				);
-				this.after = undefined;
-				let t = dev.t;
-				if (dev.run) {
-					const run = dev.run;
-					const steps = run.play.steps;
-					const last =
-						run.from + Math.floor(this.rng() * (steps.length - run.from)) - 1;
-					// However little of it he gets to, the ball is brought over
-					// half court first - never fouled where it was inbounded, the
-					// man with it waiting on a break that never got going.
-					for (let k = run.from; k < steps.length; k++) {
-						const back =
-							this.holder !== undefined &&
-							this.inBackcourt(team, this.posOf(this.holder));
-						if (k > last && !back) {
-							break;
+				onItsOwn(() => {
+					const fouler = e.pid as number;
+					const team = other(this.teamOf(fouler));
+					const victim =
+						typeof e.pidShooting === "number" ? e.pidShooting : undefined;
+					// Fouled on purpose, late, to stop the clock: the man who goes
+					// to the line is the one they go after - the ball in to him.
+					const deliberate =
+						e.onPurpose === true ||
+						(gap !== undefined &&
+							gap < 4 &&
+							this.foulingToStopClock(fouler, e));
+					this.after = deliberate ? fouler : undefined;
+					// Some of a set, then the whistle.
+					const dev = this.develop(
+						team,
+						T,
+						gap,
+						(entry) =>
+							this.callForAny(
+								entry,
+								team,
+								gap,
+								typeof e.clock === "number" ? e.clock : undefined,
+							),
+						undefined,
+						false,
+						undefined,
+						undefined,
+						deliberate || this.tempo?.his ? victim : undefined,
+					);
+					this.after = undefined;
+					let t = dev.t;
+					if (dev.run) {
+						const run = dev.run;
+						const steps = run.play.steps;
+						const last =
+							run.from + Math.floor(this.rng() * (steps.length - run.from)) - 1;
+						// However little of it he gets to, the ball is brought over
+						// half court first - never fouled where it was inbounded, the
+						// man with it waiting on a break that never got going.
+						for (let k = run.from; k < steps.length; k++) {
+							const back =
+								this.holder !== undefined &&
+								this.inBackcourt(team, this.posOf(this.holder));
+							if (k > last && !back) {
+								break;
+							}
+							t = this.runStep(run, steps[k]!, t, steps[k + 1], k);
 						}
-						t = this.runStep(run, steps[k]!, t, steps[k + 1], k);
+						// (Cut short by the whistle: those left back up the floor
+						// are on their way up as it goes, not stood out there.)
+						this.trailUp(run, [], undefined, t, true);
 					}
-					// (Cut short by the whistle: those left back up the floor
-					// are on their way up as it goes, not stood out there.)
-					this.trailUp(run, [], undefined, t, true);
-				}
-				const {
-					hit,
-					at: vp,
-					how,
-				} = this.stageFoul(fouler, team, t, victim, deliberate);
-				this.effect("whistle", hit, { call: "foul", at: vp, team, how });
-				this.beat(i, type, hit, hit + 900);
-				if (type === "pfBonus" && !deliberate) {
-					this.wordWith(this.goingInto(i, e), fouler, hit);
-				}
-				// (No nearer their end line than the foul line: throwIns.ts.)
-				this.inboundAt = {
-					x: Math.min(COURT_W - LINE_LEAST, Math.max(LINE_LEAST, vp.x)),
-					y: vp.y < COURT_H / 2 ? -THROWS_FROM : COURT_H + THROWS_FROM,
-				};
-				this.phase = type === "pfBonus" ? "ft" : "inboundSide";
+					const {
+						hit,
+						at: vp,
+						how,
+					} = this.stageFoul(fouler, team, t, victim, deliberate);
+					this.effect("whistle", hit, { call: "foul", at: vp, team, how });
+					this.beat(i, type, hit, hit + 900);
+					if (type === "pfBonus" && !deliberate) {
+						this.wordWith(this.goingInto(i, e), fouler, hit);
+					}
+					// (No nearer their end line than the foul line: throwIns.ts.)
+					this.inboundAt = {
+						x: Math.min(COURT_W - LINE_LEAST, Math.max(LINE_LEAST, vp.x)),
+						y: vp.y < COURT_H / 2 ? -THROWS_FROM : COURT_H + THROWS_FROM,
+					};
+					this.phase = type === "pfBonus" ? "ft" : "inboundSide";
+				});
 				break;
 			}
 			case "pfFG":
@@ -27674,55 +27749,59 @@ class Director {
 				}
 				// (The end of a period: whatever is left on the clock played out
 				// first.)
-				const played =
-					type === "endOfPeriod"
-						? this.playOutClock(e, d ?? this.offense, gap, true)
-						: { at: T, still: T };
-				const at = played.at;
-				this.effect("whistle", at, { call: "stop", team: this.offense });
-				// (A timeout: everybody stops where he has got to - back down
-				// the floor after a basket, say - and goes from there.)
-				if (type === "timeout") {
-					for (const pid of [...this.slots(0), ...this.slots(1)]) {
-						this.stopRun(pid, at);
+				onItsOwn(() => {
+					const played =
+						type === "endOfPeriod"
+							? this.playOutClock(e, d ?? this.offense, gap, true)
+							: { at: T, still: T };
+					const at = played.at;
+					this.effect("whistle", at, { call: "stop", team: this.offense });
+					// (A timeout: everybody stops where he has got to - back down
+					// the floor after a basket, say - and goes from there.)
+					if (type === "timeout") {
+						for (const pid of [...this.slots(0), ...this.slots(1)]) {
+							this.stopRun(pid, at);
+						}
 					}
-				}
-				// (Where play stopped: where it comes back in from.)
-				const ballX = (
-					this.holder !== undefined ? this.posAt(this.holder, at) : this.ballAt
-				).x;
-				const team = this.offense;
-				const inAt =
-					type === "timeout" && e.advancesBall
-						? { x: COURT_W / 2 + attackDir(team) * 19, y: -1.4 }
-						: { x: Math.min(COURT_W - 4, Math.max(4, ballX)), y: -1.4 };
-				// The ball goes to the huddle with a man of the side that has it
-				// after the timeout - handed to him there and then, or picked up
-				// - or, at the end of a period, with whoever has it: not left
-				// lying out on the floor through the break. (At a timeout he
-				// tosses it to an official by the table on his way, and has it
-				// back from him after: see toHuddles.)
-				const B = this.ballPoint();
-				// (Off a basket, that is the other side: the one taking it out.)
-				const gets =
-					this.phase === "inboundBase" ? other(this.offense) : this.offense;
-				const taker =
-					type === "timeout"
-						? [...this.slots(gets)].sort(
-								(a, b) => dist(this.posOf(a), B) - dist(this.posOf(b), B),
-							)[0]
-						: undefined;
-				const over = this.toHuddles(
-					i,
-					at,
-					type === "timeout",
-					taker,
-					type === "timeout" ? inAt : undefined,
-				);
-				this.beat(i, type, at, Math.max(over, played.still));
-				this.lookAtBreak(i, e, at, over);
-				this.inboundAt = inAt;
-				this.phase = type === "timeout" ? "inboundSide" : "dead";
+					// (Where play stopped: where it comes back in from.)
+					const ballX = (
+						this.holder !== undefined
+							? this.posAt(this.holder, at)
+							: this.ballAt
+					).x;
+					const team = this.offense;
+					const inAt =
+						type === "timeout" && e.advancesBall
+							? { x: COURT_W / 2 + attackDir(team) * 19, y: -1.4 }
+							: { x: Math.min(COURT_W - 4, Math.max(4, ballX)), y: -1.4 };
+					// The ball goes to the huddle with a man of the side that has it
+					// after the timeout - handed to him there and then, or picked up
+					// - or, at the end of a period, with whoever has it: not left
+					// lying out on the floor through the break. (At a timeout he
+					// tosses it to an official by the table on his way, and has it
+					// back from him after: see toHuddles.)
+					const B = this.ballPoint();
+					// (Off a basket, that is the other side: the one taking it out.)
+					const gets =
+						this.phase === "inboundBase" ? other(this.offense) : this.offense;
+					const taker =
+						type === "timeout"
+							? [...this.slots(gets)].sort(
+									(a, b) => dist(this.posOf(a), B) - dist(this.posOf(b), B),
+								)[0]
+							: undefined;
+					const over = this.toHuddles(
+						i,
+						at,
+						type === "timeout",
+						taker,
+						type === "timeout" ? inAt : undefined,
+					);
+					this.beat(i, type, at, Math.max(over, played.still));
+					this.lookAtBreak(i, e, at, over);
+					this.inboundAt = inAt;
+					this.phase = type === "timeout" ? "inboundSide" : "dead";
+				});
 				break;
 			}
 			case "period":
@@ -27761,107 +27840,111 @@ class Director {
 				break;
 			}
 			case "injury": {
-				const pid = e.pid as number;
-				this.deadBall(T);
-				this.effect("whistle", T + 200, {
-					call: "stop",
-					at: this.posOf(pid),
-				});
-				const { anim, down } = hurtFor(pid, T);
-				// (Down, long enough for his team's trainer to get out to him -
-				// from the end of his bench, however far (see crew's
-				// trainerState) - and see to him a moment.)
-				const side = this.teamOf(pid);
-				const bench = {
-					x: benchX(side) + (benchEnd(side) === 0 ? -1 : 1) * 9,
-					y: -3.4,
-				};
-				// (On his feet, long enough for the nearest of his mates to get
-				// over to him - see below.)
-				const mate = Math.min(
-					...this.slots(side)
-						.filter((q) => q !== pid)
-						.map((q) => dist(this.posOf(q), this.posOf(pid))),
-				);
-				const dur = down
-					? Math.max(
-							HURT_DOWN_MS,
-							HURT_TRAINER_OFF +
-								(dist(bench, this.posOf(pid)) / HURT_TRAINER_PACE) * 1000 +
-								HURT_TRAINER_WITH,
-						)
-					: Math.max(
-							HURT_UP_MS,
-							Number.isFinite(mate)
-								? runMs(Math.max(0, mate - 2.8), JOG) + HURT_MATE_WITH
-								: 0,
-						);
-				this.act(pid, anim, T + 200, T + 200 + dur, {
-					face: this.face.get(pid) ?? 1,
-				});
-				if (down) {
-					this.hurts.push({
-						pid,
-						team: this.teamOf(pid),
-						t0: T + 200,
-						t1: T + 200 + dur,
+				onItsOwn(() => {
+					const pid = e.pid as number;
+					this.deadBall(T);
+					this.effect("whistle", T + 200, {
+						call: "stop",
 						at: this.posOf(pid),
 					});
-				}
-				// A teammate or two over to him; down, they bend over him - each
-				// at a side of him of his own, not both at the one spot.
-				const P = this.posOf(pid);
-				const team = this.teamOf(pid);
-				let first: Pt | undefined;
-				this.slots(team)
-					.filter((q) => q !== pid)
-					.sort((a, b) => dist(this.posOf(a), P) - dist(this.posOf(b), P))
-					.slice(0, down ? 2 : 1)
-					.forEach((q, j) => {
-						const u = first
-							? (() => {
-									// (Round from the first, a quarter turn the way he
-									// is coming from.)
-									const f = unitVec(P, first);
-									const Q = this.posOf(q);
-									const s =
-										(Q.x - P.x) * -f.y + (Q.y - P.y) * f.x >= 0 ? 1 : -1;
-									return { x: -f.y * s, y: f.x * s };
-								})()
-							: unitVec(P, this.posOf(q));
-						const side = j === 0 ? 1 : -1;
-						// (On his feet he walks off to his bench in a moment: his
-						// mate a word with him at his shoulder, off the way he
-						// goes - not stood in it.)
-						const way = unitVec(P, { x: benchX(team), y: -3.4 });
-						const Q = this.posOf(q);
-						const s = (Q.x - P.x) * -way.y + (Q.y - P.y) * way.x >= 0 ? 1 : -1;
-						const at = clampPt(
-							down
-								? {
-										x: P.x + (u.x - u.y * side * 0.6) * 2.8,
-										y: P.y + (u.y + u.x * side * 0.6) * 2.8,
-									}
-								: {
-										x:
-											P.x +
-											(-way.y * s - way.x * HURT_MATE_BACK) * HURT_MATE_AT,
-										y:
-											P.y + (way.x * s - way.y * HURT_MATE_BACK) * HURT_MATE_AT,
-									},
-						);
-						first ??= at;
-						const there = this.go(q, at, T + 500 + j * 250, JOG, "jog");
-						this.lookAt(q, there, P);
-						// (Down, bent over him; on his feet, a word with him.)
-						if (T + 200 + dur - there > 300) {
-							this.act(q, down ? "crouch" : "talk", there, T + 200 + dur, {
-								look: P,
-							});
-						}
+					const { anim, down } = hurtFor(pid, T);
+					// (Down, long enough for his team's trainer to get out to him -
+					// from the end of his bench, however far (see crew's
+					// trainerState) - and see to him a moment.)
+					const side = this.teamOf(pid);
+					const bench = {
+						x: benchX(side) + (benchEnd(side) === 0 ? -1 : 1) * 9,
+						y: -3.4,
+					};
+					// (On his feet, long enough for the nearest of his mates to get
+					// over to him - see below.)
+					const mate = Math.min(
+						...this.slots(side)
+							.filter((q) => q !== pid)
+							.map((q) => dist(this.posOf(q), this.posOf(pid))),
+					);
+					const dur = down
+						? Math.max(
+								HURT_DOWN_MS,
+								HURT_TRAINER_OFF +
+									(dist(bench, this.posOf(pid)) / HURT_TRAINER_PACE) * 1000 +
+									HURT_TRAINER_WITH,
+							)
+						: Math.max(
+								HURT_UP_MS,
+								Number.isFinite(mate)
+									? runMs(Math.max(0, mate - 2.8), JOG) + HURT_MATE_WITH
+									: 0,
+							);
+					this.act(pid, anim, T + 200, T + 200 + dur, {
+						face: this.face.get(pid) ?? 1,
 					});
-				this.beat(i, type, T + 200, T + dur);
-				this.phase = "inboundSide";
+					if (down) {
+						this.hurts.push({
+							pid,
+							team: this.teamOf(pid),
+							t0: T + 200,
+							t1: T + 200 + dur,
+							at: this.posOf(pid),
+						});
+					}
+					// A teammate or two over to him; down, they bend over him - each
+					// at a side of him of his own, not both at the one spot.
+					const P = this.posOf(pid);
+					const team = this.teamOf(pid);
+					let first: Pt | undefined;
+					this.slots(team)
+						.filter((q) => q !== pid)
+						.sort((a, b) => dist(this.posOf(a), P) - dist(this.posOf(b), P))
+						.slice(0, down ? 2 : 1)
+						.forEach((q, j) => {
+							const u = first
+								? (() => {
+										// (Round from the first, a quarter turn the way he
+										// is coming from.)
+										const f = unitVec(P, first);
+										const Q = this.posOf(q);
+										const s =
+											(Q.x - P.x) * -f.y + (Q.y - P.y) * f.x >= 0 ? 1 : -1;
+										return { x: -f.y * s, y: f.x * s };
+									})()
+								: unitVec(P, this.posOf(q));
+							const side = j === 0 ? 1 : -1;
+							// (On his feet he walks off to his bench in a moment: his
+							// mate a word with him at his shoulder, off the way he
+							// goes - not stood in it.)
+							const way = unitVec(P, { x: benchX(team), y: -3.4 });
+							const Q = this.posOf(q);
+							const s =
+								(Q.x - P.x) * -way.y + (Q.y - P.y) * way.x >= 0 ? 1 : -1;
+							const at = clampPt(
+								down
+									? {
+											x: P.x + (u.x - u.y * side * 0.6) * 2.8,
+											y: P.y + (u.y + u.x * side * 0.6) * 2.8,
+										}
+									: {
+											x:
+												P.x +
+												(-way.y * s - way.x * HURT_MATE_BACK) * HURT_MATE_AT,
+											y:
+												P.y +
+												(way.x * s - way.y * HURT_MATE_BACK) * HURT_MATE_AT,
+										},
+							);
+							first ??= at;
+							const there = this.go(q, at, T + 500 + j * 250, JOG, "jog");
+							this.lookAt(q, there, P);
+							// (Down, bent over him; on his feet, a word with him.)
+							if (T + 200 + dur - there > 300) {
+								this.act(q, down ? "crouch" : "talk", there, T + 200 + dur, {
+									look: P,
+								});
+							}
+						});
+					this.beat(i, type, T + 200, T + dur);
+					this.phase = "inboundSide";
+				});
 				break;
 			}
 			case CLIP_END: {
@@ -28239,88 +28322,90 @@ class Director {
 				break;
 			}
 			case "shootoutShot": {
-				const pid = e.pid as number;
-				const P1 = this.posOf(pid);
-				this.hold(pid, T, "hold");
-				// (His own jumper - see jumperOf.)
-				const style = this.jumperOf(pid);
-				const J = jumperTiming(style);
-				const { jump, clock } = this.jumpShot(pid, T, true, 1000, J);
-				const [off, land, hop] = jump;
-				this.act(pid, "shoot", T + 100, T + 1100, {
-					face: 1,
-					look: { x: rimX(1), y: 25 },
-					jump,
-					clock,
-					form: jumperAnim(style),
-				});
-				const release = T + 100 + 1000 * J.release;
-				const made = e.made === true;
-				const finish = this.finishFor(e);
-				const edge = { x: rimX(1) - RIM_R - 0.05, y: 25, z: RIM_Z + 0.12 };
-				const target = made
-					? finish === "rattle"
-						? edge
-						: rimPt(1, 0.35)
-					: finish === "airball"
-						? { x: rimX(1) - 2.6, y: 25 + this.rand(-1, 1), z: RIM_Z - 1.5 }
-						: edge;
-				// (Up off his fingers as high as his jump has them.)
-				const up = (J.release - off) / (land - off);
-				const flight = shotFlightMs(
-					releaseAt(jumperAnim(style), J.release).u +
-						(up > 0 && up < 1 ? 4 * hop * up * (1 - up) : 0),
-					dist(P1, rimPt(1)),
-				);
-				this.fly(release, release + flight, { pid }, target);
-				const at = release + flight;
-				if (made) {
-					let t = at;
-					if (finish === "rattle") {
+				onItsOwn(() => {
+					const pid = e.pid as number;
+					const P1 = this.posOf(pid);
+					this.hold(pid, T, "hold");
+					// (His own jumper - see jumperOf.)
+					const style = this.jumperOf(pid);
+					const J = jumperTiming(style);
+					const { jump, clock } = this.jumpShot(pid, T, true, 1000, J);
+					const [off, land, hop] = jump;
+					this.act(pid, "shoot", T + 100, T + 1100, {
+						face: 1,
+						look: { x: rimX(1), y: 25 },
+						jump,
+						clock,
+						form: jumperAnim(style),
+					});
+					const release = T + 100 + 1000 * J.release;
+					const made = e.made === true;
+					const finish = this.finishFor(e);
+					const edge = { x: rimX(1) - RIM_R - 0.05, y: 25, z: RIM_Z + 0.12 };
+					const target = made
+						? finish === "rattle"
+							? edge
+							: rimPt(1, 0.35)
+						: finish === "airball"
+							? { x: rimX(1) - 2.6, y: 25 + this.rand(-1, 1), z: RIM_Z - 1.5 }
+							: edge;
+					// (Up off his fingers as high as his jump has them.)
+					const up = (J.release - off) / (land - off);
+					const flight = shotFlightMs(
+						releaseAt(jumperAnim(style), J.release).u +
+							(up > 0 && up < 1 ? 4 * hop * up * (1 - up) : 0),
+						dist(P1, rimPt(1)),
+					);
+					this.fly(release, release + flight, { pid }, target);
+					const at = release + flight;
+					if (made) {
+						let t = at;
+						if (finish === "rattle") {
+							this.effect("clank", at, { rim: 1 });
+							({ t } = this.rollAround(1, at, edge));
+							this.fly(t, t + 90, this.ballAt, rimPt(1, 0.2));
+							t += 90;
+						}
+						this.fly(t, t + 140, rimPt(1, 0.2), rimPt(1, -2.3));
+						this.bounce(
+							t + 140,
+							t + 800,
+							rimPt(1, -2.3),
+							{ x: rimX(1) - 3, y: 26 },
+							2,
+							1.8,
+						);
+						this.effect("swish", t + 20, { rim: 1 });
+					} else if (finish === "airball") {
+						this.bounce(
+							at,
+							at + 900,
+							target,
+							{ x: rimX(1) + 2, y: 25 + this.rand(-6, 6) },
+							2,
+							1.6,
+						);
+					} else {
 						this.effect("clank", at, { rim: 1 });
-						({ t } = this.rollAround(1, at, edge));
-						this.fly(t, t + 90, this.ballAt, rimPt(1, 0.2));
-						t += 90;
+						let from: Pt3 = target;
+						let t = at;
+						if (finish === "rimOut") {
+							({ t, at: from } = this.rollAround(1, at, edge));
+						}
+						this.bounce(
+							t,
+							t + 1000,
+							from,
+							{
+								x: rimX(1) - (finish === "brick" ? 14 : 9),
+								y: 25 + this.rand(-8, 8),
+							},
+							2,
+							finish === "brick" ? 4.5 : 3,
+						);
 					}
-					this.fly(t, t + 140, rimPt(1, 0.2), rimPt(1, -2.3));
-					this.bounce(
-						t + 140,
-						t + 800,
-						rimPt(1, -2.3),
-						{ x: rimX(1) - 3, y: 26 },
-						2,
-						1.8,
-					);
-					this.effect("swish", t + 20, { rim: 1 });
-				} else if (finish === "airball") {
-					this.bounce(
-						at,
-						at + 900,
-						target,
-						{ x: rimX(1) + 2, y: 25 + this.rand(-6, 6) },
-						2,
-						1.6,
-					);
-				} else {
-					this.effect("clank", at, { rim: 1 });
-					let from: Pt3 = target;
-					let t = at;
-					if (finish === "rimOut") {
-						({ t, at: from } = this.rollAround(1, at, edge));
-					}
-					this.bounce(
-						t,
-						t + 1000,
-						from,
-						{
-							x: rimX(1) - (finish === "brick" ? 14 : 9),
-							y: 25 + this.rand(-8, 8),
-						},
-						2,
-						finish === "brick" ? 4.5 : 3,
-					);
-				}
-				this.beat(i, type, at, at + 900);
+					this.beat(i, type, at, at + 900);
+				});
 				break;
 			}
 			default: {
@@ -30336,101 +30421,103 @@ class Director {
 				return false;
 			}
 			// The screen goes up and he leans into the man coming over it.
-			const end = this.runStep(run, [fail], t, undefined, risk.step);
-			const user = run.roles[fail.for]!;
-			const ud = this.defenderOf(user);
-			const S = this.posOf(victim);
-			let hit = end;
-			// Off the ball, it is as the man it frees comes by it that his man
-			// runs into it - not once the cut is run and done, the man with the
-			// ball stood waiting on the whistle all that while.
-			let from = end - 350;
-			let by = end + 150;
-			const set = run.screen?.set;
-			const off = user !== this.holder && set !== undefined;
-			if (off) {
-				let near = Infinity;
-				let past = set;
-				for (let q = set; q <= (this.free.get(user) ?? set); q += 50) {
-					const d = dist(this.posAt(user, q), S);
-					if (d < near - 0.01) {
-						near = d;
-						past = q;
+			onItsOwn(() => {
+				const end = this.runStep(run, [fail], t, undefined, risk.step);
+				const user = run.roles[fail.for]!;
+				const ud = this.defenderOf(user);
+				const S = this.posOf(victim);
+				let hit = end;
+				// Off the ball, it is as the man it frees comes by it that his man
+				// runs into it - not once the cut is run and done, the man with the
+				// ball stood waiting on the whistle all that while.
+				let from = end - 350;
+				let by = end + 150;
+				const set = run.screen?.set;
+				const off = user !== this.holder && set !== undefined;
+				if (off) {
+					let near = Infinity;
+					let past = set;
+					for (let q = set; q <= (this.free.get(user) ?? set); q += 50) {
+						const d = dist(this.posAt(user, q), S);
+						if (d < near - 0.01) {
+							near = d;
+							past = q;
+						}
 					}
+					const U = this.posAt(user, set - 150);
+					if (near > 4.5 && dist(U, S) < 26) {
+						// Not by it yet - his cut off it is the set's next step: he
+						// comes off it now, brushing the screener's shoulder, on his
+						// way to where it was to take him.
+						const cut = play.steps[risk.step + 1]?.find(
+							(a) => a.type === "move" && a.who === fail.for,
+						);
+						const on = unitVec(U, S);
+						const P =
+							cut?.type === "move"
+								? this.at(run, cut.to)
+								: clampPt({ x: S.x + on.x * 8, y: S.y + on.y * 8 });
+						const l = unitVec(U, P);
+						const side = l.x * (S.y - U.y) - l.y * (S.x - U.x) >= 0 ? -1 : 1;
+						const B = clampPt({
+							x: S.x - l.y * side * 2.2,
+							y: S.y + l.x * side * 2.2,
+						});
+						// (Timed to come by it as it goes up: off as the screener
+						// gets there, less the run.)
+						const leave = Math.max(
+							t,
+							set + 100 - runMs(dist(U, B), RUN, 0, 1, RUN),
+						);
+						this.dropFrom(user, leave);
+						past = this.go(user, B, leave, RUN, "run", undefined, {
+							onto: RUN,
+						});
+						// (A few strides on, until the whistle pulls him up.)
+						const w = unitVec(B, P);
+						const ahead = Math.min(6, dist(B, P));
+						this.go(
+							user,
+							clampPt({ x: B.x + w.x * ahead, y: B.y + w.y * ahead }),
+							past,
+							RUN,
+							"run",
+						);
+					}
+					by = Math.max(past, set + 150) + 50;
+					from = by - 550;
 				}
-				const U = this.posAt(user, set - 150);
-				if (near > 4.5 && dist(U, S) < 26) {
-					// Not by it yet - his cut off it is the set's next step: he
-					// comes off it now, brushing the screener's shoulder, on his
-					// way to where it was to take him.
-					const cut = play.steps[risk.step + 1]?.find(
-						(a) => a.type === "move" && a.who === fail.for,
-					);
-					const on = unitVec(U, S);
-					const P =
-						cut?.type === "move"
-							? this.at(run, cut.to)
-							: clampPt({ x: S.x + on.x * 8, y: S.y + on.y * 8 });
-					const l = unitVec(U, P);
-					const side = l.x * (S.y - U.y) - l.y * (S.x - U.x) >= 0 ? -1 : 1;
-					const B = clampPt({
-						x: S.x - l.y * side * 2.2,
-						y: S.y + l.x * side * 2.2,
-					});
-					// (Timed to come by it as it goes up: off as the screener
-					// gets there, less the run.)
-					const leave = Math.max(
-						t,
-						set + 100 - runMs(dist(U, B), RUN, 0, 1, RUN),
-					);
-					this.dropFrom(user, leave);
-					past = this.go(user, B, leave, RUN, "run", undefined, {
-						onto: RUN,
-					});
-					// (A few strides on, until the whistle pulls him up.)
-					const w = unitVec(B, P);
-					const ahead = Math.min(6, dist(B, P));
-					this.go(
-						user,
-						clampPt({ x: B.x + w.x * ahead, y: B.y + w.y * ahead }),
-						past,
-						RUN,
+				if (ud !== undefined) {
+					if (off) {
+						this.dropFrom(ud, from);
+					}
+					const u = unitVec(S, this.posOf(ud));
+					hit = this.goBy(
+						ud,
+						clampPt({ x: S.x + u.x * BODY, y: S.y + u.y * BODY }),
+						from,
+						by,
 						"run",
 					);
+					// (On the cutter's hip already, he bumps it as the cutter goes by.)
+					if (off) {
+						hit = Math.max(hit, by - 50);
+					}
 				}
-				by = Math.max(past, set + 150) + 50;
-				from = by - 550;
-			}
-			if (ud !== undefined) {
-				if (off) {
-					this.dropFrom(ud, from);
+				this.act(victim, "reach", hit - 160, hit + 300, {
+					look: this.posOf(user),
+				});
+				if (this.holder !== undefined) {
+					this.hold(this.holder, hit, "hold");
 				}
-				const u = unitVec(S, this.posOf(ud));
-				hit = this.goBy(
-					ud,
-					clampPt({ x: S.x + u.x * BODY, y: S.y + u.y * BODY }),
-					from,
-					by,
-					"run",
-				);
-				// (On the cutter's hip already, he bumps it as the cutter goes by.)
-				if (off) {
-					hit = Math.max(hit, by - 50);
-				}
-			}
-			this.act(victim, "reach", hit - 160, hit + 300, {
-				look: this.posOf(user),
+				this.effect("whistle", hit + 80, {
+					call: "offensive",
+					at: S,
+					team: other(team),
+				});
+				this.turnOver(team, S);
+				this.beat(i, e.type, hit + 80, hit + 950);
 			});
-			if (this.holder !== undefined) {
-				this.hold(this.holder, hit, "hold");
-			}
-			this.effect("whistle", hit + 80, {
-				call: "offensive",
-				at: S,
-				team: other(team),
-			});
-			this.turnOver(team, S);
-			this.beat(i, e.type, hit + 80, hit + 950);
 			return true;
 		}
 		// Tipped out of bounds, a pass has to come off the man it was meant
@@ -30632,53 +30719,55 @@ class Director {
 			// guarding, reading the throw as it comes: to his own man, if he
 			// can, or another outlet of the man with it - never one he has
 			// gone and stood in the lane for, the ball thrown into his hands.
-			if (
-				hisMan !== undefined &&
-				hisMan !== receiver &&
-				!(oob && !settled(hisMan))
-			) {
-				const mine = throwTo(hisMan);
-				if (mine.lane && !mine.lane.late) {
-					receiver = hisMan;
-					thrown = mine;
+			onItsOwn(() => {
+				if (
+					hisMan !== undefined &&
+					hisMan !== receiver &&
+					!(oob && !settled(hisMan))
+				) {
+					const mine = throwTo(hisMan);
+					if (mine.lane && !mine.lane.late) {
+						receiver = hisMan;
+						thrown = mine;
+					}
 				}
-			}
-			for (const q of run.roles as (number | undefined)[]) {
-				if (!thrown.lane?.late) {
-					break;
-				}
-				if (q === undefined || q === victim || (oob && !settled(q))) {
-					continue;
-				}
-				const alt = throwTo(q);
-				// (One he can throw now, not one he has to wait on.)
-				if (alt.lane && !alt.lane.late && alt.start <= thrown.start + 250) {
-					receiver = q;
-					thrown = alt;
-				}
-			}
-			// Thrown away with no steal: to a man of his a pass's length off
-			// him - NBA ones went 27 ft (median), never the length of the
-			// floor to a man stood under the other basket.
-			if (thief === undefined && oob && thrown.d > LOSS_PASS_MOST) {
-				let best: { q: number; d: number } | undefined;
 				for (const q of run.roles as (number | undefined)[]) {
-					if (q === undefined || q === victim) {
+					if (!thrown.lane?.late) {
+						break;
+					}
+					if (q === undefined || q === victim || (oob && !settled(q))) {
 						continue;
 					}
-					const d = dist(A, this.posOf(q));
-					if (
-						!best ||
-						Math.abs(d - PASS_MEANT) < Math.abs(best.d - PASS_MEANT)
-					) {
-						best = { q, d };
+					const alt = throwTo(q);
+					// (One he can throw now, not one he has to wait on.)
+					if (alt.lane && !alt.lane.late && alt.start <= thrown.start + 250) {
+						receiver = q;
+						thrown = alt;
 					}
 				}
-				if (best && best.d < thrown.d) {
-					receiver = best.q;
-					thrown = throwTo(receiver);
+				// Thrown away with no steal: to a man of his a pass's length off
+				// him - NBA ones went 27 ft (median), never the length of the
+				// floor to a man stood under the other basket.
+				if (thief === undefined && oob && thrown.d > LOSS_PASS_MOST) {
+					let best: { q: number; d: number } | undefined;
+					for (const q of run.roles as (number | undefined)[]) {
+						if (q === undefined || q === victim) {
+							continue;
+						}
+						const d = dist(A, this.posOf(q));
+						if (
+							!best ||
+							Math.abs(d - PASS_MEANT) < Math.abs(best.d - PASS_MEANT)
+						) {
+							best = { q, d };
+						}
+					}
+					if (best && best.d < thrown.d) {
+						receiver = best.q;
+						thrown = throwTo(receiver);
+					}
 				}
-			}
+			});
 			if (
 				quick &&
 				(!thrown.lane || thrown.lane.late || thrown.lane.need > thrown.lane.tI)
@@ -30830,34 +30919,36 @@ class Director {
 			};
 			this.fly(release, tR, { pid: victim }, { pid: receiver });
 			const c0 = tR - CATCH_MS * CATCH_HIT;
-			this.act(receiver, "catch", c0, c0 + CATCH_MS, { look: A });
-			// His man in on it as it comes - a hand at it, a step off him.
-			const rd = this.defenderOf(receiver);
-			if (rd !== undefined && dist(this.posAt(rd, tR - 600), B) < 10) {
-				const side = hash01(rd * 5 + 1, Math.round(tR)) < 0.5 ? 1 : -1;
-				const toRim = unitVec(B, rim);
-				const w = unitVec(
-					{ x: 0, y: 0 },
-					{
-						x: toRim.x + back.x * 0.6 - back.y * side * 0.8,
-						y: toRim.y + back.y * 0.6 + back.x * side * 0.8,
-					},
-				);
-				const Q = clampPt({
-					x: B.x + w.x * CONTEST_CATCH,
-					y: B.y + w.y * CONTEST_CATCH,
-				});
-				const go = Math.max(tR - 900, this.free.get(rd) ?? 0);
-				if (go < tR - 250) {
-					this.dropFrom(rd, go);
-					this.unshadow(rd, go);
-					const there = this.goBy(rd, Q, go, tR - 80, "slide");
-					this.ownRun(rd, tR);
-					this.act(rd, "reach", Math.min(there, tR - 200), tR + 220, {
-						look: R3,
+			onItsOwn(() => {
+				this.act(receiver, "catch", c0, c0 + CATCH_MS, { look: A });
+				// His man in on it as it comes - a hand at it, a step off him.
+				const rd = this.defenderOf(receiver);
+				if (rd !== undefined && dist(this.posAt(rd, tR - 600), B) < 10) {
+					const side = hash01(rd * 5 + 1, Math.round(tR)) < 0.5 ? 1 : -1;
+					const toRim = unitVec(B, rim);
+					const w = unitVec(
+						{ x: 0, y: 0 },
+						{
+							x: toRim.x + back.x * 0.6 - back.y * side * 0.8,
+							y: toRim.y + back.y * 0.6 + back.x * side * 0.8,
+						},
+					);
+					const Q = clampPt({
+						x: B.x + w.x * CONTEST_CATCH,
+						y: B.y + w.y * CONTEST_CATCH,
 					});
+					const go = Math.max(tR - 900, this.free.get(rd) ?? 0);
+					if (go < tR - 250) {
+						this.dropFrom(rd, go);
+						this.unshadow(rd, go);
+						const there = this.goBy(rd, Q, go, tR - 80, "slide");
+						this.ownRun(rd, tR);
+						this.act(rd, "reach", Math.min(there, tR - 200), tR + 220, {
+							look: R3,
+						});
+					}
 				}
-			}
+			});
 			// (Plainly off his hands: turned by them, not on through on the
 			// line it came in on - see knockOut.)
 			const r = this.rand(-1, 1);
@@ -31014,52 +31105,56 @@ class Director {
 				tS = this.go(victim, S, start, 12, "dribble", dir);
 			}
 			if (thief !== undefined && !oob) {
-				const side = this.rng() < 0.5 ? 1 : -1;
-				const u = unitVec(A, D);
-				// Knocked loose past the man who poked it, he scoops it up in
-				// stride; poked away by somebody else, it squirts toward the man
-				// who comes up with it - still rolling as he gets there.
-				const Q = this.posOf(thief);
-				const toQ = dist(S, Q);
-				// (Down clear of the half court line: see offHalf.)
-				const loose = offHalf(
-					thief === who && behind
-						? // Tapped on ahead of him, for the man behind to run onto.
-							clampPt({
-								x: S.x + u.x * 3.5 - u.y * side * 1.2,
-								y: S.y + u.y * 3.5 + u.x * side * 1.2,
-							})
-						: thief === who
-							? clampPt({
-									x: S.x + u.x * 1.5 - u.y * side * 3,
-									y: S.y + u.y * 1.5 + u.x * side * 3,
+				onItsOwn(() => {
+					const side = this.rng() < 0.5 ? 1 : -1;
+					const u = unitVec(A, D);
+					// Knocked loose past the man who poked it, he scoops it up in
+					// stride; poked away by somebody else, it squirts toward the man
+					// who comes up with it - still rolling as he gets there.
+					const Q = this.posOf(thief);
+					const toQ = dist(S, Q);
+					// (Down clear of the half court line: see offHalf.)
+					const loose = offHalf(
+						thief === who && behind
+							? // Tapped on ahead of him, for the man behind to run onto.
+								clampPt({
+									x: S.x + u.x * 3.5 - u.y * side * 1.2,
+									y: S.y + u.y * 3.5 + u.x * side * 1.2,
 								})
-							: clampPt({
-									x: S.x + ((Q.x - S.x) / (toQ || 1)) * Math.min(toQ * 0.6, 9),
-									y: S.y + ((Q.y - S.y) / (toQ || 1)) * Math.min(toQ * 0.6, 9),
-								}),
-					-dir as 1 | -1,
-				);
-				const off = thief === who ? tS + 260 : tS + 120;
-				const there =
-					Math.max(off, this.free.get(thief) ?? 0) +
-					runMs(Math.max(0, dist(Q, loose) - PICKUP_REACH), SPRINT);
-				this.bounce(
-					tS,
-					Math.min(
-						tS + 1600,
-						Math.max(there, tS + this.bounceSpan(1, 1, 450, 1)),
-					),
-					{ ...S, z: 2 },
-					loose,
-					1,
-					1,
-				);
-				// After it, once his hand is back from the swipe.
-				const got = this.pickUp(thief, off, SPRINT, "dribble");
-				this.setOffense(tS, other(team));
-				this.phase = "loose";
-				this.beat(i, e.type, tS, got + 450);
+							: thief === who
+								? clampPt({
+										x: S.x + u.x * 1.5 - u.y * side * 3,
+										y: S.y + u.y * 1.5 + u.x * side * 3,
+									})
+								: clampPt({
+										x:
+											S.x + ((Q.x - S.x) / (toQ || 1)) * Math.min(toQ * 0.6, 9),
+										y:
+											S.y + ((Q.y - S.y) / (toQ || 1)) * Math.min(toQ * 0.6, 9),
+									}),
+						-dir as 1 | -1,
+					);
+					const off = thief === who ? tS + 260 : tS + 120;
+					const there =
+						Math.max(off, this.free.get(thief) ?? 0) +
+						runMs(Math.max(0, dist(Q, loose) - PICKUP_REACH), SPRINT);
+					this.bounce(
+						tS,
+						Math.min(
+							tS + 1600,
+							Math.max(there, tS + this.bounceSpan(1, 1, 450, 1)),
+						),
+						{ ...S, z: 2 },
+						loose,
+						1,
+						1,
+					);
+					// After it, once his hand is back from the swipe.
+					const got = this.pickUp(thief, off, SPRINT, "dribble");
+					this.setOffense(tS, other(team));
+					this.phase = "loose";
+					this.beat(i, e.type, tS, got + 450);
+				});
 				return true;
 			}
 			// Knocked down off his own knee - his the last hand on it, his
@@ -31100,77 +31195,79 @@ class Director {
 			if (helper === undefined) {
 				return false;
 			}
-			const u = unitVec(E, rim);
-			const C = clampPt({ x: E.x + u.x * 1.6, y: E.y + u.y * 1.6 });
-			const near = dist(this.posOf(helper), C) < 9;
-			const set = this.goBy(
-				helper,
-				C,
-				start,
-				start + 450,
-				near ? "slide" : "run",
-				near ? (-dir as 1 | -1) : undefined,
-			);
-			const drive = (dist(A, E) / 17) * 1000;
-			const hit = this.go(
-				victim,
-				E,
-				Math.max(start, set + 150 - drive),
-				17,
-				"dribble",
-				dir,
-			);
-			// He backs off the man he ran over - down at his feet, legs out
-			// at him - as the whistle goes, not stood over him: back, and to
-			// the side away from the teammate who will come to help him up.
-			this.hold(victim, hit, "hold");
-			const away = unitVec(C, E);
-			const mate = this.helperOf(helper, C, mine);
-			const across = { x: -away.y, y: away.x };
-			const backTo = (off: number) =>
-				clampPt({
-					x: E.x + away.x * CHARGE_BACK + across.x * off,
-					y: E.y + away.y * CHARGE_BACK + across.y * off,
+			onItsOwn(() => {
+				const u = unitVec(E, rim);
+				const C = clampPt({ x: E.x + u.x * 1.6, y: E.y + u.y * 1.6 });
+				const near = dist(this.posOf(helper), C) < 9;
+				const set = this.goBy(
+					helper,
+					C,
+					start,
+					start + 450,
+					near ? "slide" : "run",
+					near ? (-dir as 1 | -1) : undefined,
+				);
+				const drive = (dist(A, E) / 17) * 1000;
+				const hit = this.go(
+					victim,
+					E,
+					Math.max(start, set + 150 - drive),
+					17,
+					"dribble",
+					dir,
+				);
+				// He backs off the man he ran over - down at his feet, legs out
+				// at him - as the whistle goes, not stood over him: back, and to
+				// the side away from the teammate who will come to help him up.
+				this.hold(victim, hit, "hold");
+				const away = unitVec(C, E);
+				const mate = this.helperOf(helper, C, mine);
+				const across = { x: -away.y, y: away.x };
+				const backTo = (off: number) =>
+					clampPt({
+						x: E.x + away.x * CHARGE_BACK + across.x * off,
+						y: E.y + away.y * CHARGE_BACK + across.y * off,
+					});
+				// (Whichever side keeps him furthest off the teammate's way in to
+				// the man's feet - from where he is to where he takes his hands -
+				// not across it as he comes.)
+				let V = backTo(0);
+				if (mate !== undefined) {
+					const M = this.posOf(mate);
+					const ua = unitVec(C, A);
+					const feet = clampPt({
+						x: C.x + ua.x * HELP_UP_FRONT,
+						y: C.y + ua.y * HELP_UP_FRONT,
+					});
+					const a = backTo(-CHARGE_ASIDE);
+					const b = backTo(CHARGE_ASIDE);
+					V = toSegment(a, M, feet) >= toSegment(b, M, feet) ? a : b;
+				}
+				this.go(victim, V, hit + 250, 4.5, "back", dir);
+				// Down on the floor with it - sat there till a teammate gets to
+				// him, and pulled up by the hands (see helpUp); or, nobody coming,
+				// up on his own.
+				const pull = this.helpUp(helper, C, A, hit, V, victim);
+				let up: number;
+				if (pull === undefined) {
+					up = hit + CHARGE_DOWN_MS;
+					this.act(helper, "takeCharge", hit - 60, up, { look: A });
+				} else {
+					const sat = hit - 60 + CHARGE_FALL_MS;
+					up = pull + HELP_UP_MS;
+					this.act(helper, "chargeDown", hit - 60, sat, { look: A });
+					this.act(helper, "sitFloor", sat, pull, { look: A });
+					this.act(helper, "pulledUp", pull, up, { look: A });
+				}
+				this.free.set(helper, Math.max(this.free.get(helper) ?? 0, up));
+				this.effect("whistle", hit + 120, {
+					call: "offensive",
+					at: E,
+					team: other(team),
 				});
-			// (Whichever side keeps him furthest off the teammate's way in to
-			// the man's feet - from where he is to where he takes his hands -
-			// not across it as he comes.)
-			let V = backTo(0);
-			if (mate !== undefined) {
-				const M = this.posOf(mate);
-				const ua = unitVec(C, A);
-				const feet = clampPt({
-					x: C.x + ua.x * HELP_UP_FRONT,
-					y: C.y + ua.y * HELP_UP_FRONT,
-				});
-				const a = backTo(-CHARGE_ASIDE);
-				const b = backTo(CHARGE_ASIDE);
-				V = toSegment(a, M, feet) >= toSegment(b, M, feet) ? a : b;
-			}
-			this.go(victim, V, hit + 250, 4.5, "back", dir);
-			// Down on the floor with it - sat there till a teammate gets to
-			// him, and pulled up by the hands (see helpUp); or, nobody coming,
-			// up on his own.
-			const pull = this.helpUp(helper, C, A, hit, V, victim);
-			let up: number;
-			if (pull === undefined) {
-				up = hit + CHARGE_DOWN_MS;
-				this.act(helper, "takeCharge", hit - 60, up, { look: A });
-			} else {
-				const sat = hit - 60 + CHARGE_FALL_MS;
-				up = pull + HELP_UP_MS;
-				this.act(helper, "chargeDown", hit - 60, sat, { look: A });
-				this.act(helper, "sitFloor", sat, pull, { look: A });
-				this.act(helper, "pulledUp", pull, up, { look: A });
-			}
-			this.free.set(helper, Math.max(this.free.get(helper) ?? 0, up));
-			this.effect("whistle", hit + 120, {
-				call: "offensive",
-				at: E,
-				team: other(team),
+				this.turnOver(team, E);
+				this.beat(i, e.type, hit + 120, up - 300);
 			});
-			this.turnOver(team, E);
-			this.beat(i, e.type, hit + 120, up - 300);
 			return true;
 		}
 		// A travel: the drive, the gather, and on with it in his hands a
@@ -34243,679 +34340,694 @@ class Director {
 			}
 			return out.length > 0 ? out : [w];
 		};
-		for (const tr of all) {
-			for (const w of still.get(tr.pid)!.flatMap(pieces)) {
-				if (w.to - w.from < 1000 || !free(tr, w)) {
-					continue;
-				}
-				// The part of it with the ball in play - and not in his hands -
-				// and still his team's ball. Before something he does right
-				// where he stands (a catch and shoot), he is back on his spot,
-				// set, before the ball comes.
-				let from = liveFrom(w.from);
-				// (Still with it as he stops - thrown ahead from there, say: from
-				// when it is gone. Not stood watching it after.)
-				for (let k = ballAt(from); k < this.ball.length; k++) {
-					const s = this.ball[k]!;
-					if (s.kind !== "hold" || s.pid !== tr.pid) {
-						if (k > ballAt(from)) {
-							from = Math.max(from, s.t0 + RID_OF);
-						}
-						break;
-					}
-				}
-				const live = Math.min(w.to, liveUntil(from));
-				const change = this.poss.find(([t0]) => t0 > from && t0 < live)?.[0];
-				const until =
-					Math.min(live, change ?? Infinity) - (w.planted ? 700 : 0);
-				if (hasBall(tr.pid, from, until)) {
-					continue;
-				}
-				const team = atTime(this.poss, from, 1 as Side);
-				if (
-					until - from < 1000 ||
-					team !== tr.team ||
-					!shownAt(tr, w.from, w.to)
-				) {
-					continue;
-				}
-				const rim = { x: rimX(team), y: COURT_H / 2 };
-				const P = startOf(tr, w);
-				// Where his teammates are at tt - or are headed, to stand there in
-				// the next few seconds.
-				const othersAt = (tt: number): Pt[] => [
-					...all
-						.filter(
-							(o) =>
-								o !== tr && o.team === tr.team && atTime(o.shown, tt, false),
-						)
-						.flatMap((o) => {
-							const list = still.get(o.pid)!;
-							const out = [whereAt(o, tt)];
-							for (
-								let k = stillAfter(list, tt);
-								k < list.length && list[k]!.from < tt + 4000;
-								k++
-							) {
-								out.push(list[k]!.at);
-							}
-							return out;
-						}),
-					...claims
-						.filter(
-							(c) =>
-								c.team === team &&
-								c.pid !== tr.pid &&
-								c.t0 <= tt + 4000 &&
-								c.t1 >= tt,
-						)
-						.map((c) => c.at),
-				];
-				// In the frontcourt (see below) - or not: back at half court
-				// still, as far out as a man left out of the play is (see
-				// TRAIL_DEEP), he is not.
-				const upThere = (q: Pt) =>
-					Math.abs(q.x - rim.x) <= COURT_W / 2 - 6 && dist(q, rim) < TRAIL_DEEP;
-				const front = upThere(P);
-				// Left back at the other end while his team has it - or at half
-				// court, having thrown it ahead: he trails up the floor to the
-				// top of the play - if he can still get where he goes next in
-				// time from it - wherever up there nobody else is.
-				if (!w.planted && !front) {
-					const deep = this.rand(27, 31);
-					const y0 = Math.min(38, Math.max(12, P.y));
-					const others = othersAt(from + 1500);
-					const nm = w.next === undefined ? undefined : tr.moves[w.next];
-					// (Not left back there at all, if the ball is on its way to him
-					// where he goes next back there: come back to take it in.)
-					if (nm && !upThere(nm.to) && hasBall(tr.pid, nm.t0, nm.t1 + 500)) {
+		onItsOwn(() => {
+			for (const tr of all) {
+				for (const w of still.get(tr.pid)!.flatMap(pieces)) {
+					if (w.to - w.from < 1000 || !free(tr, w)) {
 						continue;
 					}
-					// (Up there, he has to be: where his next run is still one a
-					// man makes, if anywhere is.)
-					const spots = [y0, y0 - 8, y0 + 8, y0 - 14, y0 + 14]
-						.filter((y) => y >= 8 && y <= COURT_H - 8)
-						.map((y) => clampPt(spot(team, deep, y)))
-						.map((q, k) => ({
-							q,
-							room: Math.min(9, ...others.map((m) => dist(m, q))) - k * 0.5,
-						}))
-						.sort((a, b) => b.room - a.room);
-					const Q0 = (spots.find((x) => makes(x.q, nm)) ?? spots[0]!).q;
-					const t0 = from + 300 + this.rng() * 300;
-					const room = until - t0;
-					// (Not up there in the time even flat out: as far up as he
-					// gets, and on from there - not left back there standing.)
-					let Q = Q0;
-					if (room > 400 && runMs(dist(P, Q0), SPRINT) > room) {
-						const k = reachIn(room, SPRINT) / Math.max(0.1, dist(P, Q0));
-						Q =
-							k * dist(P, Q0) >= TRAIL_LEAST
-								? clampPt({
-										x: P.x + (Q0.x - P.x) * k,
-										y: P.y + (Q0.y - P.y) * k,
-									})
-								: P;
-					}
-					// (Nor with where he is to be next out of reach from up there -
-					// back the other way, the ball turned over, say: as far up as
-					// leaves him that.)
-					if (!makesAtAll(Q, nm)) {
-						const Q1 = Q;
-						const along = (k: number) =>
-							clampPt({ x: P.x + (Q1.x - P.x) * k, y: P.y + (Q1.y - P.y) * k });
-						let lo = 0;
-						let hi = 1;
-						for (let n = 0; n < 12; n++) {
-							const mid = (lo + hi) / 2;
-							if (makesAtAll(along(mid), nm)) {
-								lo = mid;
-							} else {
-								hi = mid;
+					// The part of it with the ball in play - and not in his hands -
+					// and still his team's ball. Before something he does right
+					// where he stands (a catch and shoot), he is back on his spot,
+					// set, before the ball comes.
+					let from = liveFrom(w.from);
+					// (Still with it as he stops - thrown ahead from there, say: from
+					// when it is gone. Not stood watching it after.)
+					for (let k = ballAt(from); k < this.ball.length; k++) {
+						const s = this.ball[k]!;
+						if (s.kind !== "hold" || s.pid !== tr.pid) {
+							if (k > ballAt(from)) {
+								from = Math.max(from, s.t0 + RID_OF);
 							}
+							break;
 						}
-						Q = lo * dist(P, Q1) >= TRAIL_LEAST ? along(lo) : P;
 					}
-					const d = dist(P, Q);
-					// (As easy a pace as gets him there in the time - getting going
-					// and pulling up up there counted in it, not crammed into its
-					// first and last strides.)
+					const live = Math.min(w.to, liveUntil(from));
+					const change = this.poss.find(([t0]) => t0 > from && t0 < live)?.[0];
+					const until =
+						Math.min(live, change ?? Infinity) - (w.planted ? 700 : 0);
+					if (hasBall(tr.pid, from, until)) {
+						continue;
+					}
+					const team = atTime(this.poss, from, 1 as Side);
 					if (
-						d > 0.5 &&
-						makesAtAll(Q, nm) &&
-						room > 400 &&
-						runMs(d, SPRINT) <= room + 1
+						until - from < 1000 ||
+						team !== tr.team ||
+						!shownAt(tr, w.from, w.to)
 					) {
-						let speed = JOG;
-						if (runMs(d, JOG) > room) {
-							let lo = JOG;
-							let hi = SPRINT;
-							for (let n = 0; n < 20; n++) {
+						continue;
+					}
+					const rim = { x: rimX(team), y: COURT_H / 2 };
+					const P = startOf(tr, w);
+					// Where his teammates are at tt - or are headed, to stand there in
+					// the next few seconds.
+					const othersAt = (tt: number): Pt[] => [
+						...all
+							.filter(
+								(o) =>
+									o !== tr && o.team === tr.team && atTime(o.shown, tt, false),
+							)
+							.flatMap((o) => {
+								const list = still.get(o.pid)!;
+								const out = [whereAt(o, tt)];
+								for (
+									let k = stillAfter(list, tt);
+									k < list.length && list[k]!.from < tt + 4000;
+									k++
+								) {
+									out.push(list[k]!.at);
+								}
+								return out;
+							}),
+						...claims
+							.filter(
+								(c) =>
+									c.team === team &&
+									c.pid !== tr.pid &&
+									c.t0 <= tt + 4000 &&
+									c.t1 >= tt,
+							)
+							.map((c) => c.at),
+					];
+					// In the frontcourt (see below) - or not: back at half court
+					// still, as far out as a man left out of the play is (see
+					// TRAIL_DEEP), he is not.
+					const upThere = (q: Pt) =>
+						Math.abs(q.x - rim.x) <= COURT_W / 2 - 6 &&
+						dist(q, rim) < TRAIL_DEEP;
+					const front = upThere(P);
+					// Left back at the other end while his team has it - or at half
+					// court, having thrown it ahead: he trails up the floor to the
+					// top of the play - if he can still get where he goes next in
+					// time from it - wherever up there nobody else is.
+					if (!w.planted && !front) {
+						const deep = this.rand(27, 31);
+						const y0 = Math.min(38, Math.max(12, P.y));
+						const others = othersAt(from + 1500);
+						const nm = w.next === undefined ? undefined : tr.moves[w.next];
+						// (Not left back there at all, if the ball is on its way to him
+						// where he goes next back there: come back to take it in.)
+						if (nm && !upThere(nm.to) && hasBall(tr.pid, nm.t0, nm.t1 + 500)) {
+							continue;
+						}
+						// (Up there, he has to be: where his next run is still one a
+						// man makes, if anywhere is.)
+						const spots = [y0, y0 - 8, y0 + 8, y0 - 14, y0 + 14]
+							.filter((y) => y >= 8 && y <= COURT_H - 8)
+							.map((y) => clampPt(spot(team, deep, y)))
+							.map((q, k) => ({
+								q,
+								room: Math.min(9, ...others.map((m) => dist(m, q))) - k * 0.5,
+							}))
+							.sort((a, b) => b.room - a.room);
+						const Q0 = (spots.find((x) => makes(x.q, nm)) ?? spots[0]!).q;
+						const t0 = from + 300 + this.rng() * 300;
+						const room = until - t0;
+						// (Not up there in the time even flat out: as far up as he
+						// gets, and on from there - not left back there standing.)
+						let Q = Q0;
+						if (room > 400 && runMs(dist(P, Q0), SPRINT) > room) {
+							const k = reachIn(room, SPRINT) / Math.max(0.1, dist(P, Q0));
+							Q =
+								k * dist(P, Q0) >= TRAIL_LEAST
+									? clampPt({
+											x: P.x + (Q0.x - P.x) * k,
+											y: P.y + (Q0.y - P.y) * k,
+										})
+									: P;
+						}
+						// (Nor with where he is to be next out of reach from up there -
+						// back the other way, the ball turned over, say: as far up as
+						// leaves him that.)
+						if (!makesAtAll(Q, nm)) {
+							const Q1 = Q;
+							const along = (k: number) =>
+								clampPt({
+									x: P.x + (Q1.x - P.x) * k,
+									y: P.y + (Q1.y - P.y) * k,
+								});
+							let lo = 0;
+							let hi = 1;
+							for (let n = 0; n < 12; n++) {
 								const mid = (lo + hi) / 2;
-								if (runMs(d, mid) > room) {
+								if (makesAtAll(along(mid), nm)) {
 									lo = mid;
 								} else {
 									hi = mid;
 								}
 							}
-							speed = hi;
+							Q = lo * dist(P, Q1) >= TRAIL_LEAST ? along(lo) : P;
 						}
-						const t1 = t0 + runMs(d, speed);
-						added.push({
-							tr,
-							move: {
-								t0,
-								t1,
-								from: { ...P },
-								to: Q,
-								anim: speed >= RUN ? "sprint" : "run",
-							},
-						});
-						setOff(tr, w.next, Q, t1);
-						take(tr, w, Q);
-					}
-					continue;
-				}
-				// In the frontcourt: out on the perimeter (and kept behind the
-				// line), in close round the rim, or anywhere between.
-				const out = behindArc(team, P, this.floorLines) === undefined;
-				const big = !out && dist(P, rim) < 17;
-				// (The new sim: up there, each works his spot himself - see
-				// possession/offense.ts.)
-				if (!front || this.possession) {
-					continue;
-				}
-				// The lane, where he cannot stand three seconds.
-				const base = attacks(team) === 0 ? 0 : COURT_W;
-				const inLane = (q: Pt) =>
-					Math.abs(q.x - base) < 19 && Math.abs(q.y - COURT_H / 2) < 8;
-				// His man: whoever is marking him then - or, failing that, the
-				// nearest of them standing there with him.
-				const marker = (s0: number, d0: number) => {
-					let best: { tr: Track; w: Still; his: boolean } | undefined;
-					for (const o of all) {
-						if (o.team === tr.team || !atTime(o.shown, s0, false)) {
-							continue;
-						}
-						const ow = still
-							.get(o.pid)!
-							.find(
-								(x) =>
-									x.from <= s0 &&
-									x.to >= s0 + d0 &&
-									free(o, x) &&
-									(!x.planted || w.planted),
-							);
-						const last = runAt(o, s0);
-						const his = last !== undefined && this.marking.get(last) === tr.pid;
-						// (The man marking him, sagged off him in help, goes too -
-						// but not a man marking somebody else, off after him and
-						// leaving his own: the man with the ball, say.)
-						const other = !his && last !== undefined && this.marking.has(last);
-						if (!ow || other || dist(ow.at, P) >= (his ? 24 : 10)) {
-							continue;
-						}
+						const d = dist(P, Q);
+						// (As easy a pace as gets him there in the time - getting going
+						// and pulling up up there counted in it, not crammed into its
+						// first and last strides.)
 						if (
-							!best ||
-							(his && !best.his) ||
-							(his === best.his && dist(ow.at, P) < dist(best.w.at, P))
+							d > 0.5 &&
+							makesAtAll(Q, nm) &&
+							room > 400 &&
+							runMs(d, SPRINT) <= room + 1
 						) {
-							best = { tr: o, w: ow, his };
-						}
-					}
-					return best;
-				};
-				// What he does with himself while the ball is worked somewhere
-				// else - all of it for a reason. The ball goes to a teammate: if
-				// that leaves him crowding it, or on top of another man, he gets
-				// himself to the open spot that spreads the floor - straight
-				// there, a man with somewhere to be. Just rid of it himself, he
-				// doesn't stand and watch it: he cuts hard to the rim and out the
-				// other side, or gets out of the way to an open spot. Left there
-				// with nothing happening, he makes his man work: a hard step in
-				// and a cut back out - to a new spot if there is one open, or to
-				// his own; with a pass to come to him there, back to it just as
-				// it comes. A big in close ducks in on his man, seals him, and
-				// steps back out of the lane. In between he is set, ready for it.
-				const steps: {
-					t0: number;
-					t1: number;
-					from: Pt;
-					to: Pt;
-					anim: AnimName;
-				}[] = [];
-				let at = P;
-				let t = from + this.rand(150, 350);
-				// As long as getting there takes him (see motion.ts) - or, a
-				// jab, one quick lunge of a step.
-				const dur = (a: Pt, b: Pt, speed: number) =>
-					speed === JAB
-						? 220 + 110 * dist(a, b)
-						: Math.max(240, runMs(dist(a, b), speed));
-				const room = (ms: number) => t + ms <= until - 100;
-				const step = (to: Pt, speed: number, anim: AnimName, pause = 0) => {
-					const t1 = t + dur(at, to, speed);
-					steps.push({ t0: t, t1, from: at, to, anim });
-					at = to;
-					t = t1 + pause;
-				};
-				// There, if he has the time to be.
-				const goTo = (
-					Q: Pt,
-					speed: number,
-					anim: AnimName,
-					pause: number,
-				): boolean => {
-					if (!room(dur(at, Q, speed))) {
-						return false;
-					}
-					step(Q, speed, anim, pause);
-					return true;
-				};
-				// A hard step in at his man, to send him the wrong way - then
-				// there, if he has the time for both.
-				const jabTo = (
-					Q: Pt,
-					speed: number,
-					anim: AnimName,
-					pause: number,
-				): boolean => {
-					const u = unitVec(at, rim);
-					// (His weight goes a step's worth less far than his foot.)
-					const L = this.rand(2.2, 3) * 0.55;
-					const J = clampPt({ x: at.x + u.x * L, y: at.y + u.y * L });
-					const plant = this.rand(60, 110);
-					if (!room(dur(at, J, JAB) + plant + dur(J, Q, speed))) {
-						return false;
-					}
-					step(J, JAB, "run", plant);
-					step(Q, speed, anim, pause);
-					return true;
-				};
-				const ballSpot = (tt: number): Pt => {
-					const h = holderAt(tt);
-					const htr = h === undefined ? undefined : this.track(h);
-					return htr ? whereAt(htr, tt) : rim;
-				};
-				// Somewhere he can still make his next run from, in its time -
-				// no faster than he would have gone anyway, or a hard run.
-				const next = w.next === undefined ? undefined : tr.moves[w.next];
-				const fits = (Q: Pt): boolean => makes(Q, next);
-				// The open spot the floor needs filled, from where he is: well
-				// away from the ball and from his teammates, not far off, and on
-				// his way.
-				const openSpot = (tt: number, near: Pt, least: number, most = 18) => {
-					const B = ballSpot(tt);
-					const others = othersAt(tt);
-					let best: Pt | undefined;
-					let score = -Infinity;
-					for (const name of big ? BIG_SPOTS : RESPACE_SPOTS) {
-						const S = this.spotFor(team, 1, name);
-						const d = dist(S, near);
-						if (
-							d < least ||
-							d > most ||
-							dist(S, B) < (big ? 8 : 13) ||
-							!fits(S)
-						) {
-							continue;
-						}
-						const room = Math.min(99, ...others.map((m) => dist(m, S)));
-						if (room < (big ? 7 : 10)) {
-							continue;
-						}
-						const sc = Math.min(room, 18) - d * 0.6;
-						if (sc > score) {
-							score = sc;
-							best = S;
-						}
-					}
-					return best;
-				};
-				const claim = (Q: Pt, t0: number) =>
-					claims.push({ team, pid: tr.pid, at: Q, t0, t1: until });
-				// A big ducks in on his man toward the ball - hard, a few quick
-				// steps to just inside the lane line - seals him, and is back out
-				// where he was before the count of three.
-				const seal = (): boolean => {
-					const B = ballSpot(t);
-					const side = B.y >= rim.y ? 1 : -1;
-					const S = clampPt({
-						x: rim.x - attackDir(team) * this.rand(4, 6),
-						y: rim.y + side * (this.rand(4.5, 6) + SEAL_OUT),
-					});
-					const back = at;
-					const hold = this.rand(600, 900);
-					if (
-						dist(S, at) < 2 ||
-						dist(S, B) < 7 ||
-						othersAt(t).some((m) => dist(m, S) < 4) ||
-						!room(
-							dur(at, S, SEAL_IN_PACE) + hold + dur(S, back, SEAL_BACK_PACE),
-						)
-					) {
-						return false;
-					}
-					step(S, SEAL_IN_PACE, "run");
-					addedActs.push({
-						tr,
-						act: { t0: t, t1: t + hold, anim: "fight", look: B },
-					});
-					t += hold;
-					step(back, SEAL_BACK_PACE, "back", 300);
-					return true;
-				};
-				// Out of the lane: to the side of it he is on - or the other, or a
-				// step up or down it, whichever no teammate has.
-				const outside = (() => {
-					const near = at.y < COURT_H / 2 ? -1 : 1;
-					const others = othersAt(t + 900);
-					let best: Pt | undefined;
-					let room = -Infinity;
-					for (const side of [near, -near]) {
-						for (const dx of [0, -3, 3]) {
-							const q = inPlay({
-								x: at.x + dx,
-								y: COURT_H / 2 + side * 9,
+							let speed = JOG;
+							if (runMs(d, JOG) > room) {
+								let lo = JOG;
+								let hi = SPRINT;
+								for (let n = 0; n < 20; n++) {
+									const mid = (lo + hi) / 2;
+									if (runMs(d, mid) > room) {
+										lo = mid;
+									} else {
+										hi = mid;
+									}
+								}
+								speed = hi;
+							}
+							const t1 = t0 + runMs(d, speed);
+							added.push({
+								tr,
+								move: {
+									t0,
+									t1,
+									from: { ...P },
+									to: Q,
+									anim: speed >= RUN ? "sprint" : "run",
+								},
 							});
-							const r =
-								Math.min(30, ...others.map((m) => dist(m, q))) -
-								dist(q, at) * 0.15;
-							if (r > room) {
-								room = r;
-								best = q;
+							setOff(tr, w.next, Q, t1);
+							take(tr, w, Q);
+						}
+						continue;
+					}
+					// In the frontcourt: out on the perimeter (and kept behind the
+					// line), in close round the rim, or anywhere between.
+					const out = behindArc(team, P, this.floorLines) === undefined;
+					const big = !out && dist(P, rim) < 17;
+					// (The new sim: up there, each works his spot himself - see
+					// possession/offense.ts.)
+					if (!front || this.possession) {
+						continue;
+					}
+					// The lane, where he cannot stand three seconds.
+					const base = attacks(team) === 0 ? 0 : COURT_W;
+					const inLane = (q: Pt) =>
+						Math.abs(q.x - base) < 19 && Math.abs(q.y - COURT_H / 2) < 8;
+					// His man: whoever is marking him then - or, failing that, the
+					// nearest of them standing there with him.
+					const marker = (s0: number, d0: number) => {
+						let best: { tr: Track; w: Still; his: boolean } | undefined;
+						for (const o of all) {
+							if (o.team === tr.team || !atTime(o.shown, s0, false)) {
+								continue;
+							}
+							const ow = still
+								.get(o.pid)!
+								.find(
+									(x) =>
+										x.from <= s0 &&
+										x.to >= s0 + d0 &&
+										free(o, x) &&
+										(!x.planted || w.planted),
+								);
+							const last = runAt(o, s0);
+							const his =
+								last !== undefined && this.marking.get(last) === tr.pid;
+							// (The man marking him, sagged off him in help, goes too -
+							// but not a man marking somebody else, off after him and
+							// leaving his own: the man with the ball, say.)
+							const other =
+								!his && last !== undefined && this.marking.has(last);
+							if (!ow || other || dist(ow.at, P) >= (his ? 24 : 10)) {
+								continue;
+							}
+							if (
+								!best ||
+								(his && !best.his) ||
+								(his === best.his && dist(ow.at, P) < dist(best.w.at, P))
+							) {
+								best = { tr: o, w: ow, his };
+							}
+						}
+						return best;
+					};
+					// What he does with himself while the ball is worked somewhere
+					// else - all of it for a reason. The ball goes to a teammate: if
+					// that leaves him crowding it, or on top of another man, he gets
+					// himself to the open spot that spreads the floor - straight
+					// there, a man with somewhere to be. Just rid of it himself, he
+					// doesn't stand and watch it: he cuts hard to the rim and out the
+					// other side, or gets out of the way to an open spot. Left there
+					// with nothing happening, he makes his man work: a hard step in
+					// and a cut back out - to a new spot if there is one open, or to
+					// his own; with a pass to come to him there, back to it just as
+					// it comes. A big in close ducks in on his man, seals him, and
+					// steps back out of the lane. In between he is set, ready for it.
+					const steps: {
+						t0: number;
+						t1: number;
+						from: Pt;
+						to: Pt;
+						anim: AnimName;
+					}[] = [];
+					let at = P;
+					let t = from + this.rand(150, 350);
+					// As long as getting there takes him (see motion.ts) - or, a
+					// jab, one quick lunge of a step.
+					const dur = (a: Pt, b: Pt, speed: number) =>
+						speed === JAB
+							? 220 + 110 * dist(a, b)
+							: Math.max(240, runMs(dist(a, b), speed));
+					const room = (ms: number) => t + ms <= until - 100;
+					const step = (to: Pt, speed: number, anim: AnimName, pause = 0) => {
+						const t1 = t + dur(at, to, speed);
+						steps.push({ t0: t, t1, from: at, to, anim });
+						at = to;
+						t = t1 + pause;
+					};
+					// There, if he has the time to be.
+					const goTo = (
+						Q: Pt,
+						speed: number,
+						anim: AnimName,
+						pause: number,
+					): boolean => {
+						if (!room(dur(at, Q, speed))) {
+							return false;
+						}
+						step(Q, speed, anim, pause);
+						return true;
+					};
+					// A hard step in at his man, to send him the wrong way - then
+					// there, if he has the time for both.
+					const jabTo = (
+						Q: Pt,
+						speed: number,
+						anim: AnimName,
+						pause: number,
+					): boolean => {
+						const u = unitVec(at, rim);
+						// (His weight goes a step's worth less far than his foot.)
+						const L = this.rand(2.2, 3) * 0.55;
+						const J = clampPt({ x: at.x + u.x * L, y: at.y + u.y * L });
+						const plant = this.rand(60, 110);
+						if (!room(dur(at, J, JAB) + plant + dur(J, Q, speed))) {
+							return false;
+						}
+						step(J, JAB, "run", plant);
+						step(Q, speed, anim, pause);
+						return true;
+					};
+					const ballSpot = (tt: number): Pt => {
+						const h = holderAt(tt);
+						const htr = h === undefined ? undefined : this.track(h);
+						return htr ? whereAt(htr, tt) : rim;
+					};
+					// Somewhere he can still make his next run from, in its time -
+					// no faster than he would have gone anyway, or a hard run.
+					const next = w.next === undefined ? undefined : tr.moves[w.next];
+					const fits = (Q: Pt): boolean => makes(Q, next);
+					// The open spot the floor needs filled, from where he is: well
+					// away from the ball and from his teammates, not far off, and on
+					// his way.
+					const openSpot = (tt: number, near: Pt, least: number, most = 18) => {
+						const B = ballSpot(tt);
+						const others = othersAt(tt);
+						let best: Pt | undefined;
+						let score = -Infinity;
+						for (const name of big ? BIG_SPOTS : RESPACE_SPOTS) {
+							const S = this.spotFor(team, 1, name);
+							const d = dist(S, near);
+							if (
+								d < least ||
+								d > most ||
+								dist(S, B) < (big ? 8 : 13) ||
+								!fits(S)
+							) {
+								continue;
+							}
+							const room = Math.min(99, ...others.map((m) => dist(m, S)));
+							if (room < (big ? 7 : 10)) {
+								continue;
+							}
+							const sc = Math.min(room, 18) - d * 0.6;
+							if (sc > score) {
+								score = sc;
+								best = S;
+							}
+						}
+						return best;
+					};
+					const claim = (Q: Pt, t0: number) =>
+						claims.push({ team, pid: tr.pid, at: Q, t0, t1: until });
+					// A big ducks in on his man toward the ball - hard, a few quick
+					// steps to just inside the lane line - seals him, and is back out
+					// where he was before the count of three.
+					const seal = (): boolean => {
+						const B = ballSpot(t);
+						const side = B.y >= rim.y ? 1 : -1;
+						const S = clampPt({
+							x: rim.x - attackDir(team) * this.rand(4, 6),
+							y: rim.y + side * (this.rand(4.5, 6) + SEAL_OUT),
+						});
+						const back = at;
+						const hold = this.rand(600, 900);
+						if (
+							dist(S, at) < 2 ||
+							dist(S, B) < 7 ||
+							othersAt(t).some((m) => dist(m, S) < 4) ||
+							!room(
+								dur(at, S, SEAL_IN_PACE) + hold + dur(S, back, SEAL_BACK_PACE),
+							)
+						) {
+							return false;
+						}
+						step(S, SEAL_IN_PACE, "run");
+						addedActs.push({
+							tr,
+							act: { t0: t, t1: t + hold, anim: "fight", look: B },
+						});
+						t += hold;
+						step(back, SEAL_BACK_PACE, "back", 300);
+						return true;
+					};
+					// Out of the lane: to the side of it he is on - or the other, or a
+					// step up or down it, whichever no teammate has.
+					const outside = (() => {
+						const near = at.y < COURT_H / 2 ? -1 : 1;
+						const others = othersAt(t + 900);
+						let best: Pt | undefined;
+						let room = -Infinity;
+						for (const side of [near, -near]) {
+							for (const dx of [0, -3, 3]) {
+								const q = inPlay({
+									x: at.x + dx,
+									y: COURT_H / 2 + side * 9,
+								});
+								const r =
+									Math.min(30, ...others.map((m) => dist(m, q))) -
+									dist(q, at) * 0.15;
+								if (r > room) {
+									room = r;
+									best = q;
+								}
+							}
+						}
+						return best!;
+					})();
+					// Out of the lane before the official counts three - and, there
+					// for something (a lob, a dump-off), back in on his spot just as
+					// it comes.
+					const back = dur(outside, P, 14);
+					const pace = w.planted ? 14 : 9;
+					if (
+						big &&
+						inLane(at) &&
+						(w.planted
+							? until - (from + 500) - dur(at, outside, pace) - back > 300
+							: makesAtAll(outside, next))
+					) {
+						t = Math.max(t, from + (w.planted ? 500 : 900));
+						const t0 = t;
+						if (goTo(outside, pace, "run", 300)) {
+							claim(outside, t0);
+							if (w.planted) {
+								t = Math.max(t, until - back - 150);
+								step(P, 14, "run");
 							}
 						}
 					}
-					return best!;
-				})();
-				// Out of the lane before the official counts three - and, there
-				// for something (a lob, a dump-off), back in on his spot just as
-				// it comes.
-				const back = dur(outside, P, 14);
-				const pace = w.planted ? 14 : 9;
-				if (
-					big &&
-					inLane(at) &&
-					(w.planted
-						? until - (from + 500) - dur(at, outside, pace) - back > 300
-						: makesAtAll(outside, next))
-				) {
-					t = Math.max(t, from + (w.planted ? 500 : 900));
-					const t0 = t;
-					if (goTo(outside, pace, "run", 300)) {
-						claim(outside, t0);
-						if (w.planted) {
-							t = Math.max(t, until - back - 150);
-							step(P, 14, "run");
+					// Sent where a teammate is already standing: two men do not stand
+					// on top of each other. Whoever got there second takes the open
+					// spot beside it, straight off - unless it is his to do something
+					// on (a catch, a screen), and the other's is not.
+					const crowded = all.some((o) => {
+						if (o === tr || o.team !== tr.team || !atTime(o.shown, t, false)) {
+							return false;
 						}
-					}
-				}
-				// Sent where a teammate is already standing: two men do not stand
-				// on top of each other. Whoever got there second takes the open
-				// spot beside it, straight off - unless it is his to do something
-				// on (a catch, a screen), and the other's is not.
-				const crowded = all.some((o) => {
-					if (o === tr || o.team !== tr.team || !atTime(o.shown, t, false)) {
-						return false;
-					}
-					const list = still.get(o.pid)!;
-					const k = stillAfter(list, t + 300) - 1;
-					const x = k >= 0 && list[k]!.to > t + 800 ? list[k] : undefined;
-					if (!x || dist(x.at, at) >= (big ? 4 : 5.5) || w.planted) {
-						return false;
-					}
-					return (
-						x.planted ||
-						x.from < w.from ||
-						(x.from === w.from && tr.pid > o.pid)
-					);
-				});
-				if (crowded) {
-					const t0 = t;
-					const Q = openSpot(t, at, 3);
-					if (
-						Q &&
-						goTo(Q, this.rand(11, 14), dist(at, Q) < 8 ? "drift" : "run", 300)
-					) {
-						claim(Q, t0);
-					}
-				}
-				// Just rid of it himself: on the move.
-				let passed = false;
-				for (
-					let k = firstCatch(from - 900);
-					k < catches.length && catches[k]!.t <= from + 150;
-					k++
-				) {
-					passed ||= catches[k]!.from === tr.pid;
-				}
-				if (passed && !big && !w.planted) {
-					t = Math.max(t, from + 80);
-					const u = unitVec(at, rim);
-					const deep = dist(at, rim) - 6;
-					const cut = clampPt({ x: at.x + u.x * deep, y: at.y + u.y * deep });
-					const after = openSpot(t + 1200, cut, 6, 30);
-					const fast = this.rand(15, 18);
-					const out = this.rand(12, 14);
-					if (
-						deep > 8 &&
-						after &&
-						this.rng() < 0.45 &&
-						room(dur(at, cut, fast) + 120 + dur(cut, after, out))
-					) {
-						// Give and go: hard to the rim, and out the other side.
-						claim(after, t);
-						step(cut, fast, "sprint", 120);
-						step(after, out, "run", this.rand(300, 600));
-					} else {
+						const list = still.get(o.pid)!;
+						const k = stillAfter(list, t + 300) - 1;
+						const x = k >= 0 && list[k]!.to > t + 800 ? list[k] : undefined;
+						if (!x || dist(x.at, at) >= (big ? 4 : 5.5) || w.planted) {
+							return false;
+						}
+						return (
+							x.planted ||
+							x.from < w.from ||
+							(x.from === w.from && tr.pid > o.pid)
+						);
+					});
+					if (crowded) {
 						const t0 = t;
-						const Q = openSpot(t, at, 5);
-						if (Q && goTo(Q, this.rand(11, 13), "run", this.rand(300, 600))) {
+						const Q = openSpot(t, at, 3);
+						if (
+							Q &&
+							goTo(Q, this.rand(11, 14), dist(at, Q) < 8 ? "drift" : "run", 300)
+						) {
 							claim(Q, t0);
 						}
 					}
-				}
-				// From here on, in order: each time the ball moves (a teammate
-				// catches it) he moves with it, if he needs to; in between, now
-				// and then, he makes his man work - and with a pass to come to
-				// him where he is, he is back there, set, just as it comes.
-				const home = w.planted ? P : undefined;
-				// (A smart man is always at it - a little; a poor one stands
-				// and watches more, and is slower to move with the ball.)
-				const iq = this.level(tr.pid, "oiq");
-				const lazy = iq === undefined ? 1 : 1.6 - 0.9 * iq;
-				const moves = iq === undefined ? 0.3 : 0.1 + 0.5 * iq;
-				const react = () => this.rand(200, 380) * lazy;
-				const breather = () => this.rand(500, 1100) * lazy;
-				const busyMan = (): boolean => {
-					if (big) {
-						if (seal()) {
-							return true;
+					// Just rid of it himself: on the move.
+					let passed = false;
+					for (
+						let k = firstCatch(from - 900);
+						k < catches.length && catches[k]!.t <= from + 150;
+						k++
+					) {
+						passed ||= catches[k]!.from === tr.pid;
+					}
+					if (passed && !big && !w.planted) {
+						t = Math.max(t, from + 80);
+						const u = unitVec(at, rim);
+						const deep = dist(at, rim) - 6;
+						const cut = clampPt({ x: at.x + u.x * deep, y: at.y + u.y * deep });
+						const after = openSpot(t + 1200, cut, 6, 30);
+						const fast = this.rand(15, 18);
+						const out = this.rand(12, 14);
+						if (
+							deep > 8 &&
+							after &&
+							this.rng() < 0.45 &&
+							room(dur(at, cut, fast) + 120 + dur(cut, after, out))
+						) {
+							// Give and go: hard to the rim, and out the other side.
+							claim(after, t);
+							step(cut, fast, "sprint", 120);
+							step(after, out, "run", this.rand(300, 600));
+						} else {
+							const t0 = t;
+							const Q = openSpot(t, at, 5);
+							if (Q && goTo(Q, this.rand(11, 13), "run", this.rand(300, 600))) {
+								claim(Q, t0);
+							}
+						}
+					}
+					// From here on, in order: each time the ball moves (a teammate
+					// catches it) he moves with it, if he needs to; in between, now
+					// and then, he makes his man work - and with a pass to come to
+					// him where he is, he is back there, set, just as it comes.
+					const home = w.planted ? P : undefined;
+					// (A smart man is always at it - a little; a poor one stands
+					// and watches more, and is slower to move with the ball.)
+					const iq = this.level(tr.pid, "oiq");
+					const lazy = iq === undefined ? 1 : 1.6 - 0.9 * iq;
+					const moves = iq === undefined ? 0.3 : 0.1 + 0.5 * iq;
+					const react = () => this.rand(200, 380) * lazy;
+					const breather = () => this.rand(500, 1100) * lazy;
+					const busyMan = (): boolean => {
+						if (big) {
+							if (seal()) {
+								return true;
+							}
+							const t0 = t;
+							const Q = home ?? openSpot(t, at, 3, 12);
+							if (Q && dist(Q, at) > 1 && goTo(Q, 9, "run", 300)) {
+								if (!home) {
+									claim(Q, t0);
+								}
+								return true;
+							}
+							return jabTo(at, 8, "back", 300);
 						}
 						const t0 = t;
-						const Q = home ?? openSpot(t, at, 3, 12);
-						if (Q && dist(Q, at) > 1 && goTo(Q, 9, "run", 300)) {
+						const Q = home ?? openSpot(t, at, 5);
+						if (
+							Q &&
+							jabTo(Q, this.rand(13, 16), "sprint", this.rand(300, 600))
+						) {
 							if (!home) {
 								claim(Q, t0);
 							}
 							return true;
 						}
-						return jabTo(at, 8, "back", 300);
-					}
-					const t0 = t;
-					const Q = home ?? openSpot(t, at, 5);
-					if (Q && jabTo(Q, this.rand(13, 16), "sprint", this.rand(300, 600))) {
-						if (!home) {
-							claim(Q, t0);
+						// Nowhere better to be: in a step, and back out to his spot -
+						// or, as often, a step or two along the line one way or the
+						// other, easy, keeping his spacing: not the same twitch over
+						// and over.
+						if (!home && this.rng() < 0.5) {
+							const u = unitVec(at, rim);
+							const others = othersAt(t);
+							const L = this.rand(2, 3.5);
+							// (Out behind the line, he stays behind it.)
+							const deep =
+								Math.abs(at.x - rim.x) < cornerDeepOf(this.floorLines) - 5.25
+									? Math.abs(at.y - rim.y) >=
+										this.floorLines.corner - ON_THE_LINE
+									: dist(at, rim) >= this.floorLines.arc - ON_THE_LINE;
+							// (In bounds: down in the corner, the way along the line
+							// toward the baseline runs out of floor in a step - he
+							// goes the other way, up it.)
+							const Q = [1, -1]
+								.map((side) => {
+									const q = onTheFloor({
+										x: at.x - u.y * side * L,
+										y: at.y + u.x * side * L,
+									});
+									return (
+										(deep ? behindArc(team, q, this.floorLines) : undefined) ??
+										q
+									);
+								})
+								.filter((q) => dist(q, at) >= L * 0.6)
+								.map((q) => ({
+									q,
+									room: Math.min(99, ...others.map((m) => dist(m, q))),
+								}))
+								.sort((a, b) => b.room - a.room)[0]?.q;
+							if (
+								Q &&
+								fits(Q) &&
+								goTo(Q, this.rand(5, 7), "drift", this.rand(300, 600))
+							) {
+								return true;
+							}
 						}
-						return true;
-					}
-					// Nowhere better to be: in a step, and back out to his spot -
-					// or, as often, a step or two along the line one way or the
-					// other, easy, keeping his spacing: not the same twitch over
-					// and over.
-					if (!home && this.rng() < 0.5) {
-						const u = unitVec(at, rim);
-						const others = othersAt(t);
-						const L = this.rand(2, 3.5);
-						// (Out behind the line, he stays behind it.)
-						const deep =
-							Math.abs(at.x - rim.x) < cornerDeepOf(this.floorLines) - 5.25
-								? Math.abs(at.y - rim.y) >= this.floorLines.corner - ON_THE_LINE
-								: dist(at, rim) >= this.floorLines.arc - ON_THE_LINE;
-						// (In bounds: down in the corner, the way along the line
-						// toward the baseline runs out of floor in a step - he
-						// goes the other way, up it.)
-						const Q = [1, -1]
-							.map((side) => {
-								const q = onTheFloor({
-									x: at.x - u.y * side * L,
-									y: at.y + u.x * side * L,
-								});
-								return (
-									(deep ? behindArc(team, q, this.floorLines) : undefined) ?? q
-								);
-							})
-							.filter((q) => dist(q, at) >= L * 0.6)
-							.map((q) => ({
-								q,
-								room: Math.min(99, ...others.map((m) => dist(m, q))),
-							}))
-							.sort((a, b) => b.room - a.room)[0]?.q;
-						if (
-							Q &&
-							fits(Q) &&
-							goTo(Q, this.rand(5, 7), "drift", this.rand(300, 600))
-						) {
-							return true;
-						}
-					}
-					return jabTo(at, this.rand(12, 15), "run", this.rand(300, 600));
-				};
-				const last = home && w.catching && !big ? until - 1000 : until;
-				let due = t + breather();
-				let k = firstCatch(from - 300);
-				for (let n = 0; n < 40; n++) {
-					const c =
-						k < catches.length && catches[k]!.t < until - 600
-							? catches[k]
-							: undefined;
-					if (due < (c?.t ?? Infinity) && last - due >= 1200) {
-						t = Math.max(t, due);
-						if (!busyMan()) {
-							due = Infinity;
+						return jabTo(at, this.rand(12, 15), "run", this.rand(300, 600));
+					};
+					const last = home && w.catching && !big ? until - 1000 : until;
+					let due = t + breather();
+					let k = firstCatch(from - 300);
+					for (let n = 0; n < 40; n++) {
+						const c =
+							k < catches.length && catches[k]!.t < until - 600
+								? catches[k]
+								: undefined;
+						if (due < (c?.t ?? Infinity) && last - due >= 1200) {
+							t = Math.max(t, due);
+							if (!busyMan()) {
+								due = Infinity;
+								continue;
+							}
+							due = t + breather();
 							continue;
 						}
-						due = t + breather();
+						if (!c) {
+							break;
+						}
+						k++;
+						if (
+							home ||
+							c.pid === tr.pid ||
+							this.team.get(c.pid) !== team ||
+							c.t + 200 < t
+						) {
+							continue;
+						}
+						const t0 = Math.max(t, c.t + react());
+						const B = ballSpot(t0);
+						const crowd =
+							dist(at, B) < (big ? 7 : 12) ||
+							othersAt(t0).some((m) => dist(m, at) < (big ? 6 : 8));
+						if (!crowd && this.rng() >= moves) {
+							continue;
+						}
+						const Q = openSpot(t0, at, crowd ? 3 : 6);
+						if (!Q) {
+							continue;
+						}
+						const d = dist(at, Q);
+						const speed = this.rand(11, 14);
+						const anim: AnimName = d < 8 ? "drift" : "run";
+						const pause = this.rand(250, 500);
+						const was = t;
+						t = t0;
+						if (
+							(!big &&
+								d > 7 &&
+								this.rng() < 0.35 &&
+								jabTo(Q, speed, anim, pause)) ||
+							goTo(Q, speed, anim, pause)
+						) {
+							claim(Q, t0);
+							due = t + breather();
+						} else {
+							t = was;
+						}
+					}
+					if (home && w.catching && !big && until - t >= 900) {
+						// The pass to him: in a step, and out to meet it.
+						t = Math.max(t, until - 1000);
+						jabTo(home, this.rand(13, 16), "sprint", 0);
+					}
+					if (home && dist(at, home) > 0.01) {
+						step(home, 12, "run");
+					}
+					if (steps.length === 0) {
 						continue;
 					}
-					if (!c) {
-						break;
-					}
-					k++;
-					if (
-						home ||
-						c.pid === tr.pid ||
-						this.team.get(c.pid) !== team ||
-						c.t + 200 < t
-					) {
-						continue;
-					}
-					const t0 = Math.max(t, c.t + react());
-					const B = ballSpot(t0);
-					const crowd =
-						dist(at, B) < (big ? 7 : 12) ||
-						othersAt(t0).some((m) => dist(m, at) < (big ? 6 : 8));
-					if (!crowd && this.rng() >= moves) {
-						continue;
-					}
-					const Q = openSpot(t0, at, crowd ? 3 : 6);
-					if (!Q) {
-						continue;
-					}
-					const d = dist(at, Q);
-					const speed = this.rand(11, 14);
-					const anim: AnimName = d < 8 ? "drift" : "run";
-					const pause = this.rand(250, 500);
-					const was = t;
-					t = t0;
-					if (
-						(!big &&
-							d > 7 &&
-							this.rng() < 0.35 &&
-							jabTo(Q, speed, anim, pause)) ||
-						goTo(Q, speed, anim, pause)
-					) {
-						claim(Q, t0);
-						due = t + breather();
-					} else {
-						t = was;
-					}
-				}
-				if (home && w.catching && !big && until - t >= 900) {
-					// The pass to him: in a step, and out to meet it.
-					t = Math.max(t, until - 1000);
-					jabTo(home, this.rand(13, 16), "sprint", 0);
-				}
-				if (home && dist(at, home) > 0.01) {
-					step(home, 12, "run");
-				}
-				if (steps.length === 0) {
-					continue;
-				}
-				for (const st of steps) {
-					added.push({
-						tr,
-						move: {
-							t0: st.t0,
-							t1: st.t1,
-							from: { ...st.from },
-							to: st.to,
-							anim: st.anim,
-						},
-					});
-				}
-				setOff(tr, w.next, at, steps.at(-1)!.t1);
-				take(tr, w, at);
-				// His man goes with him, each time he is still there to - and
-				// can still make his own next run from where it takes him.
-				const s0 = steps[0]!.t0 + 120;
-				const best = marker(s0, steps[0]!.t1 - steps[0]!.t0 + 200);
-				if (best) {
-					const his =
-						best.w.next === undefined ? undefined : best.tr.moves[best.w.next];
-					const fitsHim = (Q: Pt): boolean => makesAtAll(Q, his);
-					let D = startOf(best.tr, best.w);
-					let slid = steps[0]!.t0;
 					for (const st of steps) {
-						if (st.t1 + 320 > best.w.to) {
-							break;
-						}
-						const to = clampPt({
-							x: D.x + (st.to.x - st.from.x) * 0.85,
-							y: D.y + (st.to.y - st.from.y) * 0.85,
+						added.push({
+							tr,
+							move: {
+								t0: st.t0,
+								t1: st.t1,
+								from: { ...st.from },
+								to: st.to,
+								anim: st.anim,
+							},
 						});
-						if (!fitsHim(to)) {
-							break;
-						}
-						const slide: Move = {
-							t0: st.t0 + 120,
-							t1: st.t1 + 120,
-							from: { ...D },
-							to,
-							anim: "slide",
-						};
-						added.push({ tr: best.tr, move: slide });
-						this.marking.set(slide, tr.pid);
-						D = to;
-						slid = slide.t1;
 					}
-					setOff(best.tr, best.w.next, D, slid);
-					take(best.tr, best.w, D);
+					setOff(tr, w.next, at, steps.at(-1)!.t1);
+					take(tr, w, at);
+					// His man goes with him, each time he is still there to - and
+					// can still make his own next run from where it takes him.
+					const s0 = steps[0]!.t0 + 120;
+					const best = marker(s0, steps[0]!.t1 - steps[0]!.t0 + 200);
+					if (best) {
+						const his =
+							best.w.next === undefined
+								? undefined
+								: best.tr.moves[best.w.next];
+						const fitsHim = (Q: Pt): boolean => makesAtAll(Q, his);
+						let D = startOf(best.tr, best.w);
+						let slid = steps[0]!.t0;
+						for (const st of steps) {
+							if (st.t1 + 320 > best.w.to) {
+								break;
+							}
+							const to = clampPt({
+								x: D.x + (st.to.x - st.from.x) * 0.85,
+								y: D.y + (st.to.y - st.from.y) * 0.85,
+							});
+							if (!fitsHim(to)) {
+								break;
+							}
+							const slide: Move = {
+								t0: st.t0 + 120,
+								t1: st.t1 + 120,
+								from: { ...D },
+								to,
+								anim: "slide",
+							};
+							added.push({ tr: best.tr, move: slide });
+							this.marking.set(slide, tr.pid);
+							D = to;
+							slid = slide.t1;
+						}
+						setOff(best.tr, best.w.next, D, slid);
+						take(best.tr, best.w, D);
+					}
 				}
 			}
-		}
+		});
 		for (const { tr, move } of added) {
 			tr.moves.push(move);
 		}
@@ -36236,1298 +36348,1321 @@ class Director {
 		// (The stretches of following put in where he would have stood - see
 		// FILL_GAP.)
 		const filled = new Set<Move>();
-		for (const tr of this.tracks.values()) {
-			const moves = tr.moves;
-			if (!moves.some((m) => this.marking.has(m))) {
-				continue;
-			}
-			// (Marking his man, he is in play: never out past the lines -
-			// wherever a spot for him was worked out to be - and on from
-			// there, not from out where it was.)
-			moves.forEach((m, k) => {
-				if (!this.marking.has(m)) {
-					return;
-				}
-				const to = noFurtherOut(m.from, m.to);
-				if (to.x === m.to.x && to.y === m.to.y) {
-					return;
-				}
-				const next = moves[k + 1];
-				if (next && dist(next.from, m.to) < 1e-6) {
-					next.from = { ...to };
-				}
-				m.to = to;
-			});
-			// Stepped into help, a stunt, a hand up at a shot - and then stood
-			// there stock still, seconds, waiting on the next thing he does,
-			// the ball going round and his man left alone? He holds there a
-			// beat, then picks his man up again from where he is (see
-			// FILL_GAP): followed like any other stretch of him, on from there
-			// into whatever comes next.
-			for (let i = 0; i < moves.length; i++) {
-				const m = moves[i]!;
-				if (this.marking.has(m)) {
+		onItsOwn(() => {
+			for (const tr of this.tracks.values()) {
+				const moves = tr.moves;
+				if (!moves.some((m) => this.marking.has(m))) {
 					continue;
 				}
-				const t0 = m.t1 + FILL_HOLD;
-				const until = moves[i + 1]?.t0 ?? Infinity;
-				if (until - m.t1 < FILL_GAP) {
-					continue;
-				}
-				const had = moves
-					.slice(0, i)
-					.findLast((x) => this.marking.has(x) && x.t1 >= m.t0 - FILL_RECENT);
-				const man = had && this.marking.get(had);
-				// (Nor in the middle of something of his own - up to block it,
-				// a hand at the shot: that is where the play has him. Nor with
-				// the ball his own team's by then - in his own hands, say,
-				// brought up the floor: no man of theirs to pick up.)
-				const acting = tr.acts.some((a) => a.t0 <= t0 && t0 < a.t1);
-				const holder = ballAt(t0).holder;
-				if (
-					man === undefined ||
-					acting ||
-					(holder !== undefined && this.teamOf(holder) === tr.team) ||
-					firstAfter(cuts, had!.t0) <= t0 ||
-					firstAfter(changes, had!.t0) <= t0 ||
-					!shownAt(tr.pid, t0) ||
-					!shownAt(man, t0)
-				) {
-					continue;
-				}
-				const t1 = Math.min(
-					until,
-					t0 + FILL_MAX,
-					liveUntil(t0),
-					firstAfter(cuts, t0),
-					firstAfter(changes, t0),
-					firstAfter(actions, t0),
-					tr.acts.reduce(
-						(n, a) => (a.t0 > t0 ? Math.min(n, a.t0) : n),
-						Infinity,
-					),
-				);
-				// (Nor off after his man when he has the block, the poke at the
-				// ball, a charge to take, to come before his next run: the play
-				// has him where he is for it.)
-				if (
-					t1 - t0 < SHORTEST ||
-					tr.acts.some(
-						(a) =>
-							(FOR_IT.has(a.anim) ||
-								a.anim === "takeCharge" ||
-								a.anim === "chargeDown" ||
-								a.anim === "offFeet") &&
-							a.t0 > m.t1 &&
-							a.t0 <= until,
-					)
-				) {
-					continue;
-				}
-				const fill: Move = {
-					t0,
-					t1,
-					from: { ...m.to },
-					to: { ...m.to },
-					anim: "slide",
-				};
-				moves.splice(i + 1, 0, fill);
-				this.marking.set(fill, man);
-				filled.add(fill);
-				i++;
-			}
-			// How much slower than the quickest of them he is to read what his
-			// man and the ball do (ms): each man his own.
-			const quick = 120 * hash01(tr.pid, 9241);
-			// (Who he guards, from when to when: see possession/defense.ts.)
-			const guards: Guard[] = [];
-			if (this.possession) {
-				this.guards.set(tr.pid, guards);
-			}
-			// His teammates - read off in time order as he is worked out.
-			const mates = [...this.tracks.values()]
-				.filter((o) => o !== tr && o.team === tr.team)
-				.map((o) => {
-					let mi = -1;
-					let si = -1;
-					return {
-						tr: o,
-						shown: (t: number) => {
-							while (si + 1 < o.shown.length && o.shown[si + 1]![0] <= t) {
-								si++;
-							}
-							return si;
-						},
-						at: (t: number): Pt => {
-							while (mi + 1 < o.moves.length && o.moves[mi + 1]!.t0 <= t) {
-								mi++;
-							}
-							if (mi < 0) {
-								return o.start;
-							}
-							const m = o.moves[mi]!;
-							if (t >= m.t1) {
-								return m.to;
-							}
-							const e =
-								0.5 - 0.5 * Math.cos((Math.PI * (t - m.t0)) / (m.t1 - m.t0));
-							return {
-								x: m.from.x + (m.to.x - m.from.x) * e,
-								y: m.from.y + (m.to.y - m.from.y) * e,
-							};
-						},
-					};
+				// (Marking his man, he is in play: never out past the lines -
+				// wherever a spot for him was worked out to be - and on from
+				// there, not from out where it was.)
+				moves.forEach((m, k) => {
+					if (!this.marking.has(m)) {
+						return;
+					}
+					const to = noFurtherOut(m.from, m.to);
+					if (to.x === m.to.x && to.y === m.to.y) {
+						return;
+					}
+					const next = moves[k + 1];
+					if (next && dist(next.from, m.to) < 1e-6) {
+						next.from = { ...to };
+					}
+					m.to = to;
 				});
-			const planned = { ...tr, moves: [...moves] };
-			const acts = tr.acts.map((a) => a.t0);
-			const out: Move[] = [];
-			// Where the rewritten track has him at t.
-			const at = (t: number): Pt => {
-				const m = out.findLast((x) => x.t0 <= t);
-				if (!m) {
-					return tr.start;
-				}
-				if (t >= m.t1) {
-					return m.to;
-				}
-				const e = (t - m.t0) / (m.t1 - m.t0);
-				return {
-					x: m.from.x + (m.to.x - m.from.x) * e,
-					y: m.from.y + (m.to.y - m.from.y) * e,
-				};
-			};
-			// Where he is, when a run of his was rewritten: the next one he
-			// makes starts from there - and gets no faster than his legs for
-			// it: if following his man left him farther off than the schedule
-			// had him, he goes as far as he can get (and the run after that
-			// sets off from there).
-			let left: Pt | undefined;
-			// How far he gets in a run of his set off from there: from
-			// standing and pulled up at the end - or on from the pace of a run
-			// of his he is still going at the end of, and on at a pace into
-			// something he does at the end of it (the shot he contests from the
-			// side), as hard as he can go to get there. Never faster than
-			// his legs get him going: a closeout put in off a man he was
-			// shuffling along with was five feet in a third of a second, from
-			// next to standing.
-			const reach = (m: Move): number => {
-				const prev = out.at(-1);
-				const onto = tr.acts.some(
-					(a) => a.t0 <= m.t1 + 300 && a.t1 >= m.t1 - 50,
-				);
-				const flows =
-					prev !== undefined &&
-					(prev.v1 === undefined || prev.v1 > 0) &&
-					m.t0 - prev.t1 <= 300;
-				if (!onto && !flows) {
-					return reachIn(m.t1 - m.t0, FASTEST, BURST);
-				}
-				const v0 = !flows
-					? 0
-					: (prev.v1 ??
-						dist(prev.from, prev.to) /
-							Math.max(0.05, (prev.t1 - prev.t0) / 1000));
-				return reachIn(
-					m.t1 - m.t0,
-					FASTEST,
-					BURST,
-					Math.min(v0, FASTEST),
-					onto ? CLOSE_CHOP : FASTEST,
-				);
-			};
-			// A run set off from farther back than it was planned from, no
-			// faster than his legs: all the way there, taking the time it
-			// takes, if nothing of his comes next before he could be - or as
-			// far as he gets (and false).
-			const getsThere = (m: Move, next: Move | undefined): boolean => {
-				const far = dist(m.from, m.to);
-				const most = reach(m);
-				if (far <= most || far <= 0.01) {
-					return true;
-				}
-				const t1 = m.t0 + runMs(far, FASTEST, 0, BURST);
-				// (Off to pick the ball up off the floor, he gets to it: the
-				// play's moments on the way are nothing to do with him.)
-				// (Or one coming down off the rim to him in the air - a rebound
-				// he was sent in after where it comes down: there as it does,
-				// if his legs get him there by then. Set off from farther out,
-				// where following his man had him, it was cut short of the ball
-				// and it flew the last nine feet to him in a frame.)
-				const fetch = this.ball.some((b, j) => {
-					const prev = this.ball[j - 1];
+				// Stepped into help, a stunt, a hand up at a shot - and then stood
+				// there stock still, seconds, waiting on the next thing he does,
+				// the ball going round and his man left alone? He holds there a
+				// beat, then picks his man up again from where he is (see
+				// FILL_GAP): followed like any other stretch of him, on from there
+				// into whatever comes next.
+				for (let i = 0; i < moves.length; i++) {
+					const m = moves[i]!;
+					if (this.marking.has(m)) {
+						continue;
+					}
+					const t0 = m.t1 + FILL_HOLD;
+					const until = moves[i + 1]?.t0 ?? Infinity;
+					if (until - m.t1 < FILL_GAP) {
+						continue;
+					}
+					const had = moves
+						.slice(0, i)
+						.findLast((x) => this.marking.has(x) && x.t1 >= m.t0 - FILL_RECENT);
+					const man = had && this.marking.get(had);
+					// (Nor in the middle of something of his own - up to block it,
+					// a hand at the shot: that is where the play has him. Nor with
+					// the ball his own team's by then - in his own hands, say,
+					// brought up the floor: no man of theirs to pick up.)
+					const acting = tr.acts.some((a) => a.t0 <= t0 && t0 < a.t1);
+					const holder = ballAt(t0).holder;
 					if (
-						b.kind !== "hold" ||
-						b.pid !== tr.pid ||
-						b.t0 < m.t1 - 50 ||
-						!prev
+						man === undefined ||
+						acting ||
+						(holder !== undefined && this.teamOf(holder) === tr.team) ||
+						firstAfter(cuts, had!.t0) <= t0 ||
+						firstAfter(changes, had!.t0) <= t0 ||
+						!shownAt(tr.pid, t0) ||
+						!shownAt(man, t0)
 					) {
+						continue;
+					}
+					const t1 = Math.min(
+						until,
+						t0 + FILL_MAX,
+						liveUntil(t0),
+						firstAfter(cuts, t0),
+						firstAfter(changes, t0),
+						firstAfter(actions, t0),
+						tr.acts.reduce(
+							(n, a) => (a.t0 > t0 ? Math.min(n, a.t0) : n),
+							Infinity,
+						),
+					);
+					// (Nor off after his man when he has the block, the poke at the
+					// ball, a charge to take, to come before his next run: the play
+					// has him where he is for it.)
+					if (
+						t1 - t0 < SHORTEST ||
+						tr.acts.some(
+							(a) =>
+								(FOR_IT.has(a.anim) ||
+									a.anim === "takeCharge" ||
+									a.anim === "chargeDown" ||
+									a.anim === "offFeet") &&
+								a.t0 > m.t1 &&
+								a.t0 <= until,
+						)
+					) {
+						continue;
+					}
+					const fill: Move = {
+						t0,
+						t1,
+						from: { ...m.to },
+						to: { ...m.to },
+						anim: "slide",
+					};
+					moves.splice(i + 1, 0, fill);
+					this.marking.set(fill, man);
+					filled.add(fill);
+					i++;
+				}
+				// How much slower than the quickest of them he is to read what his
+				// man and the ball do (ms): each man his own.
+				const quick = 120 * hash01(tr.pid, 9241);
+				// (Who he guards, from when to when: see possession/defense.ts.)
+				const guards: Guard[] = [];
+				if (this.possession) {
+					this.guards.set(tr.pid, guards);
+				}
+				// His teammates - read off in time order as he is worked out.
+				const mates = [...this.tracks.values()]
+					.filter((o) => o !== tr && o.team === tr.team)
+					.map((o) => {
+						let mi = -1;
+						let si = -1;
+						return {
+							tr: o,
+							shown: (t: number) => {
+								while (si + 1 < o.shown.length && o.shown[si + 1]![0] <= t) {
+									si++;
+								}
+								return si;
+							},
+							at: (t: number): Pt => {
+								while (mi + 1 < o.moves.length && o.moves[mi + 1]!.t0 <= t) {
+									mi++;
+								}
+								if (mi < 0) {
+									return o.start;
+								}
+								const m = o.moves[mi]!;
+								if (t >= m.t1) {
+									return m.to;
+								}
+								const e =
+									0.5 - 0.5 * Math.cos((Math.PI * (t - m.t0)) / (m.t1 - m.t0));
+								return {
+									x: m.from.x + (m.to.x - m.from.x) * e,
+									y: m.from.y + (m.to.y - m.from.y) * e,
+								};
+							},
+						};
+					});
+				const planned = { ...tr, moves: [...moves] };
+				const acts = tr.acts.map((a) => a.t0);
+				const out: Move[] = [];
+				// Where the rewritten track has him at t.
+				const at = (t: number): Pt => {
+					const m = out.findLast((x) => x.t0 <= t);
+					if (!m) {
+						return tr.start;
+					}
+					if (t >= m.t1) {
+						return m.to;
+					}
+					const e = (t - m.t0) / (m.t1 - m.t0);
+					return {
+						x: m.from.x + (m.to.x - m.from.x) * e,
+						y: m.from.y + (m.to.y - m.from.y) * e,
+					};
+				};
+				// Where he is, when a run of his was rewritten: the next one he
+				// makes starts from there - and gets no faster than his legs for
+				// it: if following his man left him farther off than the schedule
+				// had him, he goes as far as he can get (and the run after that
+				// sets off from there).
+				let left: Pt | undefined;
+				// How far he gets in a run of his set off from there: from
+				// standing and pulled up at the end - or on from the pace of a run
+				// of his he is still going at the end of, and on at a pace into
+				// something he does at the end of it (the shot he contests from the
+				// side), as hard as he can go to get there. Never faster than
+				// his legs get him going: a closeout put in off a man he was
+				// shuffling along with was five feet in a third of a second, from
+				// next to standing.
+				const reach = (m: Move): number => {
+					const prev = out.at(-1);
+					const onto = tr.acts.some(
+						(a) => a.t0 <= m.t1 + 300 && a.t1 >= m.t1 - 50,
+					);
+					const flows =
+						prev !== undefined &&
+						(prev.v1 === undefined || prev.v1 > 0) &&
+						m.t0 - prev.t1 <= 300;
+					if (!onto && !flows) {
+						return reachIn(m.t1 - m.t0, FASTEST, BURST);
+					}
+					const v0 = !flows
+						? 0
+						: (prev.v1 ??
+							dist(prev.from, prev.to) /
+								Math.max(0.05, (prev.t1 - prev.t0) / 1000));
+					return reachIn(
+						m.t1 - m.t0,
+						FASTEST,
+						BURST,
+						Math.min(v0, FASTEST),
+						onto ? CLOSE_CHOP : FASTEST,
+					);
+				};
+				// A run set off from farther back than it was planned from, no
+				// faster than his legs: all the way there, taking the time it
+				// takes, if nothing of his comes next before he could be - or as
+				// far as he gets (and false).
+				const getsThere = (m: Move, next: Move | undefined): boolean => {
+					const far = dist(m.from, m.to);
+					const most = reach(m);
+					if (far <= most || far <= 0.01) {
+						return true;
+					}
+					const t1 = m.t0 + runMs(far, FASTEST, 0, BURST);
+					// (Off to pick the ball up off the floor, he gets to it: the
+					// play's moments on the way are nothing to do with him.)
+					// (Or one coming down off the rim to him in the air - a rebound
+					// he was sent in after where it comes down: there as it does,
+					// if his legs get him there by then. Set off from farther out,
+					// where following his man had him, it was cut short of the ball
+					// and it flew the last nine feet to him in a frame.)
+					const fetch = this.ball.some((b, j) => {
+						const prev = this.ball[j - 1];
+						if (
+							b.kind !== "hold" ||
+							b.pid !== tr.pid ||
+							b.t0 < m.t1 - 50 ||
+							!prev
+						) {
+							return false;
+						}
+						if (prev.kind === "rest" || prev.kind === "bounce") {
+							return b.t0 <= t1 + 1500 && dist(this.ballSpotOf(prev), m.to) < 4;
+						}
+						return (
+							prev.kind === "fly" &&
+							!("pid" in prev.from) &&
+							t1 <= b.t0 &&
+							dist(prev.from, m.to) < 4
+						);
+					});
+					// (Nor, going for the ball - a poke at it, a strip, a hand to a
+					// pass - is the reach for it: late into it, he is there with
+					// his hand out as it gets there, not left short of it and the
+					// ball knocked off somebody else.)
+					const inWay = tr.acts.filter((a) => a.t0 > m.t1 && a.t0 <= t1);
+					const forIt = inWay.every(
+						(a) => FOR_IT.has(a.anim) && t1 <= a.t0 + (a.t1 - a.t0) * 0.5,
+					);
+					// (Out over the line with it to throw it in: all the way out
+					// there, before he is back in for anything - Rule 8 III.)
+					const throwsIn =
+						(m.to.x < 0 ||
+							m.to.x > COURT_W ||
+							m.to.y < 0 ||
+							m.to.y > COURT_H) &&
+						this.ball.some(
+							(b) =>
+								b.kind === "fly" &&
+								"pid" in b.from &&
+								b.from.pid === tr.pid &&
+								b.t0 >= m.t0 &&
+								b.t0 <= (next?.t0 ?? Infinity) + 300,
+						);
+					// (Off to pick it up, what he does next waits on him - as long
+					// as there is still time for it.)
+					const late =
+						(fetch || throwsIn) &&
+						next !== undefined &&
+						t1 > next.t0 &&
+						t1 < next.t1 - 300;
+					if (
+						(t1 <= (next?.t0 ?? Infinity) || late) &&
+						(fetch || throwsIn || forIt)
+					) {
+						m.t1 = t1;
+						if (late) {
+							next.t0 = t1;
+						}
+						return true;
+					}
+					// Too late even so to be there for the ball: he breaks off
+					// sooner, from wherever following had him then.
+					const due = Math.min(
+						...inWay
+							.filter((a) => FOR_IT.has(a.anim))
+							.map((a) => a.t0 + (a.t1 - a.t0) * 0.4),
+					);
+					if (due < Infinity && (out.at(-1)?.t1 ?? -Infinity) <= m.t0 + 1) {
+						for (let ts = m.t0 - 50; ts > m.t0 - BREAK_OFF; ts -= 50) {
+							if (
+								tr.acts.some((a) => a.t1 > ts && a.t0 < m.t0) ||
+								cuts.some((c) => c > ts && c <= m.t0)
+							) {
+								break;
+							}
+							const p = at(ts);
+							const need = runMs(dist(p, m.to), FASTEST, 0, BURST);
+							if (ts + need <= Math.min(due, next?.t0 ?? Infinity)) {
+								while ((out.at(-1)?.t0 ?? -Infinity) >= ts) {
+									out.pop();
+								}
+								const last = out.at(-1);
+								if (last && last.t1 > ts) {
+									last.t1 = ts;
+									last.to = p;
+									last.v1 = undefined;
+								}
+								m.from = { ...p };
+								m.t0 = ts;
+								m.t1 = ts + need;
+								return true;
+							}
+						}
+					}
+					const k = most / far;
+					m.to = {
+						x: m.from.x + (m.to.x - m.from.x) * k,
+						y: m.from.y + (m.to.y - m.from.y) * k,
+					};
+					return false;
+				};
+				// A run of his set off from somewhere other than where it was laid
+				// from - where following his man has him, not where the schedule
+				// had him - that was the first leg of a longer one (out to close
+				// out on the shot, say) and now goes back the way he came, only to
+				// come round and go on again from there: straight on to where the
+				// next leg goes instead, as far along the way as that leg had him.
+				const straighten = (m: Move, next: Move | undefined) => {
+					if (
+						!next ||
+						this.detours.has(m) ||
+						this.marking.has(next) ||
+						Math.abs(next.t0 - m.t1) > 1 ||
+						dist(next.from, m.to) > 0.05
+					) {
+						return;
+					}
+					const ax = m.to.x - m.from.x;
+					const ay = m.to.y - m.from.y;
+					const bx = next.to.x - m.to.x;
+					const by = next.to.y - m.to.y;
+					if (ax * bx + ay * by >= 0) {
+						return;
+					}
+					const k = (m.t1 - m.t0) / Math.max(1, next.t1 - m.t0);
+					m.to = {
+						x: m.from.x + (next.to.x - m.from.x) * k,
+						y: m.from.y + (next.to.y - m.from.y) * k,
+					};
+					next.from = { ...m.to };
+				};
+				// Or one set off from past where it was taking him - following his
+				// man has got him farther along than the schedule had him going:
+				// he stays where he is (the run dropped), not run back the way he
+				// came to it. (Past it, and near it: off well to the side of it,
+				// he still has to get there. And at a trip to the line it is his own
+				// space he is off to: that he gets to.)
+				const overran = (m: Move, was: Pt): boolean => {
+					if (freeThrows.some((bt) => bt.preStart <= m.t0 && bt.end > m.t0)) {
 						return false;
 					}
-					if (prev.kind === "rest" || prev.kind === "bounce") {
-						return b.t0 <= t1 + 1500 && dist(this.ballSpotOf(prev), m.to) < 4;
-					}
+					const ux = m.to.x - was.x;
+					const uy = m.to.y - was.y;
+					const d = dist(m.from, m.to);
 					return (
-						prev.kind === "fly" &&
-						!("pid" in prev.from) &&
-						t1 <= b.t0 &&
-						dist(prev.from, m.to) < 4
+						Math.hypot(ux, uy) >= 1.5 &&
+						d >= 1.5 &&
+						d < Math.max(3, 0.5 * Math.hypot(ux, uy)) &&
+						(m.to.x - m.from.x) * ux + (m.to.y - m.from.y) * uy < 0
 					);
-				});
-				// (Nor, going for the ball - a poke at it, a strip, a hand to a
-				// pass - is the reach for it: late into it, he is there with
-				// his hand out as it gets there, not left short of it and the
-				// ball knocked off somebody else.)
-				const inWay = tr.acts.filter((a) => a.t0 > m.t1 && a.t0 <= t1);
-				const forIt = inWay.every(
-					(a) => FOR_IT.has(a.anim) && t1 <= a.t0 + (a.t1 - a.t0) * 0.5,
-				);
-				// (Out over the line with it to throw it in: all the way out
-				// there, before he is back in for anything - Rule 8 III.)
-				const throwsIn =
-					(m.to.x < 0 || m.to.x > COURT_W || m.to.y < 0 || m.to.y > COURT_H) &&
-					this.ball.some(
-						(b) =>
-							b.kind === "fly" &&
-							"pid" in b.from &&
-							b.from.pid === tr.pid &&
-							b.t0 >= m.t0 &&
-							b.t0 <= (next?.t0 ?? Infinity) + 300,
-					);
-				// (Off to pick it up, what he does next waits on him - as long
-				// as there is still time for it.)
-				const late =
-					(fetch || throwsIn) &&
-					next !== undefined &&
-					t1 > next.t0 &&
-					t1 < next.t1 - 300;
-				if (
-					(t1 <= (next?.t0 ?? Infinity) || late) &&
-					(fetch || throwsIn || forIt)
-				) {
-					m.t1 = t1;
-					if (late) {
-						next.t0 = t1;
+				};
+				// Following his man on from one stretch straight into the next, how
+				// fast he was going at the end of the last, and when that was.
+				let carry: { vx: number; vy: number; t: number } | undefined;
+				let i = 0;
+				while (i < moves.length) {
+					const m = moves[i]!;
+					const man = this.marking.get(m);
+					if (man === undefined) {
+						let short = false;
+						// (Across a cut he is wherever it has him.)
+						const atCut = cuts.some((c) => Math.abs(c - m.t0) < 2);
+						if (atCut) {
+							left = undefined;
+						}
+						if (left) {
+							const was = m.from;
+							m.from = { ...left };
+							straighten(m, moves[i + 1]);
+							if (overran(m, was)) {
+								carry = undefined;
+								i++;
+								continue;
+							}
+							short = !getsThere(m, moves[i + 1]);
+						}
+						left = short ? { ...m.to } : undefined;
+						carry = undefined;
+						out.push(m);
+						i++;
+						continue;
 					}
-					return true;
-				}
-				// Too late even so to be there for the ball: he breaks off
-				// sooner, from wherever following had him then.
-				const due = Math.min(
-					...inWay
-						.filter((a) => FOR_IT.has(a.anim))
-						.map((a) => a.t0 + (a.t1 - a.t0) * 0.4),
-				);
-				if (due < Infinity && (out.at(-1)?.t1 ?? -Infinity) <= m.t0 + 1) {
-					for (let ts = m.t0 - 50; ts > m.t0 - BREAK_OFF; ts -= 50) {
-						if (
-							tr.acts.some((a) => a.t1 > ts && a.t0 < m.t0) ||
-							cuts.some((c) => c > ts && c <= m.t0)
-						) {
+					const a = m.t0;
+					let hard = Infinity;
+					// (A long stretch of it is worked out a piece at a time, each
+					// from the start of the run of his that begins the next - so
+					// one picks up just where the last leaves off.)
+					let cap = Infinity;
+					for (let j = i + 1; j < moves.length; j++) {
+						if (!this.marking.has(moves[j]!)) {
+							hard = moves[j]!.t0;
 							break;
 						}
-						const p = at(ts);
-						const need = runMs(dist(p, m.to), FASTEST, 0, BURST);
-						if (ts + need <= Math.min(due, next?.t0 ?? Infinity)) {
-							while ((out.at(-1)?.t0 ?? -Infinity) >= ts) {
-								out.pop();
-							}
-							const last = out.at(-1);
-							if (last && last.t1 > ts) {
-								last.t1 = ts;
-								last.to = p;
-								last.v1 = undefined;
-							}
-							m.from = { ...p };
-							m.t0 = ts;
-							m.t1 = ts + need;
-							return true;
+						if (cap === Infinity && moves[j]!.t0 >= a + 15000) {
+							cap = moves[j]!.t0;
 						}
 					}
-				}
-				const k = most / far;
-				m.to = {
-					x: m.from.x + (m.to.x - m.from.x) * k,
-					y: m.from.y + (m.to.y - m.from.y) * k,
-				};
-				return false;
-			};
-			// A run of his set off from somewhere other than where it was laid
-			// from - where following his man has him, not where the schedule
-			// had him - that was the first leg of a longer one (out to close
-			// out on the shot, say) and now goes back the way he came, only to
-			// come round and go on again from there: straight on to where the
-			// next leg goes instead, as far along the way as that leg had him.
-			const straighten = (m: Move, next: Move | undefined) => {
-				if (
-					!next ||
-					this.detours.has(m) ||
-					this.marking.has(next) ||
-					Math.abs(next.t0 - m.t1) > 1 ||
-					dist(next.from, m.to) > 0.05
-				) {
-					return;
-				}
-				const ax = m.to.x - m.from.x;
-				const ay = m.to.y - m.from.y;
-				const bx = next.to.x - m.to.x;
-				const by = next.to.y - m.to.y;
-				if (ax * bx + ay * by >= 0) {
-					return;
-				}
-				const k = (m.t1 - m.t0) / Math.max(1, next.t1 - m.t0);
-				m.to = {
-					x: m.from.x + (next.to.x - m.from.x) * k,
-					y: m.from.y + (next.to.y - m.from.y) * k,
-				};
-				next.from = { ...m.to };
-			};
-			// Or one set off from past where it was taking him - following his
-			// man has got him farther along than the schedule had him going:
-			// he stays where he is (the run dropped), not run back the way he
-			// came to it. (Past it, and near it: off well to the side of it,
-			// he still has to get there. And at a trip to the line it is his own
-			// space he is off to: that he gets to.)
-			const overran = (m: Move, was: Pt): boolean => {
-				if (freeThrows.some((bt) => bt.preStart <= m.t0 && bt.end > m.t0)) {
-					return false;
-				}
-				const ux = m.to.x - was.x;
-				const uy = m.to.y - was.y;
-				const d = dist(m.from, m.to);
-				return (
-					Math.hypot(ux, uy) >= 1.5 &&
-					d >= 1.5 &&
-					d < Math.max(3, 0.5 * Math.hypot(ux, uy)) &&
-					(m.to.x - m.from.x) * ux + (m.to.y - m.from.y) * uy < 0
-				);
-			};
-			// Following his man on from one stretch straight into the next, how
-			// fast he was going at the end of the last, and when that was.
-			let carry: { vx: number; vy: number; t: number } | undefined;
-			let i = 0;
-			while (i < moves.length) {
-				const m = moves[i]!;
-				const man = this.marking.get(m);
-				if (man === undefined) {
-					let short = false;
-					// (Across a cut he is wherever it has him.)
-					const atCut = cuts.some((c) => Math.abs(c - m.t0) < 2);
-					if (atCut) {
-						left = undefined;
-					}
-					if (left) {
-						const was = m.from;
-						m.from = { ...left };
-						straighten(m, moves[i + 1]);
-						if (overran(m, was)) {
-							carry = undefined;
-							i++;
-							continue;
-						}
-						short = !getsThere(m, moves[i + 1]);
-					}
-					left = short ? { ...m.to } : undefined;
-					carry = undefined;
-					out.push(m);
-					i++;
-					continue;
-				}
-				const a = m.t0;
-				let hard = Infinity;
-				// (A long stretch of it is worked out a piece at a time, each
-				// from the start of the run of his that begins the next - so
-				// one picks up just where the last leaves off.)
-				let cap = Infinity;
-				for (let j = i + 1; j < moves.length; j++) {
-					if (!this.marking.has(moves[j]!)) {
-						hard = moves[j]!.t0;
-						break;
-					}
-					if (cap === Infinity && moves[j]!.t0 >= a + 15000) {
-						cap = moves[j]!.t0;
-					}
-				}
-				// (And never past the end: a clip cut off on a turnover - see
-				// clipOfPlay - has nothing after the last of it.)
-				const b = Math.min(
-					hard,
-					firstAfter(acts, a - 1),
-					firstAfter(cuts, a),
-					firstAfter(changes, a),
-					liveUntil(a),
-					cap,
-					this.T,
-				);
-				// The men he shadows through it, from when.
-				const men: [number, number][] = [];
-				let j = i;
-				for (; j < moves.length && moves[j]!.t0 < b; j++) {
-					const mm = this.marking.get(moves[j]!);
-					if (mm === undefined) {
-						break;
-					}
-					men.push([moves[j]!.t0, mm]);
-				}
-				if (
-					b - a < SHORTEST ||
-					!shownAt(tr.pid, a) ||
-					men.some(([, x]) => this.teamOf(x) === tr.team)
-				) {
-					// Too short to follow anybody in, or not his to follow: as
-					// scheduled - from wherever following left him, and no faster
-					// than his legs for that either.
-					let short = false;
-					if (left) {
-						const was = m.from;
-						m.from = { ...left };
-						straighten(m, moves[i + 1]);
-						if (overran(m, was)) {
-							carry = undefined;
-							i++;
-							continue;
-						}
-						short = !getsThere(m, moves[i + 1]);
-					}
-					left = short ? { ...m.to } : undefined;
-					carry = undefined;
-					out.push(m);
-					i++;
-					continue;
-				}
-				// Where the schedule had him getting to: if it had him still on
-				// his way when the next thing starts (into a contest, say), all
-				// the way there.
-				let stop = b;
-				const going = planned.moves[lastAt(planned.moves, b, byT0)];
-				if (going && this.marking.has(going) && going.t1 > b) {
-					stop = Math.min(going.t1, hard, moves[j]?.t0 ?? Infinity);
-				}
-				// (Not if this is only as far as one stretch of following goes,
-				// with more of it to come: he picks that up from wherever he is.)
-				// (Nor where a stretch put in for him ends: there was nowhere
-				// the schedule had him then.)
-				const mark =
-					(b === cap && moves[j] && this.marking.has(moves[j]!)) ||
-					filled.has(moves[j - 1]!)
-						? undefined
-						: whereIn(planned, stop);
-				// (Inside the lines, wherever the schedule had him - and what
-				// he does next from there, not from out past them.)
-				let end = mark && inPlay(mark);
-				if (
-					mark &&
-					end &&
-					(end.x !== mark.x || end.y !== mark.y) &&
-					moves[j] &&
-					dist(moves[j]!.from, mark) < 0.05
-				) {
-					moves[j]!.from = { ...end };
-				}
-				// (Carrying on from the last stretch of following: from where it
-				// ended - no pause between the two.)
-				const onT = carry && a - carry.t <= DT ? carry.t : undefined;
-				// Where he should be, tick by tick: where his man and the ball were
-				// a beat ago say.
-				const ticks: {
-					t: number;
-					aim: Pt;
-					ball: Pt;
-					on: boolean;
-					man: Pt;
-					post: boolean;
-				}[] = [];
-				let k = 0;
-				let last: Pt | undefined;
-				// (His place among NBA men waiting on a man up the floor, from
-				// where he picks each man up - see transQ: from there he gives
-				// ground as the man comes, not back out to meet him.)
-				const places = new Map<number, number>();
-				for (let t = a; t <= stop + 0.5; t += DT) {
-					while (k + 1 < men.length && men[k + 1]![0] <= t) {
-						k++;
-					}
-					// (Subbed out, his man is gone: he stands his ground while the
-					// man coming on gets out there, then picks him up.)
-					let who = men[k]![1];
-					let waiting = false;
-					for (let n = 0; n < 4; n++) {
-						const r = this.replaced
-							.get(who)
-							?.find((x) => x.from <= t - REACT_OFF && t - REACT_OFF < x.until);
-						if (!r) {
+					// (And never past the end: a clip cut off on a turnover - see
+					// clipOfPlay - has nothing after the last of it.)
+					const b = Math.min(
+						hard,
+						firstAfter(acts, a - 1),
+						firstAfter(cuts, a),
+						firstAfter(changes, a),
+						liveUntil(a),
+						cap,
+						this.T,
+					);
+					// The men he shadows through it, from when.
+					const men: [number, number][] = [];
+					let j = i;
+					for (; j < moves.length && moves[j]!.t0 < b; j++) {
+						const mm = this.marking.get(moves[j]!);
+						if (mm === undefined) {
 							break;
 						}
-						if (t - REACT_OFF < r.on) {
-							waiting = true;
-						}
-						who = r.by;
+						men.push([moves[j]!.t0, mm]);
 					}
-					const B0 = ballAt(t);
-					const on = B0.holder === who;
-					const R = this.reacts(tr.pid, on ? REACT_ON : REACT_OFF, quick);
-					const { at: Bp, holder } = ballAt(t - R);
-					// Up on the ball he reads where his man is headed, not only
-					// where he was a beat ago: he gives ground as the drive comes,
-					// rather than letting it run up his back.
-					let seen = where(who, t - R);
-					if (holder === who) {
-						const was = where(who, t - R - DT);
-						const lead = Math.min(
-							1,
-							2.5 / Math.max(0.01, dist(was, seen) * (R / DT)),
-						);
-						seen = {
-							x: seen.x + (seen.x - was.x) * (R / DT) * lead,
-							y: seen.y + (seen.y - was.y) * (R / DT) * lead,
-						};
-					}
-					let place = places.get(who);
-					if (place === undefined) {
-						place = this.transQ(tr.pid, {
-							team: this.teamOf(who),
-							man: seen,
-							ball: Bp,
-							onBall: holder === who,
-							me: last ?? left ?? m.from,
-							since: this.sinceChange(this.teamOf(who), t - R),
-						});
-						places.set(who, place);
-					}
-					let aim =
-						(shownAt(who, t - R) && !waiting) || !last
-							? this.defensePoint(
-									this.teamOf(who),
-									seen,
-									Bp,
-									holder === who,
-									pickUpAt(t),
-									place,
-									this.sinceChange(this.teamOf(who), t - R),
-								)
-							: last;
-					// Up on the man with it, out from the rim, never nearer him
-					// than the ball out in front of him leaves room for - unless
-					// that would back him into a screen set behind him.
-					if (aim !== last && holder === who && !backingDown(who, t)) {
-						const rim = { x: rimX(this.teamOf(who)), y: COURT_H / 2 };
-						const d = dist(seen, aim);
-						if (d > 0.1 && d < CUSHION && dist(seen, rim) > 10) {
-							const C = clampPt({
-								x: seen.x + ((aim.x - seen.x) * CUSHION) / d,
-								y: seen.y + ((aim.y - seen.y) * CUSHION) / d,
-							});
-							if (
-								!walls.some(
-									(w) =>
-										w.team !== tr.team &&
-										w.t0 <= t + 600 &&
-										w.t1 >= t &&
-										dist(w.at, C) < 4,
-								)
-							) {
-								aim = C;
+					if (
+						b - a < SHORTEST ||
+						!shownAt(tr.pid, a) ||
+						men.some(([, x]) => this.teamOf(x) === tr.team)
+					) {
+						// Too short to follow anybody in, or not his to follow: as
+						// scheduled - from wherever following left him, and no faster
+						// than his legs for that either.
+						let short = false;
+						if (left) {
+							const was = m.from;
+							m.from = { ...left };
+							straighten(m, moves[i + 1]);
+							if (overran(m, was)) {
+								carry = undefined;
+								i++;
+								continue;
 							}
+							short = !getsThere(m, moves[i + 1]);
 						}
+						left = short ? { ...m.to } : undefined;
+						carry = undefined;
+						out.push(m);
+						i++;
+						continue;
 					}
-					// (Letting them run the clock out, he stands off him.)
-					const gave = this.conceded.find(
-						(c) => c.pid === tr.pid && t >= c.t0 && t < c.t1,
-					);
-					if (gave) {
-						aim = gave.at;
+					// Where the schedule had him getting to: if it had him still on
+					// his way when the next thing starts (into a contest, say), all
+					// the way there.
+					let stop = b;
+					const going = planned.moves[lastAt(planned.moves, b, byT0)];
+					if (going && this.marking.has(going) && going.t1 > b) {
+						stop = Math.min(going.t1, hard, moves[j]?.t0 ?? Infinity);
 					}
-					// (Who he guards, for the new sim's defenders to guard
-					// themselves: not while waiting on a man coming on, letting
-					// them run the clock out, or with his man backing him down.)
-					if (this.possession) {
-						const mine =
-							!waiting && !gave && !backingDown(who, t) && shownAt(who, t)
-								? who
-								: undefined;
-						const g = guards.at(-1);
-						if (mine === undefined) {
-							// (Nobody.)
-						} else if (g && g.man === mine && t - g.t1 <= DT + 1) {
-							g.t1 = t;
-						} else {
-							guards.push({ t0: t, t1: t, man: mine });
-						}
+					// (Not if this is only as far as one stretch of following goes,
+					// with more of it to come: he picks that up from wherever he is.)
+					// (Nor where a stretch put in for him ends: there was nowhere
+					// the schedule had him then.)
+					const mark =
+						(b === cap && moves[j] && this.marking.has(moves[j]!)) ||
+						filled.has(moves[j - 1]!)
+							? undefined
+							: whereIn(planned, stop);
+					// (Inside the lines, wherever the schedule had him - and what
+					// he does next from there, not from out past them.)
+					let end = mark && inPlay(mark);
+					if (
+						mark &&
+						end &&
+						(end.x !== mark.x || end.y !== mark.y) &&
+						moves[j] &&
+						dist(moves[j]!.from, mark) < 0.05
+					) {
+						moves[j]!.from = { ...end };
 					}
-					last = aim;
-					ticks.push({
-						t,
-						aim,
-						ball: B0.at,
-						on,
-						man: where(who, t),
-						post: backingDown(who, t),
-					});
-				}
-				// (Off where his man has gone since the schedule was laid - see
-				// STALE. Not if what he does next is laid from where the schedule
-				// had him, though - a step into help from there, say: it goes on
-				// from there, not from where his man is now.)
-				const now = ticks.at(-1);
-				const after =
-					moves[j] && !this.marking.has(moves[j]!) ? moves[j]!.to : undefined;
-				if (
-					end &&
-					now &&
-					dist(end, now.aim) > STALE &&
-					(!after || dist(after, now.aim) <= dist(after, end))
-				) {
-					end = inPlay(now.aim);
-				}
-				// Straight on into his next run, if it follows on from this at
-				// once (a closeout, crashing the glass): he goes into it at
-				// speed - as much as the turn into it lets him keep, and no
-				// faster than it goes - rather than pulling up for it first.
-				const nextUp = moves[j];
-				const into =
-					end &&
-					nextUp &&
-					!this.marking.has(nextUp) &&
-					Math.abs(nextUp.t0 - stop) <= 1 &&
-					!cuts.some((c) => Math.abs(c - nextUp.t0) < 2) &&
-					!acts.some((x) => Math.abs(x - stop) <= 1) &&
-					dist(end, nextUp.to) > 1
-						? nextUp
-						: undefined;
-				const intoDir = into && end ? unitVec(end, into.to) : undefined;
-				const intoPace =
-					into && end
-						? dist(end, into.to) / Math.max(0.2, (into.t1 - into.t0) / 1000)
-						: 0;
-				// Never where a teammate already is: two defenders don't share a
-				// spot - helping off the same way, the one keeps a step off the
-				// other.
-				const apart = (Q: Pt, t: number): Pt => {
-					let x = Q.x;
-					let y = Q.y;
-					for (const m of mates) {
-						const o = m.tr;
-						const sk = m.shown(t);
-						if (sk < 0 || !o.shown[sk]![1]) {
-							continue;
-						}
-						const M = m.at(t);
-						const ox = x - M.x;
-						const oy = y - M.y;
-						const d = Math.hypot(ox, oy);
-						if (d >= APART) {
-							continue;
-						}
-						// (Right on him: off to the side, the same way every time.)
-						const s = tr.pid > o.pid ? 1 : -1;
-						const nx = d > 0.05 ? ox / d : s;
-						const ny = d > 0.05 ? oy / d : 0;
-						x = M.x + nx * APART;
-						y = M.y + ny * APART;
-					}
-					return clampPt({ x, y });
-				};
-				// Following it, as fast and as quick as a defender's feet - and
-				// on to his mark in time for what comes next: setting off for it
-				// sooner, the farther it is.
-				// The bodies in his way through it - and, following, where he ran
-				// into one.
-				const inWay = walls.filter(
-					(w) => w.team !== tr.team && w.t1 > a && w.t0 < stop,
-				);
-				let hits: { t: number; at: Pt }[] = [];
-				const spaced = ticks.map((x) => apart(x.aim, x.t));
-				// (Onto his mark still following his man all the way there, the
-				// way following him has gone only shifted over onto it - not off
-				// to the spot ahead of time, there before his man and waiting on
-				// him.)
-				const off = end && {
-					x: end.x - spaced.at(-1)!.x,
-					y: end.y - spaced.at(-1)!.y,
-				};
-				const follow = (settle: number) => {
-					hits = [];
-					const aims = ticks.map((x, i) => {
-						if (!off || x.t <= stop - settle - 200) {
-							return spaced[i]!;
-						}
-						const u = Math.min(1, (x.t - (stop - settle - 200)) / settle);
-						const w = u * u * (3 - 2 * u);
-						return {
-							x: spaced[i]!.x + off.x * w,
-							y: spaced[i]!.y + off.y * w,
-						};
-					});
-					// Smoothed: a man's feet don't follow every flicker of the ball.
-					const smooth = aims.map((_, i) => {
-						let sx = 0;
-						let sy = 0;
-						let sw = 0;
-						for (let d = -SMOOTH; d <= SMOOTH; d++) {
-							const y = aims[i + d];
-							if (y) {
-								const w = Math.exp(-((d / (SMOOTH / 2)) ** 2) / 2);
-								sx += y.x * w;
-								sy += y.y * w;
-								sw += w;
-							}
-						}
-						return { x: sx / sw, y: sy / sw };
-					});
-					let p = left ?? at(a);
-					// (Straight on from the last stretch of it: as fast as he was
-					// going.)
-					const on = carry && a - carry.t <= DT ? carry : undefined;
-					let vx = on?.vx ?? 0;
-					let vy = on?.vy ?? 0;
-					let running = Math.hypot(vx, vy) > SLIDE_MAX;
-					const out: {
+					// (Carrying on from the last stretch of following: from where it
+					// ended - no pause between the two.)
+					const onT = carry && a - carry.t <= DT ? carry.t : undefined;
+					// Where he should be, tick by tick: where his man and the ball were
+					// a beat ago say.
+					const ticks: {
 						t: number;
-						p: Pt;
-						v: number;
-						vx: number;
-						vy: number;
+						aim: Pt;
 						ball: Pt;
 						on: boolean;
 						man: Pt;
-					}[] = [{ ...ticks[0]!, p, v: Math.hypot(vx, vy), vx, vy }];
-					for (let i = 1; i < ticks.length; i++) {
-						const T = smooth[i]!;
-						const prev = smooth[i - 1]!;
-						// His man's pace, to keep up with.
-						const fx = (T.x - prev.x) / (DT / 1000);
-						const fy = (T.y - prev.y) / (DT / 1000);
-						const ex = T.x - p.x;
-						const ey = T.y - p.y;
-						const e = Math.hypot(ex, ey);
-						// (Coming at it, no faster than he can pull up in the room
-						// there is: there, not run on past it.)
-						const toward = Math.min(e * GAIN, Math.sqrt(2 * ACCEL * BRAKE * e));
-						let wx = fx + (e > 1e-6 ? (ex / e) * toward : 0);
-						let wy = fy + (e > 1e-6 ? (ey / e) * toward : 0);
-						// Up against his man he gives ground, as quick as his feet
-						// let him - never into him (or not for long: see keepOff).
-						{
-							const M = ticks[i]!.man;
-							const mx = p.x - M.x;
-							const my = p.y - M.y;
-							const md = Math.hypot(mx, my);
-							// (Sooner from the man with the ball facing him up out
-							// there - not backing him down in close: that he holds.)
-							const give =
-								ticks[i]!.on &&
-								!ticks[i]!.post &&
-								Math.hypot(rimX(other(tr.team)) - M.x, COURT_H / 2 - M.y) >
-									GIVE_BALL_OUT
-									? GIVE_BALL
-									: GIVE;
-							if (md < give) {
-								const k = ((give - md) * GAIN * 2) / Math.max(md, 0.3);
-								wx += mx * k;
-								wy += my * k;
+						post: boolean;
+					}[] = [];
+					let k = 0;
+					let last: Pt | undefined;
+					// (His place among NBA men waiting on a man up the floor, from
+					// where he picks each man up - see transQ: from there he gives
+					// ground as the man comes, not back out to meet him.)
+					const places = new Map<number, number>();
+					onItsOwn(() => {
+						for (let t = a; t <= stop + 0.5; t += DT) {
+							while (k + 1 < men.length && men[k + 1]![0] <= t) {
+								k++;
 							}
-							// Coming at him - his man coming at him too, picking him
-							// up - no faster than he can pull up before he is on him:
-							// not run on past him, the two of them by each other.
-							const M0 = ticks[i - 1]!.man;
-							if (md > 0.3) {
-								const ux = -mx / md;
-								const uy = -my / md;
-								// (With the ball, coming at him a moment from now as
-								// much as now: he reads the drive, not just sees it.)
-								const j = Math.min(ticks.length - 1, i + READ_TICKS);
-								const M1 = ticks[j]!.man;
-								const span = ((j - i) * DT) / 1000;
-								const closing = Math.max(
-									(wx - (M.x - M0.x) / (DT / 1000)) * ux +
-										(wy - (M.y - M0.y) / (DT / 1000)) * uy,
-									ticks[i]!.on && span > 0
-										? (wx - (M1.x - M.x) / span) * ux +
-												(wy - (M1.y - M.y) / span) * uy
-										: -Infinity,
+							// (Subbed out, his man is gone: he stands his ground while the
+							// man coming on gets out there, then picks him up.)
+							let who = men[k]![1];
+							let waiting = false;
+							for (let n = 0; n < 4; n++) {
+								const r = this.replaced
+									.get(who)
+									?.find(
+										(x) => x.from <= t - REACT_OFF && t - REACT_OFF < x.until,
+									);
+								if (!r) {
+									break;
+								}
+								if (t - REACT_OFF < r.on) {
+									waiting = true;
+								}
+								who = r.by;
+							}
+							const B0 = ballAt(t);
+							const on = B0.holder === who;
+							const R = this.reacts(tr.pid, on ? REACT_ON : REACT_OFF, quick);
+							const { at: Bp, holder } = ballAt(t - R);
+							// Up on the ball he reads where his man is headed, not only
+							// where he was a beat ago: he gives ground as the drive comes,
+							// rather than letting it run up his back.
+							let seen = where(who, t - R);
+							if (holder === who) {
+								const was = where(who, t - R - DT);
+								const lead = Math.min(
+									1,
+									2.5 / Math.max(0.01, dist(was, seen) * (R / DT)),
 								);
-								const room = Math.sqrt(
-									2 * ACCEL * BRAKE * Math.max(0, md - give),
-								);
-								if (closing > room) {
-									wx -= ux * (closing - room);
-									wy -= uy * (closing - room);
+								seen = {
+									x: seen.x + (seen.x - was.x) * (R / DT) * lead,
+									y: seen.y + (seen.y - was.y) * (R / DT) * lead,
+								};
+							}
+							let place = places.get(who);
+							if (place === undefined) {
+								place = this.transQ(tr.pid, {
+									team: this.teamOf(who),
+									man: seen,
+									ball: Bp,
+									onBall: holder === who,
+									me: last ?? left ?? m.from,
+									since: this.sinceChange(this.teamOf(who), t - R),
+								});
+								places.set(who, place);
+							}
+							let aim =
+								(shownAt(who, t - R) && !waiting) || !last
+									? this.defensePoint(
+											this.teamOf(who),
+											seen,
+											Bp,
+											holder === who,
+											pickUpAt(t),
+											place,
+											this.sinceChange(this.teamOf(who), t - R),
+										)
+									: last;
+							// Up on the man with it, out from the rim, never nearer him
+							// than the ball out in front of him leaves room for - unless
+							// that would back him into a screen set behind him.
+							if (aim !== last && holder === who && !backingDown(who, t)) {
+								const rim = { x: rimX(this.teamOf(who)), y: COURT_H / 2 };
+								const d = dist(seen, aim);
+								if (d > 0.1 && d < CUSHION && dist(seen, rim) > 10) {
+									const C = clampPt({
+										x: seen.x + ((aim.x - seen.x) * CUSHION) / d,
+										y: seen.y + ((aim.y - seen.y) * CUSHION) / d,
+									});
+									if (
+										!walls.some(
+											(w) =>
+												w.team !== tr.team &&
+												w.t0 <= t + 600 &&
+												w.t1 >= t &&
+												dist(w.at, C) < 4,
+										)
+									) {
+										aim = C;
+									}
 								}
 							}
-						}
-						// Turning and running to cover ground, until he has caught up.
-						running = running ? e > 2.5 : e > 7;
-						const vmax = running ? RUN_MAX : SLIDE_MAX;
-						const w = Math.hypot(wx, wy);
-						// Into what he does next he arrives standing (it sets off
-						// from there): no faster, as it nears, than he can pull up
-						// from in the time left - not stopped dead at the end.
-						// (Into a run straight on from it: down only to the pace he
-						// goes on into it at.)
-						const cur = Math.hypot(vx, vy);
-						const flow = intoDir
-							? Math.min(intoPace * 1.2, RUN_MAX) *
-								keepThrough(
-									cur > 0.5 ? (vx * intoDir.x + vy * intoDir.y) / cur : 1,
-								)
-							: 0;
-						const most = end
-							? flow + ACCEL * 0.85 * Math.max(0, (stop - ticks[i]!.t) / 1000)
-							: Infinity;
-						if (w > Math.min(vmax, most)) {
-							wx *= Math.min(vmax, most) / w;
-							wy *= Math.min(vmax, most) / w;
-						}
-						// (Toward a line, no faster than he can pull up from before
-						// it: down into the corner after his man he slows into it,
-						// not runs into the line and stops dead on it - see below.)
-						const edge = (room: number) =>
-							Math.sqrt(2 * ACCEL * BRAKE * Math.max(0, room));
-						wx = Math.min(
-							Math.max(wx, -edge(p.x - 1)),
-							edge(COURT_W - 1 - p.x),
-						);
-						wy = Math.min(
-							Math.max(wy, -edge(p.y - SIDELINE_GAP)),
-							edge(COURT_H - SIDELINE_GAP - p.y),
-						);
-						let dx = wx - vx;
-						let dy = wy - vy;
-						const dv = Math.hypot(dx, dy);
-						// (Getting quicker, the less so the quicker he is already.)
-						const sp = Math.hypot(vx, vy);
-						const cap =
-							((Math.hypot(wx, wy) > sp
-								? Math.min(ACCEL, pushFrom(sp))
-								: ACCEL) *
-								DT) /
-							1000;
-						if (dv > cap) {
-							dx *= cap / dv;
-							dy *= cap / dv;
-						}
-						vx += dx;
-						vy += dy;
-						// (The lines are a wall to him: going after a man along
-						// the baseline or down in the corner, he pulls up at
-						// them, not carried on out of bounds.)
-						const q = {
-							x: p.x + (vx * DT) / 1000,
-							y: p.y + (vy * DT) / 1000,
-						};
-						// (Out there already, he goes no further out.)
-						const F = inPlay(q);
-						if (q.x !== F.x && (q.x - F.x) * vx > 0) {
-							q.x = (p.x - F.x) * (q.x - F.x) > 0 ? p.x : F.x;
-							vx = 0;
-						}
-						if (q.y !== F.y && (q.y - F.y) * vy > 0) {
-							q.y = (p.y - F.y) * (q.y - F.y) > 0 ? p.y : F.y;
-							vy = 0;
-						}
-						p = clampPt(q);
-						const now = ticks[i]!.t;
-						for (const w of inWay) {
-							if (now < w.t0 || now > w.t1) {
-								continue;
+							// (Letting them run the clock out, he stands off him.)
+							const gave = this.conceded.find(
+								(c) => c.pid === tr.pid && t >= c.t0 && t < c.t1,
+							);
+							if (gave) {
+								aim = gave.at;
 							}
-							const ox = p.x - w.at.x;
-							const oy = p.y - w.at.y;
-							const d = Math.hypot(ox, oy);
-							if (d >= BODY) {
-								continue;
+							// (Who he guards, for the new sim's defenders to guard
+							// themselves: not while waiting on a man coming on, letting
+							// them run the clock out, or with his man backing him down.)
+							if (this.possession) {
+								const mine =
+									!waiting && !gave && !backingDown(who, t) && shownAt(who, t)
+										? who
+										: undefined;
+								const g = guards.at(-1);
+								if (mine === undefined) {
+									// (Nobody.)
+								} else if (g && g.man === mine && t - g.t1 <= DT + 1) {
+									g.t1 = t;
+								} else {
+									guards.push({ t0: t, t1: t, man: mine });
+								}
 							}
-							// Out to the edge of him, the way he was going round - a
-							// step at a time if he finds himself well inside him (a
-							// screen set on top of him), not jumped there.
-							const sp = Math.hypot(vx, vy) || 1;
-							const nx = d > 0.05 ? ox / d : -vy / sp;
-							const ny = d > 0.05 ? oy / d : vx / sp;
-							const by = Math.min(BODY - d, PUSH_OUT);
-							// (Round him along the lines, not out past them.)
-							p = noFurtherOut(p, { x: p.x + nx * by, y: p.y + ny * by });
-							const into = vx * nx + vy * ny;
-							if (into < 0) {
-								vx -= into * nx;
-								vy -= into * ny;
-							}
-							// Run into, it stops him in his tracks a moment - the
-							// harder, the more.
-							if (into < -1.2 && !hits.some((h) => h.at === w.at)) {
-								hits.push({ t: now, at: w.at });
-								const k = Math.max(0.3, 1 - -into / 10);
-								vx *= k;
-								vy *= k;
-							}
+							last = aim;
+							ticks.push({
+								t,
+								aim,
+								ball: B0.at,
+								on,
+								man: where(who, t),
+								post: backingDown(who, t),
+							});
 						}
-						out.push({ ...ticks[i]!, p, v: Math.hypot(vx, vy), vx, vy });
-					}
-					return out;
-				};
-				let settle = SETTLE;
-				let path = follow(settle);
-				while (
-					end &&
-					dist(path.at(-1)!.p, end) > 2.5 &&
-					settle < stop - a - 200
-				) {
-					settle = Math.min(stop - a - 200, settle * 2);
-					path = follow(settle);
-				}
-				// On a man sealing him in the post: leaning into him, an arm on
-				// his back, fighting him for the spot.
-				for (const w of inWay) {
-					if (!w.post) {
-						continue;
-					}
-					let from: number | undefined;
-					const close = (q: number) => {
-						const x = path[q]!;
-						const v =
-							q + 1 < path.length ? dist(x.p, path[q + 1]!.p) / (DT / 1000) : 0;
-						return (
-							x.t >= w.t0 &&
-							x.t <= w.t1 &&
-							dist(x.p, w.at) < BODY * 1.4 &&
-							v < 5
-						);
-					};
-					for (let q = 0; q <= path.length; q++) {
-						const on = q < path.length && close(q);
-						if (on && from === undefined) {
-							from = path[q]!.t;
-						} else if (!on && from !== undefined) {
-							const to = path[q - 1]!.t;
-							if (
-								to - from >= 450 &&
-								!tr.acts.some((x) => x.t1 > from! && x.t0 < to)
-							) {
-								tr.acts.push({
-									t0: from,
-									t1: to,
-									anim: "fight",
-									look: { ...w.at },
-								});
-								bumped.add(tr);
-							}
-							from = undefined;
-						}
-					}
-				}
-				// Each screen he ran into: the jolt of it.
-				for (const h of hits) {
-					const t0 = h.t - 60;
-					const t1 = h.t + 360;
-					if (!tr.acts.some((x) => x.t1 > t0 && x.t0 < t1)) {
-						tr.acts.push({ t0, t1, anim: "bump", look: { ...h.at } });
-						bumped.add(tr);
-					}
-				}
-				// The last of the way onto his mark exactly, if he is all but
-				// there: worked into his last few steps, not taken in one stride
-				// at the end (and never, having run on past it, a stride back).
-				const fin = path.at(-1)!;
-				if (end && dist(fin.p, end) < 3) {
-					const ox = end.x - fin.p.x;
-					const oy = end.y - fin.p.y;
-					const span = Math.min(800, fin.t - path[0]!.t);
-					for (const x of path) {
-						const u = span > 0 ? (x.t - (fin.t - span)) / span : 1;
-						if (u > 0) {
-							const w = u >= 1 ? 1 : u * u * (3 - 2 * u);
-							x.p = { x: x.p.x + ox * w, y: x.p.y + oy * w };
-						}
-					}
-				}
-				// Into runs: each one heading one way, getting quicker or slower
-				// but not both - so a whole burst, or the whole of pulling up, is
-				// one run - and none where he barely moves. Each starts and ends
-				// at the pace his feet had him going there.
-				const pace = (q: number) =>
-					dist(path[q]!.p, path[q + 1]!.p) / (DT / 1000);
-				// (At either end, as fast as he goes on from the stretch before
-				// into the next - if he does.)
-				const paceAt = (q: number) =>
-					q <= 0
-						? path[0]!.v
-						: q >= path.length - 1
-							? end && !into
-								? 0
-								: path.at(-1)!.v
-							: (pace(q - 1) + pace(q)) / 2;
-				const heading = (q: number) =>
-					Math.atan2(
-						path[q + 1]!.p.y - path[q]!.p.y,
-						path[q + 1]!.p.x - path[q]!.p.x,
-					);
-				let q = 0;
-				// (Where the last run ended.)
-				let ended = 0;
-				let moving = path[0]!.v >= KEEP;
-				// Where the last run left him: the creep of his feet standing
-				// there is no run, so the next one sets off from there.
-				let was: Pt = path[0]!.p;
-				const first = out.length;
-				while (q + 1 < path.length) {
-					// Off from standing at a step's pace; on the move, he keeps
-					// going down to a crawl.
-					if (pace(q) < (moving ? KEEP : START)) {
-						moving = false;
-						q++;
-						continue;
-					}
-					const setOff = !moving;
-					moving = true;
-					// Off from standing, from his first step - not from once he
-					// is already going a step's pace, the steps that got him going
-					// crammed into the rest of it.
-					let q0 = q;
-					while (
-						setOff &&
-						q0 > ended &&
-						q - q0 < SET_OFF &&
-						pace(q0 - 1) > 0.15
-					) {
-						q0--;
-					}
-					const h0 = heading(q);
-					let e = q + 1;
-					let trend = 0;
-					while (e + 1 < path.length && (e - q) * DT < RUN_MS) {
-						const v = pace(e);
-						const turn = Math.abs(
-							Math.atan2(Math.sin(heading(e) - h0), Math.cos(heading(e) - h0)),
-						);
-						if (v < KEEP || turn > BEND) {
-							break;
-						}
-						const dv = v - pace(e - 1);
-						const way = Math.abs(dv) < 0.4 ? 0 : Math.sign(dv);
-						if (trend !== 0 && way !== 0 && way !== trend) {
-							break;
-						}
-						if (way !== 0) {
-							trend = way;
-						}
-						e++;
-					}
-					const A = {
-						...path[q0]!,
-						t:
-							q0 === 0 && onT !== undefined
-								? Math.min(onT, path[0]!.t)
-								: path[q0]!.t,
-						p: dist(was, path[q0]!.p) < 1.5 ? was : path[q0]!.p,
-					};
-					const Z = path[e]!;
-					const stops =
-						e + 1 >= path.length
-							? (!!end && !into) || path.at(-1)!.v < KEEP
-							: pace(e) < KEEP;
-					const v0 = setOff ? 0 : paceAt(q);
-					let v1 = stops ? 0 : paceAt(e);
-					q = e;
-					ended = e;
-					const d = dist(A.p, Z.p);
-					if (d < 0.05) {
-						continue;
-					}
-					const secs = (Z.t - A.t) / 1000;
-					// (Pulled up at the end of it, he is still a stride from a
-					// stand at its last tick - the last few feet a second never
-					// come off at once: so not stopped dead on it, which leaves
-					// it further to go than slowing down covers and has him
-					// speed up to slam on the brakes, but as slow at the end as
-					// slowing evenly over it lets him be.)
-					if (stops && secs > 0) {
-						v1 = Math.min(v0, Math.max(0, (2 * d) / secs - v0));
-					}
-					const speed = d / secs;
-					const ux = (Z.p.x - A.p.x) / d;
-					const uy = (Z.p.y - A.p.y) / d;
-					const tb = unitVec(A.p, A.ball);
-					const toBall = ux * tb.x + uy * tb.y;
-					// Closing out: at his man with the ball, who is set - not
-					// chasing him on a drive.
-					const set = dist(A.man, Z.man) / secs < 6;
-					// Beaten: his man going away from him the way he goes, a
-					// step and more ahead of him - he turns and runs with him,
-					// not slides along behind.
-					const gone = dist(A.man, Z.man);
-					const chasing =
-						gone / secs > 8 &&
-						((Z.man.x - A.man.x) * ux + (Z.man.y - A.man.y) * uy) / gone >
-							0.7 &&
-						(A.man.x - A.p.x) * ux + (A.man.y - A.p.y) * uy > 2.5;
-					const anim: AnimName =
-						speed >= SLIDE_MAX - 0.5 || chasing
-							? "run"
-							: Z.on &&
-								  set &&
-								  toBall > 0.5 &&
-								  speed > 4 &&
-								  dist(A.p, A.man) > 4.5
-								? "closeout"
-								: toBall < -0.55
-									? "slide"
-									: "shuffle";
-					out.push({
-						t0: A.t,
-						t1: Z.t,
-						from: A.p,
-						to: Z.p,
-						anim,
-						// (No faster at either end than covering it in the time
-						// allows.)
-						v0: Math.min(v0, 2 * speed),
-						v1: Math.min(v1, 2 * speed),
 					});
-					was = Z.p;
-				}
-				// His feet don't change step for a single tick between two of
-				// the same: a push step, a drop step, a push step is all push.
-				for (let k = first + 1; k + 1 < out.length; k++) {
-					const a = out[k - 1]!;
-					const b = out[k]!;
-					const c = out[k + 1]!;
+					// (Off where his man has gone since the schedule was laid - see
+					// STALE. Not if what he does next is laid from where the schedule
+					// had him, though - a step into help from there, say: it goes on
+					// from there, not from where his man is now.)
+					const now = ticks.at(-1);
+					const after =
+						moves[j] && !this.marking.has(moves[j]!) ? moves[j]!.to : undefined;
 					if (
-						a.anim === c.anim &&
-						b.anim !== a.anim &&
-						b.t1 - b.t0 <= 150 &&
-						b.t0 - a.t1 < 1 &&
-						c.t0 - b.t1 < 1
+						end &&
+						now &&
+						dist(end, now.aim) > STALE &&
+						(!after || dist(after, now.aim) <= dist(after, end))
 					) {
-						b.anim = a.anim;
+						end = inPlay(now.aim);
 					}
-				}
-				// Turning back on himself from one run to the next, he gets
-				// there pulling up, not at full tilt.
-				for (let k = first; k + 1 < out.length; k++) {
-					const x = out[k]!;
-					const y = out[k + 1]!;
-					if (y.t0 - x.t1 > 1 || !x.v1 || !y.v0) {
-						continue;
+					// Straight on into his next run, if it follows on from this at
+					// once (a closeout, crashing the glass): he goes into it at
+					// speed - as much as the turn into it lets him keep, and no
+					// faster than it goes - rather than pulling up for it first.
+					const nextUp = moves[j];
+					const into =
+						end &&
+						nextUp &&
+						!this.marking.has(nextUp) &&
+						Math.abs(nextUp.t0 - stop) <= 1 &&
+						!cuts.some((c) => Math.abs(c - nextUp.t0) < 2) &&
+						!acts.some((x) => Math.abs(x - stop) <= 1) &&
+						dist(end, nextUp.to) > 1
+							? nextUp
+							: undefined;
+					const intoDir = into && end ? unitVec(end, into.to) : undefined;
+					const intoPace =
+						into && end
+							? dist(end, into.to) / Math.max(0.2, (into.t1 - into.t0) / 1000)
+							: 0;
+					// Never where a teammate already is: two defenders don't share a
+					// spot - helping off the same way, the one keeps a step off the
+					// other.
+					const apart = (Q: Pt, t: number): Pt => {
+						let x = Q.x;
+						let y = Q.y;
+						for (const m of mates) {
+							const o = m.tr;
+							const sk = m.shown(t);
+							if (sk < 0 || !o.shown[sk]![1]) {
+								continue;
+							}
+							const M = m.at(t);
+							const ox = x - M.x;
+							const oy = y - M.y;
+							const d = Math.hypot(ox, oy);
+							if (d >= APART) {
+								continue;
+							}
+							// (Right on him: off to the side, the same way every time.)
+							const s = tr.pid > o.pid ? 1 : -1;
+							const nx = d > 0.05 ? ox / d : s;
+							const ny = d > 0.05 ? oy / d : 0;
+							x = M.x + nx * APART;
+							y = M.y + ny * APART;
+						}
+						return clampPt({ x, y });
+					};
+					// Following it, as fast and as quick as a defender's feet - and
+					// on to his mark in time for what comes next: setting off for it
+					// sooner, the farther it is.
+					// The bodies in his way through it - and, following, where he ran
+					// into one.
+					const inWay = walls.filter(
+						(w) => w.team !== tr.team && w.t1 > a && w.t0 < stop,
+					);
+					let hits: { t: number; at: Pt }[] = [];
+					const spaced = ticks.map((x) => apart(x.aim, x.t));
+					// (Onto his mark still following his man all the way there, the
+					// way following him has gone only shifted over onto it - not off
+					// to the spot ahead of time, there before his man and waiting on
+					// him.)
+					const off = end && {
+						x: end.x - spaced.at(-1)!.x,
+						y: end.y - spaced.at(-1)!.y,
+					};
+					const follow = (settle: number) => {
+						hits = [];
+						const aims = ticks.map((x, i) => {
+							if (!off || x.t <= stop - settle - 200) {
+								return spaced[i]!;
+							}
+							const u = Math.min(1, (x.t - (stop - settle - 200)) / settle);
+							const w = u * u * (3 - 2 * u);
+							return {
+								x: spaced[i]!.x + off.x * w,
+								y: spaced[i]!.y + off.y * w,
+							};
+						});
+						// Smoothed: a man's feet don't follow every flicker of the ball.
+						const smooth = aims.map((_, i) => {
+							let sx = 0;
+							let sy = 0;
+							let sw = 0;
+							for (let d = -SMOOTH; d <= SMOOTH; d++) {
+								const y = aims[i + d];
+								if (y) {
+									const w = Math.exp(-((d / (SMOOTH / 2)) ** 2) / 2);
+									sx += y.x * w;
+									sy += y.y * w;
+									sw += w;
+								}
+							}
+							return { x: sx / sw, y: sy / sw };
+						});
+						let p = left ?? at(a);
+						// (Straight on from the last stretch of it: as fast as he was
+						// going.)
+						const on = carry && a - carry.t <= DT ? carry : undefined;
+						let vx = on?.vx ?? 0;
+						let vy = on?.vy ?? 0;
+						let running = Math.hypot(vx, vy) > SLIDE_MAX;
+						const out: {
+							t: number;
+							p: Pt;
+							v: number;
+							vx: number;
+							vy: number;
+							ball: Pt;
+							on: boolean;
+							man: Pt;
+						}[] = [{ ...ticks[0]!, p, v: Math.hypot(vx, vy), vx, vy }];
+						for (let i = 1; i < ticks.length; i++) {
+							const T = smooth[i]!;
+							const prev = smooth[i - 1]!;
+							// His man's pace, to keep up with.
+							const fx = (T.x - prev.x) / (DT / 1000);
+							const fy = (T.y - prev.y) / (DT / 1000);
+							const ex = T.x - p.x;
+							const ey = T.y - p.y;
+							const e = Math.hypot(ex, ey);
+							// (Coming at it, no faster than he can pull up in the room
+							// there is: there, not run on past it.)
+							const toward = Math.min(
+								e * GAIN,
+								Math.sqrt(2 * ACCEL * BRAKE * e),
+							);
+							let wx = fx + (e > 1e-6 ? (ex / e) * toward : 0);
+							let wy = fy + (e > 1e-6 ? (ey / e) * toward : 0);
+							// Up against his man he gives ground, as quick as his feet
+							// let him - never into him (or not for long: see keepOff).
+							{
+								const M = ticks[i]!.man;
+								const mx = p.x - M.x;
+								const my = p.y - M.y;
+								const md = Math.hypot(mx, my);
+								// (Sooner from the man with the ball facing him up out
+								// there - not backing him down in close: that he holds.)
+								const give =
+									ticks[i]!.on &&
+									!ticks[i]!.post &&
+									Math.hypot(rimX(other(tr.team)) - M.x, COURT_H / 2 - M.y) >
+										GIVE_BALL_OUT
+										? GIVE_BALL
+										: GIVE;
+								if (md < give) {
+									const k = ((give - md) * GAIN * 2) / Math.max(md, 0.3);
+									wx += mx * k;
+									wy += my * k;
+								}
+								// Coming at him - his man coming at him too, picking him
+								// up - no faster than he can pull up before he is on him:
+								// not run on past him, the two of them by each other.
+								const M0 = ticks[i - 1]!.man;
+								if (md > 0.3) {
+									const ux = -mx / md;
+									const uy = -my / md;
+									// (With the ball, coming at him a moment from now as
+									// much as now: he reads the drive, not just sees it.)
+									const j = Math.min(ticks.length - 1, i + READ_TICKS);
+									const M1 = ticks[j]!.man;
+									const span = ((j - i) * DT) / 1000;
+									const closing = Math.max(
+										(wx - (M.x - M0.x) / (DT / 1000)) * ux +
+											(wy - (M.y - M0.y) / (DT / 1000)) * uy,
+										ticks[i]!.on && span > 0
+											? (wx - (M1.x - M.x) / span) * ux +
+													(wy - (M1.y - M.y) / span) * uy
+											: -Infinity,
+									);
+									const room = Math.sqrt(
+										2 * ACCEL * BRAKE * Math.max(0, md - give),
+									);
+									if (closing > room) {
+										wx -= ux * (closing - room);
+										wy -= uy * (closing - room);
+									}
+								}
+							}
+							// Turning and running to cover ground, until he has caught up.
+							running = running ? e > 2.5 : e > 7;
+							const vmax = running ? RUN_MAX : SLIDE_MAX;
+							const w = Math.hypot(wx, wy);
+							// Into what he does next he arrives standing (it sets off
+							// from there): no faster, as it nears, than he can pull up
+							// from in the time left - not stopped dead at the end.
+							// (Into a run straight on from it: down only to the pace he
+							// goes on into it at.)
+							const cur = Math.hypot(vx, vy);
+							const flow = intoDir
+								? Math.min(intoPace * 1.2, RUN_MAX) *
+									keepThrough(
+										cur > 0.5 ? (vx * intoDir.x + vy * intoDir.y) / cur : 1,
+									)
+								: 0;
+							const most = end
+								? flow + ACCEL * 0.85 * Math.max(0, (stop - ticks[i]!.t) / 1000)
+								: Infinity;
+							if (w > Math.min(vmax, most)) {
+								wx *= Math.min(vmax, most) / w;
+								wy *= Math.min(vmax, most) / w;
+							}
+							// (Toward a line, no faster than he can pull up from before
+							// it: down into the corner after his man he slows into it,
+							// not runs into the line and stops dead on it - see below.)
+							const edge = (room: number) =>
+								Math.sqrt(2 * ACCEL * BRAKE * Math.max(0, room));
+							wx = Math.min(
+								Math.max(wx, -edge(p.x - 1)),
+								edge(COURT_W - 1 - p.x),
+							);
+							wy = Math.min(
+								Math.max(wy, -edge(p.y - SIDELINE_GAP)),
+								edge(COURT_H - SIDELINE_GAP - p.y),
+							);
+							let dx = wx - vx;
+							let dy = wy - vy;
+							const dv = Math.hypot(dx, dy);
+							// (Getting quicker, the less so the quicker he is already.)
+							const sp = Math.hypot(vx, vy);
+							const cap =
+								((Math.hypot(wx, wy) > sp
+									? Math.min(ACCEL, pushFrom(sp))
+									: ACCEL) *
+									DT) /
+								1000;
+							if (dv > cap) {
+								dx *= cap / dv;
+								dy *= cap / dv;
+							}
+							vx += dx;
+							vy += dy;
+							// (The lines are a wall to him: going after a man along
+							// the baseline or down in the corner, he pulls up at
+							// them, not carried on out of bounds.)
+							const q = {
+								x: p.x + (vx * DT) / 1000,
+								y: p.y + (vy * DT) / 1000,
+							};
+							// (Out there already, he goes no further out.)
+							const F = inPlay(q);
+							if (q.x !== F.x && (q.x - F.x) * vx > 0) {
+								q.x = (p.x - F.x) * (q.x - F.x) > 0 ? p.x : F.x;
+								vx = 0;
+							}
+							if (q.y !== F.y && (q.y - F.y) * vy > 0) {
+								q.y = (p.y - F.y) * (q.y - F.y) > 0 ? p.y : F.y;
+								vy = 0;
+							}
+							p = clampPt(q);
+							const now = ticks[i]!.t;
+							for (const w of inWay) {
+								if (now < w.t0 || now > w.t1) {
+									continue;
+								}
+								const ox = p.x - w.at.x;
+								const oy = p.y - w.at.y;
+								const d = Math.hypot(ox, oy);
+								if (d >= BODY) {
+									continue;
+								}
+								// Out to the edge of him, the way he was going round - a
+								// step at a time if he finds himself well inside him (a
+								// screen set on top of him), not jumped there.
+								const sp = Math.hypot(vx, vy) || 1;
+								const nx = d > 0.05 ? ox / d : -vy / sp;
+								const ny = d > 0.05 ? oy / d : vx / sp;
+								const by = Math.min(BODY - d, PUSH_OUT);
+								// (Round him along the lines, not out past them.)
+								p = noFurtherOut(p, { x: p.x + nx * by, y: p.y + ny * by });
+								const into = vx * nx + vy * ny;
+								if (into < 0) {
+									vx -= into * nx;
+									vy -= into * ny;
+								}
+								// Run into, it stops him in his tracks a moment - the
+								// harder, the more.
+								if (into < -1.2 && !hits.some((h) => h.at === w.at)) {
+									hits.push({ t: now, at: w.at });
+									const k = Math.max(0.3, 1 - -into / 10);
+									vx *= k;
+									vy *= k;
+								}
+							}
+							out.push({ ...ticks[i]!, p, v: Math.hypot(vx, vy), vx, vy });
+						}
+						return out;
+					};
+					let settle = SETTLE;
+					let path = follow(settle);
+					while (
+						end &&
+						dist(path.at(-1)!.p, end) > 2.5 &&
+						settle < stop - a - 200
+					) {
+						settle = Math.min(stop - a - 200, settle * 2);
+						path = follow(settle);
 					}
-					const lx = dist(x.from, x.to);
-					const ly = dist(y.from, y.to);
-					const cos =
-						lx > 0.05 && ly > 0.05
-							? ((x.to.x - x.from.x) * (y.to.x - y.from.x) +
-									(x.to.y - x.from.y) * (y.to.y - y.from.y)) /
-								(lx * ly)
-							: 1;
-					if (cos < 0) {
-						const k0 = keepThrough(cos) / keepThrough(0);
-						x.v1 = slowestEnd(x, x.v1 * k0);
-						y.v0 = slowestStart(y, y.v0 * k0);
-					}
-				}
-				// Following his man left him short of where the schedule has him
-				// next: on to it, as fast as he can - there before anything
-				// that counts on him being there (taking the ball out, say), if
-				// he can be.
-				left = fin.p;
-				carry = end ? undefined : { vx: fin.vx, vy: fin.vy, t: fin.t };
-				// On into his next run at the pace he got there at, straight on
-				// from the end of this - or, if that can't be, pulled up.
-				const lastRun = out.at(-1);
-				if (into && intoDir && lastRun?.v1) {
-					if (Math.abs(lastRun.t1 - fin.t) < 1) {
-						const lx = dist(lastRun.from, lastRun.to);
-						const cos =
-							lx > 0.05
-								? ((lastRun.to.x - lastRun.from.x) * intoDir.x +
-										(lastRun.to.y - lastRun.from.y) * intoDir.y) /
-									lx
-								: 1;
-						const v = Math.min(lastRun.v1 * keepThrough(cos), intoPace * 1.5);
-						lastRun.v1 = slowestEnd(lastRun, v);
-						into.v0 = v;
-						into.t0 = fin.t;
-					} else {
-						lastRun.v1 = 0;
-					}
-				} else if (
-					!end &&
-					nextUp &&
-					lastRun?.v1 &&
-					Math.abs(lastRun.t1 - fin.t) < 1 &&
-					!this.marking.has(nextUp) &&
-					ON_FOOT.has(nextUp.anim) &&
-					nextUp.t0 >= fin.t - 1 &&
-					nextUp.t0 - fin.t <= INTO_GAP &&
-					dist(fin.p, nextUp.to) > 1 &&
-					!cuts.some((c) => c > fin.t - 2 && c < nextUp.t0 + 2) &&
-					!acts.some((x) => x >= fin.t - 1 && x <= nextUp.t0 + 1)
-				) {
-					// Followed his man till he goes off on a run of his own a
-					// moment later (crashing the glass, say), wherever that had
-					// him: on into it, as for one laid from a mark - not
-					// stopped dead between, and off again from standing.
-					const nd = dist(fin.p, nextUp.to);
-					const lx = dist(lastRun.from, lastRun.to);
-					const cos =
-						lx > 0.05
-							? ((lastRun.to.x - lastRun.from.x) * (nextUp.to.x - fin.p.x) +
-									(lastRun.to.y - lastRun.from.y) * (nextUp.to.y - fin.p.y)) /
-								(lx * nd)
-							: 1;
-					const pace = nd / Math.max(0.2, (nextUp.t1 - fin.t) / 1000);
-					const v = Math.min(lastRun.v1 * keepThrough(cos), pace * 1.5);
-					lastRun.v1 = slowestEnd(lastRun, v);
-					nextUp.v0 = v;
-					nextUp.t0 = fin.t;
-					nextUp.from = { ...fin.p };
-				}
-				const gone = end ? dist(fin.p, end) : 0;
-				// (Not time to get there before his next run sets off from
-				// there, and that the way he would be going anyway: that run
-				// sets off from here instead, now - one run, getting going
-				// the once - not a burst there and off again on it.)
-				const nx = moves[j];
-				const nl = nx ? dist(nx.from, nx.to) : 0;
-				const merge =
-					end &&
-					nx &&
-					gone > 0.5 &&
-					nl > 0.5 &&
-					!this.marking.has(nx) &&
-					ON_FOOT.has(nx.anim) &&
-					fin.t + Math.max(240, runMs(gone, RUN_MAX)) > nx.t0 - 1 &&
-					nx.t0 - fin.t < 600 &&
-					dist(nx.from, end) < 0.5 &&
-					// (And still there when that run has him there - beside a
-					// shooter for the contest, say - from here.)
-					runMs(dist(fin.p, nx.to), RUN_MAX) <= nx.t1 - fin.t &&
-					!cuts.some((c) => c >= fin.t - 1 && c <= nx.t0 + 1) &&
-					!acts.some((x) => x >= fin.t - 1 && x <= nx.t0 + 1) &&
-					((end.x - fin.p.x) * (nx.to.x - nx.from.x) +
-						(end.y - fin.p.y) * (nx.to.y - nx.from.y)) /
-						(gone * nl) >
-						0.5;
-				if (merge) {
-					nx.t0 = fin.t;
-					left = { ...fin.p };
-				} else if (end && gone > 0.5) {
-					const need = Math.max(240, runMs(gone, RUN_MAX));
-					const t1 = Math.min(fin.t + need, moves[j]?.t0 ?? Infinity);
-					if (t1 - fin.t >= 100) {
-						// (As far as he gets in the time there is, from standing.)
-						const k =
-							t1 - fin.t >= need
-								? 1
-								: Math.min(1, reachIn(t1 - fin.t, RUN_MAX) / gone);
-						const to = {
-							x: fin.p.x + (end.x - fin.p.x) * k,
-							y: fin.p.y + (end.y - fin.p.y) * k,
+					// On a man sealing him in the post: leaning into him, an arm on
+					// his back, fighting him for the spot.
+					for (const w of inWay) {
+						if (!w.post) {
+							continue;
+						}
+						let from: number | undefined;
+						const close = (q: number) => {
+							const x = path[q]!;
+							const v =
+								q + 1 < path.length
+									? dist(x.p, path[q + 1]!.p) / (DT / 1000)
+									: 0;
+							return (
+								x.t >= w.t0 &&
+								x.t <= w.t1 &&
+								dist(x.p, w.at) < BODY * 1.4 &&
+								v < 5
+							);
 						};
-						out.push({ t0: fin.t, t1, from: fin.p, to, anim: "run" });
-						left = k >= 1 ? undefined : to;
+						for (let q = 0; q <= path.length; q++) {
+							const on = q < path.length && close(q);
+							if (on && from === undefined) {
+								from = path[q]!.t;
+							} else if (!on && from !== undefined) {
+								const to = path[q - 1]!.t;
+								if (
+									to - from >= 450 &&
+									!tr.acts.some((x) => x.t1 > from! && x.t0 < to)
+								) {
+									tr.acts.push({
+										t0: from,
+										t1: to,
+										anim: "fight",
+										look: { ...w.at },
+									});
+									bumped.add(tr);
+								}
+								from = undefined;
+							}
+						}
 					}
+					// Each screen he ran into: the jolt of it.
+					for (const h of hits) {
+						const t0 = h.t - 60;
+						const t1 = h.t + 360;
+						if (!tr.acts.some((x) => x.t1 > t0 && x.t0 < t1)) {
+							tr.acts.push({ t0, t1, anim: "bump", look: { ...h.at } });
+							bumped.add(tr);
+						}
+					}
+					// The last of the way onto his mark exactly, if he is all but
+					// there: worked into his last few steps, not taken in one stride
+					// at the end (and never, having run on past it, a stride back).
+					const fin = path.at(-1)!;
+					if (end && dist(fin.p, end) < 3) {
+						const ox = end.x - fin.p.x;
+						const oy = end.y - fin.p.y;
+						const span = Math.min(800, fin.t - path[0]!.t);
+						for (const x of path) {
+							const u = span > 0 ? (x.t - (fin.t - span)) / span : 1;
+							if (u > 0) {
+								const w = u >= 1 ? 1 : u * u * (3 - 2 * u);
+								x.p = { x: x.p.x + ox * w, y: x.p.y + oy * w };
+							}
+						}
+					}
+					// Into runs: each one heading one way, getting quicker or slower
+					// but not both - so a whole burst, or the whole of pulling up, is
+					// one run - and none where he barely moves. Each starts and ends
+					// at the pace his feet had him going there.
+					const pace = (q: number) =>
+						dist(path[q]!.p, path[q + 1]!.p) / (DT / 1000);
+					// (At either end, as fast as he goes on from the stretch before
+					// into the next - if he does.)
+					const paceAt = (q: number) =>
+						q <= 0
+							? path[0]!.v
+							: q >= path.length - 1
+								? end && !into
+									? 0
+									: path.at(-1)!.v
+								: (pace(q - 1) + pace(q)) / 2;
+					const heading = (q: number) =>
+						Math.atan2(
+							path[q + 1]!.p.y - path[q]!.p.y,
+							path[q + 1]!.p.x - path[q]!.p.x,
+						);
+					let q = 0;
+					// (Where the last run ended.)
+					let ended = 0;
+					let moving = path[0]!.v >= KEEP;
+					// Where the last run left him: the creep of his feet standing
+					// there is no run, so the next one sets off from there.
+					let was: Pt = path[0]!.p;
+					onItsOwn(() => {
+						const first = out.length;
+						while (q + 1 < path.length) {
+							// Off from standing at a step's pace; on the move, he keeps
+							// going down to a crawl.
+							if (pace(q) < (moving ? KEEP : START)) {
+								moving = false;
+								q++;
+								continue;
+							}
+							const setOff = !moving;
+							moving = true;
+							// Off from standing, from his first step - not from once he
+							// is already going a step's pace, the steps that got him going
+							// crammed into the rest of it.
+							let q0 = q;
+							while (
+								setOff &&
+								q0 > ended &&
+								q - q0 < SET_OFF &&
+								pace(q0 - 1) > 0.15
+							) {
+								q0--;
+							}
+							const h0 = heading(q);
+							let e = q + 1;
+							let trend = 0;
+							while (e + 1 < path.length && (e - q) * DT < RUN_MS) {
+								const v = pace(e);
+								const turn = Math.abs(
+									Math.atan2(
+										Math.sin(heading(e) - h0),
+										Math.cos(heading(e) - h0),
+									),
+								);
+								if (v < KEEP || turn > BEND) {
+									break;
+								}
+								const dv = v - pace(e - 1);
+								const way = Math.abs(dv) < 0.4 ? 0 : Math.sign(dv);
+								if (trend !== 0 && way !== 0 && way !== trend) {
+									break;
+								}
+								if (way !== 0) {
+									trend = way;
+								}
+								e++;
+							}
+							const A = {
+								...path[q0]!,
+								t:
+									q0 === 0 && onT !== undefined
+										? Math.min(onT, path[0]!.t)
+										: path[q0]!.t,
+								p: dist(was, path[q0]!.p) < 1.5 ? was : path[q0]!.p,
+							};
+							const Z = path[e]!;
+							const stops =
+								e + 1 >= path.length
+									? (!!end && !into) || path.at(-1)!.v < KEEP
+									: pace(e) < KEEP;
+							const v0 = setOff ? 0 : paceAt(q);
+							let v1 = stops ? 0 : paceAt(e);
+							q = e;
+							ended = e;
+							const d = dist(A.p, Z.p);
+							if (d < 0.05) {
+								continue;
+							}
+							const secs = (Z.t - A.t) / 1000;
+							// (Pulled up at the end of it, he is still a stride from a
+							// stand at its last tick - the last few feet a second never
+							// come off at once: so not stopped dead on it, which leaves
+							// it further to go than slowing down covers and has him
+							// speed up to slam on the brakes, but as slow at the end as
+							// slowing evenly over it lets him be.)
+							if (stops && secs > 0) {
+								v1 = Math.min(v0, Math.max(0, (2 * d) / secs - v0));
+							}
+							const speed = d / secs;
+							const ux = (Z.p.x - A.p.x) / d;
+							const uy = (Z.p.y - A.p.y) / d;
+							const tb = unitVec(A.p, A.ball);
+							const toBall = ux * tb.x + uy * tb.y;
+							// Closing out: at his man with the ball, who is set - not
+							// chasing him on a drive.
+							const set = dist(A.man, Z.man) / secs < 6;
+							// Beaten: his man going away from him the way he goes, a
+							// step and more ahead of him - he turns and runs with him,
+							// not slides along behind.
+							const gone = dist(A.man, Z.man);
+							const chasing =
+								gone / secs > 8 &&
+								((Z.man.x - A.man.x) * ux + (Z.man.y - A.man.y) * uy) / gone >
+									0.7 &&
+								(A.man.x - A.p.x) * ux + (A.man.y - A.p.y) * uy > 2.5;
+							const anim: AnimName =
+								speed >= SLIDE_MAX - 0.5 || chasing
+									? "run"
+									: Z.on &&
+										  set &&
+										  toBall > 0.5 &&
+										  speed > 4 &&
+										  dist(A.p, A.man) > 4.5
+										? "closeout"
+										: toBall < -0.55
+											? "slide"
+											: "shuffle";
+							out.push({
+								t0: A.t,
+								t1: Z.t,
+								from: A.p,
+								to: Z.p,
+								anim,
+								// (No faster at either end than covering it in the time
+								// allows.)
+								v0: Math.min(v0, 2 * speed),
+								v1: Math.min(v1, 2 * speed),
+							});
+							was = Z.p;
+						}
+						// His feet don't change step for a single tick between two of
+						// the same: a push step, a drop step, a push step is all push.
+						for (let k = first + 1; k + 1 < out.length; k++) {
+							const a = out[k - 1]!;
+							const b = out[k]!;
+							const c = out[k + 1]!;
+							if (
+								a.anim === c.anim &&
+								b.anim !== a.anim &&
+								b.t1 - b.t0 <= 150 &&
+								b.t0 - a.t1 < 1 &&
+								c.t0 - b.t1 < 1
+							) {
+								b.anim = a.anim;
+							}
+						}
+						// Turning back on himself from one run to the next, he gets
+						// there pulling up, not at full tilt.
+						for (let k = first; k + 1 < out.length; k++) {
+							const x = out[k]!;
+							const y = out[k + 1]!;
+							if (y.t0 - x.t1 > 1 || !x.v1 || !y.v0) {
+								continue;
+							}
+							const lx = dist(x.from, x.to);
+							const ly = dist(y.from, y.to);
+							const cos =
+								lx > 0.05 && ly > 0.05
+									? ((x.to.x - x.from.x) * (y.to.x - y.from.x) +
+											(x.to.y - x.from.y) * (y.to.y - y.from.y)) /
+										(lx * ly)
+									: 1;
+							if (cos < 0) {
+								const k0 = keepThrough(cos) / keepThrough(0);
+								x.v1 = slowestEnd(x, x.v1 * k0);
+								y.v0 = slowestStart(y, y.v0 * k0);
+							}
+						}
+						// Following his man left him short of where the schedule has him
+						// next: on to it, as fast as he can - there before anything
+						// that counts on him being there (taking the ball out, say), if
+						// he can be.
+						left = fin.p;
+						carry = end ? undefined : { vx: fin.vx, vy: fin.vy, t: fin.t };
+						// On into his next run at the pace he got there at, straight on
+						// from the end of this - or, if that can't be, pulled up.
+						const lastRun = out.at(-1);
+						if (into && intoDir && lastRun?.v1) {
+							if (Math.abs(lastRun.t1 - fin.t) < 1) {
+								const lx = dist(lastRun.from, lastRun.to);
+								const cos =
+									lx > 0.05
+										? ((lastRun.to.x - lastRun.from.x) * intoDir.x +
+												(lastRun.to.y - lastRun.from.y) * intoDir.y) /
+											lx
+										: 1;
+								const v = Math.min(
+									lastRun.v1 * keepThrough(cos),
+									intoPace * 1.5,
+								);
+								lastRun.v1 = slowestEnd(lastRun, v);
+								into.v0 = v;
+								into.t0 = fin.t;
+							} else {
+								lastRun.v1 = 0;
+							}
+						} else if (
+							!end &&
+							nextUp &&
+							lastRun?.v1 &&
+							Math.abs(lastRun.t1 - fin.t) < 1 &&
+							!this.marking.has(nextUp) &&
+							ON_FOOT.has(nextUp.anim) &&
+							nextUp.t0 >= fin.t - 1 &&
+							nextUp.t0 - fin.t <= INTO_GAP &&
+							dist(fin.p, nextUp.to) > 1 &&
+							!cuts.some((c) => c > fin.t - 2 && c < nextUp.t0 + 2) &&
+							!acts.some((x) => x >= fin.t - 1 && x <= nextUp.t0 + 1)
+						) {
+							// Followed his man till he goes off on a run of his own a
+							// moment later (crashing the glass, say), wherever that had
+							// him: on into it, as for one laid from a mark - not
+							// stopped dead between, and off again from standing.
+							const nd = dist(fin.p, nextUp.to);
+							const lx = dist(lastRun.from, lastRun.to);
+							const cos =
+								lx > 0.05
+									? ((lastRun.to.x - lastRun.from.x) * (nextUp.to.x - fin.p.x) +
+											(lastRun.to.y - lastRun.from.y) *
+												(nextUp.to.y - fin.p.y)) /
+										(lx * nd)
+									: 1;
+							const pace = nd / Math.max(0.2, (nextUp.t1 - fin.t) / 1000);
+							const v = Math.min(lastRun.v1 * keepThrough(cos), pace * 1.5);
+							lastRun.v1 = slowestEnd(lastRun, v);
+							nextUp.v0 = v;
+							nextUp.t0 = fin.t;
+							nextUp.from = { ...fin.p };
+						}
+					});
+					const gone = end ? dist(fin.p, end) : 0;
+					// (Not time to get there before his next run sets off from
+					// there, and that the way he would be going anyway: that run
+					// sets off from here instead, now - one run, getting going
+					// the once - not a burst there and off again on it.)
+					const nx = moves[j];
+					const nl = nx ? dist(nx.from, nx.to) : 0;
+					const merge =
+						end &&
+						nx &&
+						gone > 0.5 &&
+						nl > 0.5 &&
+						!this.marking.has(nx) &&
+						ON_FOOT.has(nx.anim) &&
+						fin.t + Math.max(240, runMs(gone, RUN_MAX)) > nx.t0 - 1 &&
+						nx.t0 - fin.t < 600 &&
+						dist(nx.from, end) < 0.5 &&
+						// (And still there when that run has him there - beside a
+						// shooter for the contest, say - from here.)
+						runMs(dist(fin.p, nx.to), RUN_MAX) <= nx.t1 - fin.t &&
+						!cuts.some((c) => c >= fin.t - 1 && c <= nx.t0 + 1) &&
+						!acts.some((x) => x >= fin.t - 1 && x <= nx.t0 + 1) &&
+						((end.x - fin.p.x) * (nx.to.x - nx.from.x) +
+							(end.y - fin.p.y) * (nx.to.y - nx.from.y)) /
+							(gone * nl) >
+							0.5;
+					if (merge) {
+						nx.t0 = fin.t;
+						left = { ...fin.p };
+					} else if (end && gone > 0.5) {
+						const need = Math.max(240, runMs(gone, RUN_MAX));
+						const t1 = Math.min(fin.t + need, moves[j]?.t0 ?? Infinity);
+						if (t1 - fin.t >= 100) {
+							// (As far as he gets in the time there is, from standing.)
+							const k =
+								t1 - fin.t >= need
+									? 1
+									: Math.min(1, reachIn(t1 - fin.t, RUN_MAX) / gone);
+							const to = {
+								x: fin.p.x + (end.x - fin.p.x) * k,
+								y: fin.p.y + (end.y - fin.p.y) * k,
+							};
+							out.push({ t0: fin.t, t1, from: fin.p, to, anim: "run" });
+							left = k >= 1 ? undefined : to;
+						}
+					}
+					i = j;
 				}
-				i = j;
+				tr.moves = out;
 			}
-			tr.moves = out;
-		}
+		});
 		for (const tr of bumped) {
 			tr.acts.sort((x, y) => x.t0 - y.t0);
 		}
@@ -39708,239 +39843,212 @@ class Director {
 			if (done.length === 0) {
 				break;
 			}
-			for (const r of done) {
-				const mates = r.a.team === r.b.team;
-				let ux = r.ux / r.n;
-				let uy = r.uy / r.n;
-				let u = Math.hypot(ux, uy);
-				if (u < 0.3) {
-					// Through him, or right on him: off to the side of the way
-					// the other is going - or, standing, the same way every time.
-					const v = Math.hypot(r.vx, r.vy);
-					const s = r.a.pid > r.b.pid ? 1 : -1;
-					ux = v > 0.01 ? (-r.vy / v) * s : 0;
-					uy = v > 0.01 ? (r.vx / v) * s : s;
-					u = 1;
-				}
-				if (r.par) {
-					// Running together: over to the side, across the way they
-					// go - never on ahead or back, which is only faster or
-					// slower.
-					const v = Math.hypot(r.mx, r.my);
-					if (v > 0.01) {
-						const qx = -r.my / v;
-						const qy = r.mx / v;
-						const along = ux * qx + uy * qy;
-						const s =
-							Math.abs(along) > 0.05 * u
-								? Math.sign(along)
-								: r.a.pid > r.b.pid
-									? 1
-									: -1;
-						ux = qx * s;
-						uy = qy * s;
+			onItsOwn(() => {
+				for (const r of done) {
+					const mates = r.a.team === r.b.team;
+					let ux = r.ux / r.n;
+					let uy = r.uy / r.n;
+					let u = Math.hypot(ux, uy);
+					if (u < 0.3) {
+						// Through him, or right on him: off to the side of the way
+						// the other is going - or, standing, the same way every time.
+						const v = Math.hypot(r.vx, r.vy);
+						const s = r.a.pid > r.b.pid ? 1 : -1;
+						ux = v > 0.01 ? (-r.vy / v) * s : 0;
+						uy = v > 0.01 ? (r.vx / v) * s : s;
 						u = 1;
 					}
-				}
-				const k =
-					((r.par ? ALONGSIDE : mates ? MATES : OPPS) - r.near + 0.25) / u;
-				// Clear of anything of his own that needs him where he is: in
-				// it together with somebody, shooting, catching - or the ball
-				// in his hands.
-				const easeMs = r.par ? DRIFT : ASIDE;
-				let n0 = r.t0 - easeMs;
-				let n1 = r.t1 + STEP + easeMs;
-				// (Not before he is out there: coming on, he comes on where he
-				// comes on, and steps aside from there.)
-				{
-					const k = lastFirst(r.a.shown, r.t0);
-					if (k >= 0 && r.a.shown[k]![1]) {
-						n0 = Math.max(n0, r.a.shown[k]![0]);
-					}
-				}
-				const busy = [
-					...r.a.acts
-						.filter(
-							(a) =>
-								TOGETHER.has(a.anim) ||
-								HOLDS.has(a.anim) ||
-								IN_PLACE.has(a.anim),
-						)
-						.map((a) => [a.t0, a.t1] as const),
-					...(holds.get(r.a.pid) ?? []),
-				];
-				for (const [b0, b1] of busy) {
-					if (b0 > r.t1 && b0 < n1) {
-						n1 = b0;
-					}
-					if (b1 < r.t0 && b1 > n0) {
-						n0 = b1;
-					}
-				}
-				// In the middle of a reaction of his own while they are on each
-				// other - a flex, a clap - he steps aside once he is done with it
-				// (or, done before it, is back before it): not sliding over while
-				// he does it. All through it, he holds where he is.
-				let holdsOn = false;
-				for (const a of r.a.acts) {
-					if (!REACTIONS.has(a.anim) || a.t1 <= n0 || a.t0 >= n1) {
-						continue;
-					}
-					if (a.t0 <= r.t0 && a.t1 >= r.t1) {
-						holdsOn = true;
-					} else if (a.t1 < r.t1) {
-						n0 = Math.max(n0, a.t1);
-					} else if (a.t0 > r.t0) {
-						n1 = Math.min(n1, a.t0);
-					}
-				}
-				if (holdsOn || n1 - n0 < 400) {
-					continue;
-				}
-				// Aside to where nobody else is, either: the way away from the
-				// other if that is clear, else whichever side is clearest.
-				{
-					const mid = (r.t0 + r.t1) / 2;
-					const P = posAt(r.a, mid);
-					const room = (dx: number, dy: number) => {
-						const Q = { x: P.x + dx, y: P.y + dy };
-						// (Not over a line, either.)
-						let worst = -Math.max(0, dist(inPlay(Q), Q) - dist(inPlay(P), P));
-						worst = worst < 0 ? worst - 1 : Infinity;
-						for (const o of tracks) {
-							if (o === r.a || !shownAtT(o, mid)) {
-								continue;
-							}
-							const lim = o.team === r.a.team ? MATES : OPPS;
-							worst = Math.min(worst, dist(posAt(o, mid), Q) - lim);
-						}
-						return worst;
-					};
-					const ways: [number, number][] = r.par
-						? [
-								[ux, uy],
-								[-ux, -uy],
-							]
-						: [
-								[ux, uy],
-								[-uy, ux],
-								[uy, -ux],
-							];
-					let best = ways[0]!;
-					let most = room(ux * k, uy * k);
-					if (most < 0) {
-						for (const w of ways.slice(1)) {
-							const m = room(w[0] * k, w[1] * k);
-							if (m > most) {
-								most = m;
-								best = w;
-							}
+					if (r.par) {
+						// Running together: over to the side, across the way they
+						// go - never on ahead or back, which is only faster or
+						// slower.
+						const v = Math.hypot(r.mx, r.my);
+						if (v > 0.01) {
+							const qx = -r.my / v;
+							const qy = r.mx / v;
+							const along = ux * qx + uy * qy;
+							const s =
+								Math.abs(along) > 0.05 * u
+									? Math.sign(along)
+									: r.a.pid > r.b.pid
+										? 1
+										: -1;
+							ux = qx * s;
+							uy = qy * s;
+							u = 1;
 						}
 					}
-					[ux, uy] = best;
-					// However he goes, no farther over a line than he was.
-					const over = (s: number) =>
-						dist(inPlay({ x: P.x + ux * k * s, y: P.y + uy * k * s }), {
-							x: P.x + ux * k * s,
-							y: P.y + uy * k * s,
-						}) >
-						dist(inPlay(P), P) + 0.01;
-					if (over(1)) {
-						let lo = 0;
-						let hi = 1;
-						for (let n = 0; n < 10; n++) {
-							const m = (lo + hi) / 2;
-							if (over(m)) {
-								hi = m;
-							} else {
-								lo = m;
-							}
+					const k =
+						((r.par ? ALONGSIDE : mates ? MATES : OPPS) - r.near + 0.25) / u;
+					// Clear of anything of his own that needs him where he is: in
+					// it together with somebody, shooting, catching - or the ball
+					// in his hands.
+					const easeMs = r.par ? DRIFT : ASIDE;
+					let n0 = r.t0 - easeMs;
+					let n1 = r.t1 + STEP + easeMs;
+					// (Not before he is out there: coming on, he comes on where he
+					// comes on, and steps aside from there.)
+					{
+						const k = lastFirst(r.a.shown, r.t0);
+						if (k >= 0 && r.a.shown[k]![1]) {
+							n0 = Math.max(n0, r.a.shown[k]![0]);
 						}
-						ux *= lo;
-						uy *= lo;
 					}
-				}
-				if (Math.hypot(ux, uy) * k < 0.3) {
-					continue;
-				}
-				// Up at a shot as he would be easing over, but on the man only
-				// once he is past the top of it, coming down - onto the man he
-				// went up over, a teammate coming by - he steps aside as he
-				// lands, at a step's pace: not taken before he goes up (see
-				// groundNudges), which has him go up from the wrong place, off
-				// the shot. (In the air against him that long, he is up at it
-				// with him: see keepOff for one in the other.)
-				let ease = easeMs;
-				if (!r.par) {
+					const busy = [
+						...r.a.acts
+							.filter(
+								(a) =>
+									TOGETHER.has(a.anim) ||
+									HOLDS.has(a.anim) ||
+									IN_PLACE.has(a.anim),
+							)
+							.map((a) => [a.t0, a.t1] as const),
+						...(holds.get(r.a.pid) ?? []),
+					];
+					for (const [b0, b1] of busy) {
+						if (b0 > r.t1 && b0 < n1) {
+							n1 = b0;
+						}
+						if (b1 < r.t0 && b1 > n0) {
+							n0 = b1;
+						}
+					}
+					// In the middle of a reaction of his own while they are on each
+					// other - a flex, a clap - he steps aside once he is done with it
+					// (or, done before it, is back before it): not sliding over while
+					// he does it. All through it, he holds where he is.
+					let holdsOn = false;
 					for (const a of r.a.acts) {
-						if (!a.jump || !UP_AT_IT.has(a.anim)) {
+						if (!REACTIONS.has(a.anim) || a.t1 <= n0 || a.t0 >= n1) {
 							continue;
 						}
-						const d = a.t1 - a.t0;
-						const up = a.t0 + a.jump[0] * d;
-						const down = a.t0 + a.jump[1] * d;
-						if (n0 < down && n0 + easeMs > up && r.t0 >= (up + down) / 2) {
-							const len = Math.hypot(ux, uy) * k;
-							const step =
-								len <= NUDGE_STEP_MOST ? (1.5 * len * 1000) / NUDGE_FTPS : RAMP;
-							n0 = down + 1;
-							ease = Math.min(easeMs, Math.max(step, r.t0 - n0));
+						if (a.t0 <= r.t0 && a.t1 >= r.t1) {
+							holdsOn = true;
+						} else if (a.t1 < r.t1) {
+							n0 = Math.max(n0, a.t1);
+						} else if (a.t0 > r.t0) {
+							n1 = Math.min(n1, a.t0);
 						}
 					}
-					if (n1 - n0 < Math.max(400, 2 * ease)) {
+					if (holdsOn || n1 - n0 < 400) {
 						continue;
 					}
-				}
-				// Back where he was by the time he gets a hand to the ball - a
-				// poke at it, a board: where it comes to is where he is.
-				const hand = r.a.acts.find(
-					(a) => ON_BALL.has(a.anim) && a.t1 > n0 && a.t0 < n1 + RAMP,
-				);
-				if (hand) {
-					if (hand.t0 <= n0 + 400) {
-						continue;
-					}
-					n1 = Math.min(n1, hand.t0);
-				}
-				// Off him again as he goes on his way - and back over before
-				// that takes him into anybody he would have gone clear of.
-				const ramp = Math.min(ease, (n1 - n0) / 2);
-				for (let t = r.t1 + STEP; t < n1; t += 100) {
-					const u1 = Math.min(1, (n1 - t) / ramp);
-					const w = u1 * u1 * (3 - 2 * u1);
-					const P = posAt(r.a, t);
-					const Q = { x: P.x + ux * k * w, y: P.y + uy * k * w };
-					const into = tracks.some((o) => {
-						if (o === r.a || !shownAtT(o, t)) {
-							return false;
+					// Aside to where nobody else is, either: the way away from the
+					// other if that is clear, else whichever side is clearest.
+					{
+						const mid = (r.t0 + r.t1) / 2;
+						const P = posAt(r.a, mid);
+						const room = (dx: number, dy: number) => {
+							const Q = { x: P.x + dx, y: P.y + dy };
+							// (Not over a line, either.)
+							let worst = -Math.max(0, dist(inPlay(Q), Q) - dist(inPlay(P), P));
+							worst = worst < 0 ? worst - 1 : Infinity;
+							for (const o of tracks) {
+								if (o === r.a || !shownAtT(o, mid)) {
+									continue;
+								}
+								const lim = o.team === r.a.team ? MATES : OPPS;
+								worst = Math.min(worst, dist(posAt(o, mid), Q) - lim);
+							}
+							return worst;
+						};
+						const ways: [number, number][] = r.par
+							? [
+									[ux, uy],
+									[-ux, -uy],
+								]
+							: [
+									[ux, uy],
+									[-uy, ux],
+									[uy, -ux],
+								];
+						let best = ways[0]!;
+						let most = room(ux * k, uy * k);
+						if (most < 0) {
+							for (const w of ways.slice(1)) {
+								const m = room(w[0] * k, w[1] * k);
+								if (m > most) {
+									most = m;
+									best = w;
+								}
+							}
 						}
-						const O = posAt(o, t);
-						const lim = o.team === r.a.team ? MATES : OPPS;
-						return dist(O, Q) < lim && dist(O, Q) < dist(O, P) - 0.01;
-					});
-					if (into) {
-						n1 = Math.max(t, n0 + 400);
-						break;
+						[ux, uy] = best;
+						// However he goes, no farther over a line than he was.
+						const over = (s: number) =>
+							dist(inPlay({ x: P.x + ux * k * s, y: P.y + uy * k * s }), {
+								x: P.x + ux * k * s,
+								y: P.y + uy * k * s,
+							}) >
+							dist(inPlay(P), P) + 0.01;
+						if (over(1)) {
+							let lo = 0;
+							let hi = 1;
+							for (let n = 0; n < 10; n++) {
+								const m = (lo + hi) / 2;
+								if (over(m)) {
+									hi = m;
+								} else {
+									lo = m;
+								}
+							}
+							ux *= lo;
+							uy *= lo;
+						}
 					}
-				}
-				// (Running, he drifts over and back or not at all: no lurch -
-				// one drift at a time, and none of it into anybody.)
-				if (r.par) {
-					if (
-						n1 - n0 < 2 * easeMs ||
-						r.a.nudges?.some(
-							(n) => n.ramp !== undefined && n.t0 < n1 && n.t1 > n0,
-						)
-					) {
+					if (Math.hypot(ux, uy) * k < 0.3) {
 						continue;
 					}
-					let into = false;
-					for (let t = n0; t < n1 && !into; t += 100) {
-						const u1 = Math.min(1, (t - n0) / ramp, (n1 - t) / ramp);
+					// Up at a shot as he would be easing over, but on the man only
+					// once he is past the top of it, coming down - onto the man he
+					// went up over, a teammate coming by - he steps aside as he
+					// lands, at a step's pace: not taken before he goes up (see
+					// groundNudges), which has him go up from the wrong place, off
+					// the shot. (In the air against him that long, he is up at it
+					// with him: see keepOff for one in the other.)
+					let ease = easeMs;
+					if (!r.par) {
+						for (const a of r.a.acts) {
+							if (!a.jump || !UP_AT_IT.has(a.anim)) {
+								continue;
+							}
+							const d = a.t1 - a.t0;
+							const up = a.t0 + a.jump[0] * d;
+							const down = a.t0 + a.jump[1] * d;
+							if (n0 < down && n0 + easeMs > up && r.t0 >= (up + down) / 2) {
+								const len = Math.hypot(ux, uy) * k;
+								const step =
+									len <= NUDGE_STEP_MOST
+										? (1.5 * len * 1000) / NUDGE_FTPS
+										: RAMP;
+								n0 = down + 1;
+								ease = Math.min(easeMs, Math.max(step, r.t0 - n0));
+							}
+						}
+						if (n1 - n0 < Math.max(400, 2 * ease)) {
+							continue;
+						}
+					}
+					// Back where he was by the time he gets a hand to the ball - a
+					// poke at it, a board: where it comes to is where he is.
+					const hand = r.a.acts.find(
+						(a) => ON_BALL.has(a.anim) && a.t1 > n0 && a.t0 < n1 + RAMP,
+					);
+					if (hand) {
+						if (hand.t0 <= n0 + 400) {
+							continue;
+						}
+						n1 = Math.min(n1, hand.t0);
+					}
+					// Off him again as he goes on his way - and back over before
+					// that takes him into anybody he would have gone clear of.
+					const ramp = Math.min(ease, (n1 - n0) / 2);
+					for (let t = r.t1 + STEP; t < n1; t += 100) {
+						const u1 = Math.min(1, (n1 - t) / ramp);
 						const w = u1 * u1 * (3 - 2 * u1);
 						const P = posAt(r.a, t);
 						const Q = { x: P.x + ux * k * w, y: P.y + uy * k * w };
-						into = tracks.some((o) => {
+						const into = tracks.some((o) => {
 							if (o === r.a || !shownAtT(o, t)) {
 								return false;
 							}
@@ -39948,70 +40056,101 @@ class Director {
 							const lim = o.team === r.a.team ? MATES : OPPS;
 							return dist(O, Q) < lim && dist(O, Q) < dist(O, P) - 0.01;
 						});
+						if (into) {
+							n1 = Math.max(t, n0 + 400);
+							break;
+						}
 					}
-					if (into) {
-						continue;
+					// (Running, he drifts over and back or not at all: no lurch -
+					// one drift at a time, and none of it into anybody.)
+					if (r.par) {
+						if (
+							n1 - n0 < 2 * easeMs ||
+							r.a.nudges?.some(
+								(n) => n.ramp !== undefined && n.t0 < n1 && n.t1 > n0,
+							)
+						) {
+							continue;
+						}
+						let into = false;
+						for (let t = n0; t < n1 && !into; t += 100) {
+							const u1 = Math.min(1, (t - n0) / ramp, (n1 - t) / ramp);
+							const w = u1 * u1 * (3 - 2 * u1);
+							const P = posAt(r.a, t);
+							const Q = { x: P.x + ux * k * w, y: P.y + uy * k * w };
+							into = tracks.some((o) => {
+								if (o === r.a || !shownAtT(o, t)) {
+									return false;
+								}
+								const O = posAt(o, t);
+								const lim = o.team === r.a.team ? MATES : OPPS;
+								return dist(O, Q) < lim && dist(O, Q) < dist(O, P) - 0.01;
+							});
+						}
+						if (into) {
+							continue;
+						}
 					}
+					// (Never into a man set in a screen or the post: he is a wall.)
+					{
+						const ramp = Math.min(r.par ? easeMs : RAMP, ease, (n1 - n0) / 2);
+						let wall = false;
+						for (let t = n0; t < n1 && !wall; t += 100) {
+							const u1 = Math.min(1, (t - n0) / ramp, (n1 - t) / ramp);
+							const w = u1 * u1 * (3 - 2 * u1);
+							const P = posAt(r.a, t);
+							const Q = { x: P.x + ux * k * w, y: P.y + uy * k * w };
+							wall = tracks.some((o) => {
+								if (o.team === r.a.team || !shownAtT(o, t)) {
+									return false;
+								}
+								const act = actAt(o, t);
+								if ((!act || !SET.has(act.anim)) && !inPost(o, t)) {
+									return false;
+								}
+								const O = posAt(o, t);
+								return dist(O, Q) < TOUCH && dist(O, Q) < dist(O, P) - 0.01;
+							});
+						}
+						if (wall) {
+							continue;
+						}
+					}
+					// (Nor, all the while he is over, into a man of theirs going up
+					// with a shot in close - who comes on into where he steps.)
+					{
+						const ramp = Math.min(r.par ? easeMs : RAMP, ease, (n1 - n0) / 2);
+						let up = false;
+						for (let t = n0; t < n1 && !up; t += 100) {
+							const u1 = Math.min(1, (t - n0) / ramp, (n1 - t) / ramp);
+							const w = u1 * u1 * (3 - 2 * u1);
+							const P = posAt(r.a, t);
+							const Q = { x: P.x + ux * k * w, y: P.y + uy * k * w };
+							up = tracks.some((o) => {
+								if (o.team === r.a.team || !shownAtT(o, t)) {
+									return false;
+								}
+								const act = actAt(o, t);
+								if (!act || !finishes.has(act.anim)) {
+									return false;
+								}
+								const O = posAt(o, t);
+								return dist(O, Q) < OPPS && dist(O, Q) < dist(O, P) - 0.01;
+							});
+						}
+						if (up) {
+							continue;
+						}
+					}
+					(r.a.nudges ??= []).push({
+						t0: n0,
+						t1: n1,
+						dx: ux * k,
+						dy: uy * k,
+						ramp: ease,
+					});
 				}
-				// (Never into a man set in a screen or the post: he is a wall.)
-				{
-					const ramp = Math.min(r.par ? easeMs : RAMP, ease, (n1 - n0) / 2);
-					let wall = false;
-					for (let t = n0; t < n1 && !wall; t += 100) {
-						const u1 = Math.min(1, (t - n0) / ramp, (n1 - t) / ramp);
-						const w = u1 * u1 * (3 - 2 * u1);
-						const P = posAt(r.a, t);
-						const Q = { x: P.x + ux * k * w, y: P.y + uy * k * w };
-						wall = tracks.some((o) => {
-							if (o.team === r.a.team || !shownAtT(o, t)) {
-								return false;
-							}
-							const act = actAt(o, t);
-							if ((!act || !SET.has(act.anim)) && !inPost(o, t)) {
-								return false;
-							}
-							const O = posAt(o, t);
-							return dist(O, Q) < TOUCH && dist(O, Q) < dist(O, P) - 0.01;
-						});
-					}
-					if (wall) {
-						continue;
-					}
-				}
-				// (Nor, all the while he is over, into a man of theirs going up
-				// with a shot in close - who comes on into where he steps.)
-				{
-					const ramp = Math.min(r.par ? easeMs : RAMP, ease, (n1 - n0) / 2);
-					let up = false;
-					for (let t = n0; t < n1 && !up; t += 100) {
-						const u1 = Math.min(1, (t - n0) / ramp, (n1 - t) / ramp);
-						const w = u1 * u1 * (3 - 2 * u1);
-						const P = posAt(r.a, t);
-						const Q = { x: P.x + ux * k * w, y: P.y + uy * k * w };
-						up = tracks.some((o) => {
-							if (o.team === r.a.team || !shownAtT(o, t)) {
-								return false;
-							}
-							const act = actAt(o, t);
-							if (!act || !finishes.has(act.anim)) {
-								return false;
-							}
-							const O = posAt(o, t);
-							return dist(O, Q) < OPPS && dist(O, Q) < dist(O, P) - 0.01;
-						});
-					}
-					if (up) {
-						continue;
-					}
-				}
-				(r.a.nudges ??= []).push({
-					t0: n0,
-					t1: n1,
-					dx: ux * k,
-					dy: uy * k,
-					ramp: ease,
-				});
-			}
+			});
 			for (const tr of tracks) {
 				tr.nudges?.sort((x, y) => x.t0 - y.t0);
 			}
@@ -40683,711 +40822,741 @@ class Director {
 			return n;
 		};
 		const out = new Map<Track, Sep[]>();
-		for (const [start, l1] of live) {
-			const whole = Math.floor((l1 - start) / DT) + 1;
-			if (whole < 2 * EDGE) {
-				continue;
-			}
-			// (A piece further on in the game has nobody out there before it to
-			// speak of, and the first stretch runs from the tip: gone through,
-			// and everything below held, only from a while before the first two
-			// of them come near each other. Whole samples on from the tip, so
-			// each is the very same moment it would have been.)
-			let skipped = 0;
-			if (start === 0) {
-				const first = firstMeeting(whole);
-				if (first >= whole) {
+		onItsOwn(() => {
+			for (const [start, l1] of live) {
+				const whole = Math.floor((l1 - start) / DT) + 1;
+				if (whole < 2 * EDGE) {
 					continue;
 				}
-				skipped = Math.max(0, first - LEAD);
-			}
-			const l0 = start + skipped * DT;
-			const n = whole - skipped;
-			// The ball loose and low - bouncing, rolling, lying there, down
-			// through the net - and who gets to it next.
-			const lx = new Float64Array(n);
-			const ly = new Float64Array(n);
-			const lon = new Uint8Array(n);
-			const lfor = new Float64Array(n).fill(-1);
-			const lby = new Float64Array(n).fill(-1);
-			const lap = new Float64Array(n);
-			for (let s = 0; s < n; s++) {
-				const B = looseAt(l0 + s * DT);
-				if (B) {
-					lx[s] = B.x;
-					ly[s] = B.y;
-					lon[s] = 1;
-					lfor[s] = B.next;
-					lby[s] = B.by;
-					lap[s] = B.apart;
-				}
-			}
-			// Who could be anywhere near anybody, and when: where the schedule
-			// has them (near enough), every few samples.
-			const on = tracks.map(() => new Uint8Array(n));
-			const need = tracks.map(() => new Uint8Array(n));
-			{
-				const near: (Pt | undefined)[] = [];
-				for (let s = 0; s < n; s += EVERY) {
-					const t = l0 + s * DT;
-					for (let i = 0; i < N; i++) {
-						near[i] = roughly(tracks[i]!, t);
+				// (A piece further on in the game has nobody out there before it to
+				// speak of, and the first stretch runs from the tip: gone through,
+				// and everything below held, only from a while before the first two
+				// of them come near each other. Whole samples on from the tip, so
+				// each is the very same moment it would have been.)
+				let skipped = 0;
+				if (start === 0) {
+					const first = firstMeeting(whole);
+					if (first >= whole) {
+						continue;
 					}
-					for (let i = 0; i < N; i++) {
-						const P = near[i];
-						if (!P) {
+					skipped = Math.max(0, first - LEAD);
+				}
+				const l0 = start + skipped * DT;
+				const n = whole - skipped;
+				// The ball loose and low - bouncing, rolling, lying there, down
+				// through the net - and who gets to it next.
+				const lx = new Float64Array(n);
+				const ly = new Float64Array(n);
+				const lon = new Uint8Array(n);
+				const lfor = new Float64Array(n).fill(-1);
+				const lby = new Float64Array(n).fill(-1);
+				const lap = new Float64Array(n);
+				for (let s = 0; s < n; s++) {
+					const B = looseAt(l0 + s * DT);
+					if (B) {
+						lx[s] = B.x;
+						ly[s] = B.y;
+						lon[s] = 1;
+						lfor[s] = B.next;
+						lby[s] = B.by;
+						lap[s] = B.apart;
+					}
+				}
+				// Who could be anywhere near anybody, and when: where the schedule
+				// has them (near enough), every few samples.
+				const on = tracks.map(() => new Uint8Array(n));
+				const need = tracks.map(() => new Uint8Array(n));
+				{
+					const near: (Pt | undefined)[] = [];
+					for (let s = 0; s < n; s += EVERY) {
+						const t = l0 + s * DT;
+						for (let i = 0; i < N; i++) {
+							near[i] = roughly(tracks[i]!, t);
+						}
+						for (let i = 0; i < N; i++) {
+							const P = near[i];
+							if (!P) {
+								continue;
+							}
+							// (The ball each sample in between: thrown, it is across
+							// a man's way and gone between one asking and the next.)
+							for (let k = s; k < Math.min(n, s + EVERY); k++) {
+								if (
+									lon[k] &&
+									Math.hypot(P.x - lx[k]!, P.y - ly[k]!) < lap[k]! + LOOSE
+								) {
+									need[i]!.fill(
+										1,
+										Math.max(0, s - 2 * EVERY),
+										Math.min(n - 1, s + 3 * EVERY) + 1,
+									);
+									break;
+								}
+							}
+							for (let j = i + 1; j < N; j++) {
+								const Q = near[j];
+								if (!Q || !nearby(P, Q)) {
+									continue;
+								}
+								const a = Math.max(0, s - 2 * EVERY);
+								const b = Math.min(n - 1, s + 2 * EVERY);
+								need[i]!.fill(1, a, b + 1);
+								need[j]!.fill(1, a, b + 1);
+							}
+						}
+					}
+				}
+				// (A man never near anybody, on the bench or off on his own, has no
+				// lists of his own: one of nothing but zeros does for all of them,
+				// only ever read.)
+				const none = new Float64Array(n);
+				const listOf = (nd: Uint8Array) =>
+					nd.includes(1) ? new Float64Array(n) : none;
+				const xs = need.map(listOf);
+				const ys = need.map(listOf);
+				// Where those are, exactly: every few samples asked, the ones
+				// between run through those (Catmull-Rom) - where he is on the
+				// floor all through; asked, at each where he goes on or off it.
+				for (let i = 0; i < N; i++) {
+					const nd = need[i]!;
+					if (!nd.includes(1)) {
+						continue;
+					}
+					const x = xs[i]!;
+					const y = ys[i]!;
+					const o = on[i]!;
+					const asked = new Uint8Array(n);
+					const ask = (s: number) => {
+						asked[s] = 1;
+						const p = floorSpotOf(tracks[i]!, l0 + s * DT);
+						if (p) {
+							x[s] = p.x;
+							y[s] = p.y;
+							o[s] = 1;
+						}
+					};
+					for (let s0 = 0; s0 < n - 1; s0 += EVERY) {
+						const s1 = Math.min(n - 1, s0 + EVERY);
+						let any = false;
+						for (let s = s0; s <= s1 && !any; s++) {
+							any = nd[s] === 1;
+						}
+						if (!any) {
 							continue;
 						}
-						// (The ball each sample in between: thrown, it is across
-						// a man's way and gone between one asking and the next.)
-						for (let k = s; k < Math.min(n, s + EVERY); k++) {
-							if (
-								lon[k] &&
-								Math.hypot(P.x - lx[k]!, P.y - ly[k]!) < lap[k]! + LOOSE
-							) {
-								need[i]!.fill(
-									1,
-									Math.max(0, s - 2 * EVERY),
-									Math.min(n - 1, s + 3 * EVERY) + 1,
-								);
-								break;
+						if (!asked[s0]) {
+							ask(s0);
+						}
+						ask(s1);
+						if (!o[s0] || !o[s1]) {
+							for (let s = s0 + 1; s < s1; s++) {
+								ask(s);
+							}
+							continue;
+						}
+						const sp = s0 - EVERY >= 0 && o[s0 - EVERY] ? s0 - EVERY : s0;
+						let sn = s1;
+						if (s1 + EVERY < n) {
+							if (!asked[s1 + EVERY]) {
+								ask(s1 + EVERY);
+							}
+							if (o[s1 + EVERY]) {
+								sn = s1 + EVERY;
 							}
 						}
-						for (let j = i + 1; j < N; j++) {
-							const Q = near[j];
-							if (!Q || !nearby(P, Q)) {
-								continue;
-							}
-							const a = Math.max(0, s - 2 * EVERY);
-							const b = Math.min(n - 1, s + 2 * EVERY);
-							need[i]!.fill(1, a, b + 1);
-							need[j]!.fill(1, a, b + 1);
-						}
-					}
-				}
-			}
-			// (A man never near anybody, on the bench or off on his own, has no
-			// lists of his own: one of nothing but zeros does for all of them,
-			// only ever read.)
-			const none = new Float64Array(n);
-			const listOf = (nd: Uint8Array) =>
-				nd.includes(1) ? new Float64Array(n) : none;
-			const xs = need.map(listOf);
-			const ys = need.map(listOf);
-			// Where those are, exactly: every few samples asked, the ones
-			// between run through those (Catmull-Rom) - where he is on the
-			// floor all through; asked, at each where he goes on or off it.
-			for (let i = 0; i < N; i++) {
-				const nd = need[i]!;
-				if (!nd.includes(1)) {
-					continue;
-				}
-				const x = xs[i]!;
-				const y = ys[i]!;
-				const o = on[i]!;
-				const asked = new Uint8Array(n);
-				const ask = (s: number) => {
-					asked[s] = 1;
-					const p = floorSpotOf(tracks[i]!, l0 + s * DT);
-					if (p) {
-						x[s] = p.x;
-						y[s] = p.y;
-						o[s] = 1;
-					}
-				};
-				for (let s0 = 0; s0 < n - 1; s0 += EVERY) {
-					const s1 = Math.min(n - 1, s0 + EVERY);
-					let any = false;
-					for (let s = s0; s <= s1 && !any; s++) {
-						any = nd[s] === 1;
-					}
-					if (!any) {
-						continue;
-					}
-					if (!asked[s0]) {
-						ask(s0);
-					}
-					ask(s1);
-					if (!o[s0] || !o[s1]) {
 						for (let s = s0 + 1; s < s1; s++) {
-							ask(s);
-						}
-						continue;
-					}
-					const sp = s0 - EVERY >= 0 && o[s0 - EVERY] ? s0 - EVERY : s0;
-					let sn = s1;
-					if (s1 + EVERY < n) {
-						if (!asked[s1 + EVERY]) {
-							ask(s1 + EVERY);
-						}
-						if (o[s1 + EVERY]) {
-							sn = s1 + EVERY;
+							const u = (s - s0) / (s1 - s0);
+							x[s] = catmull(x[sp]!, x[s0]!, x[s1]!, x[sn]!, u);
+							y[s] = catmull(y[sp]!, y[s0]!, y[s1]!, y[sn]!, u);
+							o[s] = 1;
 						}
 					}
-					for (let s = s0 + 1; s < s1; s++) {
-						const u = (s - s0) / (s1 - s0);
-						x[s] = catmull(x[sp]!, x[s0]!, x[s1]!, x[sn]!, u);
-						y[s] = catmull(y[sp]!, y[s0]!, y[s1]!, y[sn]!, u);
-						o[s] = 1;
-					}
 				}
-			}
-			// Who is out there, sample by sample.
-			const floor: number[][] = [];
-			for (let s = 0; s < n; s++) {
-				const list: number[] = [];
-				for (let i = 0; i < N; i++) {
-					if (on[i]![s]) {
-						list.push(i);
-					}
-				}
-				floor.push(list);
-			}
-			// What each is doing, asked only of men in each other.
-			const acts = new Map<number, AnimName | undefined>();
-			const actOf = (i: number, s: number) => {
-				const key = i * n + s;
-				if (!acts.has(key)) {
-					acts.set(key, doing(tracks[i]!, l0 + s * DT));
-				}
-				return acts.get(key);
-			};
-			// Two going the same way flat out, the one beside the other rather
-			// than on his heels.
-			const runAbreast = (
-				i: number,
-				j: number,
-				s: number,
-				ddx: number,
-				ddy: number,
-				d: number,
-			) => {
-				const p0 = Math.max(0, s - 1);
-				const p1 = Math.min(n - 1, s + 1);
-				if (!on[i]![p0] || !on[i]![p1] || !on[j]![p0] || !on[j]![p1]) {
-					return false;
-				}
-				const k = 1000 / ((p1 - p0) * DT || 1);
-				const ax = (xs[i]![p1]! - xs[i]![p0]!) * k;
-				const ay = (ys[i]![p1]! - ys[i]![p0]!) * k;
-				const bx = (xs[j]![p1]! - xs[j]![p0]!) * k;
-				const by = (ys[j]![p1]! - ys[j]![p0]!) * k;
-				const va = Math.hypot(ax, ay);
-				const vb = Math.hypot(bx, by);
-				if (va < RUN_FTPS || vb < RUN_FTPS) {
-					return false;
-				}
-				if ((ax * bx + ay * by) / (va * vb) < RUN_SAME) {
-					return false;
-				}
-				const wx = ax / va + bx / vb;
-				const wy = ay / va + by / vb;
-				const w = Math.hypot(wx, wy) || 1;
-				return Math.abs(ddx * wx + ddy * wy) / (w * (d || 1)) < 0.7;
-			};
-			// (Both going faster than MOVING, about the same way: see sides.)
-			const bothGoing = (i: number, j: number, s: number) => {
-				const p0 = Math.max(0, s - 1);
-				const p1 = Math.min(n - 1, s + 1);
-				if (!on[i]![p0] || !on[i]![p1] || !on[j]![p0] || !on[j]![p1]) {
-					return false;
-				}
-				const ax = xs[i]![p1]! - xs[i]![p0]!;
-				const ay = ys[i]![p1]! - ys[i]![p0]!;
-				const bx = xs[j]![p1]! - xs[j]![p0]!;
-				const by = ys[j]![p1]! - ys[j]![p0]!;
-				const va = Math.hypot(ax, ay);
-				const vb = Math.hypot(bx, by);
-				const most = (MOVING * (p1 - p0) * DT) / 1000;
-				return (
-					va > most && vb > most && (ax * bx + ay * by) / (va * vb) > SIDE_SAME
-				);
-			};
-			const ox = need.map(listOf);
-			const oy = need.map(listOf);
-			const moved = new Set<number>();
-			const held = tracks.map((tr) => {
-				const list = pins.get(tr.pid);
-				if (!list?.some(([start, end]) => end > l0 && start < l1)) {
-					return undefined;
-				}
-				const w = new Float64Array(n).fill(1);
-				for (const [start, end] of list) {
-					const a = Math.max(0, Math.floor((start - CATCH_RAMP - l0) / DT));
-					const b = Math.min(n - 1, Math.ceil((end + CATCH_RAMP - l0) / DT));
-					for (let k = a; k <= b; k++) {
-						const t = l0 + k * DT;
-						const off = Math.max(0, start - t, t - end);
-						const u = Math.min(1, off / CATCH_RAMP);
-						w[k] = Math.min(w[k]!, u * u * (3 - 2 * u));
-					}
-				}
-				return w;
-			});
-			// (And, last, one more for a man set in a screen or the post
-			// alone: kept off him in the end, whoever else he was kept off.)
-			for (let round = 0; round <= ROUNDS; round++) {
-				const walls = round === ROUNDS;
-				// (Which side of each other two in each other came together
-				// on, and when they last were: see SIDE_GAP.)
-				const sides = new Map<number, { s: number; ux: number; uy: number }>();
-				const cx = new Map<number, Float64Array>();
-				const cy = new Map<number, Float64Array>();
-				const cat = new Map<number, number[]>();
-				const push = (
-					i: number,
-					s: number,
-					x: number,
-					y: number,
-					// (Out of the way of a ball going by him, straight off it.)
-					ball = false,
-				) => {
-					let ax = cx.get(i);
-					let ay = cy.get(i);
-					let at = cat.get(i);
-					if (!ax || !ay || !at) {
-						ax = new Float64Array(n);
-						ay = new Float64Array(n);
-						at = [];
-						cx.set(i, ax);
-						cy.set(i, ay);
-						cat.set(i, at);
-					}
-					if (at.at(-1) !== s) {
-						at.push(s);
-					}
-					// On the move, he goes round him - over across the way he
-					// is going, never on ahead or back (which would only have
-					// him going faster or slower than his legs).
-					const p = Math.max(0, s - 1);
-					const q = Math.min(n - 1, s + 1);
-					const vx = xs[i]![q]! - xs[i]![p]!;
-					const vy = ys[i]![q]! - ys[i]![p]!;
-					const v = Math.hypot(vx, vy);
-					if (!ball && v > (MOVING * (q - p) * DT) / 1000) {
-						const cx = -vy / v;
-						const cy = vx / v;
-						const along = x * cx + y * cy;
-						let sg = Math.abs(along) > 0.01 ? Math.sign(along) : i % 2 ? 1 : -1;
-						const k = Math.hypot(x, y);
-						// (Not over into a man of theirs set in a screen, though,
-						// if the other way round is clear of him - anywhere over
-						// the steps either side it is eased in over.)
-						const into = (g: number) => {
-							const q0 = Math.max(0, s - AHEAD - SOFT);
-							const q1 = Math.min(n - 1, s + AHEAD + SOFT);
-							for (let q = q0; q <= q1; q++) {
-								const px = xs[i]![q]! + ox[i]![q]! + cx * k * g;
-								const py = ys[i]![q]! + oy[i]![q]! + cy * k * g;
-								if (
-									floor[q]!.some(
-										(j) =>
-											tracks[j]!.team !== tracks[i]!.team &&
-											actOf(j, q) === "screen" &&
-											Math.hypot(
-												xs[j]![q]! + ox[j]![q]! - px,
-												ys[j]![q]! + oy[j]![q]! - py,
-											) < BY_SCREEN,
-									)
-								) {
-									return true;
-								}
-							}
-							return false;
-						};
-						if (into(sg) && !into(-sg)) {
-							sg = -sg;
-						}
-						x = cx * k * sg;
-						y = cy * k * sg;
-					}
-					ax[s]! += x;
-					ay[s]! += y;
-				};
+				// Who is out there, sample by sample.
+				const floor: number[][] = [];
 				for (let s = 0; s < n; s++) {
-					const t = l0 + s * DT;
-					let holder: number | null | undefined = null;
-					let off: Side | undefined | null = null;
-					const L = floor[s]!;
-					// Nobody stands in the ball, either (but the man who gets
-					// to it next, or anybody playing it).
-					if (lon[s] && !walls) {
-						for (const i of L) {
-							if (
-								tracks[i]!.pid === lfor[s] ||
-								tracks[i]!.pid === lby[s] ||
-								(round > 0 && ox[i]![s] === 0 && oy[i]![s] === 0)
-							) {
-								continue;
-							}
-							const ddx = xs[i]![s]! + ox[i]![s]! - lx[s]!;
-							const ddy = ys[i]![s]! + oy[i]![s]! - ly[s]!;
-							const d = Math.hypot(ddx, ddy);
-							if (d >= lap[s]!) {
-								continue;
-							}
-							const act = actOf(i, s);
-							if (act !== undefined && (FIXED.has(act) || TOGETHER.has(act))) {
-								continue;
-							}
-							const sg = tracks[i]!.pid % 2 ? 1 : -1;
-							const ux = d > 0.05 ? ddx / d : 0;
-							const uy = d > 0.05 ? ddy / d : sg;
-							const short = lap[s]! - d + 0.05;
-							push(i, s, ux * short, uy * short, true);
+					const list: number[] = [];
+					for (let i = 0; i < N; i++) {
+						if (on[i]![s]) {
+							list.push(i);
 						}
 					}
-					for (let a = 0; a < L.length; a++) {
-						const i = L[a]!;
-						const xi = xs[i]![s]! + ox[i]![s]!;
-						const yi = ys[i]![s]! + oy[i]![s]!;
-						const still = ox[i]![s] === 0 && oy[i]![s] === 0;
-						for (let b = a + 1; b < L.length; b++) {
-							const j = L[b]!;
-							// (Neither kept off anybody yet, two found clear the
-							// first time through still are.)
-							if (round > 0 && still && ox[j]![s] === 0 && oy[j]![s] === 0) {
-								continue;
+					floor.push(list);
+				}
+				// What each is doing, asked only of men in each other.
+				const acts = new Map<number, AnimName | undefined>();
+				const actOf = (i: number, s: number) => {
+					const key = i * n + s;
+					if (!acts.has(key)) {
+						acts.set(key, doing(tracks[i]!, l0 + s * DT));
+					}
+					return acts.get(key);
+				};
+				// Two going the same way flat out, the one beside the other rather
+				// than on his heels.
+				const runAbreast = (
+					i: number,
+					j: number,
+					s: number,
+					ddx: number,
+					ddy: number,
+					d: number,
+				) => {
+					const p0 = Math.max(0, s - 1);
+					const p1 = Math.min(n - 1, s + 1);
+					if (!on[i]![p0] || !on[i]![p1] || !on[j]![p0] || !on[j]![p1]) {
+						return false;
+					}
+					const k = 1000 / ((p1 - p0) * DT || 1);
+					const ax = (xs[i]![p1]! - xs[i]![p0]!) * k;
+					const ay = (ys[i]![p1]! - ys[i]![p0]!) * k;
+					const bx = (xs[j]![p1]! - xs[j]![p0]!) * k;
+					const by = (ys[j]![p1]! - ys[j]![p0]!) * k;
+					const va = Math.hypot(ax, ay);
+					const vb = Math.hypot(bx, by);
+					if (va < RUN_FTPS || vb < RUN_FTPS) {
+						return false;
+					}
+					if ((ax * bx + ay * by) / (va * vb) < RUN_SAME) {
+						return false;
+					}
+					const wx = ax / va + bx / vb;
+					const wy = ay / va + by / vb;
+					const w = Math.hypot(wx, wy) || 1;
+					return Math.abs(ddx * wx + ddy * wy) / (w * (d || 1)) < 0.7;
+				};
+				// (Both going faster than MOVING, about the same way: see sides.)
+				const bothGoing = (i: number, j: number, s: number) => {
+					const p0 = Math.max(0, s - 1);
+					const p1 = Math.min(n - 1, s + 1);
+					if (!on[i]![p0] || !on[i]![p1] || !on[j]![p0] || !on[j]![p1]) {
+						return false;
+					}
+					const ax = xs[i]![p1]! - xs[i]![p0]!;
+					const ay = ys[i]![p1]! - ys[i]![p0]!;
+					const bx = xs[j]![p1]! - xs[j]![p0]!;
+					const by = ys[j]![p1]! - ys[j]![p0]!;
+					const va = Math.hypot(ax, ay);
+					const vb = Math.hypot(bx, by);
+					const most = (MOVING * (p1 - p0) * DT) / 1000;
+					return (
+						va > most &&
+						vb > most &&
+						(ax * bx + ay * by) / (va * vb) > SIDE_SAME
+					);
+				};
+				const ox = need.map(listOf);
+				const oy = need.map(listOf);
+				const moved = new Set<number>();
+				const held = tracks.map((tr) => {
+					const list = pins.get(tr.pid);
+					if (!list?.some(([start, end]) => end > l0 && start < l1)) {
+						return undefined;
+					}
+					const w = new Float64Array(n).fill(1);
+					for (const [start, end] of list) {
+						const a = Math.max(0, Math.floor((start - CATCH_RAMP - l0) / DT));
+						const b = Math.min(n - 1, Math.ceil((end + CATCH_RAMP - l0) / DT));
+						for (let k = a; k <= b; k++) {
+							const t = l0 + k * DT;
+							const off = Math.max(0, start - t, t - end);
+							const u = Math.min(1, off / CATCH_RAMP);
+							w[k] = Math.min(w[k]!, u * u * (3 - 2 * u));
+						}
+					}
+					return w;
+				});
+				// (And, last, one more for a man set in a screen or the post
+				// alone: kept off him in the end, whoever else he was kept off.)
+				onItsOwn(() => {
+					for (let round = 0; round <= ROUNDS; round++) {
+						const walls = round === ROUNDS;
+						// (Which side of each other two in each other came together
+						// on, and when they last were: see SIDE_GAP.)
+						const sides = new Map<
+							number,
+							{ s: number; ux: number; uy: number }
+						>();
+						const cx = new Map<number, Float64Array>();
+						const cy = new Map<number, Float64Array>();
+						const cat = new Map<number, number[]>();
+						const push = (
+							i: number,
+							s: number,
+							x: number,
+							y: number,
+							// (Out of the way of a ball going by him, straight off it.)
+							ball = false,
+						) => {
+							let ax = cx.get(i);
+							let ay = cy.get(i);
+							let at = cat.get(i);
+							if (!ax || !ay || !at) {
+								ax = new Float64Array(n);
+								ay = new Float64Array(n);
+								at = [];
+								cx.set(i, ax);
+								cy.set(i, ay);
+								cat.set(i, at);
 							}
-							const ddx = xi - (xs[j]![s]! + ox[j]![s]!);
-							const ddy = yi - (ys[j]![s]! + oy[j]![s]!);
-							if (Math.abs(ddx) >= NEAREST || Math.abs(ddy) >= NEAREST) {
-								continue;
+							if (at.at(-1) !== s) {
+								at.push(s);
 							}
-							const d = Math.hypot(ddx, ddy);
-							if (d >= NEAREST) {
-								continue;
-							}
-							const A = tracks[i]!;
-							const B = tracks[j]!;
-							const mates = A.team === B.team;
-							const abreast =
-								mates && d < RUN_APART && runAbreast(i, j, s, ddx, ddy, d);
-							// (A man in front of the one with the ball - the ball out
-							// there between them - is kept further off: the more
-							// squarely in front of him, the further.)
-							let inFront = 0;
-							if (!mates) {
-								if (holder === null) {
-									holder = holderAt(t);
-									off = offenseAt(t);
+							// On the move, he goes round him - over across the way he
+							// is going, never on ahead or back (which would only have
+							// him going faster or slower than his legs).
+							const p = Math.max(0, s - 1);
+							const q = Math.min(n - 1, s + 1);
+							const vx = xs[i]![q]! - xs[i]![p]!;
+							const vy = ys[i]![q]! - ys[i]![p]!;
+							const v = Math.hypot(vx, vy);
+							if (!ball && v > (MOVING * (q - p) * DT) / 1000) {
+								const cx = -vy / v;
+								const cy = vx / v;
+								const along = x * cx + y * cy;
+								let sg =
+									Math.abs(along) > 0.01 ? Math.sign(along) : i % 2 ? 1 : -1;
+								const k = Math.hypot(x, y);
+								// (Not over into a man of theirs set in a screen, though,
+								// if the other way round is clear of him - anywhere over
+								// the steps either side it is eased in over.)
+								const into = (g: number) => {
+									const q0 = Math.max(0, s - AHEAD - SOFT);
+									const q1 = Math.min(n - 1, s + AHEAD + SOFT);
+									for (let q = q0; q <= q1; q++) {
+										const px = xs[i]![q]! + ox[i]![q]! + cx * k * g;
+										const py = ys[i]![q]! + oy[i]![q]! + cy * k * g;
+										if (
+											floor[q]!.some(
+												(j) =>
+													tracks[j]!.team !== tracks[i]!.team &&
+													actOf(j, q) === "screen" &&
+													Math.hypot(
+														xs[j]![q]! + ox[j]![q]! - px,
+														ys[j]![q]! + oy[j]![q]! - py,
+													) < BY_SCREEN,
+											)
+										) {
+											return true;
+										}
+									}
+									return false;
+								};
+								if (into(sg) && !into(-sg)) {
+									sg = -sg;
 								}
-								const ih = A.pid === holder ? 1 : B.pid === holder ? -1 : 0;
-								// (Backing his man down, the ball is out the other
-								// way: his man is on his back.)
-								if (ih !== 0 && !backsDown(holder!, t)) {
-									const H = ih === 1 ? A : B;
-									const hx = ih === 1 ? xi : xi - ddx;
-									const hy = ih === 1 ? yi : yi - ddy;
-									const rx = rimX(H.team) - hx;
-									const ry = COURT_H / 2 - hy;
-									const cos =
-										(-ih * ddx * rx - ih * ddy * ry) /
-										(d * (Math.hypot(rx, ry) || 1));
-									// (Set in front of him, not running at him: one on the
-									// move is only kept off him across the way he goes.)
-									const o = ih === 1 ? j : i;
-									const p0 = Math.max(0, s - 1);
-									const p1 = Math.min(n - 1, s + 1);
-									const v =
-										Math.hypot(
-											xs[o]![p1]! - xs[o]![p0]!,
-											ys[o]![p1]! - ys[o]![p0]!,
-										) / (((p1 - p0) * DT) / 1000 || 1);
-									inFront =
-										v > MOVING
-											? 0
-											: Math.min(1, Math.max(0, (cos - 0.2) / 0.5));
-									// (Caught on a screen, up against the man set in it:
-									// no further off the man with it than any man - not
-									// shoved back through the screen.)
-									if (inFront > 0) {
-										for (let k = 0; k < tracks.length; k++) {
-											if (
-												k !== o &&
-												tracks[k]!.team !== tracks[o]!.team &&
-												actOf(k, s) === "screen" &&
+								x = cx * k * sg;
+								y = cy * k * sg;
+							}
+							ax[s]! += x;
+							ay[s]! += y;
+						};
+						for (let s = 0; s < n; s++) {
+							const t = l0 + s * DT;
+							let holder: number | null | undefined = null;
+							let off: Side | undefined | null = null;
+							const L = floor[s]!;
+							// Nobody stands in the ball, either (but the man who gets
+							// to it next, or anybody playing it).
+							if (lon[s] && !walls) {
+								for (const i of L) {
+									if (
+										tracks[i]!.pid === lfor[s] ||
+										tracks[i]!.pid === lby[s] ||
+										(round > 0 && ox[i]![s] === 0 && oy[i]![s] === 0)
+									) {
+										continue;
+									}
+									const ddx = xs[i]![s]! + ox[i]![s]! - lx[s]!;
+									const ddy = ys[i]![s]! + oy[i]![s]! - ly[s]!;
+									const d = Math.hypot(ddx, ddy);
+									if (d >= lap[s]!) {
+										continue;
+									}
+									const act = actOf(i, s);
+									if (
+										act !== undefined &&
+										(FIXED.has(act) || TOGETHER.has(act))
+									) {
+										continue;
+									}
+									const sg = tracks[i]!.pid % 2 ? 1 : -1;
+									const ux = d > 0.05 ? ddx / d : 0;
+									const uy = d > 0.05 ? ddy / d : sg;
+									const short = lap[s]! - d + 0.05;
+									push(i, s, ux * short, uy * short, true);
+								}
+							}
+							for (let a = 0; a < L.length; a++) {
+								const i = L[a]!;
+								const xi = xs[i]![s]! + ox[i]![s]!;
+								const yi = ys[i]![s]! + oy[i]![s]!;
+								const still = ox[i]![s] === 0 && oy[i]![s] === 0;
+								for (let b = a + 1; b < L.length; b++) {
+									const j = L[b]!;
+									// (Neither kept off anybody yet, two found clear the
+									// first time through still are.)
+									if (
+										round > 0 &&
+										still &&
+										ox[j]![s] === 0 &&
+										oy[j]![s] === 0
+									) {
+										continue;
+									}
+									const ddx = xi - (xs[j]![s]! + ox[j]![s]!);
+									const ddy = yi - (ys[j]![s]! + oy[j]![s]!);
+									if (Math.abs(ddx) >= NEAREST || Math.abs(ddy) >= NEAREST) {
+										continue;
+									}
+									const d = Math.hypot(ddx, ddy);
+									if (d >= NEAREST) {
+										continue;
+									}
+									const A = tracks[i]!;
+									const B = tracks[j]!;
+									const mates = A.team === B.team;
+									const abreast =
+										mates && d < RUN_APART && runAbreast(i, j, s, ddx, ddy, d);
+									// (A man in front of the one with the ball - the ball out
+									// there between them - is kept further off: the more
+									// squarely in front of him, the further.)
+									let inFront = 0;
+									if (!mates) {
+										if (holder === null) {
+											holder = holderAt(t);
+											off = offenseAt(t);
+										}
+										const ih = A.pid === holder ? 1 : B.pid === holder ? -1 : 0;
+										// (Backing his man down, the ball is out the other
+										// way: his man is on his back.)
+										if (ih !== 0 && !backsDown(holder!, t)) {
+											const H = ih === 1 ? A : B;
+											const hx = ih === 1 ? xi : xi - ddx;
+											const hy = ih === 1 ? yi : yi - ddy;
+											const rx = rimX(H.team) - hx;
+											const ry = COURT_H / 2 - hy;
+											const cos =
+												(-ih * ddx * rx - ih * ddy * ry) /
+												(d * (Math.hypot(rx, ry) || 1));
+											// (Set in front of him, not running at him: one on the
+											// move is only kept off him across the way he goes.)
+											const o = ih === 1 ? j : i;
+											const p0 = Math.max(0, s - 1);
+											const p1 = Math.min(n - 1, s + 1);
+											const v =
 												Math.hypot(
-													xs[k]![s]! - xs[o]![s]!,
-													ys[k]![s]! - ys[o]![s]!,
-												) <
-													BY_SCREEN + SCREEN_PINCH
-											) {
-												inFront = 0;
-												break;
+													xs[o]![p1]! - xs[o]![p0]!,
+													ys[o]![p1]! - ys[o]![p0]!,
+												) / (((p1 - p0) * DT) / 1000 || 1);
+											inFront =
+												v > MOVING
+													? 0
+													: Math.min(1, Math.max(0, (cos - 0.2) / 0.5));
+											// (Caught on a screen, up against the man set in it:
+											// no further off the man with it than any man - not
+											// shoved back through the screen.)
+											if (inFront > 0) {
+												for (let k = 0; k < tracks.length; k++) {
+													if (
+														k !== o &&
+														tracks[k]!.team !== tracks[o]!.team &&
+														actOf(k, s) === "screen" &&
+														Math.hypot(
+															xs[k]![s]! - xs[o]![s]!,
+															ys[k]![s]! - ys[o]![s]!,
+														) <
+															BY_SCREEN + SCREEN_PINCH
+													) {
+														inFront = 0;
+														break;
+													}
+												}
 											}
 										}
 									}
-								}
-							}
-							if (
-								d >=
-								(abreast ? RUN_APART : APART + (HOLD_APART - APART) * inFront)
-							) {
-								continue;
-							}
-							const aa = actOf(i, s);
-							const ab = actOf(j, s);
-							if (
-								this.meets
-									.get(`${Math.min(A.pid, B.pid)}|${Math.max(A.pid, B.pid)}`)
-									?.some(([m0, m1]) => t >= m0 && t <= m1)
-							) {
-								continue;
-							}
-							if (
-								walls &&
-								(mates ||
-									(aa !== "screen" &&
-										ab !== "screen" &&
-										aa !== "postUp" &&
-										ab !== "postUp"))
-							) {
-								continue;
-							}
-							if (
-								mates &&
-								((aa !== undefined && MATES_TOGETHER.has(aa)) ||
-									(ab !== undefined && MATES_TOGETHER.has(ab)) ||
-									(Math.hypot(xi - benchX(A.team), yi - HUDDLE_Y) < 4.5 &&
-										Math.hypot(xi - ddx - benchX(A.team), yi - ddy - HUDDLE_Y) <
-											4.5) ||
-									// (Back in front of the bench, stepping into their
-									// chairs side by side - or up out of them: see
-									// benchWay.)
-									(yi < BY_CHAIRS && yi - ddy < BY_CHAIRS))
-							) {
-								continue;
-							}
-							const lim = mates
-								? abreast
-									? RUN_APART
-									: APART
-								: aa === "screen" || ab === "screen"
-									? BY_SCREEN
-									: (aa !== undefined && TOGETHER.has(aa)) ||
-										  (ab !== undefined && TOGETHER.has(ab))
-										? TOUCH
-										: APART + (HOLD_APART - APART) * inFront;
-							if (d >= lim) {
-								continue;
-							}
-							// Who gives way, and how much.
-							if (holder === null) {
-								holder = holderAt(t);
-								off = offenseAt(t);
-							}
-							// (A man having words, hands on his hips, a flex: where he
-							// stands to do it, he mostly stays - see keepApart.)
-							const give = (tr: Track, act: AnimName | undefined, k: number) =>
-								tr.pid === holder ||
-								(act !== undefined && FIXED.has(act)) ||
-								this.meeting
-									.get(tr.pid)
-									?.some(([m0, m1]) => t >= m0 && t <= m1) ||
-								(held[k]?.[s] ?? 1) < 1
-									? 0
-									: act !== undefined && REACTIONS.has(act)
-										? 0.15
-										: act === "contest"
-											? 0.3
-											: tr.team === off
-												? 0.5
-												: 1;
-							const ga = give(A, aa, i);
-							const gb = give(B, ab, j);
-							if (ga + gb === 0) {
-								continue;
-							}
-							let ux: number;
-							let uy: number;
-							if (d > 0.05) {
-								ux = ddx / d;
-								uy = ddy / d;
-							} else {
-								// Right on him: off to the side of the way they pass,
-								// the same way every time.
-								const p = Math.max(0, s - 1);
-								const q = Math.min(n - 1, s + 1);
-								const rx = xs[i]![q]! - xs[i]![p]! - (xs[j]![q]! - xs[j]![p]!);
-								const ry = ys[i]![q]! - ys[i]![p]! - (ys[j]![q]! - ys[j]![p]!);
-								const r = Math.hypot(rx, ry);
-								const sg = A.pid > B.pid ? 1 : -1;
-								ux = r > 0.01 ? (-ry / r) * sg : 0;
-								uy = r > 0.01 ? (rx / r) * sg : sg;
-							}
-							let short = lim - d + 0.05;
-							// (The new sim's: two whose ways cross while they are in
-							// each other kept on the sides of each other they came
-							// together on, the one going behind the other as he
-							// goes on - not swung over from the one side of him to
-							// the other, through him. Not two up against each other
-							// in something they do: a charge, a box-out - nor any
-							// not both on the move, the one only stepping by.)
-							if (
-								this.possession &&
-								aa === undefined &&
-								ab === undefined &&
-								bothGoing(i, j, s)
-							) {
-								const key = i * N + j;
-								const was = sides.get(key);
-								if (was && s - was.s <= SIDE_GAP) {
-									was.s = s;
-									const p = ddx * was.ux + ddy * was.uy;
-									if (ux * was.ux + uy * was.uy >= 0 || -p > SIDE_PAST) {
-										// (Still on that side of him - or through him by
-										// more than a little, his way right across the
-										// other's, not alongside it: on the side he is on
-										// now.)
-										was.ux = ux;
-										was.uy = uy;
-									} else {
-										const q = -ddx * was.uy + ddy * was.ux;
-										short =
-											Math.sqrt(Math.max(0, lim * lim - q * q)) - p + 0.05;
-										ux = was.ux;
-										uy = was.uy;
+									if (
+										d >=
+										(abreast
+											? RUN_APART
+											: APART + (HOLD_APART - APART) * inFront)
+									) {
+										continue;
 									}
-								} else {
-									sides.set(key, { s, ux, uy });
+									const aa = actOf(i, s);
+									const ab = actOf(j, s);
+									if (
+										this.meets
+											.get(
+												`${Math.min(A.pid, B.pid)}|${Math.max(A.pid, B.pid)}`,
+											)
+											?.some(([m0, m1]) => t >= m0 && t <= m1)
+									) {
+										continue;
+									}
+									if (
+										walls &&
+										(mates ||
+											(aa !== "screen" &&
+												ab !== "screen" &&
+												aa !== "postUp" &&
+												ab !== "postUp"))
+									) {
+										continue;
+									}
+									if (
+										mates &&
+										((aa !== undefined && MATES_TOGETHER.has(aa)) ||
+											(ab !== undefined && MATES_TOGETHER.has(ab)) ||
+											(Math.hypot(xi - benchX(A.team), yi - HUDDLE_Y) < 4.5 &&
+												Math.hypot(
+													xi - ddx - benchX(A.team),
+													yi - ddy - HUDDLE_Y,
+												) < 4.5) ||
+											// (Back in front of the bench, stepping into their
+											// chairs side by side - or up out of them: see
+											// benchWay.)
+											(yi < BY_CHAIRS && yi - ddy < BY_CHAIRS))
+									) {
+										continue;
+									}
+									const lim = mates
+										? abreast
+											? RUN_APART
+											: APART
+										: aa === "screen" || ab === "screen"
+											? BY_SCREEN
+											: (aa !== undefined && TOGETHER.has(aa)) ||
+												  (ab !== undefined && TOGETHER.has(ab))
+												? TOUCH
+												: APART + (HOLD_APART - APART) * inFront;
+									if (d >= lim) {
+										continue;
+									}
+									// Who gives way, and how much.
+									if (holder === null) {
+										holder = holderAt(t);
+										off = offenseAt(t);
+									}
+									// (A man having words, hands on his hips, a flex: where he
+									// stands to do it, he mostly stays - see keepApart.)
+									const give = (
+										tr: Track,
+										act: AnimName | undefined,
+										k: number,
+									) =>
+										tr.pid === holder ||
+										(act !== undefined && FIXED.has(act)) ||
+										this.meeting
+											.get(tr.pid)
+											?.some(([m0, m1]) => t >= m0 && t <= m1) ||
+										(held[k]?.[s] ?? 1) < 1
+											? 0
+											: act !== undefined && REACTIONS.has(act)
+												? 0.15
+												: act === "contest"
+													? 0.3
+													: tr.team === off
+														? 0.5
+														: 1;
+									const ga = give(A, aa, i);
+									const gb = give(B, ab, j);
+									if (ga + gb === 0) {
+										continue;
+									}
+									let ux: number;
+									let uy: number;
+									if (d > 0.05) {
+										ux = ddx / d;
+										uy = ddy / d;
+									} else {
+										// Right on him: off to the side of the way they pass,
+										// the same way every time.
+										const p = Math.max(0, s - 1);
+										const q = Math.min(n - 1, s + 1);
+										const rx =
+											xs[i]![q]! - xs[i]![p]! - (xs[j]![q]! - xs[j]![p]!);
+										const ry =
+											ys[i]![q]! - ys[i]![p]! - (ys[j]![q]! - ys[j]![p]!);
+										const r = Math.hypot(rx, ry);
+										const sg = A.pid > B.pid ? 1 : -1;
+										ux = r > 0.01 ? (-ry / r) * sg : 0;
+										uy = r > 0.01 ? (rx / r) * sg : sg;
+									}
+									let short = lim - d + 0.05;
+									// (The new sim's: two whose ways cross while they are in
+									// each other kept on the sides of each other they came
+									// together on, the one going behind the other as he
+									// goes on - not swung over from the one side of him to
+									// the other, through him. Not two up against each other
+									// in something they do: a charge, a box-out - nor any
+									// not both on the move, the one only stepping by.)
+									if (
+										this.possession &&
+										aa === undefined &&
+										ab === undefined &&
+										bothGoing(i, j, s)
+									) {
+										const key = i * N + j;
+										const was = sides.get(key);
+										if (was && s - was.s <= SIDE_GAP) {
+											was.s = s;
+											const p = ddx * was.ux + ddy * was.uy;
+											if (ux * was.ux + uy * was.uy >= 0 || -p > SIDE_PAST) {
+												// (Still on that side of him - or through him by
+												// more than a little, his way right across the
+												// other's, not alongside it: on the side he is on
+												// now.)
+												was.ux = ux;
+												was.uy = uy;
+											} else {
+												const q = -ddx * was.uy + ddy * was.ux;
+												short =
+													Math.sqrt(Math.max(0, lim * lim - q * q)) - p + 0.05;
+												ux = was.ux;
+												uy = was.uy;
+											}
+										} else {
+											sides.set(key, { s, ux, uy });
+										}
+									}
+									const fa = ga / (ga + gb);
+									if (fa > 0) {
+										push(i, s, ux * short * fa, uy * short * fa);
+									}
+									if (fa < 1) {
+										push(j, s, -ux * short * (1 - fa), -uy * short * (1 - fa));
+									}
 								}
 							}
-							const fa = ga / (ga + gb);
-							if (fa > 0) {
-								push(i, s, ux * short * fa, uy * short * fa);
+						}
+						if (cx.size === 0) {
+							break;
+						}
+						for (const [i, ax] of cx) {
+							spread(
+								ax,
+								cy.get(i)!,
+								cat.get(i)!,
+								ox[i]!,
+								oy[i]!,
+								held[i],
+								(s) => actOf(i, s) !== undefined,
+							);
+							moved.add(i);
+						}
+					}
+				});
+				// Back to where he was by where the picture hurries on.
+				for (const i of moved) {
+					const ex = ox[i]!;
+					const ey = oy[i]!;
+					for (let s = 0; s < n; s++) {
+						const a = start > 0 ? (s * DT) / OUT_OF_FAST : 1;
+						const b = l1 < this.T ? ((n - 1 - s) * DT) / INTO_FAST : 1;
+						const u = Math.min(1, a, b);
+						if (u < 1) {
+							const w = u * u * (3 - 2 * u);
+							ex[s]! *= w;
+							ey[s]! *= w;
+						}
+					}
+					// Doing something where he stands - having words, hands on his
+					// hips, a flex - he is not slid over in the middle of it: kept
+					// off as he was as he started it, and eased on from there once
+					// he is done. (Knocked down: as he was as he hit the floor, not
+					// slid back along it on his back, and on from there over the
+					// first few steps he takes once he is up.)
+					for (const a of tracks[i]!.acts) {
+						const falls = FLOORED.get(a.anim);
+						if (
+							(!REACTIONS.has(a.anim) && falls === undefined) ||
+							a.t1 <= l0 ||
+							a.t0 >= l1
+						) {
+							continue;
+						}
+						const s0 = Math.max(0, Math.ceil((a.t0 + (falls ?? 0) - l0) / DT));
+						const s1 = Math.min(n - 1, Math.floor((a.t1 - l0) / DT));
+						if (s1 <= s0) {
+							continue;
+						}
+						const fx = ex[s0]!;
+						const fy = ey[s0]!;
+						for (let s = s0 + 1; s <= s1; s++) {
+							ex[s] = fx;
+							ey[s] = fy;
+						}
+						const E = falls === undefined ? 8 : 24;
+						for (let s = s1 + 1; s <= Math.min(n - 1, s1 + E); s++) {
+							const u = (s - s1) / E;
+							const w = u * u * (3 - 2 * u);
+							ex[s] = fx + (ex[s]! - fx) * w;
+							ey[s] = fy + (ey[s]! - fy) * w;
+						}
+					}
+					// Never pushed over faster than a quick step aside, however
+					// fast whoever he is kept off comes at him: each way through
+					// it in turn, so he gives a little sooner and comes back a
+					// little later rather than jumping.
+					for (let pass = 0; pass < 2; pass++) {
+						for (let k = 1; k < n; k++) {
+							const s = pass === 0 ? k : n - 1 - k;
+							const r = pass === 0 ? s - 1 : s + 1;
+							const ddx = ex[s]! - ex[r]!;
+							const ddy = ey[s]! - ey[r]!;
+							const d = Math.hypot(ddx, ddy);
+							if (d > SEP_STEP) {
+								ex[s] = ex[r]! + (ddx * SEP_STEP) / d;
+								ey[s] = ey[r]! + (ddy * SEP_STEP) / d;
 							}
-							if (fa < 1) {
-								push(j, s, -ux * short * (1 - fa), -uy * short * (1 - fa));
+						}
+					}
+					// Kept as the stretches he is over at all, from and back to
+					// where he was.
+					const list = out.get(tracks[i]!) ?? [];
+					let s = 0;
+					while (s < n) {
+						if (Math.abs(ex[s]!) < 0.005 && Math.abs(ey[s]!) < 0.005) {
+							s++;
+							continue;
+						}
+						const a = Math.max(0, s - 1);
+						let b = s;
+						let quiet = 0;
+						while (b + 1 < n && quiet < 2 * AHEAD) {
+							b++;
+							quiet =
+								Math.abs(ex[b]!) < 0.005 && Math.abs(ey[b]!) < 0.005
+									? quiet + 1
+									: 0;
+						}
+						const dx: number[] = [];
+						const dy: number[] = [];
+						const dl: number[] = [];
+						let len = 0;
+						for (let q = a; q <= b; q++) {
+							const x = Math.round(ex[q]! * 1000) / 1000;
+							const y = Math.round(ey[q]! * 1000) / 1000;
+							if (dx.length > 0) {
+								len += Math.hypot(x - dx.at(-1)!, y - dy.at(-1)!);
 							}
+							dx.push(x);
+							dy.push(y);
+							dl.push(Math.round(len * 1000) / 1000);
 						}
-					}
-				}
-				if (cx.size === 0) {
-					break;
-				}
-				for (const [i, ax] of cx) {
-					spread(
-						ax,
-						cy.get(i)!,
-						cat.get(i)!,
-						ox[i]!,
-						oy[i]!,
-						held[i],
-						(s) => actOf(i, s) !== undefined,
-					);
-					moved.add(i);
-				}
-			}
-			// Back to where he was by where the picture hurries on.
-			for (const i of moved) {
-				const ex = ox[i]!;
-				const ey = oy[i]!;
-				for (let s = 0; s < n; s++) {
-					const a = start > 0 ? (s * DT) / OUT_OF_FAST : 1;
-					const b = l1 < this.T ? ((n - 1 - s) * DT) / INTO_FAST : 1;
-					const u = Math.min(1, a, b);
-					if (u < 1) {
-						const w = u * u * (3 - 2 * u);
-						ex[s]! *= w;
-						ey[s]! *= w;
-					}
-				}
-				// Doing something where he stands - having words, hands on his
-				// hips, a flex - he is not slid over in the middle of it: kept
-				// off as he was as he started it, and eased on from there once
-				// he is done. (Knocked down: as he was as he hit the floor, not
-				// slid back along it on his back, and on from there over the
-				// first few steps he takes once he is up.)
-				for (const a of tracks[i]!.acts) {
-					const falls = FLOORED.get(a.anim);
-					if (
-						(!REACTIONS.has(a.anim) && falls === undefined) ||
-						a.t1 <= l0 ||
-						a.t0 >= l1
-					) {
-						continue;
-					}
-					const s0 = Math.max(0, Math.ceil((a.t0 + (falls ?? 0) - l0) / DT));
-					const s1 = Math.min(n - 1, Math.floor((a.t1 - l0) / DT));
-					if (s1 <= s0) {
-						continue;
-					}
-					const fx = ex[s0]!;
-					const fy = ey[s0]!;
-					for (let s = s0 + 1; s <= s1; s++) {
-						ex[s] = fx;
-						ey[s] = fy;
-					}
-					const E = falls === undefined ? 8 : 24;
-					for (let s = s1 + 1; s <= Math.min(n - 1, s1 + E); s++) {
-						const u = (s - s1) / E;
-						const w = u * u * (3 - 2 * u);
-						ex[s] = fx + (ex[s]! - fx) * w;
-						ey[s] = fy + (ey[s]! - fy) * w;
-					}
-				}
-				// Never pushed over faster than a quick step aside, however
-				// fast whoever he is kept off comes at him: each way through
-				// it in turn, so he gives a little sooner and comes back a
-				// little later rather than jumping.
-				for (let pass = 0; pass < 2; pass++) {
-					for (let k = 1; k < n; k++) {
-						const s = pass === 0 ? k : n - 1 - k;
-						const r = pass === 0 ? s - 1 : s + 1;
-						const ddx = ex[s]! - ex[r]!;
-						const ddy = ey[s]! - ey[r]!;
-						const d = Math.hypot(ddx, ddy);
-						if (d > SEP_STEP) {
-							ex[s] = ex[r]! + (ddx * SEP_STEP) / d;
-							ey[s] = ey[r]! + (ddy * SEP_STEP) / d;
-						}
-					}
-				}
-				// Kept as the stretches he is over at all, from and back to
-				// where he was.
-				const list = out.get(tracks[i]!) ?? [];
-				let s = 0;
-				while (s < n) {
-					if (Math.abs(ex[s]!) < 0.005 && Math.abs(ey[s]!) < 0.005) {
-						s++;
-						continue;
-					}
-					const a = Math.max(0, s - 1);
-					let b = s;
-					let quiet = 0;
-					while (b + 1 < n && quiet < 2 * AHEAD) {
-						b++;
-						quiet =
-							Math.abs(ex[b]!) < 0.005 && Math.abs(ey[b]!) < 0.005
-								? quiet + 1
-								: 0;
-					}
-					const dx: number[] = [];
-					const dy: number[] = [];
-					const dl: number[] = [];
-					let len = 0;
-					for (let q = a; q <= b; q++) {
-						const x = Math.round(ex[q]! * 1000) / 1000;
-						const y = Math.round(ey[q]! * 1000) / 1000;
-						if (dx.length > 0) {
-							len += Math.hypot(x - dx.at(-1)!, y - dy.at(-1)!);
-						}
-						dx.push(x);
-						dy.push(y);
+						// (Ending back where he was.)
+						dx.push(0);
+						dy.push(0);
+						len += Math.hypot(dx.at(-2)!, dy.at(-2)!);
 						dl.push(Math.round(len * 1000) / 1000);
+						list.push({ t0: l0 + a * DT, dx, dy, dl });
+						s = b + 1;
 					}
-					// (Ending back where he was.)
-					dx.push(0);
-					dy.push(0);
-					len += Math.hypot(dx.at(-2)!, dy.at(-2)!);
-					dl.push(Math.round(len * 1000) / 1000);
-					list.push({ t0: l0 + a * DT, dx, dy, dl });
-					s = b + 1;
+					out.set(tracks[i]!, list);
 				}
-				out.set(tracks[i]!, list);
 			}
-		}
+		});
 		for (const [tr, list] of out) {
 			if (list.length > 0) {
 				tr.sep = list.sort((a, b) => a.t0 - b.t0);

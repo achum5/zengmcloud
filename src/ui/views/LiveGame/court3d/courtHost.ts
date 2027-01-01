@@ -24,7 +24,7 @@ import type { FromThread, Handed, ToThread } from "./threadWire.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 import { pageBeside } from "./far/besides.ts";
 import { workerDown, workerSaid, workersUpAs, workerUp } from "./held.ts";
-import { glForced } from "./sculptGl.ts";
+import { glForced } from "./cardAsked.ts";
 
 // THE PAGE'S SIDE OF THE COURT ON A THREAD OF ITS OWN (see courtThread.ts):
 // the court's worker asked whether it can draw there (once a page, ahead

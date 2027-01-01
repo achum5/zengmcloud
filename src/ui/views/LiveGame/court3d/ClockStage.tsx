@@ -13,7 +13,7 @@ import {
 import { withGuests } from "./draftGuests.ts";
 import { draftLook } from "./draftDress.ts";
 import { loadHead } from "./faces.ts";
-import type { Look } from "./figure.ts";
+import type { Look } from "./dress.ts";
 import { bareFace } from "./offCourt.ts";
 import type { RoomData } from "./teamDay/room.ts";
 import { loadHall, useDraftHall } from "./useDraftHall.ts";

@@ -4,7 +4,7 @@ import Cloudflare from "cloudflare";
 import { readFile } from "node:fs/promises";
 import { build } from "../build/build.ts";
 import { bySport } from "./bySport.ts";
-import { type Sport } from "./getSport.ts";
+import type { Sport } from "./getSport.ts";
 
 // test is basketball-gm.com only
 const validSubdomains = ["beta", "play", "test"] as const;

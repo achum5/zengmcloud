@@ -13,12 +13,10 @@ import {
 import type { Told } from "../ui/views/LiveGame/court3d/stageCourt.ts";
 import type { ToHand } from "../ui/views/LiveGame/court3d/farm.ts";
 import { withSpots } from "../ui/views/LiveGame/court3d/shotSpots.ts";
-import { withMovesAsked } from "../ui/views/LiveGame/court3d/moves/stage.ts";
+import { compileWhole } from "../ui/views/LiveGame/court3d/compileWhole.ts";
 import { serveStaging } from "../ui/views/LiveGame/court3d/stager.ts";
-import {
-	startsForPage,
-	startsOf,
-} from "../ui/views/LiveGame/court3d/starts.ts";
+import { startsForPage } from "../ui/views/LiveGame/court3d/startsKept.ts";
+import { startsOf } from "../ui/views/LiveGame/court3d/starts.ts";
 import { packedForPage } from "../ui/views/LiveGame/court3d/runs.ts";
 import {
 	type Rehearse,
@@ -27,13 +25,8 @@ import {
 import {
 	loadNets,
 	netsNow,
-	withNetsAsked,
 } from "../ui/views/LiveGame/court3d/learned/load.ts";
-import {
-	filmIn,
-	loadFilm,
-	withFilmAsked,
-} from "../ui/views/LiveGame/court3d/film/load.ts";
+import { filmIn, loadFilm } from "../ui/views/LiveGame/court3d/film/load.ts";
 
 // (The game a part is of, its play-by-play and its men, told once and kept:
 // see stageCourt.ts's toldOf.)
@@ -48,13 +41,8 @@ const heard = (told: Told): StageInput => {
 
 // (Rough, none of what it needs loaded for the rest of it: see director.ts's
 // ROUGH.)
-const whole = withNetsAsked(
-	withFilmAsked(
-		withMovesAsked((input: StageInput) => withSpots(compileStaged(input))),
-	),
-);
 const compiled = (input: StageInput) =>
-	input.rough ? withSpots(compileStaged(input)) : whole(input);
+	input.rough ? withSpots(compileStaged(input)) : compileWhole(input);
 
 // (The players' pictures' way of being made - their bodies, their kits and
 // what draws them, 1 MB of script - loaded with the first of them asked of

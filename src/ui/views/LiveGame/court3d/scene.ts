@@ -101,7 +101,9 @@ import { type AdPlan, adOn, type AdScreen } from "./arenaAds.ts";
 import { AD_SECONDS } from "./clock.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { type Tight, tightAt } from "./coverage.ts";
-import { asksAt, atTable, sideWith } from "./crew.ts";
+import { asksAt } from "./crew.ts";
+import { atTable } from "./crewWho.ts";
+import { sideWith } from "./crewSide.ts";
 import { ballSpot } from "./crewSense.ts";
 import { slapsAlong } from "./slaps.ts";
 import {
@@ -161,14 +163,10 @@ import type {
 import {
 	arenaShotAt,
 	benchLook,
-	BALL_R,
 	ballFaceAt,
 	bodyPoint,
-	brakeFrom,
-	fastAt,
 	frontAhead,
 	frontBegun,
-	shownFast,
 	frontsOver,
 	nextStepAhead,
 	facingAt,
@@ -200,16 +198,8 @@ import {
 	type Blend,
 	type PlayerState,
 } from "./evaluate.ts";
-import { type Look, rgbOf, shade } from "./figure.ts";
 import {
-	BENCH_SAT,
-	benchLife,
-	type BenchPose,
-	type BenchSeat,
-	benchWorn,
-	underEase,
-} from "./benchLife.ts";
-import {
+	BALL_R,
 	attacks,
 	COURT_H,
 	COURT_W,
@@ -231,6 +221,17 @@ import {
 	type Side,
 	benchEnd,
 } from "./geometry.ts";
+import { brakeFrom, fastAt, shownFast } from "./pictureSpeed.ts";
+import type { Look } from "./dress.ts";
+import { rgbOf, shade } from "./colors.ts";
+import {
+	BENCH_SAT,
+	benchLife,
+	type BenchPose,
+	type BenchSeat,
+	benchWorn,
+	underEase,
+} from "./benchLife.ts";
 import { type NameTag, nameTag } from "./nameTag.ts";
 import { tipView } from "./tipOff.ts";
 import { namedAt } from "./tagged.ts";
@@ -243,7 +244,7 @@ import {
 	type SideSums,
 	type TeamFouls,
 } from "./scoreBug.ts";
-import type { CrewMember } from "./crew.ts";
+import type { CrewMember } from "./crewWho.ts";
 import { officialsAhead, officialsAt } from "./officials.ts";
 import type { Replay } from "./playback.ts";
 import { flightAt, runAt } from "./sound/crowd.ts";

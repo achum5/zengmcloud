@@ -9,7 +9,7 @@ import {
 	ordinal,
 } from "../../../../common/draftNight.ts";
 import { DRAFT_CALL } from "./draftStage.ts";
-import { lightness } from "./figure.ts";
+import { lightness } from "./colors.ts";
 
 // DRAFT NIGHT, AS IT IS BROADCAST, over a pick made on the stage (see
 // draftStage.ts, HeadlineStage.tsx): THE PICK IS IN over the team's colors

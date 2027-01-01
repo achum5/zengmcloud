@@ -1,7 +1,7 @@
 import { bodyPoint, type PlayerState, poseOf, toBody } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
 import { type Body, type HandOn, skeleton, type V3 } from "./poses.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 import { trophyPlace } from "./trophyHold.ts";
 import type { TitleStage } from "./titleTimes.ts";
 

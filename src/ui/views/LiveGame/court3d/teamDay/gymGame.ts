@@ -1,6 +1,7 @@
 import { pen2d, canvasHere, type PicCanvas, makeCanvas } from "../canvases.ts";
-import { type CrewMember, TABLE_SEATS } from "../crew.ts";
+import { type CrewMember, TABLE_SEATS } from "../crewWho.ts";
 import type { Venue } from "../scene.ts";
+import type { PracticeGym } from "./practiceGym.ts";
 import { GYM_STYLE, gymLook, hallOf, paintScore } from "./gymScene.ts";
 import {
 	loadRoom,
@@ -24,26 +25,6 @@ import {
 // wall, its roof and all that hangs from it - is left out (see room.ts
 // RoomStyle.cut), so the floor and all round it are seen as a game is in an
 // arena. Those in close are in the hall, and see all of it.
-
-// What the box score says of the gym (see simIntrasquadGame): whose it is,
-// as its walls show it, and the seasons it won it all.
-export type PracticeGym = {
-	tid: number;
-	region?: string;
-	name?: string;
-	abbrev?: string;
-	colors?: [string, string, string];
-	imgURL?: string;
-	imgURLSmall?: string;
-	titles: number[];
-};
-export const practiceGymOf = (boxScore: unknown): PracticeGym | undefined => {
-	const g = (boxScore as { practiceGym?: PracticeGym } | undefined)
-		?.practiceGym;
-	return g && typeof g.tid === "number"
-		? { ...g, titles: Array.isArray(g.titles) ? g.titles : [] }
-		: undefined;
-};
 
 // The hall set out for a game (see gym.py GAME).
 export const GYM_GAME = "gym-game";

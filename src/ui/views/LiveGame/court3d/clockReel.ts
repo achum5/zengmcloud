@@ -12,7 +12,7 @@ import {
 } from "../../../../common/recapReel.ts";
 import { momentsOf } from "../../../../common/winProb.ts";
 import { skippedIn } from "./coverage.ts";
-import { fastAtIn } from "./evaluate.ts";
+import { fastAtIn } from "./pictureSpeed.ts";
 import type { KeySegment } from "./keyPlays.ts";
 import { WARMUP_MS } from "./pregame.ts";
 import type { PlayClock, PlayInput } from "./show.ts";

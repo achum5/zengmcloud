@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { makeCamera, MAIN_RIG } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
 import { headColors, loadHead, profileOf } from "./faces.ts";
-import { gearFor, kitsFor, type Look } from "./figure.ts";
+import { gearFor, kitsFor, type Look } from "./dress.ts";
 import { dressKit } from "./kitArt.ts";
 import { loadMesh } from "./meshBody.ts";
 import { bodyOf, MESH_BUILD } from "./poses.ts";

@@ -81,8 +81,8 @@ const EditAwardSettings = ({
 		startOver(awards);
 	}
 
-	const save = () => {
-		const result = editingStatesToAwards(rows.map((row) => row.editing));
+	const save = async () => {
+		const result = await editingStatesToAwards(rows.map((row) => row.editing));
 		if (result.errorMessages) {
 			setError(result.errorMessages.join(" "));
 			return;
@@ -109,9 +109,9 @@ const EditAwardSettings = ({
 			) : null}
 
 			<form
-				onSubmit={(event) => {
+				onSubmit={async (event) => {
 					event.preventDefault();
-					save();
+					await save();
 				}}
 			>
 				<div className="row">

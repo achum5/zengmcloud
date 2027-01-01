@@ -1,7 +1,7 @@
 import { canvasHere, type PicPen, makeCanvas, pen2d } from "../canvases.ts";
 import type { CourtStyle } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
-import { lightness, shade } from "../figure.ts";
+import { lightness, shade } from "../colors.ts";
 import { GYM_STYLE, hallOf, paintScore } from "./gymScene.ts";
 import { paintBoard } from "./lockerScene.ts";
 import type { PicSlot, Room, RoomLook, RoomStyle } from "./room.ts";

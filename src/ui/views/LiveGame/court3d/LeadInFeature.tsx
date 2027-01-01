@@ -6,7 +6,7 @@ import { family } from "./CustomScoreBug.tsx";
 import type { LeadInStar, LeadInTeam } from "./LeadIn.tsx";
 import type { BarState } from "./LeadInBar.tsx";
 import { BUILT_IN_SKIN, crestOn, paintFor } from "./leadInSkin.ts";
-import { WIPE_MS } from "./leadIn.ts";
+import { WIPE_MS } from "./leadInTimes.ts";
 
 // A SIDE'S STAR IN THE LEAD-IN, in his broadcast's look (see
 // LeadInCardSkin): his name under him as he warms up; then his own card, all

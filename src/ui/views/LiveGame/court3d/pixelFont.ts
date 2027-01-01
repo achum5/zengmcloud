@@ -1,4 +1,4 @@
-import { type PicPen } from "./canvases.ts";
+import type { PicPen } from "./canvases.ts";
 // A 5 x 7 pixel font, capitals, digits and a little punctuation - for words
 // drawn into the pixel-art picture itself (a name under the ball handler).
 

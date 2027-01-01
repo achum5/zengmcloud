@@ -1,8 +1,9 @@
 import { assert, describe, test } from "vitest";
-import { crewAt, crewFor } from "./crew.ts";
+import { crewAt } from "./crew.ts";
+import { crewFor } from "./crewWho.ts";
 import type { CourtTimeline } from "./director.ts";
+import { BALL_R } from "./geometry.ts";
 import {
-	BALL_R,
 	bodyPoint,
 	evalBall,
 	evalPlayer,

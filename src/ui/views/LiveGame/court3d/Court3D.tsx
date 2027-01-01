@@ -35,16 +35,15 @@ import { setBallSeason } from "./gameBall.ts";
 import { keepSoundAwake, useSoundContext, wakeSound } from "./sound/context.ts";
 import { onSoundVolume, soundVolume, useSound } from "./sound/setting.ts";
 import { setBuildingOn } from "./buildingOn.ts";
-import { type Cover } from "./camera.ts";
+import type { Cover } from "./camera.ts";
 import { courtTexture } from "./courtTexture.ts";
 import { useCourtArt } from "../courtArt/useCourtArt.ts";
 import { useWideFloor } from "../useWideFloor.ts";
-import { glReady } from "./sprite.ts";
 import { gameBowlKey, homeLeftOf, neutralHost, siteOf } from "./neutralSite.ts";
 import { crowdFaces } from "./crowdFaces.ts";
 import { houseFill } from "./houseNight.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
-import { practiceGymOf } from "./teamDay/gymGame.ts";
+import { practiceGymOf } from "./teamDay/practiceGym.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { switchesOf } from "./switches.ts";
 import { playsHere } from "./floor/setting.ts";
@@ -121,23 +120,28 @@ import { watchFirstBuilt } from "./builderRoom.ts";
 import { buildingAhead, courtInputOf } from "./prestage.ts";
 import { whenAlone } from "./oneAtATime.ts";
 import { partsOf, type Staged } from "./parts.ts";
-import { type RecapPick } from "./recapPlays.ts";
+import type { RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
 import { keyOptsOf, type KeyPlaySettings, partsSeen } from "./keyPlays.ts";
 import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
-import { DEFAULT_PAD, type LooksOf, sameLooks } from "./courtLooks.ts";
-import { type GameOf, sameGame } from "./courtGame.ts";
-import { makeCourt } from "./court.ts";
+import {
+	DEFAULT_PAD,
+	type GameOf,
+	type LooksOf,
+	sameGame,
+	sameLooks,
+} from "./pageTells.ts";
 import {
 	buildingComing,
 	courtComing,
+	courtThreadAsked,
 	courtThreadHere,
 	openCourtThread,
 	threadBroke,
 } from "./courtHost.ts";
 import { buildHere, coarseHere } from "./here.ts";
-import { glReport } from "./sculptGl.ts";
+import { glReport } from "./cardAsked.ts";
 import { registerCaptureExtra } from "../../../util/syncDebugStore.ts";
 import {
 	type Controls,
@@ -149,20 +153,19 @@ import {
 import type { BugRefs } from "./ScoreBug.tsx";
 import { usePacing } from "./pacing.ts";
 import "./shoeArtPage.ts";
-import { shotSpots } from "./shotSpots.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { seriesLine } from "../gamecast/seriesLine.ts";
 import { bugShown, type BugShown, useBugRefs, writeBug } from "./bugWriter.ts";
 import { ArenaName, arenaNamed } from "./ArenaName.tsx";
 import { IntroCard, IntroTitle } from "./IntroCard.tsx";
 import { noArenaIn } from "./arenaNone.ts";
-import { type Authored } from "./authored.ts";
+import type { Authored } from "./authored.ts";
 import { LeadIn, type LeadInInfo } from "./LeadIn.tsx";
 import { type FrontTold, LeadInFront } from "./LeadInFront.tsx";
 import type { FrontCover } from "./leadInFront.ts";
 import { LeadInSkip } from "./LeadInSkip.tsx";
 import { leadInBarsOf, leadInInfoOf, starsOf } from "./leadInInfo.ts";
-import { leadInCalls, startersClear } from "./leadIn.ts";
+import { leadInCalls, startersClear } from "./leadInTimes.ts";
 import { SendLogButton } from "../../../components/SendLogButton.tsx";
 import { logLine, logRun, logText } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
@@ -190,6 +193,14 @@ let doingTold: string | undefined;
 registerCaptureExtra(
 	() => doingTold ?? `court3d: not drawn yet; card ${glReport()}`,
 );
+
+// WHAT DRAWS THE COURT, loaded on the page only where the page draws it: a phone
+// has the court on a thread of its own (see courtHost.ts), and was 17 MB fuller
+// all game for all of this on the page as well, never used (2027-01-01).
+const courtHere = () => import("./court.ts");
+if (!courtThreadAsked()) {
+	courtHere().catch(() => {});
+}
 
 // WHAT IS OVER THE PICTURE: the score bug along its foot (see boxOf, and
 // camera.ts's dodgeFor).
@@ -885,9 +896,11 @@ const CourtHere = ({
 	// engine's useStaged) - the court on the warm-ups until it is. A part at
 	// a time (see parts.ts): the first played as soon as it is in, each after
 	// it as it comes (see `onTl`).
-	const shotsOf = (tl: Staged) => {
+	const shotsOf = async (tl: Staged) => {
 		try {
-			onShotsRef.current?.(tl.spots ?? shotSpots(tl));
+			// (Worked out where it was staged, all but always.)
+			const spots = tl.spots ?? (await import("./shotSpots.ts")).shotSpots(tl);
+			onShotsRef.current?.(spots);
 		} catch {
 			// The chart just doesn't show.
 		}
@@ -1724,7 +1737,11 @@ const CourtHere = ({
 		}
 		let alive = true;
 		let stop: (() => void) | undefined;
-		const onPage = () => {
+		const onPage = async () => {
+			const { makeCourt } = await courtHere();
+			if (!alive) {
+				return;
+			}
 			const court = makeCourt({
 				court: wall.court,
 				...startedAs.current,
@@ -1749,7 +1766,7 @@ const CourtHere = ({
 			const canvas = canvasRef.current;
 			const gpuCanvas = gpuRef.current;
 			if (!canvas || !gpuCanvas) {
-				onPage();
+				void onPage();
 				return;
 			}
 			const there = openCourtThread({
@@ -1774,7 +1791,7 @@ const CourtHere = ({
 			stop = there.stop;
 		};
 		if (!ownThread) {
-			onPage();
+			void onPage();
 		} else {
 			// (On a phone, not beside the one before: see oneAtATime.ts.)
 			void courtThreadHere(beside).then(async (ok) => {
@@ -1783,7 +1800,7 @@ const CourtHere = ({
 					if (ok) {
 						onThread();
 					} else {
-						onPage();
+						void onPage();
 					}
 				}
 			});
@@ -2723,7 +2740,9 @@ export const court3DComing = (): (() => void) =>
 // up - the card that draws the men checked against the page. Once a visit.
 export const warmCourt = (all: boolean) => {
 	void crowdFaces();
-	if (all) {
-		glReady();
+	if (all && !courtThreadAsked()) {
+		void import("./sprite.ts").then(({ glReady }) => {
+			glReady();
+		});
 	}
 };

@@ -1,5 +1,3 @@
-import * as z from "zod";
-
 // THE REAL GAME BALL, FROM REAL TEAM INFO: the balls a Real Team Info file
 // lists beside its teams, as "ball", by the season each came in - a
 // season's holding from that season until the next one listed. Each: its
@@ -17,34 +15,14 @@ import * as z from "zod";
 //
 // Its pictures are links only (https://...): a league keeps them by link.
 
+export const HEX = /^#[\da-f]{6}$/i;
+
 export type RealBall = {
 	print?: string;
 	leather?: string;
 };
 
 export type RealBalls = Record<string, RealBall>;
-
-const LINK = /^https?:\/\/\S{1,2000}$/;
-const SEASON = /^\d{4}$/;
-const HEX = /^#[\da-f]{6}$/i;
-
-export const realBallsSchema = z.record(
-	z.string().regex(SEASON, { message: "ball: a season is a year." }),
-	z
-		.object({
-			print: z
-				.string()
-				.refine((url) => LINK.test(url), {
-					message: "ball: its print should be a link (https://...).",
-				})
-				.exactOptional(),
-			leather: z
-				.string()
-				.regex(HEX, { message: 'ball: its leather is a color, "#rrggbb".' })
-				.exactOptional(),
-		})
-		.strict(),
-);
 
 // The ball of a season: the last one listed from that season or before
 // (none before the first: the game's own).

@@ -11,7 +11,6 @@ import { gameBowlKey, homeLeftOf } from "./neutralSite.ts";
 import { fetchBowlAhead } from "./bowlData.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import type { CourtInput } from "./director.ts";
-import { headsAhead } from "./headsAhead.ts";
 
 // A LEAGUE-MATE'S LIVE GAME, STAGED WHILE THIS DEVICE IS ASKED WHETHER TO
 // WATCH IT. A phone takes the better part of a minute to stage a whole game,
@@ -88,7 +87,9 @@ export const prestageCourt = (
 		// The court stages it itself, if it is watched.
 	});
 	// (And its men's heads made, so that it has them from its first frame.)
-	headsAhead(boxScore).catch(() => {});
+	import("./headsAhead.ts")
+		.then(({ headsAhead }) => headsAhead(boxScore))
+		.catch(() => {});
 	buildingAhead(boxScore);
 };
 

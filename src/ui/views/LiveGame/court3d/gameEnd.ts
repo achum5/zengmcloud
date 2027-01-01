@@ -1,5 +1,5 @@
 import type { AnimName } from "./poses.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // WHAT EACH MAN DOES AS A GAME ENDS. Nobody is told to celebrate, or to hang
 // his head: every one of them has things he might do, as likely as they are
