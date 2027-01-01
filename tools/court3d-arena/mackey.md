@@ -145,3 +145,21 @@ targets 7,255 bowl fans plus 183 courtside, previously about 7,688 plus
 183. Occupancy thresholds can tie. The existing no-show and early exit
 rules still apply. This changes spectator density only. Physical row ends,
 exact 2025–26 sign inventory and dated footage remain unverified.
+
+### Near sideline
+
+In the [SeatGeek wide photograph](https://seatgeek.com/blog/mackey-arena-complete-guide-to-events-and-visiting-purdues-iconic-arena)
+the light MACKEY ARENA wordmark spans about 43 pixels of the 229 px
+near edge in the 512 px preview. Scaling along that same line gives
+94 × 43 / 229 ≈ 17.7 ft. Use an 18 ft maximum centered on midcourt.
+The 2.5 ft apron is the game frame. Chromium measured the SVG text
+box at 18 × 2.175 ft centered at (47, 51.25), inside the apron.
+Use the engine block face and Purdue gold on near-black as approximations.
+Checked the Purdue, fictional West Lafayette and custom court paths.
+Only the first received the venue wordmark. This is a texture change,
+using college3 v4 and Mackey board v3 without altering either mesh.
+
+The [February Michigan gallery](https://purduesports.com/news/2026/02/19/purdue-vs-michigan-photo-gallery)
+dates the matchup, not the SeatGeek image. The NBC video remained
+inaccessible. Confirm the near text, baseline names and colors in a
+dated full-court frame before treating this as a season-exact floor.

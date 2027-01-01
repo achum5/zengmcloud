@@ -2164,8 +2164,8 @@ const LiveCourt = ({
 	// The court belongs to the HOME team - both baselines and rails carry the
 	// home branding, just like a real arena. Rail color/text come from the
 	// custom court (apron) or the team colors.
-	const homeRail = court?.apron || homeColor;
-	const homeText = court?.apronText || teamColor(home, 1, "#ffffff");
+	const homeRail = mackey && !floorImageURL ? "#111" : court?.apron || homeColor;
+	const homeText = mackey && !floorImageURL ? "#cfb991" : court?.apronText || teamColor(home, 1, "#ffffff");
 	const centerTextColor = court?.centerTextColor || homeRail;
 	const benchTextColor = court?.benchTextColor || homeText;
 	const railName = mackey ? "PURDUE" : rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
@@ -2729,6 +2729,11 @@ const LiveCourt = ({
 				{barnLettering ? (
 					<g transform={`translate(${COURT_W / 2} ${-APRON / 2})`}>
 						{written("MINNESOTA", APRON * 0.8, 21, homeText)}
+					</g>
+				) : null}
+				{mackey && !floorImageURL && !sidelineImageURL && !benchImageURL ? (
+					<g transform={`translate(${COURT_W / 2} ${COURT_H + APRON / 2})`}>
+						{written("MACKEY ARENA", SIDE_HIGH, 18, homeText)}
 					</g>
 				) : null}
 				{court?.sideText && !floorImageURL ? (
