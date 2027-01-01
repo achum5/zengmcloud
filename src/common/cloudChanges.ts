@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2563,
+		date: "2027-01-01",
+		text: "Missed free throws in 3D games come off the rim for real. Some fell straight down through the rim, and a few even dropped through the hoop as if they had gone in.",
+	},
+	{
 		n: 2562,
 		date: "2027-01-01",
 		text: "Jump shots in 3D games flow: players sink, rise and land on bent knees the way real NBA shooters do, learned from film, with no jerk going into the shot or coming down from it. Their release and wrist flick are as before.",
