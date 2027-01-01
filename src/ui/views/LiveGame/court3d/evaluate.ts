@@ -12938,11 +12938,19 @@ const pushesUp = (
 		if (!up || t >= up[1] || t < up[0] - most - SPRING_LOW) {
 			continue;
 		}
-		// (Up still from another as this one starts: no floor to push off.)
+		// (Up still from another as this one starts: no floor to push off. Down from
+		// one on his way into it: into it from there.)
 		let still = false;
+		let down = -Infinity;
 		for (let j = Math.max(0, k - 4); j <= k + 4 && !still; j++) {
 			const b = tr.acts[j];
-			still = !!b && b !== a && !b.flash && !b.quiet && upOver(b, up[0]);
+			if (b && b !== a && !b.flash && !b.quiet) {
+				still = upOver(b, up[0]);
+				const was = b.jump || b.zKeys ? airOf(b) : undefined;
+				if (was && was[1] <= up[0] + 1) {
+					down = Math.max(down, was[1]);
+				}
+			}
 		}
 		if (still) {
 			continue;
@@ -12963,9 +12971,14 @@ const pushesUp = (
 		}
 		const over = Math.min(most, (2 * (a.form ? SHOT_DEEP : SPRING_DEEP)) / v);
 		const s = up[0] - t;
+		const into =
+			t < down ? 0 : smooth01((t - down) / Math.min(SPRING_LOW, up[0] - down));
 		return s <= over
-			? [toes - v * s + (v * s * s) / (2 * over), 1]
-			: [toes - (v * over) / 2, 1 - smooth01((s - over) / SPRING_LOW)];
+			? [toes - v * s + (v * s * s) / (2 * over), into]
+			: [
+					toes - (v * over) / 2,
+					Math.min(into, 1 - smooth01((s - over) / SPRING_LOW)),
+				];
 	}
 	return undefined;
 };
@@ -22819,9 +22832,7 @@ const playerAt = (
 	const up = floor * ballFree(tr, t);
 	const leans = shown && !plain && tr.pid >= 0 && up > 0;
 	const tip = leans ? tipAt(tl, tr, t, yaw) : undefined;
-	// (Bodies coming together only with the ball in play: not daps and hugs
-	// at a stoppage, a huddle, the end.)
-	const jolt = leans && !stoppageAt(tl, t) ? joltAt(tl, tr, t, yaw) : undefined;
+	const jolt = leans ? joltAt(tl, tr, t, yaw) : undefined;
 	// (With the ball in his hands his weight is his all the same: see heavyAt. Moving by
 	// himself, he has it as he goes: only as much as he is not.)
 	const heavy =
@@ -26606,7 +26617,11 @@ const impactVector = (
 			if (
 				(j.a !== tr.pid && j.b !== tr.pid) ||
 				since < 0 ||
-				since >= JOLT_IN + JOLT_OUT
+				since >= JOLT_IN + JOLT_OUT ||
+				// (Bodies coming together only with the ball in play: not daps and hugs
+				// at a stoppage, a huddle, the end. Come together before it, he still
+				// comes back over his feet in his own time.)
+				stoppageAt(tl, j.t)
 			) {
 				continue;
 			}
