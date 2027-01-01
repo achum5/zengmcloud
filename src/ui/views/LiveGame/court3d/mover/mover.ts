@@ -979,6 +979,9 @@ const paceAt = (t: number, n: number): number => {
 // over the floor as he does himself is on its way to his next step.
 const FEET = new Uint8Array(FRAMES * 2);
 const SPOTS = new Float64Array(FRAMES * 4);
+const SURE = new Float64Array(FRAMES * 2);
+const GOES = new Float64Array(FRAMES);
+const GO = new Float64Array(FRAMES);
 const ANKLES = [11, 10] as const;
 const RUNS = [3, 7] as const;
 const SLOW = 2;
@@ -1001,35 +1004,32 @@ const decides = (net: Net, { st, n, last, says }: Doing): void => {
 			SPOTS[i + 1] = jx * sy + jy * cy + v(t, 1) * OFF + P[t * 2 + 1]!;
 		}
 	}
-	const sure = (t: number, s: number) => {
-		const i = (t - 1) * 4 + s * 2;
-		const j = Math.min(n - 1, t + 1) * 4 + s * 2;
-		const x = SPOTS[j]! - SPOTS[i]!;
-		const y = SPOTS[j + 1]! - SPOTS[i + 1]!;
-		const far = (Math.sqrt(x * x + y * y) / ((j - i) / 4)) * HZ;
-		return (
-			v(t, NX - 2 + s) + 1 - Math.min(2, far / Math.max(SLOW, paceAt(t, n)))
-		);
-	};
 	const most = halfUp(LEAP_MOST);
 	const leaps = says.leaps?.(ms(0) - most, ms(n) + most) ?? [];
-	const goes = (t: number) => {
-		const far = paceAt(t, n);
+	for (let t = 0; t < n; t++) {
+		const pace = paceAt(t, n);
+		GOES[t] = pace / HZ;
 		const up = leaps.some(
 			(l) => Math.abs(l.t - ms(t)) < halfUp(l.high) + FRAME_MS,
 		);
-		const runs = up
+		GO[t] = up
 			? 0
-			: Math.max(0, Math.min(1, (far - RUNS[0]) / (RUNS[1] - RUNS[0])));
-		return [far / HZ, runs] as const;
-	};
-	for (let t = 0; t < n; t++) {
-		if (t < PAST || t >= last) {
-			FEET[t * 2] = st.down[(a + t) * 2]!;
-			FEET[t * 2 + 1] = st.down[(a + t) * 2 + 1]!;
+			: Math.max(0, Math.min(1, (pace - RUNS[0]) / (RUNS[1] - RUNS[0])));
+		for (let s = 0; s < 2; s++) {
+			if (t < PAST || t >= last) {
+				FEET[t * 2 + s] = st.down[(a + t) * 2 + s]!;
+				continue;
+			}
+			const i = (t - 1) * 4 + s * 2;
+			const j = Math.min(n - 1, t + 1) * 4 + s * 2;
+			const x = SPOTS[j]! - SPOTS[i]!;
+			const y = SPOTS[j + 1]! - SPOTS[i + 1]!;
+			const far = (Math.sqrt(x * x + y * y) / ((j - i) / 4)) * HZ;
+			SURE[t * 2 + s] =
+				v(t, NX - 2 + s) + 1 - Math.min(2, far / Math.max(SLOW, pace));
 		}
 	}
-	footfalls(FEET, n, PAST, last, sure, goes);
+	footfalls(FEET, n, PAST, last, SURE, GOES, GO);
 	// (Told the second look with no doubt of it, as it was taught.)
 	for (let t = PAST; t < last; t++) {
 		for (const s of [0, 1]) {

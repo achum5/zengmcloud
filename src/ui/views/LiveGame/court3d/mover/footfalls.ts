@@ -38,21 +38,29 @@ const MOST = 64;
 const cost = new Float64Array(STATES);
 const next = new Float64Array(STATES);
 const came = new Uint8Array(MOST * STATES);
+// (To state `to` at frame `t`, by way of `from`, if that costs less than any way yet.)
+const go = (t: number, from: number, to: number, c: number) => {
+	if (c < next[to]!) {
+		next[to] = c;
+		came[t * STATES + to] = from;
+	}
+};
 const over = (frames: number) =>
 	frames <= 0 ? 0 : COSTS[Math.min(Math.ceil(frames), COSTS.length) - 1]!;
 
 // `down`: his feet, frame by frame, right and left, as they are known before `past` and
 // from `last` on - and as he puts them down between, filled in here. `sure`: what the
-// network says of one then, over nought for down. `goes`: how fast he goes, feet a frame,
-// and 1 for a frame he is running in to 0 for one he is not: his feet are his own then,
-// and off the floor in a leap.
+// network says of each then, over nought for down. `far`: how far he goes, feet a frame.
+// `runs`: 1 for a frame he is running in to 0 for one he is not: his feet are his own
+// then, and off the floor in a leap.
 export const footfalls = (
 	down: Uint8Array,
 	n: number,
 	past: number,
 	last: number,
-	sure: (t: number, s: number) => number,
-	goes: (t: number) => readonly [far: number, runs: number],
+	sure: ArrayLike<number>,
+	far: ArrayLike<number>,
+	runs: ArrayLike<number>,
 ): void => {
 	cost.fill(Infinity);
 	for (const foot of [0, 1]) {
@@ -61,25 +69,20 @@ export const footfalls = (
 	}
 	for (let t = 0; t < n; t++) {
 		const known = t < past || t >= last;
-		const says = (s: number) =>
-			known
-				? down[t * 2 + s]
-					? 1e3
-					: -1e3
-				: Math.max(-SAYS, Math.min(SAYS, sure(t, s)));
-		const r = says(0);
-		const l = says(1);
-		const on = [l - r, r - l] as const;
-		const [far, runs] = goes(t);
-		const both = -r - l + runs * ON_BOTH;
-		const stays = ON_FREE / Math.max(far, 0.01);
+		const r = known
+			? down[t * 2]
+				? 1e3
+				: -1e3
+			: Math.max(-SAYS, Math.min(SAYS, sure[t * 2]!));
+		const l = known
+			? down[t * 2 + 1]
+				? 1e3
+				: -1e3
+			: Math.max(-SAYS, Math.min(SAYS, sure[t * 2 + 1]!));
+		const run = runs[t]!;
+		const both = -r - l + run * ON_BOTH;
+		const stays = ON_FREE / Math.max(far[t]!, 0.01);
 		next.fill(Infinity);
-		const go = (from: number, to: number, c: number) => {
-			if (c < next[to]!) {
-				next[to] = c;
-				came[t * STATES + to] = from;
-			}
-		};
 		for (let i = 0; i < STATES; i++) {
 			const c = cost[i]!;
 			if (c === Infinity) {
@@ -89,37 +92,42 @@ export const footfalls = (
 			const k = i - foot * PER;
 			const other = foot === 0 ? 1 : 0;
 			const onBoth = foot * PER + BOTH;
+			// (On the one he was on, on the other.)
+			const own = foot === 0 ? l - r : r - l;
+			const its = -own;
 			if (k === BOTH) {
-				go(i, i, c + both);
-				go(i, onIt(other, 2), c + on[other]);
-				go(i, offIt(other, true, 1), c + r + l);
-				go(i, onIt(foot, 2), c + on[foot] + runs * HOP);
+				go(t, i, i, c + both);
+				go(t, i, onIt(other, 2), c + its);
+				go(t, i, offIt(other, true, 1), c + r + l);
+				go(t, i, onIt(foot, 2), c + own + run * HOP);
 				continue;
 			}
 			if (k < ONS) {
 				const was = k + 1;
-				go(i, onIt(foot, was + 1), c + on[foot] + runs * over(was + 1 - stays));
-				const touch = was === 1 ? runs * TOUCH : 0;
-				go(i, offIt(foot, was > 1, 1), c + r + l + touch);
+				go(t, i, onIt(foot, was + 1), c + own + run * over(was + 1 - stays));
+				const touch = was === 1 ? run * TOUCH : 0;
+				go(t, i, offIt(foot, was > 1, 1), c + r + l + touch);
 				go(
+					t,
 					i,
 					onIt(other, 1),
-					c + on[other] + touch + (was < QUICK[0] ? runs * QUICK[1] : 0),
+					c + its + touch + (was < QUICK[0] ? run * QUICK[1] : 0),
 				);
-				go(i, onBoth, c + both);
+				go(t, i, onBoth, c + both);
 				continue;
 			}
 			const long = k >= ONS + AIRS;
 			const off = k - ONS - (long ? AIRS : 0) + 1;
-			const quick = off + (long ? 2 : 1) < QUICK[0] ? runs * QUICK[1] : 0;
+			const quick = off + (long ? 2 : 1) < QUICK[0] ? run * QUICK[1] : 0;
 			go(
+				t,
 				i,
 				offIt(foot, long, off + 1),
-				c + r + l + runs * over(off + 1 - AIR_FREE),
+				c + r + l + run * over(off + 1 - AIR_FREE),
 			);
-			go(i, onIt(other, 1), c + on[other] + quick);
-			go(i, onIt(foot, 1), c + on[foot] + runs * HOP);
-			go(i, onBoth, c + both + (runs * HOP) / 2);
+			go(t, i, onIt(other, 1), c + its + quick);
+			go(t, i, onIt(foot, 1), c + own + run * HOP);
+			go(t, i, onBoth, c + both + (run * HOP) / 2);
 		}
 		cost.set(next);
 	}

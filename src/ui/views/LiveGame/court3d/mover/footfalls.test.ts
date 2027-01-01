@@ -27,13 +27,19 @@ const falls = (
 	runs = 1,
 ) => {
 	const down = feetOf(says);
+	const n = says.length;
+	const sure = Array.from(
+		down,
+		(d, i) => more[`${i >> 1}${"rl"[i & 1]}`] ?? (d ? by : -by),
+	);
 	footfalls(
 		down,
-		says.length,
+		n,
 		past,
 		last,
-		(t, s) => more[`${t}${"rl"[s]}`] ?? (down[t * 2 + s] ? by : -by),
-		() => [0.8, runs],
+		sure,
+		new Float64Array(n).fill(0.8),
+		new Float64Array(n).fill(runs),
 	);
 	return said(down);
 };
