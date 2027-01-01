@@ -2,7 +2,9 @@ import type {
 	DiscriminateUnion,
 	DraftPickSeason,
 	EventBBGM,
+	TradeEventAsset,
 } from "../../common/types.ts";
+import { gaveIn, mainGiver } from "../../common/tradeSides.ts";
 import { idb } from "../db/index.ts";
 import { processAssets } from "../views/tradeSummary.ts";
 import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
@@ -92,12 +94,8 @@ const nextPickTrade = async (dpid: number, afterEid: number, tid: number) => {
 		) {
 			continue;
 		}
-		const mine = event.tids.indexOf(tid);
-		if (mine < 0) {
-			continue;
-		}
-		const sent = event.teams[mine === 0 ? 1 : 0].assets.some(
-			(asset) => !assetIsPlayer(asset) && asset.dpid === dpid,
+		const sent = gaveIn(event, tid).some(
+			({ asset }) => !assetIsPlayer(asset) && asset.dpid === dpid,
 		);
 		if (sent && (!next || event.eid < next.eid)) {
 			next = event;
@@ -108,7 +106,7 @@ const nextPickTrade = async (dpid: number, afterEid: number, tid: number) => {
 
 export const getTradeTrees = async (
 	eid: number,
-): Promise<[TradeTree, TradeTree] | undefined> => {
+): Promise<TradeTree[] | undefined> => {
 	const event = await idb.merged.events.get(eid);
 	if (
 		!event ||
@@ -119,13 +117,13 @@ export const getTradeTrees = async (
 		return;
 	}
 
-	const build = async (i: 0 | 1): Promise<TradeTree> => {
-		const tid = event.tids[i];
+	const build = async (i: number): Promise<TradeTree> => {
+		const tid = event.tids[i]!;
 		const teamInfo = await getTeamInfoBySeason(tid, event.season);
 
 		let nodes = 0;
 		let stat = 0;
-		const shown = new Map<number, { name: string; abbrev: string }>();
+		const shown = new Map<number, string>();
 		const inTree = new Set<string>();
 		const sentIn: {
 			trade: TreeTrade;
@@ -135,21 +133,26 @@ export const getTradeTrees = async (
 		const follow = async (
 			trade: TradeEvent,
 			name: string,
+			// What of it was sent: him, or the pick.
+			is: (asset: TradeEventAsset) => boolean,
 		): Promise<TreeEnd> => {
+			const gave = gaveIn(trade, tid);
+			const mine = trade.tids.indexOf(tid);
+			const other =
+				gave.find(({ asset }) => is(asset))?.toTid ?? mainGiver(trade, mine);
+			const abbrev =
+				(await getTeamInfoBySeason(other, trade.season))?.abbrev ?? "???";
 			const already = shown.get(trade.eid);
 			if (already !== undefined) {
 				return {
 					type: "tradedWith",
-					...already,
+					name: already,
+					abbrev,
 					eid: trade.eid,
 					season: trade.season,
 				};
 			}
-			const mine = trade.tids.indexOf(tid) as 0 | 1;
-			const other = trade.tids[mine === 0 ? 1 : 0];
-			const abbrev =
-				(await getTeamInfoBySeason(other, trade.season))?.abbrev ?? "???";
-			shown.set(trade.eid, { name, abbrev });
+			shown.set(trade.eid, name);
 			const node: TreeTrade = {
 				eid: trade.eid,
 				season: trade.season,
@@ -159,7 +162,7 @@ export const getTradeTrees = async (
 			};
 			sentIn.push({
 				trade: node,
-				sent: trade.teams![mine === 0 ? 1 : 0].assets.map((asset) =>
+				sent: gave.map(({ asset }) =>
 					assetIsPlayer(asset)
 						? { key: `p${asset.pid}`, name: asset.name }
 						: {
@@ -173,9 +176,9 @@ export const getTradeTrees = async (
 
 		const received = async (
 			trade: TradeEvent,
-			side: 0 | 1,
+			side: number,
 		): Promise<TreeAsset[]> => {
-			const raw = trade.teams![side].assets;
+			const raw = trade.teams![side]!.assets;
 			const infos = await processAssets(trade, side);
 			const out: TreeAsset[] = [];
 			for (const [j, info] of infos.entries()) {
@@ -212,6 +215,10 @@ export const getTradeTrees = async (
 					continue;
 				}
 
+				const isPick = (sent: TradeEventAsset) =>
+					!assetIsPlayer(sent) &&
+					!assetIsPlayer(asset) &&
+					sent.dpid === asset.dpid;
 				const pickTrade = async () =>
 					assetIsPlayer(asset)
 						? undefined
@@ -224,7 +231,7 @@ export const getTradeTrees = async (
 						key,
 						name,
 						pick,
-						end: next ? await follow(next, name) : { type: "pick" },
+						end: next ? await follow(next, name, isPick) : { type: "pick" },
 					});
 					continue;
 				}
@@ -239,7 +246,7 @@ export const getTradeTrees = async (
 					const next = await pickTrade();
 					if (next) {
 						tradedPickOn = true;
-						end = await follow(next, pickName(pick!));
+						end = await follow(next, pickName(pick!), isPick);
 					}
 				} else if (outcome?.type === "trade" && outcome.eid !== undefined) {
 					const next = await idb.merged.events.get(outcome.eid);
@@ -248,7 +255,11 @@ export const getTradeTrees = async (
 						next.teams &&
 						next.phase !== undefined
 					) {
-						end = await follow(next, info.name);
+						end = await follow(
+							next,
+							info.name,
+							(sent) => assetIsPlayer(sent) && sent.pid === info.pid,
+						);
 					}
 				} else if (outcome?.type === "stillOnTeam") {
 					end = { type: "still" };
@@ -305,5 +316,9 @@ export const getTradeTrees = async (
 		};
 	};
 
-	return [await build(0), await build(1)];
+	const trees = [];
+	for (const i of event.tids.keys()) {
+		trees.push(await build(i));
+	}
+	return trees;
 };

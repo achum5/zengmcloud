@@ -601,6 +601,51 @@ test("a trade between GMs goes through once both have proposed it", async () => 
 	assert.equal(g.get("tradeOffers").length, 0);
 });
 
+test("a trade of three teams goes through once all three GMs have proposed it", async () => {
+	const [a] = (await roster(1)) as [number];
+	const [b] = (await roster(2)) as [number];
+	const [c] = (await roster(0)) as [number];
+	const to = (pid: number, tid: number) => ({
+		to: { pids: { [pid]: tid }, dpids: {} },
+	});
+	// 1's to 2, 2's to 0, 0's to 1
+	const first = { ...side(1, [a]), ...to(a, 2) };
+	const second = { ...side(2, [b]), ...to(b, 0) };
+	const third = { ...side(0, [c]), ...to(c, 1) };
+	const propose = async (tid: number, trade: unknown) => {
+		const { answer } = await gm(tid, "main.proposeTrade", false, {
+			trade: trade as any,
+		});
+		return answer.ok ? await valueOf(answer) : { why: answer.why };
+	};
+	// (Nobody said where one of them goes, or somewhere else altogether.)
+	assert(
+		(await propose(1, [side(1, [a]), second, third])).why,
+		"to nobody in particular",
+	);
+	assert(
+		(await propose(1, [{ ...first, ...to(a, 9) }, second, third])).why,
+		"to a team that isn't in it",
+	);
+	assert((await propose(1, [first, second, second])).why, "a team twice");
+
+	assert.equal((await propose(1, [first, second, third])).offered, true);
+	assert.equal((await propose(0, [third, first, second])).offered, true);
+	assert.equal((await getOffers()).length, 1);
+	assert.equal((await idb.cache.players.get(a))!.tid, 1);
+
+	assert.equal((await propose(2, [second, first, third])).accepted, true);
+	assert.deepEqual(
+		await Promise.all(
+			[a, b, c].map(async (pid) => (await idb.cache.players.get(pid))!.tid),
+		),
+		[2, 0, 1],
+	);
+	for (const tid of [0, 1, 2]) {
+		await gm(tid, "main.dropTradeOffer", "x");
+	}
+});
+
 test("a GM readies up and lists free agents for their own team only", async () => {
 	room.ready = {
 		phone: {

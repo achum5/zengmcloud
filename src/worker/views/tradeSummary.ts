@@ -2,6 +2,7 @@ import { coarseRules } from "../util/proCollege.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { isSchoolTid } from "../../common/college.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
+import { giverOf, isMultiTeam } from "../../common/tradeSides.ts";
 import type {
 	DiscriminateUnion,
 	DraftPickSeason,
@@ -45,7 +46,8 @@ type StatSumsBySeason = Record<
 		statTeam: number;
 	}
 >;
-type StatSumsBySeasons = [StatSumsBySeason, StatSumsBySeason];
+// One for each team in the trade
+type StatSumsBySeasons = StatSumsBySeason[];
 
 // One of his ratings rows as this league displays it. The trade history is a
 // rare player-facing page that assembles ratings itself instead of going through
@@ -313,7 +315,7 @@ const getActualPlayerInfo = async (
 const getSeasonsToPlot = async (
 	season: number,
 	phase: Phase,
-	tids: [number, number],
+	tids: readonly number[],
 	statSumsBySeason: StatSumsBySeasons,
 ) => {
 	const liveShown = await getLiveShown();
@@ -323,10 +325,9 @@ const getSeasonsToPlot = async (
 	let end = season + 5;
 
 	// Extend end date if we have stats
-	const statSeasons = [
-		...Object.keys(statSumsBySeason[0]),
-		...Object.keys(statSumsBySeason[1]),
-	].map((x) => Number.parseInt(x));
+	const statSeasons = statSumsBySeason
+		.flatMap((row) => Object.keys(row))
+		.map((x) => Number.parseInt(x));
 	const maxStatSeason = Math.max(...statSeasons);
 	if (maxStatSeason > end) {
 		end = maxStatSeason;
@@ -351,14 +352,7 @@ const getSeasonsToPlot = async (
 			stat?: number;
 			statTeam?: number;
 		};
-		const teams: [Team, Team] = [
-			{
-				season: i,
-			},
-			{
-				season: i,
-			},
-		];
+		const teams: Team[] = tids.map(() => ({ season: i }));
 		for (const [j, tid] of tids.entries()) {
 			const teamSeasonStored = await idb.merged.teamSeasons.getByTidSeason(
 				tid,
@@ -469,16 +463,16 @@ const statementsFor = async (event: TradeEvent) => {
 
 export const processAssets = async (
 	event: TradeEvent,
-	i: 0 | 1,
+	i: number,
 	statSumsBySeason?: StatSumsBySeasons,
 ) => {
 	if (!event.teams || event.phase === undefined) {
 		throw new Error("Invalid event");
 	}
 
-	const otherTid = event.tids[i === 0 ? 1 : 0];
+	const tid = event.tids[i]!;
 
-	const assets: (
+	const assets: ((
 		| ({
 				type: "player";
 		  } & CommonPlayer &
@@ -494,12 +488,21 @@ export const processAssets = async (
 		| ({
 				type: "unrealizedPick";
 		  } & CommonPick)
-	)[] = [];
+	) & {
+		// Who gave it up, in a trade of three teams or more
+		from?: { tid: number; abbrev: string };
+	})[] = [];
 
-	for (const asset of event.teams[i].assets) {
+	for (const asset of event.teams[i]!.assets) {
+		const giverTid = giverOf(event.tids, i, asset);
+		const from = isMultiTeam(event.tids)
+			? { from: await getNextTeamInfo(giverTid, event.season) }
+			: undefined;
+
 		if (assetIsPlayer(asset)) {
 			const p = await idb.merged.players.get(asset.pid);
 			const common = {
+				...from,
 				pid: asset.pid,
 				contract: asset.contract,
 			};
@@ -511,8 +514,8 @@ export const processAssets = async (
 					event.eid,
 					event.season,
 					event.phase,
-					event.tids[i],
-					statSumsBySeason ? statSumsBySeason[i] : undefined,
+					tid,
+					statSumsBySeason?.[i],
 					false,
 				);
 
@@ -531,7 +534,7 @@ export const processAssets = async (
 		} else {
 			// Show abbrev only if it's another team's pick
 			let abbrev;
-			if (otherTid !== asset.originalTid) {
+			if (giverTid !== asset.originalTid) {
 				const season =
 					typeof asset.season === "number" ? asset.season : event.season;
 				const teamInfo = await getTeamInfoBySeason(asset.originalTid, season);
@@ -543,6 +546,7 @@ export const processAssets = async (
 			}
 
 			const common = {
+				...from,
 				abbrev,
 				tid: asset.originalTid,
 				round: asset.round,
@@ -559,8 +563,8 @@ export const processAssets = async (
 					event.eid,
 					event.season,
 					event.phase,
-					event.tids[i],
-					statSumsBySeason ? statSumsBySeason[i] : undefined,
+					tid,
+					statSumsBySeason?.[i],
 					true,
 				);
 
@@ -612,10 +616,9 @@ export default defineView({
 			const teams = [];
 			const statements = await statementsFor(event);
 
-			const statSumsBySeason: StatSumsBySeasons = [{}, {}];
+			const statSumsBySeason: StatSumsBySeasons = event.tids.map(() => ({}));
 
-			for (const i of [0, 1] as const) {
-				const tid = event.tids[i];
+			for (const [i, tid] of event.tids.entries()) {
 				const teamInfo = await getTeamInfoBySeason(tid, event.season);
 				if (!teamInfo) {
 					throw new Error("teamInfo not found");

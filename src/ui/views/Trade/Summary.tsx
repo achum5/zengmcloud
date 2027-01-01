@@ -1,14 +1,15 @@
 import { helpers } from "../../util/helpers.ts";
-import type { TradeTeam, TradeTeams, View } from "../../../common/types.ts";
+import type { TradeTeams, View } from "../../../common/types.ts";
 import clsx from "clsx";
 import { PlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import { ContractAmount, ContractExp } from "../../components/contract.tsx";
-import type { HandleToggle } from "./index.tsx";
+import type { HandleSend, HandleToggle } from "./index.tsx";
 import type { MissingAsset } from "../../../worker/views/savedTrades.ts";
 import type { Ref } from "react";
 import { orderBy } from "../../../common/utils.ts";
 import { SafeHtml } from "../../components/SafeHtml.tsx";
 import { useLocal } from "../../util/local.ts";
+import { isMultiTeam } from "../../../common/tradeSides.ts";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
 import { TradeMoodLine } from "../../components/TradeMood.tsx";
 import {
@@ -200,16 +201,76 @@ const NewAssetIcon = () => {
 	);
 };
 
-type SummaryPlayer = View<"trade">["summary"]["teams"][number]["trade"][number];
+type SummaryPlayer =
+	View<"trade">["summary"]["teams"][number]["gets"]["trade"][number];
 type SummaryPlayerWithInfo =
-	View<"tradeProposals">["ai"]["offers"][number]["summary"]["teams"][number]["trade"][number];
+	View<"tradeProposals">["ai"]["offers"][number]["summary"]["teams"][number]["gets"]["trade"][number];
+
+// Who each of the players a team gives up goes to
+export const getToTids = (
+	summary: Pick<View<"trade">["summary"], "teams">,
+	t: View<"trade">["summary"]["teams"][number],
+) =>
+	t.trade.map(
+		(p) =>
+			summary.teams.find(({ gets }) =>
+				gets.trade.some(({ pid }) => pid === p.pid),
+			)!.tid,
+	);
+
+// Where a piece goes, in a trade of three teams or more: "SAC to DEN", and a
+// menu to send it elsewhere.
+const Destination = ({
+	fromTid,
+	name,
+	onChange,
+	tid,
+	tids,
+}: {
+	fromTid: number;
+	name: string;
+	onChange?: (tid: number) => void;
+	tid: number;
+	tids: number[];
+}) => {
+	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	const abbrev = (tid: number) => teamInfoCache[tid]?.abbrev;
+	return (
+		<div className="d-flex align-items-center mb-1 ms-2 text-body-secondary">
+			{onChange ? (
+				<>
+					{abbrev(fromTid)} to
+					<select
+						className="form-select form-select-sm w-auto ms-1"
+						aria-label={`Where ${name} goes`}
+						value={tid}
+						onChange={(event) => {
+							onChange(Number.parseInt(event.target.value));
+						}}
+					>
+						{tids
+							.filter((tid) => tid !== fromTid)
+							.map((tid) => (
+								<option key={tid} value={tid}>
+									{abbrev(tid)}
+								</option>
+							))}
+					</select>
+				</>
+			) : (
+				<>from {abbrev(fromTid)}</>
+			)}
+		</div>
+	);
+};
 
 export const SummaryTeam = ({
 	handleRemove,
+	handleSend,
 	hideFinanceInfo,
 	hideTeamOvr,
 	missingAssets,
-	prevTeam,
+	prevTeams,
 	showInlinePlayerInfo,
 	summary,
 	t,
@@ -218,7 +279,13 @@ export const SummaryTeam = ({
 	summary:
 		| View<"trade">["summary"]
 		| View<"tradeProposals">["ai"]["offers"][number]["summary"];
-	handleRemove?: (type: "player" | "pick", id: number) => void;
+	handleRemove?: (fromTid: number, type: "player" | "pick", id: number) => void;
+	handleSend?: (
+		fromTid: number,
+		type: "player" | "pick",
+		id: number,
+		toTid: number,
+	) => void;
 	hideFinanceInfo?: boolean;
 	hideTeamOvr?: boolean;
 	missingAssets?: MissingAsset[];
@@ -226,7 +293,7 @@ export const SummaryTeam = ({
 	t: View<"trade">["summary"]["teams"][number];
 
 	// Pass this if you want to show a diff compared to a prior version of this trade
-	prevTeam?: TradeTeam;
+	prevTeams?: TradeTeams;
 }) => {
 	const {
 		challengeNoRatings,
@@ -246,7 +313,34 @@ export const SummaryTeam = ({
 		salaryCapType === "none" ? luxuryPayroll : salaryCap;
 
 	const trade: readonly (SummaryPlayer | SummaryPlayerWithInfo)[] =
-		summary.teams[t.other].trade;
+		t.gets.trade;
+
+	const tids = summary.teams.map((t) => t.tid);
+	const destination = (
+		type: "player" | "pick",
+		id: number,
+		fromTid: number,
+		name: string,
+	) =>
+		isMultiTeam(tids) ? (
+			<Destination
+				fromTid={fromTid}
+				name={name}
+				onChange={
+					handleSend
+						? (toTid) => {
+								handleSend(fromTid, type, id, toTid);
+							}
+						: undefined
+				}
+				tid={t.tid}
+				tids={tids}
+			/>
+		) : null;
+	// (Not in the trade before)
+	const isNew = (piece: "pids" | "dpids", id: number) =>
+		prevTeams !== undefined &&
+		!prevTeams.some((prevTeam) => prevTeam[piece].includes(id));
 
 	return (
 		<>
@@ -256,9 +350,7 @@ export const SummaryTeam = ({
 					return (
 						<li key={p.pid}>
 							<div className="d-flex">
-								{prevTeam && !prevTeam.pids.includes(p.pid) ? (
-									<NewAssetIcon />
-								) : null}
+								{isNew("pids", p.pid) ? <NewAssetIcon /> : null}
 								<PlayerNameLabels
 									pos={"ratings" in p ? p.ratings.pos : undefined}
 									pid={p.pid}
@@ -274,11 +366,12 @@ export const SummaryTeam = ({
 										className="btn-close ms-auto"
 										title="Remove player from trade"
 										onClick={() => {
-											handleRemove("player", p.pid);
+											handleRemove(p.fromTid, "player", p.pid);
 										}}
 									/>
 								) : undefined}
 							</div>
+							{destination("player", p.pid, p.fromTid, p.name)}
 							{showInlinePlayerInfo && "age" in p ? (
 								<div className="ms-2">
 									{p.age} <span title="Years Old">yo</span>
@@ -303,12 +396,10 @@ export const SummaryTeam = ({
 						</li>
 					);
 				})}
-				{orderBy(summary.teams[t.other].picks, ["round", "pick", "season"]).map(
-					(pick) => (
-						<li key={pick.dpid} className="d-flex">
-							{prevTeam && !prevTeam.dpids.includes(pick.dpid) ? (
-								<NewAssetIcon />
-							) : null}
+				{orderBy(t.gets.picks, ["round", "pick", "season"]).map((pick) => (
+					<li key={pick.dpid}>
+						<div className="d-flex">
+							{isNew("dpids", pick.dpid) ? <NewAssetIcon /> : null}
 							<SafeHtml dirty={pick.desc} />
 							{handleRemove ? (
 								<button
@@ -316,20 +407,20 @@ export const SummaryTeam = ({
 									className="btn-close ms-auto"
 									title="Remove pick from trade"
 									onClick={() => {
-										handleRemove("pick", pick.dpid);
+										handleRemove(pick.fromTid, "pick", pick.dpid);
 									}}
 								/>
 							) : undefined}
-						</li>
-					),
-				)}
-				{summary.teams[t.other].trade.length > 0 ? (
+						</div>
+						{destination("pick", pick.dpid, pick.fromTid, "this pick")}
+					</li>
+				))}
+				{t.gets.trade.length > 0 ? (
 					<li className="mt-1">
-						{helpers.formatCurrency(summary.teams[t.other].total, "M")} total
+						{helpers.formatCurrency(t.gets.total, "M")} total
 					</li>
 				) : null}
-				{summary.teams[t.other].trade.length === 0 &&
-				summary.teams[t.other].picks.length === 0 ? (
+				{t.gets.trade.length === 0 && t.gets.picks.length === 0 ? (
 					<li>Nothing</li>
 				) : null}
 			</ul>
@@ -365,21 +456,15 @@ export const SummaryTeam = ({
 						<li>
 							<TradeMoodLine
 								mood={t.tradeMood}
-								pids={summary.teams[t.other === 0 ? 1 : 0].trade.map(
-									(p) => p.pid,
-								)}
+								pids={t.trade.map((p) => p.pid)}
 								tid={t.tid}
-								toTid={summary.teams[t.other].tid}
+								toTids={getToTids(summary, t)}
 							/>
 						</li>
 					) : null}
 					{!challengeNoRatings && !hideTeamOvr ? (
 						<li>
-							Team ovr:{" "}
-							<OvrChange
-								before={summary.teams[t.other].ovrBefore}
-								after={summary.teams[t.other].ovrAfter}
-							/>{" "}
+							Team ovr: <OvrChange before={t.ovrBefore} after={t.ovrAfter} />{" "}
 							<OvrChangeHelp />
 						</li>
 					) : null}
@@ -390,11 +475,13 @@ export const SummaryTeam = ({
 };
 
 const Summary = ({
+	handleSend,
 	handleToggle,
 	prevTeams,
 	ref,
 	summary,
 }: Pick<View<"trade">, "summary"> & {
+	handleSend: HandleSend;
 	handleToggle: HandleToggle;
 	ref?: Ref<HTMLDivElement>;
 
@@ -403,27 +490,26 @@ const Summary = ({
 }) => {
 	return (
 		<div className="row trade-items mb-3" ref={ref}>
-			{summary.teams.map((t, i) => {
-				const userOrOther = i === 0 ? "other" : ("user" as const);
-
-				return (
-					<div
-						key={i}
-						className={clsx("col-md-12 col-6 d-flex flex-column", {
-							"mb-md-3": i === 0,
-						})}
-					>
-						<SummaryTeam
-							handleRemove={(type, id) => {
-								handleToggle(userOrOther, type, "include", id);
-							}}
-							summary={summary}
-							prevTeam={prevTeams?.[i === 0 ? 1 : 0]}
-							t={t}
-						/>
-					</div>
-				);
-			})}
+			{summary.teams.map((t, i) => (
+				<div
+					key={t.tid}
+					className={clsx("col-md-12 col-6 d-flex flex-column", {
+						"mb-md-3": i < summary.teams.length - 1,
+						// (Two to a row on a phone)
+						"mb-3": i < 2 && summary.teams.length > 2,
+					})}
+				>
+					<SummaryTeam
+						handleRemove={(fromTid, type, id) => {
+							handleToggle(fromTid, type, "include", id);
+						}}
+						handleSend={handleSend}
+						summary={summary}
+						prevTeams={prevTeams}
+						t={t}
+					/>
+				</div>
+			))}
 		</div>
 	);
 };
