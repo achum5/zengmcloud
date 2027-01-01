@@ -51,7 +51,10 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	mcnichols: [0.15, 0.05],
 	hemisfair: [0.15, 0.05],
 	hemisfair79: [0.15, 0.05],
+	saltPalace: [0.15, 0.05],
 	charlotteColiseum: [0.14, 0.045],
+	// (Off stills of 1990 and 1997.)
+	miamiArena: [0.14, 0.045],
 	summit: [0.15, 0.05],
 	// (As the Summit's: its stills are of the floor.)
 	mecca: [0.14, 0.05],
@@ -396,7 +399,9 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	mcnichols: [0.1, 1.02],
 	hemisfair: [0.1, 1.02],
 	hemisfair79: [0.1, 1.02],
+	saltPalace: [0.1, 1.02],
 	charlotteColiseum: [0.1, 1.02],
+	miamiArena: [0.1, 1.02],
 	summit: [0.1, 1.02],
 	mecca: [0.1, 1.02],
 	richfield: [0.1, 1.02],
