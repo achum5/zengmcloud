@@ -31,7 +31,18 @@ test("Mackey reserved banks and seat cameras use the shipped geometry", async ()
 	const read = (name: string) =>
 		Uint8Array.from(fs.readFileSync("public/img/arena/" + name)).buffer;
 	const bowl = parseBowl(read("bowl-college3.bin"));
-	expect(parseBoard(read("board-campus.bin")).points).toBeGreaterThan(0);
+	const board = parseBoard(read("board-mackey.bin"));
+	expect(board.style).toBe("mackey");
+	for (const panel of ["mainLong", "mainEnd"]) {
+		const [width, height] = board.regions[panel]!.ft;
+		expect(width).toBeCloseTo(19, 1);
+		expect(height).toBe(13);
+	}
+	// Four feeds share the 109 ft ring. Each has a 0.12 ft inset at both ends.
+	expect((board.regions.barLong!.ft[0] + 0.24) * 4).toBeCloseTo(109, 2);
+	expect(board.regions.barLong!.ft[1]).toBe(3);
+	expect(board.regions.mackeyName).toBeDefined();
+	expect(read("board-mackey-light.png").byteLength).toBeGreaterThan(0);
 	const groups = houseSections(
 		bowl,
 		sectionPlaces("college3"),

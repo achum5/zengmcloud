@@ -2364,6 +2364,22 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "mackeyName": {
+			const { region, name } = j.teams.home ?? {};
+			return {
+				key: `mackeyName|${region}|${name}`,
+				paint(ctx, w, h) {
+					ctx.fillStyle = "#101010";
+					ctx.fillRect(0, 0, w, h);
+					ctx.fillStyle = "#cfb991";
+					ctx.textAlign = "center";
+					ctx.font = `900 ${h * 0.72}px sans-serif`;
+					ctx.fillText((region ?? "").toUpperCase(), w / 2, h * 0.61, w * 0.92);
+					ctx.font = `bold ${h * 0.24}px sans-serif`;
+					ctx.fillText((name ?? "").toUpperCase(), w / 2, h * 0.92, w * 0.84);
+				},
+			};
+		}
 		case "name":
 		case "nameEnd":
 		case "plate":

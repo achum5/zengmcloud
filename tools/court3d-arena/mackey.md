@@ -69,3 +69,29 @@ inscription. Full video playback and exact 2025–26 mounting order
 remain unverified. Player and conference panels are outside this
 group. User banner designs override it and simulated titles suppress
 duplicate years. No change to neutral college3 geometry or seat count.
+
+### Dedicated centerhung and attendance audit
+
+[Daktronics](https://www.daktronics.com/news/Purdue-University-Upgrading-Fan-Experience-At-Mackey-Arena)
+reports four curved 19 × 13 ft active faces and a 109 ft circumference,
+3 ft high LED ring above them. [Project designer AJP](https://anthonyjamespartners.com/portfolio/purdue-university-mackey-arena/)
+gives 13.5 ft height. Use the manufacturer's nominal active height.
+Compare the [February 26, 2026 game photos](https://statenews.com/multimedia/msu-pulls-off-76-74-victory-at-mackey-arena-vs-purdue-for-first-time-in-12-years)
+and [seating views](https://seatgeek.com/venues/mackey-arena/seating-chart)
+for the tapered faces, dark corner panels, team name crown and rounded
+lower band. [Highlights](https://www.youtube.com/watch?v=HxNABAY7K3s)
+located, playback unverified. The four 11 × 20 ft corner displays
+and four 3 × 47 ft fascia ribbons are separate from the centerhung.
+Their exact alignment in the shared bowl remains unaudited.
+
+The 0.55 ft bow, 2 ft setback at the foot, crown proportions and
+housing depths are visual estimates. Retain the campus model's 39.2 ft
+bottom elevation and approximate speaker arrays. Sign lettering, live
+graphics and underside are simplified. Rebuild from repository root with
+
+    STYLE=mackey EXPORT="$PWD/public/img/arena/board-mackey.bin" BAKE_SAMPLES=64 blender -b --factory-startup --python tools/court3d-arena/scoreboard.py -- /tmp/mboard
+
+[Purdue's coaching record](https://purduesports.com/sports/mens-basketball/roster/season/2025-26/staff/matt-painter)
+confirms average attendance of 14,876 through 2025–26. The 499 extra
+modeled positions cannot be assigned to specific rows from that total.
+Do not remove seats arbitrarily or alter other college3 schools.

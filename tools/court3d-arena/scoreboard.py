@@ -866,6 +866,44 @@ CUBES = {
 }
 
 
+def build_mackey():
+    # Daktronics active dimensions. Housing, lean and bow estimated (mackey.md).
+    def panels(depth):
+        return [(CX + ox * (depth + .55 * (1 - t*t)) + oy * 9.6 * t,
+                 CY + oy * (depth + .55 * (1 - t*t)) - ox * 9.6 * t)
+                for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0))
+                for t in (i / 4 for i in range(-4, 5))]
+
+    lo, hi = panels(12), panels(14)
+    faces = (["mainLong"] * 8 + ["crestTall"] + ["mainEnd"] * 8 + ["crestTall"]) * 2
+    bottom = 42
+    top = bottom + math.sqrt((13 + 2 * LIP)**2 - 2**2)
+    screens_of(panels(13), faces, 13, "main")
+    level(lo, hi, bottom, top, faces, cap_top=False)
+
+    # Fit the faceted perimeter to 109 feet, four continuous score feeds.
+    ring = rounded(15.25, 7, 8)
+    bands = ["barLong"] * len(ring)
+    scale = 109 / run_lengths(ring, bands)["barLong"]
+    ring = [(CX + (x-CX)*scale, CY + (y-CY)*scale) for x, y in ring]
+    rim = top + 3 + 2 * LIP
+    screens_of(ring, bands, 3, "bar", repeat=4)
+    level(ring, ring, top, rim, bands, repeat=4, top="deck")
+    crown = box_foot(24, 24, 4)
+    signs = ["mackeyName", "crest"] * 4
+    screens_of(crown, signs, 5 - 2 * LIP, "name")
+    level(crown, crown, rim, rim + 5, signs, top="deck")
+    deck(crown, rim + 5)
+    truss(crown, rim + 5.02)
+    base = rounded(11.8, 4)
+    lower = ["lower"] * len(base)
+    screens_of(base, lower, 2.8 - 2 * LIP, "lower", repeat=4)
+    level(base, base, bottom - 2.8, bottom, lower, belly="belly", repeat=4)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * 16, CY + sy * 16, rim + 6, boxes=6)
+
+
 def build_cube():
     W, D, C, zs, z0, z1, z2, z3, boxes = CUBES[STYLE]
     # (Its pictures sharper the smaller it is: all of them in one 2048 x 512.)
@@ -11305,7 +11343,7 @@ def build_miami():
     return None, foot
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "facet": build_facet, "hollow": build_hollow, "cameo": build_cameo, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "mcnicholsLamps": build_mcnichols, "mcnicholsVideo": build_mcnichols, "mcnicholsPost": build_mcnichols, "charlotteEight": build_charlotte, "saltLamps": build_salt, **dict.fromkeys(("hemisfairPair", "hemisfairLamps", "hemisfairVideo"), build_hemisfair), "miamiCube": build_miami, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), **dict.fromkeys(("omniCube", "omniEight", "omniDrapes"), build_omni), "telscreen": build_telscreen}
+BUILD = {"mackey": build_mackey, **dict.fromkeys(CUBES, build_cube), "facet": build_facet, "hollow": build_hollow, "cameo": build_cameo, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "mcnicholsLamps": build_mcnichols, "mcnicholsVideo": build_mcnichols, "mcnicholsPost": build_mcnichols, "charlotteEight": build_charlotte, "saltLamps": build_salt, **dict.fromkeys(("hemisfairPair", "hemisfairLamps", "hemisfairVideo"), build_hemisfair), "miamiCube": build_miami, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), **dict.fromkeys(("omniCube", "omniEight", "omniDrapes"), build_omni), "telscreen": build_telscreen}
 if STYLE == "barn":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from barn_board import live

@@ -41,6 +41,7 @@ const NAMES = new Set([
 	"topSide",
 	"lower",
 	"name",
+	"mackeyName",
 	"nameEnd",
 	"belly",
 	// (The logo too, beside a screen: Denver's corner boards.)
@@ -535,6 +536,7 @@ describe("the boards over center court built in Blender", () => {
 		"bulbs",
 		"cant",
 		"marquee",
+		"mackey",
 		"campus",
 		"campusLarge",
 		"campusMid",

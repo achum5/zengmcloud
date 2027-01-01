@@ -1266,8 +1266,10 @@ export const makeCourtLooks = ({
 				colors: away?.colors,
 			};
 			const spec = arenaSpecFor(host ?? h, bowlKey).jumbotron;
-			const board = buildingBoard(bowlKey) ?? spec.board;
 			const own = buildingBoard(bowlKey) ? of.arena?.named?.board : undefined;
+			const mackeyHome = !host && !site && !practiceGym && !own && !h.own &&
+				bowlKey === "college3" && atMackey(h, h.sid, season);
+			const board = mackeyHome ? "mackey" : buildingBoard(bowlKey) ?? spec.board;
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
 				boardFetch(board, own);
@@ -1275,8 +1277,7 @@ export const makeCourtLooks = ({
 			}
 			const rupp = !host && !site && !practiceGym && !own && !h.own &&
 				bowlKey === "college1" && h.region === "Kentucky" && atRupp(h, h.sid, season);
-			const mackey = !host && !site && !practiceGym && !own && !h.own &&
-				bowlKey === "college3" && h.region === "Purdue" && atMackey(h, h.sid, season);
+			const mackey = mackeyHome && h.region === "Purdue";
 			const nova = !host && !site && !practiceGym && !own && !of.arena?.own &&
 				of.arena?.phillyHome && bowlKey === "philadelphia" && season === 2027 &&
 				h.abbrev === "MLN" && h.region === "Villanova";
