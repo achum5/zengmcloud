@@ -2,6 +2,7 @@ import {
 	attackDir,
 	COURT_H,
 	COURT_W,
+	endX,
 	RIM_R,
 	RIM_Z,
 	rimX,
@@ -128,6 +129,23 @@ const gapAt = (side: Side, x: number, y: number, z: number): number => {
 	const dy = y - boardY(y);
 	const height = z - boardZ(z);
 	return Math.min(rim, Math.sqrt(dx * dx + dy * dy + height * height) - BALL_R);
+};
+
+// How far a ball there is into the iron or the glass of the basket nearest it (feet;
+// less than nothing, clear of them).
+export const intoRim = ({ x, y, z }: Pt3): number => {
+	const end = x < COURT_W / 2 ? 0 : 1;
+	const hx = x - endX(end);
+	const hy = y - COURT_H / 2;
+	const dr = Math.sqrt(hx * hx + hy * hy) - RING;
+	const dz = z - RIM_Z;
+	const dx = hx + (end === 0 ? BOARD_BACK : -BOARD_BACK);
+	const dy = y - boardY(y);
+	const height = z - boardZ(z);
+	return Math.max(
+		TOUCH - Math.sqrt(dr * dr + dz * dz),
+		BALL_R - Math.sqrt(dx * dx + dy * dy + height * height),
+	);
 };
 
 export type ShotPlay = {
