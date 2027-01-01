@@ -77,6 +77,40 @@ export const toLength = (X: Float64Array, at: number): void => {
 	}
 };
 
+// His foot put there (its ankle, toes and heel where they are in X): his knee over it,
+// out the way it was, every bone as long as it is. Further off than his leg goes, all of
+// the foot is that much nearer. (`s`: his right, 0, or his left.)
+export const legTo = (X: Float64Array, at: number, s: 0 | 1): void => {
+	const [hip, knee, ankle, ...rest] = SIDES[s];
+	const h = at + hip * 3;
+	const k = at + knee * 3;
+	const a = at + ankle * 3;
+	const [dx, dy, dz] = [
+		X[a]! - X[h]!,
+		X[a + 1]! - X[h + 1]!,
+		X[a + 2]! - X[h + 2]!,
+	];
+	const far = Math.max(1e-6, Math.sqrt(dx * dx + dy * dy + dz * dz));
+	const go = Math.max(1e-3, Math.min((THIGH + SHIN) * 0.998, far));
+	const u = [dx / far, dy / far, dz / far] as const;
+	const along = (THIGH * THIGH - SHIN * SHIN + go * go) / (2 * go);
+	const out = Math.sqrt(Math.max(0, THIGH * THIGH - along * along));
+	const p = [
+		X[k]! - X[h]!,
+		X[k + 1]! - X[h + 1]!,
+		X[k + 2]! - X[h + 2]!,
+	] as const;
+	const on = p[0] * u[0] + p[1] * u[1] + p[2] * u[2];
+	const q = [p[0] - on * u[0], p[1] - on * u[1], p[2] - on * u[2]] as const;
+	const l = Math.max(1e-4, Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]));
+	for (let c = 0; c < 3; c++) {
+		X[k + c] = X[h + c]! + u[c]! * along + (q[c]! / l) * out;
+		for (const r of [ankle, ...rest]) {
+			X[at + r * 3 + c] = X[at + r * 3 + c]! - u[c]! * (far - go);
+		}
+	}
+};
+
 // THE FOOT HE TURNS ON: stood with the ball in both hands he may step with the one
 // foot, not with both. From the first frame he is so (`on`), the foot that is down -
 // of two, the one that would go the least - stays there till he no longer is; then
@@ -791,6 +825,44 @@ const setApart = (X: Float64Array, p: number, q: number, l: number): void => {
 		X[p + c] = X[q + c]! + (X[p + c]! - X[q + c]!) * k;
 	}
 };
+
+// AN ELBOW BENDS 145 DEGREES and no more: a forearm further round than that off his
+// upper arm is put back to it, slowing down over the last of it, his fingers with it.
+const BENDS = (145 * Math.PI) / 180;
+const SLOWS = (15 * Math.PI) / 180;
+// (The cosine of where it begins to.)
+const SLOWS_FROM = -0.6428;
+const UPPER = new Float64Array(3);
+const FORE = new Float64Array(3);
+const bentNoFurther = (
+	X: Float64Array,
+	a: number,
+	e: number,
+	w: number,
+	g: number,
+): void => {
+	const upper = Math.max(1e-6, apart(X, e, a));
+	const fore = Math.max(1e-6, apart(X, w, e));
+	let c = 0;
+	for (let k = 0; k < 3; k++) {
+		UPPER[k] = (X[e + k]! - X[a + k]!) / upper;
+		FORE[k] = (X[w + k]! - X[e + k]!) / fore;
+		c += UPPER[k]! * FORE[k]!;
+	}
+	const off = Math.sqrt(Math.max(0, 1 - c * c));
+	if (c > SLOWS_FROM || off < 1e-4) {
+		return;
+	}
+	const over = Math.acos(Math.max(-1, c)) - (BENDS - SLOWS);
+	const bent = BENDS - SLOWS + SLOWS * Math.tanh(over / SLOWS);
+	const out = Math.sin(bent) / off;
+	const on = Math.cos(bent) - out * c;
+	for (let k = 0; k < 3; k++) {
+		const by = (on * UPPER[k]! + (out - 1) * FORE[k]!) * fore;
+		X[w + k] = X[w + k]! + by;
+		X[g + k] = X[g + k]! + by;
+	}
+};
 export const armsRound = (
 	X: Float64Array,
 	past: number,
@@ -839,6 +911,7 @@ export const armsRound = (
 					X[g + c] = X[g + c]! + X[w + c]! - was[c]!;
 				}
 			}
+			bentNoFurther(X, a, e, w, g);
 		}
 	}
 };
@@ -978,6 +1051,171 @@ export const clearOf = (
 		for (let p = 0; p < 3; p++) {
 			Q[at + p * 3 + 2] = Q[at + p * 3 + 2]! + under;
 		}
+	}
+};
+
+// HIS SHINS CLEAR OF EACH OTHER, as his legs are in the end: nowhere nearer than SHINS
+// (feet, from the middle of one to the middle of the other). Where they are, the foot on
+// its way then goes round by more, or - if they still are as it comes down, a man
+// sliding who sets it down level with the other, across it - comes down further ahead or
+// behind, whichever it is already, and goes there and on from there by as much.
+const SHINS = 0.28;
+const SHINS_MOST = 0.6;
+const LOOKS = 4;
+const TRIES = 4;
+const NEAREST = new Float64Array(5);
+// (At `u` of the way from frame t to the next: how near, which way the left one is off the
+// right one on the floor, how far down each.)
+const shinsAt = (X: Float64Array, t: number, u: number): number => {
+	const f = t * N3;
+	const g = f + (u > 0 ? N3 : 0);
+	const at = (q: number) => X[f + q]! * (1 - u) + X[g + q]! * u;
+	const kx = at(24) - at(27);
+	const ky = at(25) - at(28);
+	const kz = at(26) - at(29);
+	const lx = at(30) - at(24);
+	const ly = at(31) - at(25);
+	const lz = at(32) - at(26);
+	const rx = at(33) - at(27);
+	const ry = at(34) - at(28);
+	const rz = at(35) - at(29);
+	const a = Math.max(1e-6, lx * lx + ly * ly + lz * lz);
+	const e = Math.max(1e-6, rx * rx + ry * ry + rz * rz);
+	const b = lx * rx + ly * ry + lz * rz;
+	const c = lx * kx + ly * ky + lz * kz;
+	const d = rx * kx + ry * ky + rz * kz;
+	const den = a * e - b * b;
+	let l = den > 1e-6 ? Math.max(0, Math.min(1, (b * d - c * e) / den)) : 0;
+	const r = Math.max(0, Math.min(1, (b * l + d) / e));
+	l = Math.max(0, Math.min(1, (b * r - c) / a));
+	const x = kx + lx * l - rx * r;
+	const y = ky + ly * l - ry * r;
+	const z = kz + lz * l - rz * r;
+	NEAREST[0] = x;
+	NEAREST[1] = y;
+	NEAREST[2] = l;
+	NEAREST[3] = r;
+	// (Across each other: square to them both, on the side it is off.)
+	const nx = ly * rz - lz * ry;
+	const ny = lz * rx - lx * rz;
+	if (l > 0 && l < 1 && r > 0 && r < 1 && nx * nx + ny * ny > 0.05) {
+		const side = nx * x + ny * y + (lx * ry - ly * rx) * z < 0 ? -1 : 1;
+		NEAREST[0] = nx * side;
+		NEAREST[1] = ny * side;
+	}
+	return Math.sqrt(x * x + y * y + z * z);
+};
+const shinsClear = (
+	X: Float64Array,
+	down: Uint8Array,
+	n: number,
+	past: number,
+	last: number,
+): void => {
+	let tries = 0;
+	for (let t = past; t < last; t++) {
+		if (shinsAt(X, t, 0) > SHINS && shinsAt(X, t - 1, 0.5) > SHINS) {
+			continue;
+		}
+		// (One time they are: the furthest off it they are the way they are across.)
+		let end = t;
+		let near = Infinity;
+		let at = t;
+		for (let k = (t - 1) * LOOKS + 1; k <= (last - 1) * LOOKS; k++) {
+			const d = shinsAt(X, Math.floor(k / LOOKS), (k % LOOKS) / LOOKS);
+			if (d > SHINS && k > t * LOOKS) {
+				break;
+			}
+			end = Math.ceil(k / LOOKS);
+			if (d < near) {
+				near = d;
+				at = k / LOOKS;
+			}
+		}
+		// (Whose foot: one on its way, or the one that came down last - not one down
+		// since before this.)
+		const mid = Math.max(past, Math.min(last - 1, Math.round(at)));
+		const began = [0, 1].map((s) => {
+			let b = mid;
+			while (b >= past && down[b * 2 + s]) {
+				b--;
+			}
+			return b + 1;
+		});
+		const s = began[0]! > began[1]! ? 0 : 1;
+		const from = began[s]!;
+		if (from <= past && down[mid * 2 + s]) {
+			t = end;
+			continue;
+		}
+		const up = !down[mid * 2 + s];
+		// (Off the floor from b on, down c to e, up again till d.)
+		let b = up ? mid : from - 1;
+		while (b >= past && !down[b * 2 + s]) {
+			b--;
+		}
+		let c = up ? mid : from;
+		while (c < last && !down[c * 2 + s]) {
+			c++;
+		}
+		let e = c;
+		while (e + 1 < n && down[(e + 1) * 2 + s]) {
+			e++;
+		}
+		let d = e + 1;
+		while (d < last && !down[d * 2 + s]) {
+			d++;
+		}
+		// (Still so as it comes down, all of that time before he is the game's again: there,
+		// or else only on its way.)
+		const lands =
+			c < last &&
+			(e < last - 1 || last === n) &&
+			end >= c &&
+			shinsAt(X, c, 0) < SHINS;
+		if (!lands) {
+			near = shinsAt(X, Math.floor(at), at - Math.floor(at));
+		} else {
+			near = shinsAt(X, c, 0);
+		}
+		const [wx, wy] = [NEAREST[0]!, NEAREST[1]!];
+		const wide = Math.sqrt(wx * wx + wy * wy);
+		const low = NEAREST[3 - s]!;
+		if (near < SHINS && wide > 1e-4) {
+			const by =
+				(Math.min(SHINS_MOST, (SHINS + 0.02 - near) / (0.4 + 0.6 * low)) *
+					(s === 1 ? 1 : -1)) /
+				wide;
+			const [, , ank, toe, heel] = SIDES[s]!;
+			for (
+				let q = Math.max(past, b + 1);
+				q < (lands ? d : c) && q < last;
+				q++
+			) {
+				const u = lands
+					? q < c
+						? (q - b) / (c - b)
+						: q <= e
+							? 1
+							: (d - q) / (d - e)
+					: q < at
+						? (q - b) / (at - b)
+						: (c - q) / (c - at);
+				const w = u * u * (3 - 2 * u) * by;
+				for (const p of [ank, toe, heel]) {
+					X[q * N3 + p * 3] = X[q * N3 + p * 3]! + wx * w;
+					X[q * N3 + p * 3 + 1] = X[q * N3 + p * 3 + 1]! + wy * w;
+				}
+				legTo(X, q * N3, s as 0 | 1);
+			}
+		}
+		// (Put out of the way of the one it may be in another's.)
+		if (near < SHINS && ++tries < TRIES) {
+			t--;
+			continue;
+		}
+		tries = 0;
+		t = end;
 	}
 };
 export const feetHeld = (
@@ -1271,4 +1509,5 @@ export const feetHeld = (
 			}
 		}
 	}
+	shinsClear(X, down, n, past, last);
 };

@@ -37,3 +37,17 @@ from houseSections into half-open runs. Production maps 1,025 distinct
 positions and the rebuild 993. Ticket references can share crowd anchors.
 Run capital.test.ts with CAPITAL_BOWL pointing to the candidate bin to
 check the second layout. Unknown seat orders get regular spectators.
+
+## 2025–26 East Regional
+
+[Capital One Arena](https://www.capitalonearena.com/events/detail/2026-ncaa-mens-basketball-tournament-east-regional)
+lists the March 27 and 29 regional. [UConn's Duke game](https://uconnhuskies.com/gameday/men-s-basketball-vs-duke/mbball/254/)
+corroborates the Sunday session. Scope the building to this built-in
+regional only. Keep the rotating Washington entry and School Info sites
+independent. Reuse the Washington Blender shell and tiers board described
+above, with neutral crowd and floor rules instead of Georgetown students,
+colors and honors. The pool's 20,300 is a simulation input, not a March
+seat count. The [finish video](https://www.youtube.com/watch?v=vHOJ4Gsk7oE)
+returned a player page without frames. Tournament-specific seat kills,
+sponsor boards and floor graphics remain unverified. The camera harness
+stages a possession, without recreating either game's lineups.

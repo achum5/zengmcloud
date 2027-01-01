@@ -1,3 +1,4 @@
+import { nationalSitesFor } from "../../../../common/collegeSites.ts";
 import { capitalStudents } from "./capitalStudents.ts";
 import { expect, test } from "vitest";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
@@ -86,4 +87,16 @@ test("the shared bake supplies the college end banks, board and seat cameras", a
 			sitsUp(bowl, (h) => seatStand(bowl, i, 1, h).seat!.seat.eye),
 		).toBeDefined();
 	}
+});
+
+test("the March 2026 East regional uses Washington without Georgetown branding", () => {
+	const site = nationalSitesFor(2026, undefined).regional[0]!;
+	expect(site.city).toBe("Washington");
+	const arena = { site, titles: [], retired: [] };
+	expect(gameBowlKey(undefined, 2026, arena)).toBe("washington");
+	expect(gameVenueName(undefined, 2026, arena)).toBeUndefined();
+	expect(gameBowlKey(undefined, 2026, {
+		...arena,
+		site: { ...site, building: "newyork" },
+	})).toBe("newyork");
 });

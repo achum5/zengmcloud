@@ -145,7 +145,7 @@ const BUILT_IN_SEASONS: Record<number, Required<NationalSites>> = {
 			i === 18 ? { ...FIRST_POOL[i]!, building: "philadelphia" } : FIRST_POOL[i]!,
 		),
 		regional: [
-			REGIONAL_POOL[0]![2]!,
+			{ ...REGIONAL_POOL[0]![2]!, building: "washington" },
 			REGIONAL_POOL[1]![3]!,
 			REGIONAL_POOL[2]![2]!,
 			REGIONAL_POOL[3]![2]!,
