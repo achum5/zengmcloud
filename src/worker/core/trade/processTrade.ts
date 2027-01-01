@@ -283,6 +283,7 @@ const processTrade = async (
 			fromTid: info.fromTid,
 			eid,
 		});
+		await idb.cache.players.put(p);
 	}
 
 	// Views wait for a phase change to finish (lock.runView), so a trade made

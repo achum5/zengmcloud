@@ -696,7 +696,8 @@ const outside = (
 	};
 	const clear = () => {
 		let least = 1;
-		for (const [at, thick] of ON_ARM) {
+		for (let i = 0; i < ON_ARM.length; i++) {
+			const { 0: at, 1: thick } = ON_ARM[i]!;
 			const a = at <= 1 ? root : mid;
 			const b = at <= 1 ? mid : end;
 			const k = at <= 1 ? at : at - 1;

@@ -1,5 +1,6 @@
 import type { FaceConfig } from "facesjs";
 import type { ReactNode } from "react";
+import type { Bowl } from "./bowlData.ts";
 import type { Rig, Shot } from "./camera.ts";
 import type { CrewMember, CrewRole } from "./crew.ts";
 import type { PlayerState } from "./evaluate.ts";
@@ -51,6 +52,8 @@ export type Authored = {
 		t: number,
 		narrow: boolean,
 		m: Moment,
+		// The building round it, if it is one built in Blender and it is in.
+		bowl?: Bowl,
 	) => { shot: Shot; rig: Rig; close?: boolean };
 	// What a man in it wears, from how the game would have dressed him.
 	dress?: (pid: number, look: Look) => Look;

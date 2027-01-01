@@ -3,6 +3,7 @@ import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
 import {
 	noScreenThread,
 	openScreen,
+	screenApart,
 	screenComing,
 	type ScreenComing,
 	screenNotComing,
@@ -599,14 +600,14 @@ export const openCourtThread = ({
 				// (Its card up already: the court goes on with it now, not once
 				// this page has heard of it.)
 				if (!frames) {
-					send({ t: "ahead", card: undefined, place });
+					send({ t: "ahead", card: undefined, place, apart: true });
 				}
 				showing = openScreen(gpuCanvas, {
 					frames: frames?.port1 ?? ready!.shows!,
 					forced: glForced(),
 					here: (card) => {
 						if (frames) {
-							send({ t: "ahead", card, place });
+							send({ t: "ahead", card, place, apart: screenApart() });
 						}
 					},
 					hear: (said) => {

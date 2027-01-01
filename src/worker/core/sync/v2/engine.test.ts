@@ -18,6 +18,7 @@ import type {
 	V2StateDoc,
 } from "../types.ts";
 import type { SyncNotification } from "../notifications.ts";
+import { syncRunId } from "../instanceOwner.ts";
 import { SyncEngineV2 } from "./engine.ts";
 import { outbox } from "../outbox.ts";
 import { beginEdit, beginQueueing, landBetweenEdits } from "../editTurns.ts";
@@ -3493,10 +3494,14 @@ describe("SyncEngineV2", () => {
 			holderName: "Alex",
 			busyUntil: Date.now() + 60_000,
 		};
-		const open = async (clientId: string, before: (e: any) => void) => {
+		const open = async (
+			clientId: string,
+			before: (e: any) => void,
+			busyRun = "earlier-run",
+		) => {
 			const room = new Room();
 			initRoom(room);
-			room.setAuthority(mark);
+			room.setAuthority({ ...mark, busyRun });
 			const transport = new V2Transport(clientId, room);
 			const marks: number[] = [];
 			transport.publishBusy = async (until: number) => {
@@ -3532,6 +3537,68 @@ describe("SyncEngineV2", () => {
 		});
 		assert.deepEqual(waits.marks, []);
 		waits.engine.stop();
+
+		// Nor this run's own: the connection was made again in the middle of it.
+		const same = await open("A", () => {}, syncRunId());
+		assert.deepEqual(same.marks, []);
+		same.engine.stop();
+	});
+
+	test("a busy mark ends once the device that made it has gone quiet", async () => {
+		const start = Date.now();
+		const clock = vi.spyOn(Date, "now");
+		try {
+			for (const beats of [true, false]) {
+				clock.mockReturnValue(start);
+				const room = new Room();
+				initRoom(room);
+				room.setAuthority({
+					holderId: "A",
+					holderName: "Alex",
+					busyUntil: start + 3 * 60_000,
+					busyRun: "theirs",
+				});
+				(idb as any).league = makeLeagueDb({ players: [{ pid: 4, tid: 1 }] });
+				const transport = new V2Transport("B", room);
+				let asked = 0;
+				(transport as any).readRunBeat = async (run: string) => {
+					assert.strictEqual(run, "theirs");
+					asked += 1;
+					return beats ? Date.now() - 8000 : start + 1000;
+				};
+				const mate = new SyncEngineV2(transport);
+				mate.start();
+				assert.strictEqual(
+					await mate.onLocalChangeset(changesetOf(tradePut(4, 1)), "main.x"),
+					"queued",
+				);
+				for (let s = 0; s <= 100; s += 5) {
+					clock.mockReturnValue(start + s * 1000);
+					assert.ok(s > 75 || mate.isRoomBusy(), `${s} s`);
+					await mate.watchBusyMark();
+				}
+				assert.strictEqual(mate.isRoomBusy(), beats);
+				// (Not at every look.)
+				assert.isAtMost(asked, 2);
+				assert.isAtLeast(asked, 1);
+				if (!beats) {
+					// What waited goes up, and the next mark is a new one.
+					assert.ok(await mate.drainOutbox());
+					assert.strictEqual(room.state!.version, 1);
+					room.setAuthority({
+						holderId: "A",
+						holderName: "Alex",
+						busyUntil: Date.now() + 3 * 60_000,
+						busyRun: "theirs",
+					});
+					assert.ok(mate.isRoomBusy());
+				}
+				await mate.catchUp();
+				mate.stop();
+			}
+		} finally {
+			clock.mockRestore();
+		}
 	});
 
 	// The sync page's activity list and the debug capture both read
@@ -4977,6 +5044,48 @@ describe("SyncEngineV2", () => {
 				await here(),
 				team({ budget: { ticketPrice: 99 }, numbers: ["23"] }),
 			);
+			engine.stop();
+		});
+
+		test("the same thing changed again right after opening stays as it was changed last, on this device too", async () => {
+			// 12-31: a note written, the game closed before it went up, opened again
+			// and the note rewritten in the first seconds, twice.
+			const room = new Room();
+			initRoom(room);
+			const code = `AGAIN-${Math.random()}`;
+			const price = (ticketPrice: number) => team({ budget: { ticketPrice } });
+			await outbox.addAll(
+				code,
+				[6, 7].map((ticketPrice) => ({
+					id: `earlier-${ticketPrice}`,
+					authorId: "A",
+					action: "main.updateBudget",
+					changeset: changesetOf(teamPut(price(ticketPrice), "budget")),
+					queuedBy: "earlier-run",
+				})),
+			);
+			(idb as any).league = makeLeagueDb({
+				teams: [price(7)],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const engine = new SyncEngineV2(new V2Transport("A", room), { code });
+			const edits = [];
+			for (const ticketPrice of [8, 9]) {
+				const transaction = (idb as any).league.transaction("teams");
+				transaction.objectStore("teams").put(price(ticketPrice));
+				await transaction.done;
+				edits.push(
+					engine.onLocalChangeset(
+						changesetOf(teamPut(price(ticketPrice), "budget")),
+						"main.updateBudget",
+					),
+				);
+			}
+			engine.start();
+			await Promise.all(edits);
+			assert.ok(await engine.drainOutbox());
+			assert.strictEqual(room.state!.version, 4);
+			assert.deepEqual(await (idb as any).league.getAll("teams"), [price(9)]);
 			engine.stop();
 		});
 

@@ -12,7 +12,8 @@
 // nothing adds up from frame to frame; or, gone further than that holds,
 // themselves. (In as little time as it can be: once through, on every frame of
 // a phone's - 0.3 ms for all of a frame's in a cloud browser, against 2.6 for
-// one that measured each block first and sent a quarter less.)
+// one that measured each block first and sent a quarter less. The court's end of it
+// is worked out four numbers at a time since: quickFollow.ts.)
 export const BLOCK = 32;
 // (A hundredth of a millimeter where they are feet; and so far a frame at the
 // most.)
@@ -191,19 +192,23 @@ export const PLACES = 24;
 // (Shorter than this, not worth it; longer, a game's start.)
 const LEAST_NUMBERS = 1024;
 const MOST_NUMBERS = 1 << 18;
-export type Followed = {
+export type Followed<K = Kept> = {
 	// The place of a list about to be sent (`begins`: whole, and kept from now
 	// on) - none: sent as any other.
 	placeOf: (
 		list: ArrayBufferView,
 		n: number,
-	) => { place: number; kept: Kept; begins: boolean } | undefined;
+	) => { place: number; kept: K; begins: boolean } | undefined;
 };
-export const makeFollowed = (on: () => boolean = () => true): Followed => {
+// (`make`: what a list is kept in at this end - see quickFollow.ts.)
+export const makeFollowed = <K>(
+	on: () => boolean,
+	make: () => K,
+): Followed<K> => {
 	type One = { place: number; at: number };
 	const known = new WeakMap<object, One>();
 	let places: (One | undefined)[] = [];
-	const kept: Kept[] = [];
+	const kept: K[] = [];
 	let turn = 0;
 	return {
 		placeOf: (list, n) => {
@@ -236,7 +241,7 @@ export const makeFollowed = (on: () => boolean = () => true): Followed => {
 			}
 			one.place = place;
 			places[place] = one;
-			return { place, kept: (kept[place] ??= makeKept()), begins: true };
+			return { place, kept: (kept[place] ??= make()), begins: true };
 		},
 	};
 };

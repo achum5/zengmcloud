@@ -249,6 +249,7 @@ export const BUILDING_BOARDS = [
 	"convex",
 	"facet",
 	"hollow",
+	"cameo",
 	"sails",
 	"taper",
 	"billow",
@@ -306,6 +307,7 @@ export const BUILDING_BOARDS = [
 	"omniCube",
 	"omniEight",
 	"omniDrapes",
+	"telscreen",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -596,6 +598,7 @@ const FILES: Record<BoardFile, number> = {
 	convex: 2,
 	facet: 1,
 	hollow: 1,
+	cameo: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,
@@ -649,6 +652,7 @@ const FILES: Record<BoardFile, number> = {
 	omniCube: 1,
 	omniEight: 1,
 	omniDrapes: 1,
+	telscreen: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

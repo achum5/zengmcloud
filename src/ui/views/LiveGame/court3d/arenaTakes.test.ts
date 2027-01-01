@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { arenaTake, PLAIN, RICH } from "./arenaTakes.ts";
+import { arenaTake, clearWay, PLAIN, RICH } from "./arenaTakes.ts";
 import { type Bowl, bowlMatrix, parseBowl } from "./bowlData.ts";
 import { nearShown } from "./bowlGl.ts";
 import { type Camera, cameraAt, project } from "./camera.ts";
@@ -163,4 +163,23 @@ describe("the looks round the building", () => {
 			}
 		}
 	});
+});
+
+test("a camera with one way through every building goes clear of what stands in it", () => {
+	const by = (file: string) => {
+		const bowl = bowls.find(([f]: [string, Bowl]) => f === file)![1];
+		return clearWay(
+			bowl,
+			{ x: 126, y: -24, z: 51 },
+			{ x: 122, y: -14, z: 44 },
+			{ x: 47, y: 27, z: 3 },
+			155,
+		);
+	};
+	// Nothing there in most of them: as it is. Down from Hinkle Fieldhouse's
+	// low ceiling and past its arch.
+	for (const file of ["bowl-garden.bin", "bowl-smith.bin"]) {
+		assert.deepEqual(by(file), { y: 0, z: 0 }, file);
+	}
+	assert.isBelow(by("bowl-hinkle.bin").z, 0);
 });

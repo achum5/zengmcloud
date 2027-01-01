@@ -302,7 +302,14 @@ const SIZES = [
 	{ r: 7.5, over: 2, by: 2 },
 	{ r: 0, over: 4, by: 3 },
 ] as const;
-const sizeOf = (r: number) => SIZES.findIndex((s) => r >= s.r);
+const sizeOf = (r: number) => {
+	for (let i = 0; i < SIZES.length; i++) {
+		if (r >= SIZES[i]!.r) {
+			return i;
+		}
+	}
+	return -1;
+};
 
 export const castsDraw = (
 	gl: WebGL2RenderingContext,

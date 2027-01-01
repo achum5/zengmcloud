@@ -4221,6 +4221,7 @@ const doConnectSharedLeague = async ({
 			void engineNow.maybePublishCheckpoint();
 			void engineNow.saveTaken().catch(() => {});
 			missedGamesTick();
+			void engineNow.watchBusyMark();
 			void pickAllStars(engineNow).catch((error) => {
 				console.error("Picking the All-Stars failed", error);
 			});

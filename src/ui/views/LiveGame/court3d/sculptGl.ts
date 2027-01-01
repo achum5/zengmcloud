@@ -3028,6 +3028,7 @@ export const massTable = (b: Built, real: boolean) => {
 // it is drawn from one), the print on the ball in his hands. `late`: what is
 // up in front of his face drawn over his head; `lineW`, `margin` the
 // sculptor's; `ball` the radius of the ball in his hands (0, none).
+const same = (a: RGB | undefined, c: RGB) => on(a === c);
 export const paintParams = (
 	cam: Camera,
 	st: PlayerState,
@@ -3050,7 +3051,6 @@ export const paintParams = (
 			set(i);
 		}
 	};
-	const same = (a: RGB | undefined, c: RGB) => on(a === c);
 	set(U.RT, rt.f, rt.s, rt.u, cut.neckOut);
 	set(U.DN, dn.f, dn.s, dn.u, cut.neckOutBack);
 	set(U.TW, tw.f, tw.s, tw.u, kap);

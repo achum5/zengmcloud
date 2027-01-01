@@ -28,6 +28,7 @@ import {
 	LIGHT_URL,
 	ceilingOver,
 	overCeiling,
+	roofOver,
 } from "./bowlData.ts";
 import { boxInSight } from "./bowlChunks.ts";
 import {
@@ -1100,6 +1101,8 @@ type Built = {
 	light?: WebGLTexture;
 	// How low its ceiling comes over the floor (see bowlData.ts ceilingOver).
 	ceiling: number;
+	// And over its stands (see roofOver).
+	roof: (x: number, y: number) => number;
 };
 // AND A GAME'S OWN IN IT: its crowd, what is on its boards.
 type Card = {
@@ -1640,6 +1643,7 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 		bufs,
 		seatParts: parts,
 		ceiling: ceilingOver(bowl),
+		roof: roofOver(bowl),
 	};
 	return w.built.put(gl, bowl, built, () => {
 		gl.deleteVertexArray(shellVao);
@@ -3019,7 +3023,10 @@ const paint = (
 	// (And of that, only the pieces of it in sight - see bowlChunks.ts: so
 	// many runs of them, of its triangles, of its fans, of its seats - and how
 	// much of each seat, see bowlSeats.ts.)
-	const over = !cam.seat && overCeiling(cam.pos.z, built.ceiling);
+	const over =
+		!cam.seat &&
+		(overCeiling(cam.pos.z, built.ceiling) ||
+			cam.pos.z > built.roof(cam.pos.x, cam.pos.y));
 	const { tris, fans, seats } = runsOf(
 		bowl,
 		m,
