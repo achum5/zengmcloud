@@ -698,6 +698,21 @@ const RICHFIELD = {
 	},
 	jumbotron: { style: "cube", board: "cube" },
 } as const;
+// The Capital Centre: navy below, red above.
+const CAPITAL_CENTRE = {
+	stands: {
+		seat: "#1b3678",
+		seatShell: "#1b3678",
+		seatDark: "#1b3678",
+		seatThird: "#1b3678",
+		seatUpper: "#c02a1c",
+		seatFourth: "#5a3a28",
+		trim: "#8f8a80",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+} as const;
 // Arizona Veterans Memorial Coliseum: orange-red, the rows by the floor and the stands
 // behind the baskets gold, black folding chairs under the ends' walls.
 const SUNS_COLISEUM = {
@@ -916,6 +931,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"DET|Detroit|palace16": PALACE_16,
 	"WAS|Washington": WASHINGTON,
 	"WSB|Washington": WASHINGTON,
+	"CAP|Capital|capitalCentre": CAPITAL_CENTRE,
+	"WSB|Washington|capitalCentre": CAPITAL_CENTRE,
+	"WAS|Washington|capitalCentre": CAPITAL_CENTRE,
 	"BKN|Brooklyn": BROOKLYN,
 	"BRK|Brooklyn": BROOKLYN,
 	// New York's: seats of the darkest blue all through.

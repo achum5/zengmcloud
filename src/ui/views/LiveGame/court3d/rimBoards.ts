@@ -25,6 +25,7 @@ import { meccaBoardPicture } from "./meccaBoards.ts";
 import { richfieldBoardPicture } from "./richfieldBoards.ts";
 import { mcnicholsBoardPicture } from "./mcnicholsBoards.ts";
 import { summitBoardPicture } from "./summitBoards.ts";
+import { telscreenBoardPicture } from "./telscreenBoards.ts";
 
 // THE SPECTRUM'S BOARDS (see oldBoards.ts): the faces of bulbs in a cream rim
 // it opened with, and ArenaVision, six screens over a box with the score, from
@@ -336,7 +337,8 @@ export const rimBoardPicture = (
 				meccaBoardPicture(name, teams, live) ??
 				richfieldBoardPicture(name, teams, live) ??
 				phoenixBoardPicture(name, teams, logo, live) ??
-				omniBoardPicture(name, teams, logo, live)
+				omniBoardPicture(name, teams, logo, live) ??
+				telscreenBoardPicture(name, teams, logo, live)
 			);
 	}
 };

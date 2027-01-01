@@ -6,6 +6,7 @@ import * as toUI from "../../util/toUI.ts";
 import { setSyncEngine } from "./engineHolder.ts";
 import { syncRunId } from "./instanceOwner.ts";
 import { holdRunLock } from "./runAlive.ts";
+import { startRunBeat, stopRunBeat } from "./runBeat.ts";
 import {
 	claimSimDayFence,
 	completeClaimedSimDayFence,
@@ -366,6 +367,21 @@ describe("a claim lasts while its device is there", () => {
 		});
 		afterEach(() => {
 			vi.restoreAllMocks();
+		});
+
+		test("goes on while the league is still marked as being simmed", async () => {
+			const owner = sim();
+			await startRunBeat(me.transport, 60_000, "sim");
+			await playGame(77, owner);
+			assert.deepEqual(said, ["start", "start"]);
+			stopRunBeat("sim");
+			stopRunBeat("sim");
+			assert.deepEqual(said, ["start", "start"], "the game is still held");
+			await startRunBeat(me.transport, 60_000, "sim");
+			stopRunBeat("day");
+			assert.lengthOf(said, 3);
+			stopRunBeat("sim");
+			assert.strictEqual(said.at(-1), "stop");
 		});
 
 		test("beats from the claim to the result being in the room", async () => {

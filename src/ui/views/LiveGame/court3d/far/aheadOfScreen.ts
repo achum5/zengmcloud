@@ -169,6 +169,9 @@ export type Screen = {
 	dark: boolean;
 	// (The same, one of the first: see UNSEEN.)
 	unseen: boolean;
+	// (Shown by a thread of its own: nothing the page has on it is held up by
+	// what the card is at.)
+	apart: boolean;
 	// (Frames enough in hand for more than the next one to be seen to.)
 	ready: boolean;
 	// (Hardly keeping up: see makeLow.)
@@ -186,6 +189,7 @@ export const makeScreen = (): Screen => {
 		taken,
 		dark: false,
 		unseen: false,
+		apart: false,
 		ready: false,
 		low: makeLow(),
 		beatIs: undefined,

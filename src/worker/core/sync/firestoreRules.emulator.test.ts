@@ -304,10 +304,15 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 			// ---- Control docs ----
 			// Who's in charge of simming, its lease and the auto-play schedule.
 			await tB.claimAuthority(b.uid, "B");
-			await tB.publishBusy(Date.now() + 60_000, {
-				season: 2026,
-				phase: 1,
-			} as any);
+			await tB.publishBusy(
+				Date.now() + 60_000,
+				{ season: 2026, phase: 1 } as any,
+				undefined,
+				"runB",
+			);
+			// (Whether the device simming is still there, asked by the other one.)
+			assert.isAbove((await tA.readRunBeat("runB"))!, Date.now() - 60_000);
+			assert.isUndefined(await tA.readRunBeat("runC"));
 			await tB.publishAutoPlay({
 				enabled: true,
 				nextRunAt: undefined,
