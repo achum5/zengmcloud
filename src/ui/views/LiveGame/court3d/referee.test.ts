@@ -1,7 +1,12 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { compileStaged } from "./director.ts";
 import { setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
+import { setFinishes, unpackFinishes } from "./moves/finish.ts";
+import { setNet } from "./mover/men.ts";
+import { readNet } from "./mover/net.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { type Broken, refereed } from "./referee.ts";
 import { gidOf } from "./testGame.ts";
@@ -16,6 +21,9 @@ import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGame
 //
 // A few minutes of a game by default, from all through it. All of one, or of any
 // other: REFEREE=<seed> (some ten minutes).
+//
+// The men are the ones the court draws, moving by themselves (mover/): what counts
+// is where their feet come down, not where they were sent.
 
 const env = (globalThis as { process?: { env: Record<string, string> } })
 	.process?.env;
@@ -36,18 +44,26 @@ const UNSEEN: Partial<Record<Broken["rule"], number>> = {
 	throwInLine: 0.35,
 	goaltending: 0.4,
 	shotClock: 0.15,
-	travel: 1,
 };
 const MOST_UNSEEN = 2;
+
+const shipped = (name: string) => {
+	const file = readFileSync(`public/img/moves/${name}`);
+	return new Uint8Array(file[0] === 0x1f ? gunzipSync(file) : file);
+};
 
 const game = await simRealGame(SEED);
 
 describe("3D: a referee has nothing to call", () => {
 	beforeAll(async () => {
 		setNets(await netsForTests());
+		setFinishes(unpackFinishes(shipped("finishes.bin")));
+		setNet(readNet(shipped("mover.bin")));
 	});
 	afterAll(() => {
 		setNets(undefined);
+		setFinishes([]);
+		setNet(undefined);
 	});
 
 	const events = withShotsAt(game.events);

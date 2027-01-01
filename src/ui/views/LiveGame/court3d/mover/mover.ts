@@ -1118,6 +1118,7 @@ const SLOW = 2;
 const TOLD_FEET = new Uint8Array(FRAMES);
 const STEPS_SAY = 3;
 const decides = (net: Net, { st, n, last, says }: Doing): void => {
+	TOLD_FEET.fill(0);
 	if (!net.feet || says.floor) {
 		return;
 	}
@@ -1225,9 +1226,11 @@ const finish = (net: Net): void => {
 			DOWN[t * 2 + s] =
 				t < PAST || t >= last
 					? st.down[(a + t) * 2 + s]!
-					: v(t, NX - 2 + s) > 0
-						? 1
-						: 0;
+					: TOLD_FEET[t]
+						? FEET[t * 2 + s]!
+						: v(t, NX - 2 + s) > 0
+							? 1
+							: 0;
 		}
 	}
 	const pace = (t: number) => paceAt(t, n);
@@ -1235,7 +1238,9 @@ const finish = (net: Net): void => {
 		turnsRound(X, n, PAST, last, HZ);
 		const most = halfUp(LEAP_MOST);
 		const leaps = says.leaps?.(ms(0) - most, ms(n) + most) ?? [];
+		// (Steps he is told are as they are, like those of a leap.)
 		const up = (t: number) =>
+			TOLD_FEET[t] === 1 ||
 			leaps.some((l) => Math.abs(l.t - ms(t)) < halfUp(l.high) + FRAME_MS);
 		const sure = (t: number, s: number) => v(t, NX - 2 + s);
 		const lands = last < n ? st.lands : undefined;

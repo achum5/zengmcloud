@@ -1597,9 +1597,11 @@ const markedTill = (c: Chain, till: number): number => {
 // his own, quicker ones he took four and five of them on his way to the rim with it. So
 // these are the steps he takes then: over so long before he comes round to them, and for so
 // long after they are his own again, ms.
-// (Going no quicker than that, ft/s, as he has it: he stands, or turns on the one foot.)
 const STEPS_INTO = 700;
 const STEPS_ON = 400;
+// (Gone from them, the step he was in the middle of is that one still: till he is down on it.)
+const STEPS_STILL = 2 * FRAME_MS;
+// (Going no quicker than that, ft/s, as he has it: he stands, or turns on the one foot.)
 const STEPS_GOING = 2.5;
 const stepsOn = (
 	game: Game,
@@ -1616,11 +1618,10 @@ const stepsOn = (
 			? s
 			: undefined;
 	};
-	// (Gone from them, the step he was in the middle of is that one still.)
 	let w =
 		has(k) || !has(k - 1)
 			? Number(!!has(k))
-			: eased(1 - (t - tl.ball[k]!.t0) / STEPS_ON);
+			: eased(Math.min(1, 1 - (t - tl.ball[k]!.t0 - STEPS_STILL) / STEPS_ON));
 	for (let i = k + 1; w < 1; i++) {
 		const s = tl.ball[i];
 		if (!s || s.t0 - t >= STEPS_INTO) {

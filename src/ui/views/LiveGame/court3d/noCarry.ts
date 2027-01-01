@@ -151,7 +151,7 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 		}
 		if (p?.kind === "hold" && p.pid === pid && p.style !== "hold") {
 			const tr = tl.tracks.get(pid);
-			const later = tr && intoHisShot(out, tr, p, s, n);
+			const later = tr && goesOnIntoIt(out, tr, p, s, n);
 			if (later) {
 				out.splice(out.length - 1, 1, ...later);
 				s = later.at(-1)!;
@@ -627,14 +627,14 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 const LAST_BOUNCES = 2;
 const OFF_BEAT = 0.4;
 const IN_TIME = 70;
-const intoHisShot = (
+const goesOnIntoIt = (
 	ball: readonly BallSeg[],
 	tr: Track,
 	p: Hold,
 	s: Hold,
 	n: BallSeg,
 ): Hold[] | undefined => {
-	if (n.kind !== "fly" || n.dead || "pid" in n.to) {
+	if (n.kind !== "fly" || n.dead) {
 		return undefined;
 	}
 	const into = intoAt(tr, s.t0, n.t0);
