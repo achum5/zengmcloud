@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2537,
+		n: 2538,
 		date: "2026-12-31",
 		text: "Key Plays in 3D run smoother on phones. Between two plays, and while the next one was being made ready, the picture could stop for up to a second or so; now it keeps going. The plays look the same, and results don't change.",
+	},
+	{
+		n: 2537,
+		date: "2026-12-31",
+		text: "In 3D, shooters push up off the floor into their jump shots. On most of them the player used to pop up a few inches in an instant as his feet left the floor. Results don't change.",
 	},
 	{
 		n: 2536,
