@@ -614,7 +614,7 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 // already as he has it - picked up as his arms go up over his head with it
 // for a pass over the top, say, as it takes them all of that to get there:
 // then, and no later.)
-const intoAt = (tr: Track, t0: number, t1: number): number => {
+export const intoAt = (tr: Track, t0: number, t1: number): number => {
 	let latest = t1 - LET_GO;
 	for (const a of tr.acts) {
 		if (a.t0 < latest && a.t1 >= t1 - 50) {
