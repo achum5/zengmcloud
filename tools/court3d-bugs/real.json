@@ -1,0 +1,22 @@
+{
+	"film": {
+		"minutes": 32.9,
+		"a_man_a_minute": {
+			"jolt": 0.0,
+			"snap_arm": 0.0,
+			"snap_leg": 1.3975,
+			"snap_trunk": 0.0,
+			"man_skips": 0.0,
+			"spins_round": 0.243,
+			"turns_and_back": 2.9469,
+			"feet_slide": 49.9456,
+			"glides": 0.3038,
+			"backward_sprint": 0.0608,
+			"steps_in_place": 0.243,
+			"mannequin": 0.0,
+			"legs_cross": 1.3671,
+			"bent_wrong": 3.8279,
+			"hang": 0.0
+		}
+	}
+}
