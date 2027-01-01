@@ -1,0 +1,42 @@
+# The whole possession at once (`public/img/possessions/whole.bin`)
+
+One small network (3 million weights, a byte each) lays a whole possession: where all
+ten men go and who has the ball, together, from where they are to the shot the game
+has. How it plays is in `court3d/learned/README.md`, "The whole possession"; how the
+game runs it, `learned/whole.ts`. Here is what its file is made from:
+
+- `whole.c`, `build.sh`: its sums, as WebAssembly. They go into the file, before the
+  weights: a change here is a new file, never a new program for old weights.
+- `ball.h` (`balls.py` fits it): who has the ball, one man or nobody, as the likeliest
+  way it goes round for a ball that goes as the NBA's go, out of what the network says
+  of each man at each moment. The same in the game and in the teaching.
+- `wm.py`: the network, what it is told, what it is taught by at first (a play blurred
+  by some noise, and out of it the play again).
+- `prior.py`: the plainest men there are, whose random ways are that noise.
+- `adv.py`: how it learns to do it in three passes: by a judge that is taught at the
+  same time to tell its plays from the NBA's. Who has the ball is settled before the
+  last pass, and the men are laid round the ball as it goes.
+- `sums.py`: what the NBA's plays come to, which ours are held to: two seconds by two
+  seconds, and each man and his guard apart for a catch, a dribble, a cut, far from the
+  ball. `fisher.py`: the one line that tells the two apart best, worked out, not taught.
+- `whom.py`: whom each guards as it begins, by where they are and what they play,
+  beside whom he comes to have.
+- `export.py`, `bin.py`: the weights as `whole.c` wants them, and the file. `mean.py`:
+  the middle of several networks, better than each of them.
+
+Tests (50 in 100: nobody can tell; the same starts and the same shots as the NBA's):
+
+- `tell.py`: a program sees 2 s of ten dots and says whose they are.
+- `rocket.py`: the same by one that nobody told what to look at.
+- `fair.py`: the NBA's own plays put through the very same steps first.
+- `tellmix.py`: our whole games, as the picture has them, by the same kinds of shots.
+
+What teaching it taught us: judges' word is late, so small steps and a long average, or
+it circles the best there is; sums in all can be right while the same sums apart are
+not (`two` in `sums.py`); and look at each pass by itself, begun from a real play with
+its noise on it (`FROM=2 fair.py`): what is wrong is often one pass's doing.
+
+The tracking it is taught on (SportVU, 2015-16: 631 games, 185,000 stretches of play)
+never goes into the repo; how it is read, and the program that teaches on it (`trunk`,
+its own sums, for a machine with no graphics card):
+`/mnt/project-files/threads/pbp-to-3d/build`.

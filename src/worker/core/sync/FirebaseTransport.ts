@@ -1605,12 +1605,26 @@ export class FirebaseTransport implements SyncTransport {
 		onChange: (authority: Authority | undefined) => void,
 		onError?: (error: unknown) => void,
 	) {
+		let said: string | undefined;
 		return this.tracked(() =>
 			onSnapshot(
 				doc(this.db, "leagues", this.code, "control", AUTHORITY_DOC_ID),
+				// (Else the server saying there is none, after no answer, goes
+				// unheard.)
+				{ includeMetadataChanges: true },
 				(snapshot) => {
-					this.markContact();
+					// No answer from the server isn't nobody in charge.
+					if (snapshot.metadata.fromCache && !snapshot.exists()) {
+						return;
+					}
 					const data = snapshot.data();
+					// (Told of it once, and whenever it changes.)
+					const json = JSON.stringify(data ?? null);
+					if (json === said) {
+						return;
+					}
+					said = json;
+					this.markContact();
 					if (data && typeof data.holderId === "string") {
 						onChange({
 							holderId: data.holderId,
