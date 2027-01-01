@@ -3,9 +3,10 @@ import { buildsBesideHere } from "./buildFirst.ts";
 // HOW LONG A GAME ON THE LEAGUE'S CLOCK TAKES TO COME UP IN 3D is this
 // device's own to know: as long as it took the last time (see clockJoin.ts,
 // AllLive.tsx).
-// (A phone that starts on the first part of it, another matter: its own.)
+// (A phone that starts on the first part of it, another matter: its own. And
+// one with no room for a builder beside its picture, on a period of it.)
 const joinKey = () =>
-	buildsBesideHere() ? "court3dJoinFastMs" : "court3dJoinMs";
+	buildsBesideHere() ? "court3dJoinFastMs" : "court3dJoinStretchMs";
 const JOIN_MOST = 60_000;
 export const JOIN_USUAL_MS = 8000;
 export const joinTakes = (usual: number): number => {

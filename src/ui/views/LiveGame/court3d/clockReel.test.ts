@@ -20,7 +20,7 @@ import {
 	type ClockSegment,
 	type ClockTimeline,
 } from "./clockReel.ts";
-import { partsOf } from "./parts.ts";
+import { partsOf, startsPeriod } from "./parts.ts";
 
 // A game on the league's clock in 3D: its biggest plays, each as the clock
 // gets to it, the same ones at the same moments on every device.
@@ -634,6 +634,21 @@ describe("coming in on it", () => {
 		assert.isAbove(far, 6);
 		assert.strictEqual(reach(later), far);
 		assert.strictEqual(reach(later + 1000), far);
+	});
+
+	test("in the break at the end of what is built: over, its last horn gone, and not before, nor in the middle of a period", () => {
+		const join = makeClockJoin(game, g.events);
+		const k = parts.findIndex(
+			(_, k) => k > 0 && startsPeriod(g.events, parts[k]!.from),
+		);
+		const upTo = parts[k]!.from;
+		const { endsAt } = game.periods[0]!;
+		assert.isFalse(join.over(upTo, endsAt - 1000));
+		assert.isFalse(join.over(upTo, endsAt + 1000));
+		assert.isTrue(join.over(upTo, endsAt + 5000));
+		assert.isFalse(join.over(parts[k - 1]!.from, endsAt + 5000));
+		assert.isFalse(join.over(parts[k]!.to + 1, endsAt + 5000));
+		assert.isFalse(join.over(undefined, endsAt + 5000));
 	});
 
 	test("what it comes up on built already, the rest not: where the clock is, then ahead of it once behind", () => {

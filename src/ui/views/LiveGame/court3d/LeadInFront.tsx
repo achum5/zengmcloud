@@ -23,9 +23,11 @@ import {
 	coverOf,
 	type Front,
 	type FrontCover,
+	frontClear,
 	frontGraphic,
 	frontOf,
 	frontOn,
+	frontShut,
 	skipFront,
 } from "./leadInFront.ts";
 import { leadInInfoOf } from "./leadInInfo.ts";
@@ -87,6 +89,7 @@ export const LeadInFront = ({
 	scoreBug,
 	flush,
 	plain,
+	shuts = false,
 	over,
 	done,
 	ready,
@@ -95,6 +98,7 @@ export const LeadInFront = ({
 	skipped,
 	onSkip,
 	onCover,
+	onShut,
 	onGone,
 }: {
 	boxScore: any;
@@ -103,6 +107,9 @@ export const LeadInFront = ({
 	flush?: boolean;
 	// A game come to partway through: its doors alone (see leadInFront.ts).
 	plain: boolean;
+	// Those shut across the picture there is first, which is let go of once they
+	// are (`onShut`).
+	shuts?: boolean;
 	// Over the court, on the page under it: no room of its own.
 	over: boolean;
 	// How far the game is built, 0 to 1, while nothing is up till it is.
@@ -117,6 +124,7 @@ export const LeadInFront = ({
 	// What the court is to do behind it, as that changes (see coverOf) - and
 	// all of it over.
 	onCover: (cover: FrontCover | undefined, told: FrontTold) => void;
+	onShut?: () => void;
 	onGone: () => void;
 }) => {
 	const { leagueLogo, collegeLeagueLogo, leagueName } = useLocal([
@@ -187,7 +195,7 @@ export const LeadInFront = ({
 		undefined,
 	);
 	const front = useRef<Front>(undefined);
-	front.current ??= frontOf(plain, times);
+	front.current ??= frontOf(plain, times, shuts);
 	const graphic = useRef(() => frontGraphic(front.current!));
 	// (What is on the page of it, besides what is drawn.)
 	const [on, setOn] = useState<{
@@ -195,9 +203,26 @@ export const LeadInFront = ({
 		doors: boolean;
 		city: boolean;
 		still: boolean;
-	}>({ turn: front.current.turn, doors: plain, city: false, still: false });
+		clear: boolean;
+	}>({
+		turn: front.current.turn,
+		doors: plain,
+		city: false,
+		still: false,
+		clear: shuts,
+	});
 
-	const now = { done, ready, there, paused, skipped, over, onCover, onGone };
+	const now = {
+		done,
+		ready,
+		there,
+		paused,
+		skipped,
+		over,
+		onCover,
+		onShut,
+		onGone,
+	};
 	const nowRef = useRef(now);
 	nowRef.current = now;
 	const cards = info.cards?.length ?? 0;
@@ -293,7 +318,12 @@ export const LeadInFront = ({
 				n >= 0.5 && ((far.at - began) * (1 - n)) / n - (at - far.at) <= NEAR_MS
 			);
 		};
+		let wasShut = !shuts;
 		const say = () => {
+			if (!wasShut && frontShut(f)) {
+				wasShut = true;
+				nowRef.current.onShut?.();
+			}
 			const c = coverOf(f);
 			if (c !== cover) {
 				cover = c;
@@ -373,19 +403,22 @@ export const LeadInFront = ({
 				canvas.width = 1;
 				canvas.height = 1;
 			}
-			paint.current?.(f, !cityOn);
+			// (Nothing of its own behind doors shut across the picture there is.)
+			paint.current?.(f, !cityOn && !shuts);
 			tick.current?.(f.t);
 			const next = {
 				turn: f.turn,
 				doors: f.doors,
 				city: cityOn,
 				still,
+				clear: frontClear(f),
 			};
 			if (
 				next.turn !== shown.turn ||
 				next.doors !== shown.doors ||
 				next.city !== shown.city ||
-				next.still !== shown.still
+				next.still !== shown.still ||
+				next.clear !== shown.clear
 			) {
 				shown = next;
 				setOn(next);
@@ -423,7 +456,7 @@ export const LeadInFront = ({
 
 	const going = on.turn === "open" || on.turn === "gone";
 	return (
-		<PictureSpace flush={flush} clear={going}>
+		<PictureSpace flush={flush} clear={on.clear}>
 			<div
 				ref={boxRef}
 				data-lead-in={on.turn}
@@ -432,7 +465,7 @@ export const LeadInFront = ({
 					inset: 0,
 					overflow: "hidden",
 					containerType: "inline-size",
-					background: going ? undefined : "#000",
+					background: on.clear ? undefined : "#000",
 				}}
 			>
 				<canvas

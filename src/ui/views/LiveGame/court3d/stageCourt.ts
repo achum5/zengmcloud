@@ -273,15 +273,12 @@ const staged = makeStagerPool<StageInput, Staged>(
 			);
 		},
 		nowAlone: () => stagersHere() <= 2,
-		starting: () =>
-			startingNow.size > 0 || (noneBeside.size > 0 && buildingFirst === 0),
+		starting: () => startingNow.size > 0,
 		playing: () => playingNow.size > 0,
 		putOff: (why) => {
 			logLine(
 				why === "start"
-					? startingNow.size > 0
-						? "staging: put off till the page's own start is over"
-						: "staging: put down, no room for it beside the picture"
+					? "staging: put off till the page's own start is over"
 					: why === "playing"
 						? "staging: a game staged for later put off while the picture plays"
 						: why === "now"
@@ -328,24 +325,27 @@ export type StagingWatch = {
 // (see START ORDER).
 // `through`: no further than that part for now (see ENOUGH OF A GAME FIRST).
 // `waits`: at the end of what is staged of it, stood still for the next part.
+// `over`: in the break at the end of what is staged of it, on the league's clock.
 // `hand`: how many parts' worth of time there is before it needs part `k` -
 // for a game that goes by a clock, not by how long its parts take to watch
 // (see clockJoin.ts).
 // `soon`: not on the screen, only likely to be next (see stageSoon) - never so
 // urgent as what the picture is about to run out of.
-// `whole`: all there is of it built before its picture is up, and nothing
+// `whole`: all it wants of it built before its picture is up, and nothing
 // beside it (see stageFirst, STRIDES AHEAD).
 // `seen`: whether anybody is to be seen in part `k` any closer than run through
-// - if not, it is only laid out (see director.ts's ROUGH).
+// - if not, it is only laid out (see director.ts's ROUGH). Not known yet, which
+// plays a reel is of: undefined - those only laid out stay so till it is.
 export type Wants = {
 	at: number;
 	held?: boolean;
 	through?: number;
 	waits?: boolean;
+	over?: boolean;
 	hand?: (k: number) => number;
 	soon?: boolean;
 	whole?: boolean;
-	seen?: (k: number) => boolean;
+	seen?: (k: number) => boolean | undefined;
 };
 const SOON_HAND = 1;
 
@@ -392,49 +392,65 @@ export const pageStarting = (): (() => void) => {
 		}
 	};
 };
-// NO BUILDER BESIDE THIS PICTURE ANY MORE (see buildFirst.ts NO ROOM FOR THE
-// TWO): the one there is put down, what it was on put back in the queue, and
-// nothing begun till this is let go of or the rest is built with no picture up
-// (`buildingFirst`). `ranOut`: told once, as its game is out of what there is of
-// it - and which of its parts it wanted seen (see Wants). The call that comes
-// back lets go of it.
+// NO BUILDER BESIDE THIS PICTURE (see buildFirst.ts NO ROOM FOR THE TWO): the
+// one there is put down, and no game built any further while its page has this -
+// but with no picture up, for one that will be (`buildingFirst`). What is saved on
+// this device is read back beside it all the same. The call that comes back lets
+// go of it.
 const noneBeside = new Set<object>();
-// (Out of it: stood still at the end of it - or, on the league's clock, which
-// waits for nobody, gone on past it: see clockJoin.ts.)
+const noRoomNow = (): boolean => noneBeside.size > 0 && buildingFirst === 0;
+export const besideNoMore = (): (() => void) => {
+	const k = {};
+	noneBeside.add(k);
+	stagingWantsMore();
+	if (noRoomNow()) {
+		staged.putDown();
+	}
+	return () => {
+		if (noneBeside.delete(k)) {
+			stagingWantsMore();
+		}
+	};
+};
+// OUT OF IT: a game on the screen at the end of what there is of it, and no
+// builder to go on with it beside its picture. Told that, once - which of its
+// parts it wanted seen (see Wants), and the part it is to go on with. The call
+// that comes back: not told.
+// (Stood still at the end of it - or, on the league's clock, which waits for
+// nobody, in the break there or gone on past it: see clockJoin.ts.)
 const outOf = (st: Staging): boolean => {
 	const { at, waits } = wantsOf(st);
 	const on = at === undefined ? undefined : st.saves?.[at];
 	return (
 		waits ||
+		wantedBy(st).some((w) => w.over) ||
 		!st.sofar ||
 		(!!on &&
 			(on.to >= (st.sofar.upTo ?? Infinity) ||
 				on.to < (st.saves?.[st.from]?.from ?? 0)))
 	);
 };
-export const seenOfKept = (): boolean[] => {
-	const st = kept;
-	return (st?.saves ?? []).map((_, k) => toBeSeen(st!, k));
-};
-export const besideNoMore = (
-	ranOut: (seen: readonly boolean[]) => void,
+const seenOf = (st: Staging | undefined): boolean[] =>
+	(st?.saves ?? []).map((_, k) => toBeSeen(st!, k));
+export const seenOfKept = (): boolean[] => seenOf(kept);
+export const whenOutOfIt = (
+	gid: number | undefined,
+	told: (seen: readonly boolean[], next: number) => void,
 ): (() => void) => {
-	const k = {};
-	noneBeside.add(k);
-	staged.again();
-	staged.putDown();
-	const stop = whenever(
-		() => kept !== undefined && !kept.done && outOf(kept),
+	const out = () => {
+		const st = [kept, ...watchedNow].find(
+			(st) => st && !st.off && st.saves && st.gid === gid,
+		);
+		const next = st?.lacks?.();
+		return st && next !== undefined && outOf(st) ? { st, next } : undefined;
+	};
+	return whenever(
+		() => out() !== undefined,
 		() => {
-			ranOut(seenOfKept());
+			const { st, next } = out()!;
+			told(seenOf(st), next);
 		},
 	);
-	return () => {
-		stop();
-		if (noneBeside.delete(k)) {
-			staged.again();
-		}
-	};
 };
 // NOTHING FOR LATER STAGED BESIDE A PLAYING PICTURE, on a phone: a recap's
 // next games, a game staged ahead - begun, and gone on with, only while no
@@ -580,7 +596,10 @@ const wantsOf = (
 	return {
 		at,
 		held,
-		through: st.watching.size > 0 ? through : Infinity,
+		// (Nobody watching it, nor a builder for it with no room for one: no
+		// further - see NO BUILDER BESIDE THIS PICTURE.)
+		through:
+			st.watching.size > 0 ? through : noneBeside.size > 0 ? -1 : Infinity,
 		waits,
 		whole,
 	};
@@ -589,7 +608,11 @@ const wantsOf = (
 // having said.
 const toBeSeen = (st: Staging, k: number): boolean => {
 	const all = wantedBy(st);
-	return k === 0 || all.length === 0 || all.some((w) => w.seen?.(k) ?? true);
+	return (
+		k === 0 ||
+		all.length === 0 ||
+		all.some((w) => (w.seen ? (w.seen(k) ?? !st.rough.has(k)) : true))
+	);
 };
 // The part to stage next, of `n`, the game so far parts `first` to `last`
 // (none staged: `last` < `first`) - `fresh`, a game staged afresh from it,
@@ -669,7 +692,7 @@ const once = async (st: Staging, ok: () => boolean): Promise<void> => {
 		});
 	}
 };
-// (A part put down, the page gone on past it.)
+// (A part put down: the page gone on past it, or no room left for its builder.)
 const jumpedPast = new Error("3D court: the game went on past the part");
 
 // A PAGE WATCHING A STAGING, HELD ONLY WHILE IT WATCHES. A staging outlives
@@ -757,6 +780,9 @@ type Staging = {
 	// Whether it has parts still to ask for, and is not waiting for them to
 	// be wanted (see partsToCome).
 	toCome?: () => boolean;
+	// The part it is to go on with, there being no builder for it beside its
+	// picture (see NO BUILDER BESIDE THIS PICTURE), nor that one saved here.
+	lacks?: () => number | undefined;
 	// Its parts in without their strides, the page's to work out: see STRIDES
 	// AHEAD.
 	ahead: StridesAhead[];
@@ -792,8 +818,8 @@ const countStaged = (st: Staging, more: number, afresh = false) => {
 // picture is in first, then the ones it comes to - in long before it gets
 // there. (Saved with the part once done, for the next time.)
 //
-// Only of a game built whole before its picture is up, no builder beside it -
-// or a part whose builder went before it had them all. Every other part's come
+// Only of a game built with no builder beside its picture (see A STRETCH AT A
+// TIME) - or a part whose builder went before it had them all. Every other part's come
 // from its builder, and it is no part of the game till they are in (see run):
 // a man's steps are chosen from film, a whole stretch of him at a time and
 // whoever is beside him with it - seconds, in the picture's own time. (Alex's
@@ -1291,8 +1317,8 @@ const run = async (
 	// next, wherever it is itself: the key plays of a part over, and none in the
 	// few after it either, a phone's builder had four in hand by the page's
 	// count, and laid out sixteen more with the reel held on black.)
-	// (Built whole before its picture is up: needed once all of them are in, and
-	// none of them sooner.)
+	// (Nothing of it built beside its picture: needed once all that is built
+	// before it is in, and none of it sooner.)
 	const inHand = (k: number): number => {
 		const { at = 0, waits, whole } = wantsOf(st);
 		if (whole && buildingFirst > 0) {
@@ -1313,8 +1339,8 @@ const run = async (
 	// (`k`, a game's part: put down if the page jumps past it - see nextPart.)
 	const one = async (part: CourtPart, n: string, k?: number) => {
 		const last = part.to === end;
-		// (Built whole before its picture is up, on a phone: only the part the
-		// picture starts on has its strides worked out with it - see STRIDES
+		// (Nothing of it built beside its picture, on a phone: only the part that
+		// starts on has its strides worked out with it - see STRIDES
 		// AHEAD.)
 		const unstrided =
 			k !== undefined &&
@@ -1435,7 +1461,7 @@ const run = async (
 				st.asked.add(asking);
 				if (k !== undefined) {
 					stop = whenever(
-						() => passedBy(st, k),
+						() => passedBy(st, k) || noRoomNow(),
 						() => {
 							passed = true;
 							staged.abandon(asking);
@@ -1576,11 +1602,28 @@ const run = async (
 	let askedUpTo = -1;
 	// (Whether it waits for its page to want more of it: see nextPart.)
 	let waiting = false;
+	// (The one waited for with no builder to be had for it: see `lacks`.)
+	let lacking: number | undefined;
 	if (paced) {
-		st.toCome = () => !waiting && (reading > 0 || askedUpTo < parts.length - 1);
+		st.toCome = () =>
+			!waiting &&
+			(reading > 0 ||
+				askedUpTo < Math.min(parts.length - 1, wantsOf(st).through));
+		st.lacks = () =>
+			waiting &&
+			noRoomNow() &&
+			nextPart(st, first, last, parts.length)?.k === lacking
+				? lacking
+				: undefined;
 	}
+	// (Whether part `k` is saved here, as it is wanted.)
+	const savedHere = async (k: number) =>
+		saved !== undefined &&
+		step === full.step &&
+		((await allSaved(saved, [parts[k]!])) ||
+			(!toBeSeen(st, k) && (await allSaved(roughOf(saved), [parts[k]!]))));
 	function sideBySide() {
-		if (!paced || st.off) {
+		if (!paced || st.off || noRoomNow()) {
 			return;
 		}
 		const k = askedUpTo + 1;
@@ -1646,6 +1689,18 @@ const run = async (
 			if (next === null) {
 				return;
 			}
+			// (Only what is saved here, no builder for it beside the picture.)
+			lacking = undefined;
+			if (next && noRoomNow()) {
+				const { k } = next;
+				if (!(await savedHere(k))) {
+					lacking = k;
+					next = undefined;
+				}
+				if (st.off) {
+					throw abandoned();
+				}
+			}
 			// (Its page's own start under way, and the part it is on saved here:
 			// see START ORDER's READ BACK AT ONCE.)
 			if (next === undefined && last < first && saved) {
@@ -1679,7 +1734,7 @@ const run = async (
 				logLine(
 					starting
 						? "staging: held till the page's own start is over"
-						: `staging: parts ${first + 1}-${last + 1} of ${parts.length} in, waits till the game wants more`,
+						: `staging: parts ${first + 1}-${last + 1} of ${parts.length} in, ${lacking === undefined ? "waits till the game wants more" : "no more of it built beside the picture"}`,
 				);
 				if (!starting) {
 					st.quiet?.();
@@ -1688,20 +1743,23 @@ const run = async (
 				// room goes: see held.ts buildWaits. Not where the page has all
 				// of it that it wants for now.)
 				const about = () =>
-					starting ||
-					buildingFirst > 0 ||
-					(last + 1 < parts.length && wantsOf(st).held);
+					!noRoomNow() &&
+					(starting ||
+						buildingFirst > 0 ||
+						(last + 1 < parts.length && wantsOf(st).held));
 				const was = about();
 				const waits = was ? buildWaits() : undefined;
 				waiting = true;
 				try {
-					await once(
-						st,
-						() =>
-							nextPart(st, first, last, parts.length) !== undefined ||
+					await once(st, () => {
+						const next = nextPart(st, first, last, parts.length);
+						return (
+							(next !== undefined &&
+								!(next && noRoomNow() && next.k === lacking)) ||
 							clockSoon() ||
-							about() !== was,
-					);
+							about() !== was
+						);
+					});
 				} finally {
 					waiting = false;
 					waits?.();
@@ -1748,9 +1806,13 @@ const run = async (
 			if (error !== jumpedPast) {
 				throw error;
 			}
+			const passed = passedBy(st, k);
 			logLine(
-				`staging part ${k + 1}/${parts.length}: put down, the game went on past it`,
+				`staging part ${k + 1}/${parts.length}: put down, ${passed ? "the game went on past it" : "no room for it beside the picture"}`,
 			);
+			if (!passed) {
+				askedUpTo = last;
+			}
 			continue;
 		} finally {
 			waits?.();
@@ -2257,8 +2319,9 @@ const keep = (st: Staging) => {
 // picture starts (see START ORDER), then by one builder beside it, each part
 // in long before the game gets to it - a phone builds a game some fifty times
 // as fast as it plays. (`through` looked at again at every word that more is
-// wanted: a lead-in still up over no court at all, it goes on meanwhile.) (Built whole first, as it was from
-// 2026-12-20: half a minute and more looking at a lead-in.) All of it, or
+// wanted: a lead-in still up over no court at all, it goes on meanwhile.)
+// (`whole`: nothing of it beside the picture at all - see A STRETCH AT A TIME.)
+// All of it, or
 // already saved on this device: no builder left at all. `told`: how far it
 // is, 0 to 1, as each part comes in. Undefined: let go of first (`signal`),
 // or failed.
@@ -2268,7 +2331,8 @@ export const stageFirst = async (
 	told: (done: number) => void,
 	signal: AbortSignal,
 	through: () => number = () => Infinity,
-	// (Nothing of it to be built beside its picture: see Wants.)
+	// (Nothing of it to be built beside its picture: see Wants, A STRETCH AT A
+	// TIME.)
 	whole = false,
 	// (Which of its parts are to be seen, if not all: see Wants.)
 	seen?: readonly boolean[],
@@ -2283,7 +2347,12 @@ export const stageFirst = async (
 	const full = fullOf(input);
 	const key = keyOf(full);
 	const parts = partsOf(full.events);
-	if (await allSaved(savedGameOf(key, full.gid), parts.slice(at))) {
+	if (
+		await allSaved(
+			savedGameOf(key, full.gid),
+			parts.slice(at, whole ? through() + 1 : undefined),
+		)
+	) {
 		// (Any started for it before it came not wanted - its picture is next.)
 		staged.putDown();
 		return "saved";
@@ -2433,7 +2502,7 @@ const builtFirst = async (
 	const isIn = () =>
 		(st.sofar?.upTo ?? Infinity) >= to &&
 		(haveOf(st.sofar)?.line ?? 0) <= lastOfIt;
-	const all = to >= full.events.length;
+	const all = whole || to >= full.events.length;
 	await once(
 		st,
 		() =>
@@ -2448,6 +2517,71 @@ const builtFirst = async (
 		staged.putDown();
 	}
 	return "staged";
+};
+
+// A STRETCH AT A TIME, with no room for a builder beside the picture (see
+// buildFirst.ts): through which part to build a game before its picture comes up
+// - the period part `at` is in, to its end. There the picture is let go of, in
+// the break, the next stretch built with nothing of the 3D on the page, and the
+// picture back up on it. (All of a game first, it was before: 25 to 49 s of an
+// iPhone's before there was anything to see, a quarter of it some 13.)
+//
+// As many more periods as it takes for `least` of the game (a share of its
+// lines) to be watched before the next stop, and what is left after it, if that
+// is less - and on through what there is of it already, built here or saved: with
+// nothing to build of the period `at` is in, up at once. `seen`: see Wants.
+export const stretchThrough = async (
+	input: CourtInput,
+	at: number,
+	least = 0,
+	seen?: readonly boolean[],
+): Promise<number> => {
+	const full = fullOf(input);
+	const key = keyOf(full);
+	const parts = partsOf(full.events);
+	const end = parts.length - 1;
+	const saved = savedGameOf(key, full.gid);
+	const notWhole = new Set(await notSaved(saved, parts));
+	const notRough = seen
+		? new Set(await notSaved(roughOf(saved), parts))
+		: notWhole;
+	const st = kept?.key === key && !kept.off ? kept : undefined;
+	const toSee = (k: number) => seen?.[k] !== false;
+	const isIn = (part: CourtPart, k: number) =>
+		st?.sofar !== undefined &&
+		k >= st.from &&
+		part.to < (st.sofar.upTo ?? Infinity) &&
+		!(toSee(k) && st.rough.has(k));
+	const toBuild = parts.map(
+		(part, k) =>
+			!isIn(part, k) && notWhole.has(part) && (toSee(k) || notRough.has(part)),
+	);
+	const linesOf = (from: number, to: number) =>
+		parts[to]!.to + 1 - parts[from]!.from;
+	const all = linesOf(0, end);
+	let through = at - 1;
+	let building = false;
+	while (through < end) {
+		let to = through + 1;
+		while (to < end && !startsPeriod(full.events, parts[to + 1]!.from)) {
+			to += 1;
+		}
+		const more = toBuild.slice(through + 1, to + 1).includes(true);
+		const has = through >= at ? linesOf(at, through) : 0;
+		if (
+			has > 0 &&
+			more &&
+			(!building ||
+				(has >= least * all &&
+					linesOf(through + 1, end) >= least * all &&
+					parts.some((_, k) => k >= at && k <= through && toSee(k))))
+		) {
+			break;
+		}
+		building ||= more;
+		through = to;
+	}
+	return through;
 };
 
 // How much of a game, from this part on (`through` that one), is still to be

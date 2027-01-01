@@ -1,3 +1,4 @@
+import { ruppBanners } from "./ruppBanners.ts";
 import { ruppCrest } from "./ruppMark.ts";
 import { ruppStudents } from "./ruppStudents.ts";
 import { atRupp } from "./rupp.ts";
@@ -1191,6 +1192,11 @@ export const makeCourtLooks = ({
 						}
 					: undefined,
 			);
+			if (bowlKey === "college1" && atRupp(home, schoolSid, season) &&
+				home?.region === "Kentucky" && !host && !site && !practiceGym &&
+				!building?.own && !building?.bannerStyle) {
+				return paintBanners([...ruppBanners(building?.titles ?? []), ...faces]);
+			}
 			if (of.arena?.phillyHome && season === 2027 && bowlKey === "philadelphia" &&
 				home?.region === "Villanova" && home.abbrev === "MLN" && schoolSid !== undefined &&
 				!host && !site && !of.arena.own && !of.arena.bannerStyle) {

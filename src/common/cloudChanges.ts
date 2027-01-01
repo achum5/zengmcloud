@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2550,
+		date: "2027-01-01",
+		text: "On phones that have to build a 3D game before they can show it, the game now opens once its first quarter is built, where you used to wait for the whole game. Each next quarter is built at the break. Two-minute Key Plays are built half a game at a time.",
+	},
+	{
 		n: 2549,
 		date: "2027-01-01",
 		text: "Leagues take up far less room on your device, with nothing lost: saved replays about 30 times less, and past seasons' box scores about 9 times less. A league you already have is repacked bit by bit while you have it open, and you can keep playing meanwhile. Exported files are about half the size.",

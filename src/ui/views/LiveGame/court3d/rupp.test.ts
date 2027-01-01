@@ -73,3 +73,40 @@ test("a neutral Kentucky game keeps its assigned building", () => {
 	expect(gameBowlKey(home, 2026, arena)).toBe("philadelphia");
 	expect(gameVenueName(home, 2026, arena)).toBeUndefined();
 });
+
+test("Rupp honors fit the far batten without repeating simulated title years", async () => {
+	const { ruppBanners } = await import("./ruppBanners.ts");
+	const { parseBanners, hangBanners } = await import("./bannerData.ts");
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const read = (name: string) =>
+		Uint8Array.from(fs.readFileSync("public/img/arena/" + name)).buffer;
+	const a = parseBowl(read("bowl-college1.bin")).anchors;
+	const rect = parseBanners(read("banners.bin")).shapes.find(
+		(s) => s.shape === "rect",
+	)!;
+	const faces = ruppBanners([]);
+	expect(faces).toHaveLength(17);
+	expect(ruppBanners([1948, 2012, 2026])).toHaveLength(15);
+	const run = {
+		x: 47,
+		y: a.y0 - a.balcony - 18,
+		z: a.catwalk + 10,
+		dx: 1,
+		dy: 0,
+		yaw: 0,
+		length: 150,
+	};
+	const hung = hangBanners(
+		faces.map((f) => ({
+			w: rect.w * f.scale,
+			variants: rect.variants,
+		})),
+		[run, { ...run, y: 25 }],
+	);
+	expect(hung).toHaveLength(17);
+	for (const [i, h] of hung.entries()) {
+		expect(h.y).toBeCloseTo(run.y);
+		expect(Math.abs(h.x - run.x) + rect.w / 2).toBeLessThan(run.length / 2);
+		if (i) expect(h.x - hung[i - 1]!.x).toBeGreaterThan(rect.w);
+	}
+});

@@ -28,3 +28,22 @@ could not be reviewed frame by frame. Photos alone do not date every
 mark. Verify sponsor and SEC art, banner sequence, rail type and exact
 season lighting before visual signoff. Staged Kentucky–Michigan camera
 checks use the production renderer with no uploaded artwork.
+
+## 2025–26 historical banners
+
+[UK's one-banner rule](https://ukathletics.com/news/2011/04/04/56d868aae4b0dd14b0f237d2-131468205719526562/)
+and [tournament results](https://ncaab.co/history/kentucky-wildcats-final-fours)
+give eight champions, four runners-up and five other semifinalists.
+The [end view](https://dynamic-media-cdn.tripadvisor.com/media/photo-o/0b/f5/a8/a3/rupp-arena-kexington.jpg)
+shows a continuous row of blue rectangles with white borders and three
+vertical columns. Older pictures establish the lettering convention,
+not precise 2025–26 locations. The [January 24 gallery](https://ukathletics.com/news/2026/01/24/kentucky-ole-miss-mens-basketball-photo-gallery-4/)
+and Florida highlights did not resolve the current suspension coordinates.
+
+Use the shipped Blender rectangular cloth (6 × 9 ft), arranged in year
+order on the existing far run. The renderer places it at y = −100.1 ft
+and z = 93 ft. With 42% spacing these 17 panels use 142.32 of 150 ft.
+This is a model fit. Real end placement and spacing remain provisional.
+Keep saved team titles for overlapping years, custom banners and neutral
+games independent. These historical decorations do not change league
+records. No shell or lighting change needed.

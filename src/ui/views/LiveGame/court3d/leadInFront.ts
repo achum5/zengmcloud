@@ -60,8 +60,9 @@ export type Front = {
 	own?: FrontOwn;
 	// None of it but the doors, shut from the first and open as soon as they
 	// can be, the story cards over them while they can't: a game come to
-	// partway through.
+	// partway through. (`shuts`: across the picture there is, first.)
 	plain: boolean;
+	shuts?: true;
 };
 
 // A broadcast's own opening, how long each part of it takes (ms): its title
@@ -106,6 +107,8 @@ export const TITLE_MS = 2100;
 // The doors: across, and all that comes in with them landed.
 export const SHUT_ACROSS = 420;
 export const SHUT_MS = 1350;
+// (Nothing to be seen between them any more, to the last frame of it.)
+const ACROSS_MS = SHUT_ACROSS + 40;
 // (All of that as good as still: what is made ready behind them can hold the
 // page up from here on.)
 const LANDED_MS = 1100;
@@ -134,10 +137,14 @@ const LENGTH: Partial<Record<FrontTurn, number>> = {
 	open: OPEN_MS,
 };
 
-export const frontOf = (plain = false, own?: FrontOwn): Front => ({
-	turn: plain ? "hold" : "black",
+export const frontOf = (
+	plain = false,
+	own?: FrontOwn,
+	shuts = false,
+): Front => ({
+	turn: shuts ? "shut" : plain ? "hold" : "black",
 	at: 0,
-	ends: plain ? Infinity : BLACK_MOST,
+	ends: shuts ? (own?.shut ?? SHUT_MS) : plain ? Infinity : BLACK_MOST,
 	t: 0,
 	city: false,
 	cityFor: 0,
@@ -147,6 +154,7 @@ export const frontOf = (plain = false, own?: FrontOwn): Front => ({
 	had: new Set(own?.title === 0 ? ["title"] : []),
 	doors: plain,
 	plain,
+	...(shuts ? { shuts } : {}),
 	...(own ? { own } : {}),
 });
 
@@ -274,6 +282,17 @@ export const frontOn = (f: Front, ms: number, sees: FrontSees) => {
 		next(f, sees);
 	}
 };
+
+// Whether its doors, shutting across the picture there is, are shut and all that
+// came in with them still: what lets go of that picture can hold the page up.
+export const frontShut = (f: Front): boolean =>
+	f.turn !== "shut" || f.at >= (f.own?.shut ?? LANDED_MS);
+
+// Whether the picture under it is still to be seen: its doors not across yet.
+export const frontClear = (f: Front): boolean =>
+	f.turn === "open" ||
+	f.turn === "gone" ||
+	(f.shuts === true && f.turn === "shut" && f.at < (f.own?.shut ?? ACROSS_MS));
 
 // How far along its shot the city is (0 to 1).
 export const cityAt = (f: Front) => Math.min(1, f.cityFor / SHOT_MS);
