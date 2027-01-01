@@ -97,6 +97,7 @@ import {
 	HOLDER_QUIET_MS,
 } from "../advanceClaimPolicy.ts";
 import { startRunBeat, stopRunBeat } from "../runBeat.ts";
+import { createWakeClock, HEALTH_TICK_MS } from "../wakeClock.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
 import { league } from "../../index.ts";
 import { syncRunId } from "../instanceOwner.ts";
@@ -583,6 +584,10 @@ export class SyncEngineV2 {
 	// Whether the authority doc has been delivered at least once since the
 	// listener was (re)established. See claimAuthorityIfVacant.
 	private authorityLoaded = false;
+	// When the server was last asked for it, and when this device last came back
+	// from sleep (a phone with its screen off hears nothing).
+	private authorityAskedAt = 0;
+	private awake = createWakeClock(HEALTH_TICK_MS);
 
 	private authorityLoadedWaiters: (() => void)[] = [];
 
@@ -746,6 +751,7 @@ export class SyncEngineV2 {
 		this.authorityUnsubscribe?.();
 		// (What was heard over the connection before this one is out of date.)
 		this.authorityLoaded = false;
+		this.authorityAskedAt = Date.now();
 		this.authorityUnsubscribe = this.transport.subscribeAuthority?.(
 			(authority) => {
 				this.authorityListenerHealthy = true;
@@ -801,6 +807,11 @@ export class SyncEngineV2 {
 				if (typeof nodeTimer?.unref === "function") {
 					nodeTimer.unref();
 				}
+			},
+			() => {
+				// Without a connection: what was heard last is kept, but it isn't
+				// known to be so any more.
+				this.authorityLoaded = false;
 			},
 		);
 		if (this.authorityUnsubscribe !== undefined) {
@@ -883,6 +894,7 @@ export class SyncEngineV2 {
 	// is cycling the connection and rebuilding the listener on the fresh
 	// channel.
 	async probeHead(woke = false): Promise<void> {
+		this.awake.tick();
 		// Skipping during a catch-up walk is free: the walk reads this same
 		// state doc every round (with its own timeout + failure streak), so a
 		// probe on top would be a second copy of the read it exists to bound.
@@ -4179,10 +4191,18 @@ export class SyncEngineV2 {
 		if (!(await this.earlierRunsAreSettled())) {
 			return false;
 		}
-		// Just connected, or connected again, this device doesn't know yet whether
-		// the league is being simmed. (1-1: a player released on a phone without a
-		// connection went up the moment it was back, and the month a league mate
-		// was in the middle of simming, which had played him, was taken back.)
+		// Just connected, connected again or awake again, this device doesn't know
+		// yet whether the league is being simmed. (1-1: a player released on a
+		// phone without a connection went up the moment it was back, and the month
+		// a league mate was in the middle of simming, which had played him, was
+		// taken back.)
+		if (
+			this.authorityUnsubscribe !== undefined &&
+			this.awake.wokeAt() > this.authorityAskedAt
+		) {
+			this.awake.tick();
+			this.subscribeAuthority();
+		}
 		const listening =
 			this.authorityUnsubscribe !== undefined ||
 			this.authorityRestartTimer !== undefined;
