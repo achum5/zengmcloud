@@ -48,6 +48,16 @@ export const finishes = (a: Act): boolean =>
 	!a.knock &&
 	((a.jump !== undefined && LAID.test(a.anim)) ||
 		(a.rim !== undefined && a.zKeys !== undefined));
+// UP FOR A JUMP SHOT: how he gets into it, off the floor, back down on it and on out of it
+// is his own, as all of it is going to the rim. His arms, and the ball in them, are his
+// shot's - each man's his own (see jumpers.ts): see evaluate.ts shootsSo.
+const JUMPER = /^(shoot|setShot|fade|fadeOne)$/;
+export const shoots = (a: Act): boolean =>
+	a.jump !== undefined &&
+	!a.flash &&
+	!a.quiet &&
+	!a.knock &&
+	JUMPER.test(a.anim);
 const offLob = (a: Act): boolean =>
 	a.lobbed !== undefined || a.thrownUp === true;
 // TIPPED BACK UP: up for a ball off the rim, and it is gone off his hand again within
@@ -133,7 +143,7 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 						(a) =>
 							a.t0 <= s.t0 &&
 							a.t1 >= s.t0 &&
-							(finishes(a) || tips(a, was, s.t0)),
+							(finishes(a) || shoots(a) || tips(a, was, s.t0)),
 					)
 			: undefined;
 	};
@@ -152,7 +162,7 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 					act,
 					other: pid,
 					there: s.t1,
-					...(finishes(act)
+					...(finishes(act) || shoots(act)
 						? offLob(act)
 							? { up: "lob" as const }
 							: {}
@@ -201,7 +211,7 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 		const up =
 			met === undefined
 				? undefined
-				: !finishes(met)
+				: !finishes(met) && !shoots(met)
 					? ("tip" as const)
 					: offLob(met)
 						? ("lob" as const)

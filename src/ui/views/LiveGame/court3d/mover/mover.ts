@@ -152,6 +152,8 @@ export type Says = {
 	// then (TOLD_CLOSE): he is round, or off another way, before the next time he
 	// would be told.
 	close?: (t: number) => boolean;
+	// (Coming round to the hoop for his jump shot then: told of it as closely.)
+	turns?: (t: number) => boolean;
 	// (See Floor. A man with a basket is told of that there.)
 	floor?: (t: number) => Floor | undefined;
 	// With the ball: where a hand of his has it, the nearest of those moments to
@@ -420,7 +422,8 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			((a + t) % TOLD_EACH === 0 && t >= PAST + 3 && t < end - 3) ||
 			// (Right up to either end of the window: half round already, he has to be
 			// told which way on.)
-			((a + t) % TOLD_CLOSE === 0 && says.close?.(ms(t)))
+			((a + t) % TOLD_CLOSE === 0 &&
+				(says.close?.(ms(t)) || says.turns?.(ms(t))))
 		) {
 			at.push(t);
 		}
