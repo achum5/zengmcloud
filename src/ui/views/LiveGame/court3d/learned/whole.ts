@@ -268,14 +268,18 @@ const IN_LATE = 8;
 const NEARER = 40;
 const NEARER_FT = 0.25;
 
-// How each got there, smoothed: where man m was k tenths before.
+// How each got there, smoothed: where man m was k tenths before. (From now on
+// as he goes now: with nothing after it he was told to be slowing down, each of
+// them, and ran on with a jolt.)
 const wasOf =
 	(start: LearnedStart) =>
 	(k: number, m: number, c: 0 | 1): number => {
+		const at = (q: number): number =>
+			(start.hist[Math.min(PAST, q)] ?? start.hist.at(-1)!)[m]![c];
 		let v = 0;
 		for (let j = -6; j <= 6; j++) {
-			const q = Math.max(0, Math.min(PAST, k + j));
-			v += BELL[Math.abs(j)]! * (start.hist[q] ?? start.hist.at(-1)!)[m]![c];
+			const q = k + j;
+			v += BELL[Math.abs(j)]! * (q < 0 ? 2 * at(0) - at(-q) : at(q));
 		}
 		return v;
 	};

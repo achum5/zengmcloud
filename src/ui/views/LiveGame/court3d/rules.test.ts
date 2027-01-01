@@ -133,6 +133,18 @@ test("a way laid back over half court with the ball keeps on this side of it", (
 	}
 });
 
+test("he is over half court with it in eight seconds, or it is not played so", () => {
+	const walk = (fps: number) =>
+		Array.from(
+			{ length: 120 },
+			(_, k) => new Float32Array([90 - (k * fps) / 10, 25]),
+		);
+	assert.isTrue(keepOver(walk(8), [true], () => 0));
+	assert.isFalse(keepOver(walk(5), [true], () => 0));
+	// (From when it is thrown in to him.)
+	assert.isTrue(keepOver(walk(5), [true], () => 0, 20));
+});
+
 test("he throws it in from behind the line, wherever he was laid by it", () => {
 	const way = Array.from(
 		{ length: 40 },
@@ -143,6 +155,14 @@ test("he throws it in from behind the line, wherever he was laid by it", () => {
 	assert.isAtLeast(way[13]![0]!, COURT_W + 1.5);
 	assert.isBelow(way[0]![0]!, 90);
 	assert.isBelow(way[39]![0]!, 90);
+	// (On a dead ball from where it was given to him, wherever he was laid.)
+	const strays = Array.from(
+		{ length: 40 },
+		(_, k) => new Float32Array([40 + Math.min(k, 15) / 2, 53]),
+	);
+	assert.isTrue(throwsFromOut(strays, 0, 15, false));
+	assert.isBelow(strays[15]![0]!, 42);
+	assert.isAbove(strays[39]![0]!, 47);
 	// (Nowhere near it, or no time to get there: not so.)
 	const mid = Array.from({ length: 40 }, () => new Float32Array([70, 25]));
 	assert.isFalse(throwsFromOut(mid, 0, 15, false));

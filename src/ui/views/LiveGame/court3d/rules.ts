@@ -266,8 +266,10 @@ export const keepOnFloor = (
 // ONCE THEY HAVE IT OVER HALF COURT IT STAYS OVER (Rule 10 IX): whoever has it
 // from then on is over there with it, from a little before he gets it - nearer
 // the line than GIVES more than that, the nearer the less he gets to it. (`from`:
-// since they have it in play.) False if they go back there with it.
+// since they have it in play.) False if they go back there with it - or are not
+// over it eight seconds after that, its tenths.
 const BACK_FAR = 8;
+const EIGHT = 78;
 export const keepOver = (
 	way: Way,
 	off: readonly boolean[],
@@ -277,6 +279,9 @@ export const keepOver = (
 	const first = way.findIndex(
 		(xy, k) => k >= from && has(k) >= 0 && xy[2 * has(k)]! <= OVER_HALF,
 	);
+	if ((first < 0 ? way.length : first) - from > EIGHT) {
+		return false;
+	}
 	if (first < 0) {
 		return true;
 	}
@@ -318,16 +323,39 @@ export const keepOver = (
 // lets it go at k, and over it as he steps into it. An NBA man is, give or take
 // a foot of tracking: as far on as it takes, all along his way out from where he
 // got it (0) and back in. False if he is nowhere near it. (Out there by the
-// line he is at as he throws it - after a basket, the one behind him.)
+// line he is at as he throws it - after a basket, the one behind him.) And but
+// after a basket he throws it from where it was given to him, his feet about
+// there till it is gone.
 const LONG = 94;
-const OUT_BY = 2;
+const OUT_BY = 2.5;
 const OUT_FAR = 9;
+const HIS_SPOT = 1.5;
 export const throwsFromOut = (
 	way: Way,
 	m: number,
 	k: number,
 	made: boolean,
 ): boolean => {
+	const X = way[0]![2 * m]!;
+	const Y = way[0]![2 * m + 1]!;
+	// (Not one still on his way out there with it, as off a free throw.)
+	if (!made && (X < 0 || X > LONG || Y < 0 || Y > 50)) {
+		let gx = 0;
+		let gy = 0;
+		for (const [j, xy] of way.entries()) {
+			if (j <= k) {
+				const dx = xy[2 * m]! - X;
+				const dy = xy[2 * m + 1]! - Y;
+				const on = 1 / (1 + Math.hypot(dx, dy) / HIS_SPOT) - 1;
+				gx = dx * on;
+				gy = dy * on;
+			}
+			const u = Math.max(0, 1 - Math.max(0, j - k) / (2 * COMES_IN));
+			const w = u * u * (3 - 2 * u);
+			xy[2 * m]! += gx * w;
+			xy[2 * m + 1]! += gy * w;
+		}
+	}
 	const x = way[k]![2 * m]!;
 	const y = way[k]![2 * m + 1]!;
 	const over = [-x, x - LONG, -y, y - 50];

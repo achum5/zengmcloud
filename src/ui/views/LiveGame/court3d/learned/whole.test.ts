@@ -159,26 +159,58 @@ describe("the whole possession", () => {
 		}
 	});
 	test("after a basket he throws it in from behind the line, no dribble", () => {
-		// (Out of the net at the other end, everybody going on from there.)
-		const { start, result } = cases[0]!;
-		const hist = start.hist.map((at) =>
-			at.map(([x, y], m): [number, number] =>
-				m === start.holder ? [90, 28] : [Math.min(88, x + 40), y],
-			),
-		);
-		const g = plays(
-			{ ...start, hist, came: "made", takesOut: {}, sc: 24, dribbles: false },
-			{ ...result, t: 9 },
-			2,
-		);
-		const gone = g.frames.findIndex((fr) => fr.holder !== start.holder);
-		expect(gone).toBeGreaterThan(0);
-		expect(g.frames[gone - 1]!.xy[2 * start.holder]!).toBeGreaterThan(94.5);
-		expect(g.frames.slice(0, gone).some((fr) => fr.dribbles)).toBe(false);
-		const next = g.frames.find(
-			(fr) => fr.holder >= 0 && fr.holder !== start.holder,
-		)!;
-		expect(next.xy[2 * next.holder]!).toBeLessThan(94);
+		// (Out of the net at the other end, where all ten are as they would be had
+		// the others just shot it there. One where he can't is not played: the
+		// floor's own throw-in then.)
+		let laid = 0;
+		for (const [q, { start, result }] of cases.entries()) {
+			const now = start.hist[0]!;
+			const five = (off: boolean) =>
+				start.men
+					.flatMap((m, i) => (m.off === off ? [i] : []))
+					.sort((a, b) => now[a]![0] - now[b]![0]);
+			const [mine, theirs] = [five(true), five(false)];
+			const at = start.men.map((m, i) =>
+				m.off ? theirs[mine.indexOf(i)]! : mine[theirs.indexOf(i)]!,
+			);
+			const hist = start.hist.map((was) =>
+				at.map((from, i): [number, number] =>
+					i === start.holder
+						? [91, 27]
+						: [94 - was[from]![0], 50 - was[from]![1]],
+				),
+			);
+			const g = playWhole(
+				W,
+				{
+					...start,
+					hist,
+					came: "made",
+					takesOut: {},
+					sc: 24,
+					dribbles: false,
+				},
+				{ ...result, t: 14 },
+				q + 1,
+			);
+			if (!g) {
+				continue;
+			}
+			laid += 1;
+			const got = g.frames.findIndex(
+				(fr) => fr.holder >= 0 && fr.holder !== start.holder,
+			);
+			expect(got).toBeGreaterThan(0);
+			// (Thrown by the floor as late as it gets there in time.)
+			const his = g.frames.slice(0, got);
+			expect(
+				Math.max(...his.map((fr) => fr.xy[2 * start.holder]!)),
+			).toBeGreaterThan(94.5);
+			expect(his.some((fr) => fr.dribbles)).toBe(false);
+			const next = g.frames[got]!;
+			expect(next.xy[2 * next.holder]!).toBeLessThan(94);
+		}
+		expect(laid).toBeGreaterThan(cases.length / 2);
 	});
 	test("how they came by the ball", () => {
 		const by = (...types: string[]) =>

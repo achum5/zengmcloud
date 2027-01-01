@@ -1369,6 +1369,8 @@ const PASS_HARD = 44;
 // (Let go sooner than the director has it for a man farther off: by this much
 // at the least, ms.)
 const SOONER_LEAST = 20;
+// (And he has it so long past where the next part takes over, ms.)
+const JOIN_HAS = 150;
 // (A spot he gets to slower than this (ft/s) while the play still runs
 // through it faster: on along it instead, not there early and stood waiting
 // on it, then off again - NBA defenders after a change set off from a stand
@@ -8255,7 +8257,13 @@ export const spliceFloor = (
 				(air(apartAt(at(P, pass.t0), caught)) /
 					air(apartAt(runSpotOf(P.tr, pass.t0), runSpotOf(Q.tr, pass.t1))) -
 					1);
-			const by = Math.min(more, soonerLet(tl, i));
+			// (One the next part throws is not thrown before it takes over: he has
+			// it in his hands as it does, see the director's joinAfter.)
+			const by = Math.min(
+				more,
+				soonerLet(tl, i),
+				pass.t0 > joinAt ? pass.t0 - joinAt - JOIN_HAS : Infinity,
+			);
 			if (by < SOONER_LEAST) {
 				continue;
 			}
