@@ -62,7 +62,10 @@ orange 1980 emblem and the extra finalist line for 2024. The 1932
 championship predates the NCAA tournament. Keep it separate.
 
 The game uses the existing Blender rectangular cloth on the shared
-far rail. Emblems are simplified type. The 1932 and 1969 layouts,
+far rail. The 1980 orange ball and numerals and the 2024 two-line shield follow
+the November 2024 unveiling still. Both are simplified vector treatments.
+Colors and lettering are visual estimates. The strip and cloth dimensions
+are unchanged, so this uses the existing Blender bake. The 1932 and 1969 layouts,
 rail position and sizes are approximations. February 2026 Indiana
 game photos show groups high on the dome but do not resolve each
 inscription. Full video playback and exact 2025–26 mounting order

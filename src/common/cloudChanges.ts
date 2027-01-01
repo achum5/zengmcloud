@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2555,
+		date: "2027-01-01",
+		text: "Players in 3D games no longer put their hands through their own legs: their arms go round their own body now, and swing as loosely as before. Players also keep moving their own way for as long as a play lasts, where all ten used to drop out of it for a moment every eight seconds or so, sometimes floating for a step.",
+	},
+	{
 		n: 2554,
 		date: "2027-01-01",
 		text: "Players running in 3D games no longer hang in the air between steps: each one now makes up his mind which foot comes down next, where his legs used to lose count in the middle of a run and both feet hung over the floor. Players who walk or shuffle pick their feet up as real ones do, so their feet hardly slide any more.",

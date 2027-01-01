@@ -25,8 +25,39 @@ export const mackeyBanners = (titles: readonly number[]): BannerFace[] =>
 				if (year === 1932) {
 					line("P", 29, 44);
 				} else if (year === 1980) {
-					line("NCAA", 15, 16, "#e45734");
-					line("80", 34, 24, "#e45734");
+					// Orange basketball and linked numerals on the 1980 cloth.
+					const orange = "#e45734";
+					line("NCAA", 12, 17, orange);
+					ctx.strokeStyle = orange;
+					ctx.lineWidth = 2;
+					ctx.beginPath();
+					ctx.arc(32, 32, 11, 0, 2 * Math.PI);
+					ctx.moveTo(24, 40);
+					ctx.lineTo(40, 24);
+					ctx.moveTo(21, 30);
+					ctx.quadraticCurveTo(34, 32, 34, 43);
+					ctx.moveTo(30, 21);
+					ctx.quadraticCurveTo(32, 33, 43, 34);
+					ctx.stroke();
+					ctx.fillStyle = orange;
+					ctx.font = "bold 24px sans-serif";
+					ctx.fillText("80", 59, 32);
+				} else if (year === 2024) {
+					// Simplified tournament shield from the unveiling still.
+					ctx.beginPath();
+					ctx.moveTo(28, 5);
+					ctx.lineTo(72, 5);
+					ctx.lineTo(70, 36);
+					ctx.lineTo(50, 44);
+					ctx.lineTo(30, 36);
+					ctx.closePath();
+					ctx.fillStyle = "#142646";
+					ctx.fill();
+					ctx.lineWidth = 2;
+					ctx.strokeStyle = "#cf6847";
+					ctx.stroke();
+					line("FINAL", 17, 11, "#ffffff");
+					line("FOUR", 29, 11, "#ffffff");
 				} else {
 					line("NCAA", 24, 18, "#ffffff");
 				}
@@ -36,7 +67,7 @@ export const mackeyBanners = (titles: readonly number[]): BannerFace[] =>
 				ctx.fillStyle = gold;
 				ctx.fillRect(0, 114, 100, 36);
 				const finalist = year === 1969 || year === 2024;
-				if (finalist) line("NATIONAL FINALIST", 120, 8, black);
+				if (finalist) line("NATIONAL FINALIST", 120, 8, "#142646");
 				line(String(year), finalist ? 137 : 132, finalist ? 23 : 29, black);
 			},
 		}));
