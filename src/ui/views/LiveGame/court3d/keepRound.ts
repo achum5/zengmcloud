@@ -23,6 +23,12 @@
 // and it can be made ready from the start of the play before. Never more than
 // half of the room, the play shown the other half - and held no longer once
 // the one after it is begun on (`nextBegun`).
+//
+// ROOM FOR THE NEXT PLAY ONLY WHERE THERE IS ONE. A whole game is watched
+// straight on through: no next play is ever worked out beside the one shown,
+// and room for two held the last few seconds twice over - 7 MB of what the
+// court's thread holds in a game, for nothing. So till a next play is begun on,
+// each keeps one play's worth.
 export const PLAYS_KEPT = 2;
 
 // (A play made ready: held till the one after it is begun on. Each court its
@@ -68,12 +74,49 @@ const hold = (
 		held.keys.add(k);
 	}
 };
+// OFF THE FLOOR, AND LET GO OF. Each man's keeps are as full as they ever were
+// when he goes to the bench, and stayed so till he was back: after the warm-ups
+// that is thirty-eight men's, twenty-eight of them sat down. So what nothing has
+// been put in for a while - so many put in all the others since - is emptied,
+// between frames (see courtFrames.ts): a few seconds of a game. (Not what is made
+// ready for the next play: that waits for its cut.)
+// (Where no frames are drawn - a game staged - nothing is looked back at, and
+// each goes with what it is of.)
+const A_WHILE = 30_000;
+let looks = false;
+let putIn = 0;
+let lately = new Set<Map<unknown, unknown>>();
+let before = new Set<Map<unknown, unknown>>();
+export const emptyOld = (): void => {
+	looks = true;
+	if (putIn < A_WHILE) {
+		return;
+	}
+	putIn = 0;
+	for (const m of before) {
+		if (lately.has(m)) {
+			continue;
+		}
+		if (any && holds.get(m)?.next.held) {
+			lately.add(m);
+		} else {
+			m.clear();
+		}
+	}
+	before = lately;
+	lately = new Set();
+};
+
 export const keepIn = <K, V>(m: Map<K, V>, k: K, v: V, most: number): void => {
 	m.set(k, v);
+	if (looks) {
+		putIn += 1;
+		lately.add(m);
+	}
 	if (making) {
 		hold(making, m, k, most);
 	}
-	if (m.size <= most) {
+	if (m.size <= (any ? most : Math.ceil(most / PLAYS_KEPT))) {
 		return;
 	}
 	const held = any ? holds.get(m) : undefined;

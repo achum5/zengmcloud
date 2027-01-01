@@ -133,6 +133,7 @@ import {
 } from "./coverage.ts";
 import type { Fell } from "./moves/falls.ts";
 import type { PackedRuns, StrideCols } from "./runs.ts";
+import type { Shelf } from "./shelf.ts";
 import {
 	ASSISTANTS,
 	type HandshakeLine,
@@ -622,7 +623,8 @@ export const sharedJoins = (tl: CourtTimeline): void => {
 // evaluate.ts's keptSteps.)
 export type KeptSteps = Map<
 	number,
-	{ a: Float64Array; at: Map<string, number> }
+	// (Put by, the play far from them: see putBy.ts.)
+	{ a: Float64Array; at: Map<string, number>; away?: Shelf }
 >;
 export type Act = {
 	t0: number;

@@ -141,7 +141,9 @@ import {
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 import { loadMover } from "./mover/load.ts";
 import { moverHere } from "./mover/setting.ts";
-import { forNext, type Next, nextBegun } from "./keepRound.ts";
+import { emptyOld, forNext, type Next, nextBegun } from "./keepRound.ts";
+import { cutComing, putByFar } from "./putBy.ts";
+import { putByOnCard } from "./forCard.ts";
 import { askReady, makeReady, makeWorth, type Ready } from "./makeReady.ts";
 import { type Came, runAhead, type Screen } from "./far/aheadOfScreen.ts";
 import { AS_BLACK } from "./far/cardWire.ts";
@@ -227,6 +229,7 @@ import {
 	ROOM_STEP,
 	shownAt,
 	stepOf,
+	stepsRound,
 	warmFaces,
 	toBody,
 } from "./evaluate.ts";
@@ -1585,8 +1588,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// (None that soon: whatever was wanted is cut to, or not any more.)
 		if (!to || (to.ms !== undefined && to.ms > CUT_FAR_MS)) {
 			cutFor = undefined;
+			cutComing(tl, undefined);
 			return;
 		}
+		cutComing(tl, to.t);
 		cutIn = to.ms === undefined ? Infinity : framesIn(to.ms);
 		if (cutFor?.tl === tl && cutFor.t === to.t) {
 			cutPieces();
@@ -2645,6 +2650,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					);
 				};
 				if (!staging && !pc.paused) {
+					emptyOld();
+					putByFar(tl, s.t, stepsRound);
+					putByOnCard();
 					lettersSoon(tl, s.t);
 					// (Not run through quick, none of those steps looked at: see
 					// evaluate.ts evalQuick.)

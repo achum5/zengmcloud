@@ -26,7 +26,8 @@ import {
 } from "./stageCourt.ts";
 import { shotSpots } from "./shotSpots.ts";
 import { startsOf } from "./starts.ts";
-import { partsHearer, partsTeller } from "./threadParts.ts";
+import { partsHearer } from "./partsHeard.ts";
+import { partsTeller } from "./threadParts.ts";
 
 // A stand-in for the court's worker: stages what it is asked for, a moment
 // later - sent a copy, as a worker's is, then each man's strides through it.
