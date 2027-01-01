@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2564,
+		n: 2565,
 		date: "2027-01-01",
 		text: "Players in 3D games no longer jump for a rebound they have no chance at. Only a player who can really get a hand to the ball goes up for it, about as often as in the NBA, and a ball knocked loose off somebody's fingertips now really comes off his hand.",
+	},
+	{
+		n: 2564,
+		date: "2027-01-01",
+		text: "Missed free throws in 3D games come off the rim for real. Some fell straight down through the rim, and a few even dropped through the hoop as if they had gone in.",
 	},
 	{
 		n: 2563,
