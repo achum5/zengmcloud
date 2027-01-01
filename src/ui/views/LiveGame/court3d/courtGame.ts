@@ -252,6 +252,7 @@ export type CourtGame = {
 	// The game as staged and as it looks, and who is dressed.
 	live: CourtLive;
 	roster: RosterPlayer[];
+	starters: GameOf["starters"];
 	stake: readonly [number, number];
 	// The pregame show on, its lead-in's own time, the men it is in close
 	// on, and the picture up out of black yet; the lead-in's headshots to
@@ -480,6 +481,7 @@ export const makeCourtGame = ({
 			clock: undefined,
 		},
 		roster: [],
+		starters: [[], []],
 		stake: [0, 0],
 		showOn: false,
 		leadInAt: Infinity,
@@ -546,6 +548,7 @@ export const makeCourtGame = ({
 			}
 			game = m;
 			g.roster = m.roster;
+			g.starters = m.starters;
 			g.stake = m.stake;
 			dirty = true;
 		},
