@@ -1,0 +1,65 @@
+# The phone 3D memory line, two builds turn about on the same machine and in
+# the same league. Nothing deployed.
+name: Phone 3D memory
+
+on:
+  push:
+    branches: [claude/project-thread-t62rvl]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-memory-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      SPORT: basketball
+      OLD: edfdfa2
+      NEW: 24bb46b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24.x"
+      - run: pnpm install
+      - run: |
+          mkdir -p /tmp/gate
+          lscpu | grep -i "model name" > /tmp/gate/cpu.txt
+          git checkout -q $OLD && node --run build > /tmp/gate/build-old.log 2>&1 && mv build /tmp/b-old
+          git checkout -q $NEW && node --run build > /tmp/gate/build-new.log 2>&1 && mv build /tmp/b-new
+          sed -i 's/viewport: { width: 1280, height: 900 },/viewport: { width: 1280, height: 900 }, serviceWorkers: "block",/; s/^\t\t\.\.\.phone,$/\t\t...phone, serviceWorkers: "block",/' tools/court3d-memory/budget.ts
+          grep -c 'serviceWorkers: "block"' tools/court3d-memory/budget.ts
+          pnpm exec playwright install --with-deps webkit > /dev/null 2>&1
+          one() {
+            rm -rf build; cp -r /tmp/b-$1 build
+            node tools/preview.ts > /tmp/gate/preview.log 2>&1 & P=$!
+            for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done
+            [ -d /tmp/court3d-memory/base ] || node tools/court3d-memory/budget.ts setup > /tmp/gate/setup.txt 2>&1
+            node tools/court3d-memory/budget.ts run --game 150 --clips 0 --out /tmp/gate/$2-$1.json > /tmp/gate/$2-$1.txt 2>&1 || true
+            node tools/court3d-memory/budget.ts judge /tmp/gate/$2-$1.json > /tmp/gate/$2-$1-judge.txt 2>&1 || true
+            kill $P || true; sleep 2
+          }
+          if [ $(( ${{ matrix.n }} % 2 )) = 1 ]; then A=old; B=new; else A=new; B=old; fi
+          one $A 1; one $B 2; one $B 3; one $A 4
+          cat /tmp/gate/cpu.txt
+          for f in /tmp/gate/?-old.txt /tmp/gate/?-new.txt /tmp/gate/?-???-judge.txt; do echo "== $f"; grep -a "own plain 3D\|page before the game" $f || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: turn-${{ matrix.n }}
+          path: /tmp/gate
