@@ -12,8 +12,8 @@
 import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
 import { rngOf } from "./engine.ts";
 import type { Settings } from "./nets.ts";
-import { passAirMs } from "./passAir.ts";
-import { clearCounts, keepOnFloor } from "../rules.ts";
+import { passAirMs, QUICK_PASS } from "./passAir.ts";
+import { clearCounts, keepOnFloor, keepOver, throwsFromOut } from "../rules.ts";
 
 const A = 10;
 // (How the net is told of a trip, and of a man.)
@@ -236,6 +236,10 @@ export type WholeStart = LearnedStart & {
 	// dribble, k tenths before the start (as `hist`).
 	ballWas?: { m: number; dribbles: boolean }[];
 	came?: Came;
+	// It is his to throw in from behind the line: he has just taken a basket of
+	// theirs out of the net, or has it out there on a dead ball. `in`: when the
+	// clock is to start again, as it is caught (s on).
+	takesOut?: { in?: number };
 };
 export type WholePlay = {
 	frames: LearnedFrame[];
@@ -257,24 +261,16 @@ const LIKE_HIM = 8;
 const SOONER = 6;
 // (In his hands at least this long, tenths, before he passes it on.)
 const HELD = 2;
+// (A throw-in this far off when the clock starts again, tenths.)
+const IN_LATE = 8;
 // (He is brought to him over this many tenths, no more than this much each.)
 const NEARER = 40;
 const NEARER_FT = 0.25;
 
-export const playWhole = (
-	W: Whole,
-	start: WholeStart,
-	result: LearnedResult,
-	seed: number,
-	// (How wide the noise it begins from is: 1 as it was taught.)
-	wide = 1,
-): WholePlay => {
-	const { e } = W;
-	const n = Math.round(result.t * 10);
-	const O = start.men.flatMap((m, i) => (m.off ? [i] : []));
-	const D = start.men.flatMap((m, i) => (m.off ? [] : [i]));
-	// (How each got there, smoothed: k tenths before.)
-	const was = (k: number, m: number, c: 0 | 1) => {
+// How each got there, smoothed: where man m was k tenths before.
+const wasOf =
+	(start: LearnedStart) =>
+	(k: number, m: number, c: 0 | 1): number => {
 		let v = 0;
 		for (let j = -6; j <= 6; j++) {
 			const q = Math.max(0, Math.min(PAST, k + j));
@@ -282,10 +278,19 @@ export const playWhole = (
 		}
 		return v;
 	};
-	// The ten as the net has them: the five with the ball, then the man each
-	// of them has on him.
-	// (Whom each has is told, and so it goes: the men near them who play where
-	// they do, as the NBA's take them up - tools/court3d-whole/whom.py.)
+
+// The ten as the net has them: the five with the ball, then the man each
+// of them has on him.
+// (Whom each has is told, and so it goes: the men near them who play where
+// they do, as the NBA's take them up - tools/court3d-whole/whom.py.)
+const tenOf = (
+	start: LearnedStart,
+	was: ReturnType<typeof wasOf>,
+	// (The one who fouls a man off the ball has him.)
+	has?: { on: number; to: number },
+): { O: number[]; D: number[]; best: number[]; od: number[] } => {
+	const O = start.men.flatMap((m, i) => (m.off ? [i] : []));
+	const D = start.men.flatMap((m, i) => (m.off ? [] : [i]));
 	const away = O.map((o) =>
 		D.map(
 			(d) =>
@@ -298,9 +303,8 @@ export const playWhole = (
 	);
 	let best = ORDERS[0]!;
 	let least = Infinity;
-	// (The one who fouls a man off the ball has him.)
-	const his = result.onTo === undefined ? -1 : O.indexOf(result.onTo);
-	const ofHis = D.indexOf(result.on ?? -1);
+	const his = has ? O.indexOf(has.to) : -1;
+	const ofHis = has ? D.indexOf(has.on) : -1;
 	for (const q of ORDERS) {
 		if (his >= 0 && ofHis >= 0 && q[his] !== ofHis) {
 			continue;
@@ -314,7 +318,31 @@ export const playWhole = (
 			best = q;
 		}
 	}
-	const od = [...O, ...best.map((k) => D[k]!)];
+	return { O, D, best, od: [...O, ...best.map((k) => D[k]!)] };
+};
+
+// What the net is told of it: of the trip (its word), of a man by his place
+// among the ten (see HIS), and where one is to be.
+type Tell = {
+	word: (i: number, v: number) => void;
+	man: (i: number, k: number, v: number) => void;
+	there: (i: number, x: number, y: number) => void;
+};
+// THE NET LAYS IT: n tenths on from the start, as it is told of it. The ten's
+// ways each tenth are put in `xy`; who has it, and on his dribble, is asked by
+// frame. (Done with it: `done`.)
+const layIt = (
+	W: Whole,
+	start: WholeStart,
+	n: number,
+	was: ReturnType<typeof wasOf>,
+	od: readonly number[],
+	tell: (told: Tell) => void,
+	seed: number,
+	wide: number,
+	xy: readonly Float32Array[],
+) => {
+	const { e } = W;
 	const at = new Map(od.map((m, i) => [m, i]));
 	// (Every other tenth back from the shot, to 2 s before the start; as many
 	// as go four at a time, the first over again before it.)
@@ -368,53 +396,33 @@ export const playWhole = (
 			}
 		}
 	}
-	const act = at.get(result.shooter)!;
-	const ast = result.ast >= 0 ? at.get(result.ast) : undefined;
 	const g = G.p / 4;
-	F[
-		g +
-			(result.made === undefined
-				? 9 + (result.onFoul ? 1 : 0)
-				: KINDS.indexOf(result.kind))
-	] = 1;
-	F[g + 4] = (result.spot[0] - 23) / 12;
-	F[g + 5] = (result.spot[1] - 25) / 12;
-	F[g + 6] = result.made ? 1 : 0;
-	F[g + 7] = ast === undefined ? 0 : 1;
 	F[g + 8] = ((M - known) * 0.2) / 8;
-	F[g + 14] = result.onFoul ? 1 : 0;
-	F[g + 15] = result.onBlock ? 1 : 0;
-	F[g + 16] = Math.max(0, start.sc - result.t) / 24;
-	F[g + 17] = 1;
-	F[g + 18 + CAME.indexOf(start.came ?? "cut")] = 1;
 	for (let i = 0; i < A; i++) {
 		const man = start.men[od[i]!]!;
 		const a = att.p / 4 + i * HIS;
 		F[a] = i < 5 ? 1 : 0;
 		F[a + 1] = man.posc - 1;
-		F[a + 2] = i === act ? 1 : 0;
-		F[a + 3] = i === ast ? 1 : 0;
-		F[a + 4] = 0;
-		F[a + 5] = result.board !== undefined && od[i] === result.board ? 1 : 0;
 		for (let r = 0; r < RATED; r++) {
 			F[a + 6 + r] = man.rt?.[r] ?? 0;
 		}
 		I[Q.p / 4 + i] = i < 5 ? i + 5 : i - 5;
 	}
-	// (Where the man who blocks it, fouls or takes it is by then: not said,
-	// where the NBA's were as a rule. Whom he fouls off the ball is anywhere.)
-	const onAt =
-		result.onAt ??
-		(result.onTo === undefined ? besideHim(...result.spot) : undefined);
-	if (result.on !== undefined && onAt) {
-		const i = at.get(result.on)!;
-		const [ax, ay] = onAt;
-		F[onat.p / 4 + i * 2] = ax;
-		F[onat.p / 4 + i * 2 + 1] = ay;
-		F[hason.p / 4 + i] = 1;
-		F[att.p / 4 + i * HIS + 4] = 1;
-		F[g + 35] = 1;
-	}
+	tell({
+		word: (i, v) => {
+			F[g + i] = v;
+		},
+		man: (i, k, v) => {
+			F[att.p / 4 + i * HIS + k] = v;
+		},
+		there: (i, x, y) => {
+			F[onat.p / 4 + i * 2] = x;
+			F[onat.p / 4 + i * 2 + 1] = y;
+			F[hason.p / 4 + i] = 1;
+			F[att.p / 4 + i * HIS + 4] = 1;
+			F[g + 35] = 1;
+		},
+	});
 	const rng = rngOf(seed);
 	for (const r of [zs, hs]) {
 		for (let k = 0; k < r.size; k++) {
@@ -451,17 +459,6 @@ export const playWhole = (
 	const B = (f: number, i: number) => R[oh.p / 4 + (f * A + i) * 2 + 1]!;
 
 	// The ways, each tenth.
-	const frames: LearnedFrame[] = [];
-	for (let k = 0; k <= n; k++) {
-		frames.push({
-			t: k / 10,
-			xy: new Float32Array(2 * A),
-			ball: [0, 0, 4],
-			holder: -1,
-			dribbles: false,
-			mu: new Int8Array(A).fill(-1),
-		});
-	}
 	const ts: number[] = [];
 	for (let f = lead; f < known; f++) {
 		ts.push(tenth(f));
@@ -486,10 +483,166 @@ export const playWhole = (
 				ys.push(X(f, i, c));
 			}
 			curveAt(ts, ys, n, (k, y) => {
-				frames[k]!.xy[2 * od[i]! + c] = y;
+				xy[k]![2 * od[i]! + c] = y;
 			});
 		}
 	}
+
+	return {
+		M,
+		H,
+		B,
+		// (A frame's tenth, and the frame at a tenth or the nearest to it.)
+		tenth,
+		frameOf: (k: number) =>
+			Math.max(
+				0,
+				Math.min(M - 1, lead + Math.round((k + PAST - from) / EVERY)),
+			),
+		done: () => e.back(mark),
+	};
+};
+
+// THE BALL LOOSE, all ten on from as they are going as it leaves his hand: to
+// the man who comes down with the miss having it - or taking a make out of the
+// net, or off with what he lost - where the game has him have it, and when.
+export type WholeAfter = {
+	how: "board" | "net" | "took";
+	// (How long it is, s, and how long the ball takes to the rim: none, lost.)
+	t: number;
+	rim: number;
+	shooter: number;
+	kind: string;
+	from: [number, number];
+	// Who has it next, and where he is then (the ball, out of the net).
+	by: number;
+	spot: [number, number];
+};
+// (Where each is, a tenth at a time.)
+export const afterWhole = (
+	W: Whole,
+	start: WholeStart,
+	after: WholeAfter,
+	seed: number,
+): Float32Array[] => {
+	const n = Math.round(after.t * 10);
+	const was = wasOf(start);
+	const { od } = tenOf(start, was);
+	const xy = Array.from({ length: n + 1 }, () => new Float32Array(2 * A));
+	const by = od.indexOf(after.by);
+	const [x, y] = after.spot;
+	layIt(
+		W,
+		start,
+		n,
+		was,
+		od,
+		({ word, man, there }) => {
+			const lost = after.how === "took";
+			word(lost ? 13 : after.how === "net" ? 12 : 11, 1);
+			word(4, (x - 23) / 12);
+			word(5, (y - 25) / 12);
+			word(6, after.how === "net" ? 1 : 0);
+			if (!lost) {
+				word(16, 1);
+				word(17, 1);
+			}
+			word(18 + CAME.indexOf(lost ? "lose" : "shot"), 1);
+			word(26, (after.t - after.rim) / 2);
+			word(27, (after.from[0] - 23) / 12);
+			word(28, (after.from[1] - 25) / 12);
+			word(29 + (lost ? 4 : KINDS.indexOf(after.kind)), 1);
+			man(od.indexOf(after.shooter), 2, 1);
+			there(by, x, y);
+		},
+		seed,
+		1,
+		xy,
+	).done();
+	return xy;
+};
+
+export const playWhole = (
+	W: Whole,
+	start: WholeStart,
+	result: LearnedResult,
+	seed: number,
+	// (How wide the noise it begins from is: 1 as it was taught.)
+	wide = 1,
+): WholePlay | undefined => {
+	const n = Math.round(result.t * 10);
+	const was = wasOf(start);
+	const { O, D, best, od } = tenOf(
+		start,
+		was,
+		result.onTo === undefined
+			? undefined
+			: { on: result.on ?? -1, to: result.onTo },
+	);
+	const at = new Map(od.map((m, i) => [m, i]));
+	const act = at.get(result.shooter)!;
+	const ast = result.ast >= 0 ? at.get(result.ast) : undefined;
+	const frames: LearnedFrame[] = [];
+	for (let k = 0; k <= n; k++) {
+		frames.push({
+			t: k / 10,
+			xy: new Float32Array(2 * A),
+			ball: [0, 0, 4],
+			holder: -1,
+			dribbles: false,
+			mu: new Int8Array(A).fill(-1),
+		});
+	}
+	const { M, H, B, tenth, frameOf, done } = layIt(
+		W,
+		start,
+		n,
+		was,
+		od,
+		({ word, man, there }) => {
+			word(
+				result.made === undefined
+					? 9 + (result.onFoul ? 1 : 0)
+					: KINDS.indexOf(result.kind),
+				1,
+			);
+			word(4, (result.spot[0] - 23) / 12);
+			word(5, (result.spot[1] - 25) / 12);
+			word(6, result.made ? 1 : 0);
+			word(7, ast === undefined ? 0 : 1);
+			word(14, result.onFoul ? 1 : 0);
+			word(15, result.onBlock ? 1 : 0);
+			word(16, Math.max(0, start.sc - result.t) / 24);
+			word(17, 1);
+			word(18 + CAME.indexOf(start.came ?? "cut"), 1);
+			if (start.takesOut?.in !== undefined) {
+				word(26, start.takesOut.in / 2);
+				word(27, (result.t - start.takesOut.in) / 8);
+				word(29, 1);
+			}
+			man(act, 2, 1);
+			if (ast !== undefined) {
+				man(ast, 3, 1);
+			}
+			const board =
+				result.board === undefined ? undefined : at.get(result.board);
+			if (board !== undefined) {
+				man(board, 5, 1);
+			}
+			// (Where the man who blocks it, fouls or takes it is by then: not
+			// said, where the NBA's were as a rule. Whom he fouls off the ball is
+			// anywhere.)
+			const onAt =
+				result.onAt ??
+				(result.onTo === undefined ? besideHim(...result.spot) : undefined);
+			if (result.on !== undefined && onAt) {
+				there(at.get(result.on)!, ...onAt);
+			}
+		},
+		seed,
+		wide,
+		frames.map((fr) => fr.xy),
+	);
 
 	// (A man who fouls one off the ball: wherever that one is by then, he is by
 	// him, a little nearer all along the last of it.)
@@ -513,8 +666,6 @@ export const playWhole = (
 	}
 
 	// The ball.
-	const frameOf = (k: number) =>
-		Math.max(0, Math.min(M - 1, lead + Math.round((k + PAST - from) / EVERY)));
 	const f0 = frameOf(0);
 	const nf = M - f0;
 	const touches = touchesOf(
@@ -531,6 +682,21 @@ export const playWhole = (
 	}));
 	spans[0]!.a = 0;
 	spans.at(-1)!.b = n;
+	// (Nobody he throws it in to, or not in time. A little early or late: thrown
+	// so much later or sooner.)
+	if (start.takesOut) {
+		const [his, next] = spans;
+		const late =
+			next && start.takesOut.in !== undefined
+				? Math.round(start.takesOut.in * 10) - next.a
+				: 0;
+		if (!next || Math.abs(late) > IN_LATE || next.a + late >= next.b) {
+			done();
+			return undefined;
+		}
+		his!.b = Math.max(0, his!.b + late);
+		next.a += late;
+	}
 	const by = n - Math.ceil((result.catchBy ?? 0) * 10);
 	const [thrown, caught] = [spans.at(-2), spans.at(-1)!];
 	if (thrown && caught.a > by && caught.a - by <= SOONER) {
@@ -588,14 +754,48 @@ export const playWhole = (
 		for (let k = s.a; k <= s.b; k++) {
 			const fr = frames[k]!;
 			fr.holder = od[s.m]!;
-			fr.dribbles = k - s.a >= up[0] && k - s.a < up[1] && k < puts;
+			fr.dribbles =
+				k - s.a >= up[0] &&
+				k - s.a < up[1] &&
+				k < puts &&
+				!(start.takesOut && s === spans[0]);
 		}
 	}
 	// (What a referee would blow for is not a man's to do: rules.ts.)
 	const way = frames.map((fr) => fr.xy);
 	const off = start.men.map((m) => m.off);
 	const has = (k: number) => frames[k]!.holder;
-	keepOnFloor(way, off, has);
+	// (Thrown in, it is the floor that throws it: as late as it can get there
+	// in time, see plantHolds in inGame.ts.)
+	const inAt = start.takesOut ? spans[1]! : undefined;
+	const out = inAt && {
+		m: start.holder,
+		k: Math.max(
+			spans[0]!.b,
+			inAt.a -
+				Math.round(
+					passAirMs(
+						"straight",
+						Math.hypot(
+							way[inAt.a]![2 * od[inAt.m]!]! -
+								way[spans[0]!.b]![2 * start.holder]!,
+							way[inAt.a]![2 * od[inAt.m]! + 1]! -
+								way[spans[0]!.b]![2 * start.holder + 1]!,
+						),
+						QUICK_PASS,
+					) / 100,
+				),
+		),
+	};
+	if (
+		(out &&
+			!throwsFromOut(way, out.m, out.k, start.takesOut?.in === undefined)) ||
+		!keepOver(way, off, has, inAt?.a)
+	) {
+		done();
+		return undefined;
+	}
+	keepOnFloor(way, off, has, out);
 	clearCounts(way, off, has, start.lane ?? []);
 	for (const fr of frames) {
 		if (fr.holder >= 0) {
@@ -637,7 +837,7 @@ export const playWhole = (
 	// Whom each has: the five's men the nearest to them in all, and nobody's
 	// changed for a moment's sake.
 	whomEach(frames, O, D, best);
-	e.back(mark);
+	done();
 	const before = spans.at(-2);
 	return {
 		frames,

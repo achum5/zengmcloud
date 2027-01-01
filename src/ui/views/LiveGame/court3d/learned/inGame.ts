@@ -31,7 +31,7 @@ import {
 } from "./inHand.ts";
 import type { CourtRatings } from "../ratings.ts";
 import { postOdds, postsHim } from "./postUp.ts";
-import { passAirMs } from "./passAir.ts";
+import { passAirMs, QUICK_PASS } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 import type { Read } from "./reads.ts";
 import { ARMS_LENGTH, COUNT, IN_ALREADY, toLeaveLane } from "../rules.ts";
@@ -46,7 +46,14 @@ import {
 import { deeper, outMore } from "./spacing.ts";
 import { systemsOf } from "./systems.ts";
 import type { Engine } from "./load.ts";
-import { besideHim, type Came, isWhole, playWhole } from "./whole.ts";
+import {
+	afterWhole,
+	besideHim,
+	type Came,
+	isWhole,
+	playWhole,
+	type Whole,
+} from "./whole.ts";
 
 // Tries at it (another draw each) before the director keeps his: 12 trips in
 // 830 left to him, 20 with three of them, building a game no slower.
@@ -423,8 +430,6 @@ const PULL_UP = 25;
 const PUSH_OFF = 40;
 // (The man it starts with, had it this long already (tenths): stopped.)
 const HAD_STOPPED = 5;
-// (A pass thrown hard, of all those that far: see passRoll in passAir.ts.)
-const QUICK_PASS = 0.85;
 
 // (The tenth his gather is done, of a touch from tenth c to tenth e - if it is
 // by then: rid of it or off on his dribble sooner, he never stopped for it.)
@@ -476,6 +481,7 @@ const SOON = 2;
 const bounceOn = (
 	frames: LearnedFrame[],
 	inchesFor: (m: number) => number | undefined,
+	throwsIn: boolean,
 ): void => {
 	const way = frames.map((fr) => fr.xy);
 	for (let c = 0, e = 0; c < frames.length; c = e + 1) {
@@ -483,7 +489,7 @@ const bounceOn = (
 		for (e = c; frames[e + 1]?.holder === m;) {
 			e++;
 		}
-		if (m < 0) {
+		if (m < 0 || (throwsIn && c === 0)) {
 			continue;
 		}
 		let last = e;
@@ -573,6 +579,9 @@ const plantHolds = (
 	shoots: boolean,
 	had: number,
 	inchesFor: (m: number) => number | undefined,
+	// (He has it out of bounds to throw in as it begins: on his way out there
+	// with it, no gather of his, no travel of his either.)
+	throwsIn: boolean,
 ): void => {
 	const n = frames.length;
 	// (The engine's way for each - eased, his eased way: see the end.)
@@ -631,6 +640,10 @@ const plantHolds = (
 			words[e + 1]![m] === "hold"
 		) {
 			e++;
+		}
+		if (throwsIn && c === 0) {
+			f = e + 1;
+			continue;
 		}
 		const shot = shoots && m === shooter && e === n - 1;
 		// (Thrown, it leaves his hands when the floor throws it, at tenth r: no
@@ -862,6 +875,130 @@ const TOP_RUN = 30;
 export const learnedTa = (win: ShotWindow): number =>
 	win.release - Math.floor((win.release - win.ta) / FRAME) * FRAME;
 
+// The ten as the engine is told of them.
+const menOf = (
+	rt: Engine["settings"]["rt"],
+	players: readonly CourtPlayer[],
+	ten: ReadonlyMap<number, { team: Side }>,
+	off: Side,
+): LearnedStart["men"] => {
+	const pids = [...ten.keys()];
+	const pos = new Map(players.map((p) => [p.pid, p.pos]));
+	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
+	const listed = new Map<number, number>();
+	for (const team of [0, 1]) {
+		const five = pids.filter((pid) => ten.get(pid)!.team === team);
+		const posc = asListed(
+			five.map((pid) => ({ pos: pos.get(pid), hgt: rated.get(pid)?.hgt })),
+		);
+		for (const [k, pid] of five.entries()) {
+			listed.set(pid, posc[k]!);
+		}
+	}
+	return pids.map((pid) => ({
+		pid,
+		off: ten.get(pid)!.team === off,
+		posc: listed.get(pid)!,
+		...(rt ? { rt: ratedInputs(rated.get(pid), rt.keys, rt.mu, rt.sd) } : {}),
+	}));
+};
+
+// ON FROM THE SHOT - or from as he loses it (whole.ts, afterWhole): where each
+// of the ten is from as it leaves his hand till somebody has it, as NBA men went from how they were and
+// were going. `at`: where the k-th of them is then, and was before it.
+export type OnFromShot = {
+	pids: readonly number[];
+	at: (k: number, t: number) => Pt | undefined;
+	// Who has it next, where he is then (out of the net, where the ball is), and
+	// when he has it and the ball is at the rim (ms).
+	by: number;
+	spot: Pt;
+	t: number;
+	rim: number;
+};
+export const learnedAfter = (
+	W: Whole,
+	tl: CourtTimeline,
+	players: readonly CourtPlayer[],
+	win: ShotWindow,
+	on: OnFromShot,
+	seed: number,
+): ((k: number, t: number) => Pt) | undefined => {
+	const { pids } = on;
+	const n = Math.max(2, Math.ceil((on.t - win.release) / FRAME));
+	const t0 = on.t - n * FRAME;
+	const toE = framer(win.team);
+	const idx = new Map(pids.map((p, i) => [p, i]));
+	const ten = new Map(
+		pids.map((pid) => [pid, { team: tl.tracks.get(pid)!.team }]),
+	);
+	const shooter = idx.get(win.shooter);
+	const by = idx.get(on.by);
+	if (shooter === undefined || by === undefined || pids.length !== 10) {
+		return undefined;
+	}
+	const since = shotSince(tl.cuts, t0);
+	const hist: [number, number][][] = [];
+	for (let k = 0; k <= 20; k++) {
+		hist.push(
+			pids.map((_, m) => {
+				const p = on.at(m, Math.max(since, t0 - k * FRAME));
+				return p ? toE(p) : hist[k - 1]![m]!;
+			}),
+		);
+	}
+	const way = afterWhole(
+		W,
+		{
+			men: menOf(W.settings.rt, players, ten, win.team),
+			hist,
+			holder: shooter,
+			sc: 24,
+			ballWas: ballWas(tl, idx, t0),
+		},
+		{
+			how: win.lose ? "took" : win.made ? "net" : "board",
+			t: n / 10,
+			rim: win.lose ? 0 : (on.rim - t0) / 1000,
+			shooter,
+			kind: win.kind,
+			from: toE(win.at),
+			by,
+			spot: toE(on.spot),
+		},
+		seed,
+	);
+	for (let k = 3; k <= n; k++) {
+		for (let c = 0; c < 20; c += 2) {
+			const dx = way[k]![c]! - way[k - 3]![c]!;
+			const dy = way[k]![c + 1]! - way[k - 3]![c + 1]!;
+			if (Math.hypot(dx, dy) > TOP_RUN * 0.3) {
+				return undefined;
+			}
+		}
+	}
+	// (Between two tenths, the curve through the four about them.)
+	return (m, t) => {
+		const u = Math.max(0, Math.min(n, (t - t0) / FRAME));
+		const f = Math.min(n - 1, Math.floor(u));
+		const w = u - f;
+		const c = (q: 0 | 1) => {
+			const at = (j: number) => way[Math.max(0, Math.min(n, j))]![2 * m + q]!;
+			const [a, b] = [at(f), at(f + 1)];
+			const va = (b - at(f - 1)) / (f > 0 ? 2 : 1);
+			const vb = (at(f + 2) - a) / (f + 1 < n ? 2 : 1);
+			return (
+				a +
+				w * (va + w * (3 * (b - a) - 2 * va - vb + w * (va + vb - 2 * (b - a))))
+			);
+		};
+		const [x, y] = [c(0), c(1)];
+		return rimX(win.team) > COURT_W / 2
+			? { x: COURT_W - x, y: COURT_H - y }
+			: { x, y };
+	};
+};
+
 // The floor's frames for the window - from learnedTa(win) to the shot, t
 // from then - or none if the engine could not get there.
 export const learnedFrames = (
@@ -877,6 +1014,10 @@ export const learnedFrames = (
 	onWhom?: ReadonlyMap<number, number>,
 	// (How they came by the ball: see whole.ts.)
 	came: Came = "cut",
+	// Begun as he has it off the shot, on from there - not free to do anything
+	// with it till `busy`, ms - or with it out of bounds, the clock to start as
+	// it is caught at `in`.
+	begun?: { busy?: number; in?: number },
 ):
 	| {
 			frames: TapeFrame[];
@@ -893,30 +1034,13 @@ export const learnedFrames = (
 	const toE = framer(win.team);
 	const pids = [...ten.keys()];
 	const idx = new Map(pids.map((p, i) => [p, i]));
-	const pos = new Map(players.map((p) => [p.pid, p.pos]));
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
-	const rt = N.settings.rt;
 	const holder = idx.get(holderPid);
 	const shooter = idx.get(win.shooter);
 	if (holder === undefined || shooter === undefined) {
 		return undefined;
 	}
-	const listed = new Map<number, number>();
-	for (const team of [0, 1]) {
-		const five = pids.filter((pid) => ten.get(pid)!.team === team);
-		const posc = asListed(
-			five.map((pid) => ({ pos: pos.get(pid), hgt: rated.get(pid)?.hgt })),
-		);
-		for (const [k, pid] of five.entries()) {
-			listed.set(pid, posc[k]!);
-		}
-	}
-	const men: LearnedStart["men"] = pids.map((pid) => ({
-		pid,
-		off: ten.get(pid)!.team === win.team,
-		posc: listed.get(pid)!,
-		...(rt ? { rt: ratedInputs(rated.get(pid), rt.keys, rt.mu, rt.sd) } : {}),
-	}));
+	const men = menOf(N.settings.rt, players, ten, win.team);
 	if (!men[holder]!.off || !men[shooter]!.off) {
 		return undefined;
 	}
@@ -1019,7 +1143,11 @@ export const learnedFrames = (
 		// (Where today's men stand, not 2015-16's: spacing.ts.)
 		out: men.map((m) => (m.off ? outMore(rated.get(m.pid), era) : 0)),
 		back: deeper(era),
-		...(held !== undefined && held < 20 ? { held } : {}),
+		...(begun?.busy !== undefined
+			? { held: (ta - begun.busy) / FRAME }
+			: held !== undefined && held < 20
+				? { held }
+				: {}),
 		...(win.chinned ? { board: true } : {}),
 		...(dribbles ? { dribbles: true } : {}),
 		lane: laned,
@@ -1144,14 +1272,28 @@ export const learnedFrames = (
 	// (The whole possession at once, where that is on: whole.ts. Whom he fouls
 	// off the ball is where the first of them has him: he goes there.)
 	const W = isWhole(N) ? N : undefined;
+	const takesOut =
+		begun?.in !== undefined
+			? { in: (begun.in - ta) / 1000 }
+			: begun && came === "made"
+				? {}
+				: undefined;
 	let hisAt: [number, number] | undefined;
 	for (let k = 0; W && !got && k < WHOLE_TRIES; k++) {
 		const g = playWhole(
 			W,
-			{ ...start, ballWas: ballWas(tl, idx, ta), came },
+			{
+				...start,
+				ballWas: ballWas(tl, idx, ta),
+				came,
+				...(takesOut ? { takesOut } : {}),
+			},
 			hisAt ? { ...result, onAt: hisAt } : result,
 			seed * 7 + (hisAt ? 0 : k),
 		);
+		if (!g) {
+			continue;
+		}
 		if (
 			g.endHolder === shooter &&
 			g.passed &&
@@ -1198,7 +1340,7 @@ export const learnedFrames = (
 		sgn < 0 ? [COURT_W - x, COURT_H - y] : [x, y];
 	const inchesFor = (m: number) => tl.gaits?.get(pids[m]!)?.inches;
 	if (W) {
-		bounceOn(got, inchesFor);
+		bounceOn(got, inchesFor, takesOut !== undefined);
 	}
 	const words = wordsOf(
 		got,
@@ -1207,7 +1349,15 @@ export const learnedFrames = (
 		// (The whole possession's screens are what its men did, not a plan.)
 		W ? gotSets : undefined,
 	);
-	plantHolds(got, words, shooter, !win.lose, held ?? 0, inchesFor);
+	plantHolds(
+		got,
+		words,
+		shooter,
+		!win.lose,
+		held ?? 0,
+		inchesFor,
+		takesOut !== undefined,
+	);
 	const at = (f: number, m: number, c: 0 | 1) =>
 		got[Math.max(0, Math.min(n, f))]!.xy[2 * m + c]!;
 	const mid = (f: number, m: number, c: 0 | 1) =>

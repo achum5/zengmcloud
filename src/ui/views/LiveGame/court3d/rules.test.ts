@@ -5,9 +5,11 @@ import {
 	COUNT,
 	goneIn,
 	HANDLER_ROOM,
+	keepOver,
 	mayBeIn,
 	STAYS_MOST,
 	staysFor,
+	throwsFromOut,
 	MOST_IN,
 	offLimits,
 	outOfLane,
@@ -111,4 +113,38 @@ test("with it over half court, he is stopped short of the line however he comes"
 	assert.isFalse(pullUpShort(away, 40.5, -10, 0, dt));
 	const back = { x: 60.5, vx: 10 };
 	assert.isFalse(pullUpShort(back, 60, 10, 0, dt));
+});
+
+test("a way laid back over half court with the ball keeps on this side of it", () => {
+	// (Him with it all along: over, out to the line and past it, back.)
+	const way = Array.from(
+		{ length: 60 },
+		(_, k) => new Float32Array([44 + 4 * Math.sin((k - 30) / 8), 25]),
+	);
+	const was = way.map((xy) => xy[0]!);
+	const over = was.findIndex((x) => x <= OVER_HALF);
+	keepOver(way, [true], () => 0);
+	for (const [k, xy] of way.entries()) {
+		if (k <= over) {
+			assert.strictEqual(xy[0], was[k]);
+		} else if (k > over + 10) {
+			assert.isAtMost(xy[0]!, OVER_HALF + 1e-3);
+		}
+	}
+});
+
+test("he throws it in from behind the line, wherever he was laid by it", () => {
+	const way = Array.from(
+		{ length: 40 },
+		(_, k) => new Float32Array([92 - Math.abs(k - 15) / 5, 30]),
+	);
+	assert.isTrue(throwsFromOut(way, 0, 15, true));
+	assert.isAtLeast(way[15]![0]!, COURT_W + 1.9);
+	assert.isAtLeast(way[13]![0]!, COURT_W + 1.5);
+	assert.isBelow(way[0]![0]!, 90);
+	assert.isBelow(way[39]![0]!, 90);
+	// (Nowhere near it, or no time to get there: not so.)
+	const mid = Array.from({ length: 40 }, () => new Float32Array([70, 25]));
+	assert.isFalse(throwsFromOut(mid, 0, 15, false));
+	assert.strictEqual(mid[15]![0], 70);
 });

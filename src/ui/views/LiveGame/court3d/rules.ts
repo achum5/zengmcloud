@@ -221,12 +221,15 @@ type Has = (k: number) => number;
 // Theirs with the ball stay on the floor (see ON_THE_FLOOR), and the one who has
 // it in off the lines (HANDLER_ROOM), from a little before he gets it: nearer a
 // line than GIVES more than that, the nearer the less he gets to it.
+// (`out`: the man who throws it in, and when: he is out there till he has.)
 const GIVES = 0.5;
 const ROOM_OVER = 5;
+const COMES_IN = 8;
 export const keepOnFloor = (
 	way: Way,
 	off: readonly boolean[],
 	has: Has,
+	out?: { m: number; k: number },
 ): void => {
 	const inFrom = (ft: number, room: number): number =>
 		ft >= room + GIVES ? ft : room + GIVES / (1 + (room + GIVES - ft) / GIVES);
@@ -237,7 +240,7 @@ export const keepOnFloor = (
 		for (const [k, xy] of way.entries()) {
 			const x = xy[2 * m]!;
 			const y = xy[2 * m + 1]!;
-			if (Math.min(x, y, 50 - y) >= HANDLER_ROOM + GIVES) {
+			if (Math.min(x, LONG - x, y, 50 - y) >= HANDLER_ROOM + GIVES) {
 				continue;
 			}
 			let w = 0;
@@ -247,13 +250,103 @@ export const keepOnFloor = (
 				}
 			}
 			const room = ON_THE_FLOOR + (HANDLER_ROOM - ON_THE_FLOOR) * w;
-			// (From where he is as it starts.)
-			const on = Math.min(1, k / ROOM_OVER);
+			// (From where he is as it starts - the man out there, as he comes in.)
+			const on = Math.max(
+				0,
+				Math.min(1, m === out?.m ? (k - out.k) / COMES_IN : k / ROOM_OVER),
+			);
 			const Y = y < 25 ? inFrom(y, room) : 50 - inFrom(50 - y, room);
-			xy[2 * m] = x + (inFrom(x, room) - x) * on;
+			const X = x < LONG / 2 ? inFrom(x, room) : LONG - inFrom(LONG - x, room);
+			xy[2 * m] = x + (X - x) * on;
 			xy[2 * m + 1] = y + (Y - y) * on;
 		}
 	}
+};
+
+// ONCE THEY HAVE IT OVER HALF COURT IT STAYS OVER (Rule 10 IX): whoever has it
+// from then on is over there with it, from a little before he gets it - nearer
+// the line than GIVES more than that, the nearer the less he gets to it. (`from`:
+// since they have it in play.) False if they go back there with it.
+const BACK_FAR = 8;
+export const keepOver = (
+	way: Way,
+	off: readonly boolean[],
+	has: Has,
+	from = 0,
+): boolean => {
+	const first = way.findIndex(
+		(xy, k) => k >= from && has(k) >= 0 && xy[2 * has(k)]! <= OVER_HALF,
+	);
+	if (first < 0) {
+		return true;
+	}
+	for (let k = first; k < way.length; k++) {
+		if (has(k) >= 0 && way[k]![2 * has(k)]! > OVER_HALF + BACK_FAR) {
+			return false;
+		}
+	}
+	const room = OVER_HALF - GIVES;
+	for (let m = 0; m < off.length; m++) {
+		if (!off[m]) {
+			continue;
+		}
+		for (let k = first; k < way.length; k++) {
+			const xy = way[k]!;
+			const x = xy[2 * m]!;
+			if (x <= room) {
+				continue;
+			}
+			let w = 0;
+			for (let t = -TO_CATCH; t <= ROOM_OVER; t++) {
+				const at = k + t;
+				if (at >= first && at < way.length && has(at) === m) {
+					w = Math.max(
+						w,
+						1 - Math.abs(t) / ((t < 0 ? TO_CATCH : ROOM_OVER) + 1),
+					);
+				}
+			}
+			const on = w * Math.min(1, (k - first) / ROOM_OVER);
+			xy[2 * m] =
+				x + (room + GIVES - GIVES / (1 + (x - room) / GIVES) - x) * on;
+		}
+	}
+	return true;
+};
+
+// HE THROWS IT IN FROM BEHIND THE LINE (Rule 8 III): both feet out there as he
+// lets it go at k, and over it as he steps into it. An NBA man is, give or take
+// a foot of tracking: as far on as it takes, all along his way out from where he
+// got it (0) and back in. False if he is nowhere near it. (Out there by the
+// line he is at as he throws it - after a basket, the one behind him.)
+const LONG = 94;
+const OUT_BY = 2;
+const OUT_FAR = 9;
+export const throwsFromOut = (
+	way: Way,
+	m: number,
+	k: number,
+	made: boolean,
+): boolean => {
+	const x = way[k]![2 * m]!;
+	const y = way[k]![2 * m + 1]!;
+	const over = [-x, x - LONG, -y, y - 50];
+	const line = made ? 1 : over.indexOf(Math.max(...over));
+	const short = OUT_BY - over[line]!;
+	if (short <= 0) {
+		return true;
+	}
+	if (short > OUT_FAR || k < 3) {
+		return false;
+	}
+	const set = Math.max(1, k - 2);
+	for (const [j, xy] of way.entries()) {
+		const u =
+			j <= set ? j / set : Math.max(0, 1 - Math.max(0, j - k) / (2 * COMES_IN));
+		xy[2 * m + (line >> 1)]! +=
+			(line % 2 ? 1 : -1) * short * u * u * (3 - 2 * u);
+	}
+	return true;
 };
 
 // And NBA men stay in the lane past the count now and then, no whistle blown: a

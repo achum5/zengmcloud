@@ -52,7 +52,11 @@ describe("3D game: the glass in a staged game", () => {
 			const wins = shotWindows(tl, events, 24_000);
 			const { played } = withFloor(tl, events, players, gidOf(seed), N);
 			for (const w of wins) {
-				if (w.lose || !played.some(([, r]) => r === w.release)) {
+				// (Played till the shot, or on past it till somebody has it.)
+				if (
+					w.lose ||
+					!played.some(([a, b]) => a < w.release && b >= w.release)
+				) {
 					continue;
 				}
 				const rim = { x: rimX(w.team), y: COURT_H / 2 };

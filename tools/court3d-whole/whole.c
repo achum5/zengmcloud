@@ -138,7 +138,8 @@ static void pin(const Job*j,float*o){ const float*G=j->G; int w=-1,v=-1,aft=G[11
 #include "ball.h"
 // who has it, one or none, the way a ball goes round (ball.h), for the net's word on it (o: 2 how much he has it, 3 on his dribble)
 static void round_(const Job*j,float*o){ int M=j->M,kn=j->known,end=-1,ast=-1,s0=-1; const float*G=j->G; uint32_t mk=top; float*x=room(M*A*8),*h=room(M*A*8); int*w=(int*)room(M*4); way(j,o,NO,x); for(int i=0;i<M*A;i++) h[i*2]=o[i*NO+2];
-  for(int a=0;a<A/2;a++){ if(kn>0&&j->ball[((kn-1)*A+a)*2]>0) s0=a; if(G[0]+G[1]+G[2]+G[3]>0){ if(j->att[a*22+2]>0) end=a; if(j->att[a*22+3]>0) ast=a; } } if(end<0) ast=-1; balls(M,h,x,kn,s0,end,ast,w);
+  for(int a=0;a<A/2;a++){ if(kn>0&&j->ball[((kn-1)*A+a)*2]>0) s0=a; if(G[0]+G[1]+G[2]+G[3]>0){ if(j->att[a*22+2]>0) end=a; if(j->att[a*22+3]>0) ast=a; } } if(end<0) ast=-1; if(G[11]+G[12]+G[13]>0){ for(int m=0;m<M;m++) w[m]=-1; for(int a=0;a<A;a++) if(j->hason[a]>0) w[M-1]=a; } else balls(M,h,x,kn,s0,end,ast,w);      // (the ball loose: nobody's till the man told of has it)
+ 
   for(int m=kn;m<M;m++) for(int a=0;a<A;a++){ float*q=o+(m*A+a)*NO; float b=w[m]==a?1.f:-1.f; q[3]=b>0&&q[3]>0?1.f:-1.f; q[2]=b; } top=mk; }
 // (who has the ball is settled by the second pass: from then on the men are laid round the ball as it goes)
 int EXP(play)(const Job*j){ int M=j->M,kn=j->known,n=M*A*2; uint32_t mk=top; float*z=room(n*4),*h=room(n*4),*x=room(n*4),*o=room(n/2*NO*4); cpy(z,j->z,n*4); cpy(h,j->hn,n*4); zero(z,kn*A*8); cpy(h,j->ball,kn*A*8); what(M-kn);
