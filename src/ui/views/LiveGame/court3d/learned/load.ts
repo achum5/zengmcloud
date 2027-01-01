@@ -5,32 +5,42 @@
 import type { StageInput } from "../director.ts";
 import { type Nets, parseNets } from "./nets.ts";
 import { holdSize, sizeOf } from "../held.ts";
+import { isWhole, openWhole, type Whole } from "./whole.ts";
 
 export const ENGINE_URL = "/img/possessions/engine.bin?v=1";
 
-let loading: Promise<Nets> | undefined;
-let loaded: Nets | undefined;
+// THE WHOLE POSSESSION AT ONCE (whole.ts), in the engine's place: off till its
+// plays beat the engine's own.
+export const WHOLE_ON: boolean = false;
+export const WHOLE_URL = "/img/possessions/whole.bin?v=1";
+// (Either of them, whichever plays: never both held.)
+export type Engine = Nets | Whole;
+
+let loading: Promise<Engine> | undefined;
+let loaded: Engine | undefined;
 // (A dropped connection, a server that stumbled: tried again a moment later,
 // and again - the warm-ups up meanwhile.)
 const RETRY_MS = [1000, 3000];
-const fetchNets = async (): Promise<Nets> => {
+const fetchNets = async (): Promise<Engine> => {
 	let last: unknown;
 	for (let k = 0; k <= RETRY_MS.length; k++) {
 		if (k > 0) {
 			await new Promise((resolve) => setTimeout(resolve, RETRY_MS[k - 1]));
 		}
 		try {
-			const r = await fetch(ENGINE_URL);
+			const r = await fetch(WHOLE_ON ? WHOLE_URL : ENGINE_URL);
 			if (!r.ok) {
 				throw new Error(`possession engine: ${r.status}`);
 			}
-			loaded = parseNets(await r.arrayBuffer());
+			const file = await r.arrayBuffer();
+			const got = WHOLE_ON ? openWhole(file) : parseNets(file);
 			// (Counted while it is held: see held.ts.)
 			holdSize(
 				"data",
-				loaded,
-				sizeOf(loaded) + (loaded.mover.out.k?.bytes ?? 0),
+				got,
+				isWhole(got) ? got.bytes : sizeOf(got) + (got.mover.out.k?.bytes ?? 0),
 			);
+			loaded = got;
 			return loaded;
 		} catch (error) {
 			last = error;
@@ -38,7 +48,7 @@ const fetchNets = async (): Promise<Nets> => {
 	}
 	throw last;
 };
-export const loadNets = (): Promise<Nets> => {
+export const loadNets = (): Promise<Engine> => {
 	loading ??= fetchNets().catch((error: unknown) => {
 		// (Not to be had: tried again the next time it is asked for.)
 		loading = undefined;
@@ -47,9 +57,9 @@ export const loadNets = (): Promise<Nets> => {
 	return loading;
 };
 // The weights, if they are in yet.
-export const netsNow = (): Nets | undefined => loaded;
+export const netsNow = (): Engine | undefined => loaded;
 // (For tests and tools: the weights as given.)
-export const setNets = (nets: Nets | undefined) => {
+export const setNets = (nets: Engine | undefined) => {
 	loaded = nets;
 	loading = nets ? Promise.resolve(nets) : undefined;
 };

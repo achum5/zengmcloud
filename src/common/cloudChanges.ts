@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2541,
+		date: "2026-12-31",
+		text: "In 3D, two players who bump into each other just as the play stops straighten up at their own pace; both used to snap upright in an instant. Results don't change.",
+	},
+	{
+		n: 2540,
+		date: "2026-12-31",
+		text: "The Heat's first home is in 3D: the Miami Arena, where they played from 1988 to 1999. It's a small oval hall with dark green seats, a low wall all the way round the floor and the upper deck right over the last rows, built off film of the 1990 All-Star Game, the 1997 playoffs and a fan's video of 1999. The four-sided scoreboard over the court shows the signs seen on film in 1997 and 1999.",
+	},
+	{
 		n: 2539,
 		date: "2026-12-31",
 		text: "In online leagues, a phone that comes back online no longer spoils a sim that is under way. A change made without a connection, like releasing a player, could go up in the middle of a league mate's week or month, and the whole sim was taken back. Now it waits until the sim is done.",
