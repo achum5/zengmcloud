@@ -29,7 +29,6 @@ import {
 	STOOD_PACE,
 	stepsAt,
 } from "./inHand.ts";
-import type { Nets } from "./nets.ts";
 import type { CourtRatings } from "../ratings.ts";
 import { postOdds, postsHim } from "./postUp.ts";
 import { passAirMs } from "./passAir.ts";
@@ -46,6 +45,8 @@ import {
 } from "./shotLook.ts";
 import { deeper, outMore } from "./spacing.ts";
 import { systemsOf } from "./systems.ts";
+import type { Engine } from "./load.ts";
+import { besideHim, type Came, isWhole, playWhole } from "./whole.ts";
 
 // Tries at it (another draw each) before the director keeps his: 12 trips in
 // 830 left to him, 20 with three of them, building a game no slower.
@@ -222,6 +223,8 @@ export const screensOf = (
 	// (Every screen the engine set too, as long as he stood on it, and
 	// whom for.)
 	sets: { m: number; a: number; b: number; u?: number }[] = [],
+	// (Each one seen so, put here.)
+	seen?: { m: number; a: number; b: number; u?: number }[],
 ): Uint8Array[] => {
 	const n = frames.length;
 	// (The last frame of s's screen for u, a to b: SCR_GONE after u went by
@@ -316,6 +319,7 @@ export const screensOf = (
 					for (let q = a; q <= e; q++) {
 						screening[q]![s] = 1;
 					}
+					seen?.push({ m: s, a, b: e, u });
 				}
 				f = b + 1;
 			}
@@ -342,6 +346,7 @@ const wordsOf = (
 	off: boolean[],
 	// (The screens the engine had set: who, and the frames he stood on it.)
 	sets: { m: number; a: number; b: number; u?: number }[] = [],
+	seen?: { m: number; a: number; b: number; u?: number }[],
 ): string[][] => {
 	const n = frames.length;
 	const pace = (f: number, m: number) => {
@@ -358,7 +363,7 @@ const wordsOf = (
 	};
 	const O = off.flatMap((x, i) => (x ? [i] : []));
 	const D = off.flatMap((x, i) => (x ? [] : [i]));
-	const screening = screensOf(frames, O, D, pace, dist, sets);
+	const screening = screensOf(frames, O, D, pace, dist, sets, seen);
 	return frames.map((fr, f) =>
 		off.map((o, m) => {
 			const v = pace(f, m);
@@ -777,6 +782,28 @@ const overSince = (tl: CourtTimeline, team: Side, t: number): number => {
 	return since;
 };
 
+// Who had the ball (his place among the ten, -1 in the air) and whether he was
+// on his dribble, each tenth of the 2 s before.
+const ballWas = (
+	tl: CourtTimeline,
+	idx: ReadonlyMap<number, number>,
+	ta: number,
+): { m: number; dribbles: boolean }[] => {
+	const out: { m: number; dribbles: boolean }[] = [];
+	for (let k = 0; k <= 20; k++) {
+		const t = ta - k * FRAME;
+		const s = tl.ball.findLast((b) => b.t0 <= t);
+		out.push(
+			s?.kind === "hold"
+				? { m: idx.get(s.pid) ?? -1, dribbles: s.style !== "hold" }
+				: { m: -1, dribbles: false },
+		);
+	}
+	return out;
+};
+// (Tries at the whole of it, another draw each.)
+const WHOLE_TRIES = 4;
+
 // The window's start put on the tenth before the shot, so the engine's
 // frames fall on it.
 export const learnedTa = (win: ShotWindow): number =>
@@ -785,7 +812,7 @@ export const learnedTa = (win: ShotWindow): number =>
 // The floor's frames for the window - from learnedTa(win) to the shot, t
 // from then - or none if the engine could not get there.
 export const learnedFrames = (
-	N: Nets,
+	N: Engine,
 	tl: CourtTimeline,
 	players: readonly CourtPlayer[],
 	win: ShotWindow,
@@ -795,6 +822,8 @@ export const learnedFrames = (
 	era?: number,
 	// (Whom each defender has this trip: see ../pickUps.ts.)
 	onWhom?: ReadonlyMap<number, number>,
+	// (How they came by the ball: see whole.ts.)
+	came: Came = "cut",
 ):
 	| {
 			frames: TapeFrame[];
@@ -918,7 +947,7 @@ export const learnedFrames = (
 		then.pid === holderPid &&
 		then.style !== "hold";
 	// (Each team's system of play, where the planner has them: systems.ts.)
-	const sets = N.settings.sets;
+	const sets = isWhole(N) ? undefined : N.settings.sets;
 	const tidOf = (side: Side) => players.find((p) => p.team === side)?.tid;
 	const start: LearnedStart = {
 		men,
@@ -1047,9 +1076,27 @@ export const learnedFrames = (
 			) <= ON_NEAR
 		);
 	};
+	// (The whole possession at once, where that is on: whole.ts. Whom he fouls
+	// off the ball is where the first of them has him: he goes there.)
+	const W = isWhole(N) ? N : undefined;
+	let hisAt: [number, number] | undefined;
+	for (let k = 0; W && !got && k < WHOLE_TRIES; k++) {
+		const g = playWhole(
+			W,
+			{ ...start, ballWas: ballWas(tl, idx, ta), came },
+			hisAt ? { ...result, onAt: hisAt } : result,
+			seed * 7 + (hisAt ? 0 : k),
+		);
+		if (g.endHolder === shooter && g.passed && !g.caughtLate && near(g)) {
+			got = g.frames;
+		} else if (onTo !== shooter) {
+			const { xy } = g.frames.at(-1)!;
+			hisAt = besideHim(xy[2 * onTo]!, xy[2 * onTo + 1]!);
+		}
+	}
 	for (
 		let k = 0;
-		got ? result.post && !posted && k < POST_TRIES : k < TRIES;
+		!isWhole(N) && (got ? result.post && !posted && k < POST_TRIES : k < TRIES);
 		k++
 	) {
 		const g = playLearned(N, start, result, seed * 7 + k);
@@ -1082,7 +1129,9 @@ export const learnedFrames = (
 	const words = wordsOf(
 		got,
 		men.map((m) => m.off),
-		gotSets,
+		W ? [] : gotSets,
+		// (The whole possession's screens are what its men did, not a plan.)
+		W ? gotSets : undefined,
 	);
 	plantHolds(got, words, shooter, !win.lose, held ?? 0, inchesFor);
 	const at = (f: number, m: number, c: 0 | 1) =>
