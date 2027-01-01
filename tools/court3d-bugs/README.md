@@ -35,6 +35,17 @@ stretches; **better** and **WORSE** are changes beyond luck. (The stretches with
 the most of a fault, staged anew by any change, have less of it by luck alone:
 the last word is the whole run.)
 
+What each of several pushes changed, a column a run (each run with the first as
+its `--base`):
+
+```
+python3 tools/court3d-bugs/steps.py "before=/tmp/bugs" "c234a1f=/tmp/run2" ...
+```
+
+College games: `--seed 9001 --games 2` (seeds from 9000 on are played by the
+college rules, by lesser men, on a college floor). The NBA's column is still the
+NBA's.
+
 Only the ranking again, after changing a detector: `python3
 tools/court3d-bugs/bugs.py --out /tmp/bugs` (10 s). More of one fault, drawn:
 `python3 tools/court3d-bugs/draw.py --out /tmp/bugs --bug NAME --n 8 --every 1`
@@ -46,6 +57,11 @@ tools/court3d-bugs/bugs.py --out /tmp/bugs` (10 s). More of one fault, drawn:
 - `detect.py`: moments that could not happen, or would not, on every joint and
   the ball 60 times a second: jumps, the ball, sense, bodies, contact, whistles,
   rules, the clock.
+- `around.py`: the three officials, the broadcast's camera (is the ball in the
+  picture, does it lurch), free throws, throw-ins, and whether what is seen is
+  what the play-by-play says.
+- `sense.py`: decisions, asked of real tracking too: open at the rim and no
+  shot, a man nobody guards, running in circles, long heaves with time left.
 - `../court3d-tape/scan/scan.py`: its detectors that real tracking can be asked
   too; only what ours do more often than the NBA counts.
 - `nba.py`: every possession by how it began (after a make, a defensive board, a
@@ -73,6 +89,10 @@ note, how bad this one is)`. Then **look at what it flags** (`draw.py --every
 - `referee.ts` looks at the planned feet; a learned man's steps are his own
 - a blocked shot never gets to a rim: he did jump at something
 - the first frames after a cut are the recorder's own start, not the game's
+- a look round the building is a picture of its own: the officials change places
+  while nobody sees it (left out of the recording since)
+- a board at his own end, or a throw-in after a make, is not a layup passed up:
+  ask which rim his team goes at
 - an average by seconds into the possession mixes throw-ins and breaks: split by
   how it began
 - feet, crossed shins and quick turns read off film are noisier than ours: film

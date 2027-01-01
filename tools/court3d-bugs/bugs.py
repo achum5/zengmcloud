@@ -111,7 +111,7 @@ def one(job):
                 )
         flow = nba.flow(F)
         spent["beside the NBA"] = time.time() - t
-    return out, G.played, (G.n / 60), G.M["errors"], spent, D, flow, mins, float(G.on.sum() / 60 / 60)
+    return out, G.played, (G.n / 60), G.M["errors"], spent, D, flow, mins, float(G.on.sum() / 60 / 60), G.refs is not None
 
 
 def look(out, only, jobs):
@@ -125,7 +125,7 @@ def look(out, only, jobs):
     return dict(
         moments=[m for g in got for m in g[0]],
         each={
-            os.path.basename(p): dict(played=g[1], secs=g[2], errors=g[3], base=g[5], flow=g[6], live_min=g[7], men_min=g[8])
+            os.path.basename(p): dict(played=g[1], secs=g[2], errors=g[3], base=g[5], flow=g[6], live_min=g[7], men_min=g[8], whole=g[9])
             for p, g in zip(parts, got)
         },
         spent={k: round(v, 1) for k, v in sorted(spent.items(), key=lambda q: -q[1])},
@@ -145,7 +145,13 @@ def over(R, parts=None):
         flow=together([e["flow"] for e in E]),
         live_min=sum(e["live_min"] for e in E),
         men_min=sum(e["men_min"] for e in E),
+        whole=all(e.get("whole") for e in E),
     )
+
+
+def unseen(name, R):
+    """Of the officials or the camera, in recordings from before they were in."""
+    return not R["whole"] and name in BUGS and BUGS[name]["group"] in ("officials", "camera")
 
 
 def together(L):
@@ -259,7 +265,7 @@ def main():
         r, w = now[n], first.get(n)
         L.append(
             f"| {k} | {r['title']} (`{n}`) | {r['n']:.1f} | {'' if r['real'] is None else round(r['real'], 1)} | {r['seen']:.1f} | {r['bad']} | {r['score']:.0f} |"
-            + (before(was.get(n), both.get(n), W["games"]) if was else "")
+            + (before(None if unseen(n, W) else was.get(n), both.get(n), W["games"]) if was else "")
             + (f" {w['part']} {w['clock']}: {w['note']} |" if w else " |")
             + f" {'OWNED: ' + owners[n] + '. ' if n in owners else ''}{r['cause']} |"
         )

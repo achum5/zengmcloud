@@ -5,6 +5,7 @@ import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { PHASE } from "../../../common/constants.ts";
+import type { GameAttributesLeague } from "../../../common/types.ts";
 import { player, team } from "../index.ts";
 import GameSim from "../GameSim.ts";
 import { processTeam } from "../game/loadTeams.ts";
@@ -45,7 +46,19 @@ export const simRealGame = async (
 	{
 		playByPlay = true,
 		smartLateGame = false,
-	}: { playByPlay?: boolean; smartLateGame?: boolean } = {},
+		rules,
+		options,
+		less = 0,
+	}: {
+		playByPlay?: boolean;
+		smartLateGame?: boolean;
+		// Other rules than a new league's (COLLEGE_RULES).
+		rules?: Partial<GameAttributesLeague>;
+		// More for the sim than that (COLLEGE_SIM_OPTIONS).
+		options?: object;
+		// Every man's ratings but his height this much lower.
+		less?: number;
+	} = {},
 ): Promise<{ events: any[]; players: any[]; result: any }> => {
 	const realRandom = Math.random;
 	try {
@@ -55,6 +68,9 @@ export const simRealGame = async (
 		g.setWithoutSavingToDB("numActiveTeams", 2);
 		g.setWithoutSavingToDB("numTeams", 2);
 		g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+		for (const [key, value] of Object.entries(rules ?? {})) {
+			g.setWithoutSavingToDB(key as "numPeriods", value as number);
+		}
 		const teams: any[] = [];
 		for (let tid = 0; tid < 2; tid++) {
 			teams.push(
@@ -85,6 +101,12 @@ export const simRealGame = async (
 			0,
 			Infinity,
 		])) {
+			const r = p.ratings.at(-1)! as any;
+			for (const key of less ? KEYS : []) {
+				if (key !== "hgt" && key !== "ovr") {
+					r[key] = Math.max(1, r[key] - less);
+				}
+			}
 			await player.updateValues(p);
 			p.injury = { type: "Healthy", gamesRemaining: 0 };
 			await idb.cache.players.put(p);
@@ -108,6 +130,7 @@ export const simRealGame = async (
 			neutralSite: false,
 			allStarGame: false,
 			baseInjuryRate: 0,
+			...options,
 		} as any).run();
 		const all = await idb.cache.players.getAll();
 		const byPid = new Map(all.map((p: any) => [p.pid, p]));

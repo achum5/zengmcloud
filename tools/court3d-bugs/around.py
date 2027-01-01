@@ -108,7 +108,7 @@ def _(G):
             yield q, [c], f"{G.act(c, q)}, {(b - a) * DT:.1f} s", 1
 
 
-@bug("camera_lurches", "Camera lurches", "The ball's place in the picture is thrown about by the camera itself: the picture goes over at more than 1.3 of its widths a second, or turns back at once.", 3, CAMERA, "camera")
+@bug("camera_lurches", "Camera lurches", "The ball's place in the picture is thrown about by the camera itself: the picture goes over at more than .7 of its widths a second.", 3, CAMERA, "camera")
 def _(G):
     if G.uv is None:
         return
@@ -123,7 +123,7 @@ def _(G):
         pan = np.nan_to_num(np.nanmedian(du - dx, axis=1))
     pan[~G.cont] = 0
     rate = smooth(pan[:, None], 6)[:, 0] / DT
-    for a, b, q in spells(np.abs(rate) > 1.3, np.abs(rate), 4, 30):
+    for a, b, q in spells(np.abs(rate) > 0.7, np.abs(rate), 4, 30):
         yield q, [], f"{abs(rate[q]):.1f} picture widths a second", abs(rate[q])
 
 

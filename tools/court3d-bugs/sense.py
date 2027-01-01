@@ -8,7 +8,7 @@ import scan
 from scan import _runs, det, flag, live_min
 
 BAD = dict(
-    layup_passed_up=3, man_left_alone=3, runs_in_circles=2, crowd_round_nobody=2, under_own_rim=2, sprints_in_a_set=1, back_and_forth=2, far_heave=3,
+    layup_passed_up=3, man_left_alone=3, runs_in_circles=2, crowd_round_nobody=2, under_own_rim=2, sprints_in_a_set=1, back_and_forth=2, far_heave=2,
     nobody_back=2, three_on_the_ball=2, stands_out_of_it=2, holds_it=2,
 )
 

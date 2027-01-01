@@ -12,6 +12,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { gunzipSync } from "node:zlib";
+import { COLLEGE_GID_MIN } from "../../src/common/collegeGid.ts";
 import { pickShotSpots, withShotsAt } from "../../src/common/shotSpots.ts";
 import {
 	CAM_HOLD,
@@ -158,7 +159,10 @@ const name = game!
 	.split("/")
 	.at(-1)!
 	.replace(/\.json$/, "");
-const gid = Number(/(\d+)$/.exec(name)?.[1] ?? 1);
+// (Seeds from 9000 on are college games: see simGames.test.ts.)
+const seed = Number(/(\d+)$/.exec(name)?.[1] ?? 1);
+const college = seed >= 9000;
+const gid = seed + (college ? COLLEGE_GID_MIN : 0);
 const raw = JSON.parse(readFileSync(game!, "utf8"));
 const keys = Object.keys(raw.players[0].ratings);
 pickShotSpots(raw.events, gid, {
@@ -211,7 +215,7 @@ const bodyFor = (pid: number) => {
 };
 const tracks: any[] = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 const roster = tracks.map((tr) => ({ pid: tr.pid as number }));
-const clocks = buildClocks(tl, events);
+const clocks = buildClocks(tl, events, college);
 const anims: string[] = [];
 const animNo = (a: string) => {
 	let i = anims.indexOf(a);
@@ -426,6 +430,7 @@ writeFileSync(
 	`${out}.json`,
 	JSON.stringify({
 		game: name,
+		college,
 		part: k,
 		parts: parts.length,
 		from,
