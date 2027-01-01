@@ -20,7 +20,7 @@
 // For the picture only: when it is caught, thrown and bounced, by whom and where are
 // the director's, the same as ever, and nothing here is asked where a game is staged.
 import type { BallSeg, CourtTimeline } from "./director.ts";
-import { BALL_R } from "./geometry.ts";
+import { BALL_R, RIM_Z } from "./geometry.ts";
 import {
 	ballClear,
 	ballIndexAt,
@@ -49,7 +49,7 @@ import { FOREARMS } from "./film/throw.ts";
 import { floorRollAt } from "./floorRoll.ts";
 import { isJumperAnim } from "./jumpers.ts";
 import type { Pt3 } from "./geometry.ts";
-import { playAt, SAMPLE_MS } from "./physics.ts";
+import { intoRim, playAt, SAMPLE_MS } from "./physics.ts";
 import type { Body } from "./poses.ts";
 import { shotSince } from "./withinShot.ts";
 
@@ -261,16 +261,26 @@ const touchesOf = (
 	const n = pts.length / 3;
 	const dt = SAMPLE_MS / 1000;
 	const hits: number[] = [];
+	// (However lightly, where it is known to have been on the iron or the glass.)
+	const met = (j: number): boolean => {
+		for (let k = 0; impacts && k < impacts.length; k += 4) {
+			if (Math.abs(impacts[k]! - j * SAMPLE_MS) < SAMPLE_MS) {
+				return true;
+			}
+		}
+		return false;
+	};
 	for (let j = 1; j < n - 1; j++) {
 		const [a, b, c] = [at3(pts, j - 1), at3(pts, j), at3(pts, j + 1)];
 		if (
+			met(j) ||
 			Math.hypot(
 				a.x - 2 * b.x + c.x,
 				a.y - 2 * b.y + c.y,
 				a.z - 2 * b.z + c.z + GRAVITY * dt * dt,
 			) /
 				dt >
-			TOUCHED
+				TOUCHED
 		) {
 			hits.push(j);
 		}
@@ -645,6 +655,23 @@ const hitAt = (a: Pt3, t0: number, t: number, b: Pt3, t1: number): number => {
 	}
 	return t0 + best * 1000;
 };
+// (Just off it, it is as near as it can be; and in the iron or the glass by more than
+// this it is through it: ms, feet.)
+const OFF_IT = 40;
+const THROUGH = 0.05;
+const clearOfRim = (leg: Leg): boolean => {
+	for (let t = leg.t0 + OFF_IT; t < leg.t1; t += SAMPLE_MS) {
+		const { p } = onLeg(leg, t);
+		if (p.z < RIM_UNDER) {
+			return true;
+		}
+		if (intoRim(p) > THROUGH) {
+			return false;
+		}
+	}
+	return true;
+};
+const RIM_UNDER = RIM_Z - 2 * BALL_R;
 const spanOf = (way: Way, n: number): Span => {
 	const had = way.spans.get(n);
 	if (had) {
@@ -679,13 +706,41 @@ const spanOf = (way: Way, n: number): Span => {
 	}
 	const stopsThere = rolls && to.lies === true;
 	all += (pace * (to.t - was) * (stopsThere ? 0.5 : 1)) / 1000;
+	// OFF THE RIM IT GOES THE WAY THE RIM SENT IT. Straight on to where it is going would
+	// take it back through the iron, or down through the hoop: it comes down on the floor
+	// that much nearer where it really would, and goes on from there.
+	let first = a;
+	let gone = 0;
+	if (at.length > 0 && a.z > RIM_UNDER) {
+		const u = all > 0 ? far[0]! / all : 1;
+		const straight = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+		const real = pointOf(downs[0]!);
+		for (let w = 0; w <= 1; w += 0.25) {
+			const q = {
+				x: straight.x + (real.x - straight.x) * w,
+				y: straight.y + (real.y - straight.y) * w,
+				z: BALL_R,
+			};
+			const clear = clearOfRim({ t0: from.t, t1: at[0]!, a, b: q });
+			if (w === 1 || clear) {
+				if (!clear) {
+					at[0] = downs[0]!.t;
+				}
+				if (w > 0) {
+					first = q;
+					gone = far[0]!;
+				}
+				break;
+			}
+		}
+	}
 	let p = a;
 	let t = from.t;
 	for (const [k, s] of at.entries()) {
-		const u = all > 0 ? far[k]! / all : 1;
+		const u = all > gone ? (far[k]! - gone) / (all - gone) : 1;
 		const q = {
-			x: a.x + (b.x - a.x) * u,
-			y: a.y + (b.y - a.y) * u,
+			x: first.x + (b.x - first.x) * u,
+			y: first.y + (b.y - first.y) * u,
 			z: BALL_R,
 		};
 		span.legs.push({ t0: t, t1: s, a: p, b: q });

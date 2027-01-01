@@ -1,0 +1,79 @@
+# The 3D bug finder
+
+Finds everything that goes wrong in 3D games by itself, as it is drawn, and
+ranks it by how often a viewer sees it and how bad it looks. A tool, no part of
+the game: nothing here is loaded by a player's device.
+
+```
+pip install pillow numpy          # once
+node tools/court3d-bugs/find.ts --out /tmp/bugs
+```
+
+4 games from today's sim, every third stretch of each (about 1.3 games of
+clock): 13 minutes on 4 cores, 20 s of it the ranking. Started again with the
+same `--out` it goes on from what is there; after a change of the code use a new
+folder (or `--fresh`).
+
+It writes to `--out`:
+
+- `list.md`: the ranked list, then the flow of the game beside the NBA's
+- `moments.tsv`: every moment of every fault (part, ms, game clock, men)
+- `pics/FAULT.png`: the five worst of the top of the list, as stick figures
+- `bugs.json`, `games/`, `rec/` (the recordings, 12 MB a stretch)
+
+## Did my fix help?
+
+```
+# the eight stretches with the most of it, 2 minutes
+node tools/court3d-bugs/find.ts --base /tmp/bugs --out /tmp/after --parts walks_with_ball:8
+# all of them, 13 minutes: did it break something else?
+node tools/court3d-bugs/find.ts --base /tmp/bugs --out /tmp/after
+```
+
+`--base` plays the same games and sets both side by side over the same
+stretches; **better** and **WORSE** are changes beyond luck. (The stretches with
+the most of a fault, staged anew by any change, have less of it by luck alone:
+the last word is the whole run.)
+
+Only the ranking again, after changing a detector: `python3
+tools/court3d-bugs/bugs.py --out /tmp/bugs` (10 s). More of one fault, drawn:
+`python3 tools/court3d-bugs/draw.py --out /tmp/bugs --bug NAME --n 8 --every 1`
+(`--every 1`: spread over all of them, not the worst), or one moment: `--at
+1201_30:4560650 --men 14`, `--mp4` for a clip.
+
+## What it looks at
+
+- `detect.py`: moments that could not happen, or would not, on every joint and
+  the ball 60 times a second: jumps, the ball, sense, bodies, contact, whistles,
+  rules, the clock.
+- `../court3d-tape/scan/scan.py`: its detectors that real tracking can be asked
+  too; only what ours do more often than the NBA counts.
+- `nba.py`: every possession by how it began (after a make, a defensive board, a
+  steal, a throw-in): seconds to half court and to the shot, speeds, spacing, how
+  close the defense is, passes. Averages over everything hide what is off.
+
+Real ones to hold against: `nba.json` (21 SportVU games; `nba.py --real DIR`
+makes it anew when a measure changes) and `real.json` (33 minutes of men read
+off film; `film.py DATA.pkl`).
+
+## The ranking
+
+Score = a game, in the viewer's eye (near the ball 1, farther less, in a sped-up
+stretch 0), beyond what real men and games do, times how bad it looks (1 to 5:
+.3, 1, 3, 9, 20). `owners.json` in the project's files says who is on what.
+
+## Adding a detector
+
+A function with `@bug(...)` over it in `detect.py`, yielding `(frame, [men],
+note, how bad this one is)`. Then **look at what it flags** (`draw.py --every
+1`): half of the first 46 flagged something real men do too. What fooled them:
+
+- the referee holds the ball at free throws; nobody's hands are on it
+- a runner's foot is down at .11 ft, on the ball of his foot, not at 0
+- `referee.ts` looks at the planned feet; a learned man's steps are his own
+- a blocked shot never gets to a rim: he did jump at something
+- the first frames after a cut are the recorder's own start, not the game's
+- an average by seconds into the possession mixes throw-ins and breaks: split by
+  how it began
+- feet, crossed shins and quick turns read off film are noisier than ours: film
+  clears a detector of gliding, sprinting backward and snapping, not of those

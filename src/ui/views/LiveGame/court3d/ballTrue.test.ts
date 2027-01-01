@@ -20,9 +20,11 @@ import {
 	COURT_H,
 	COURT_W,
 	endX,
+	RIM_Z,
 	type Pt3,
 	withEndsAt,
 } from "./geometry.ts";
+import { ballInPlay, intoRim, playShot } from "./physics.ts";
 import { fastAtIn } from "./pictureSpeed.ts";
 import { type Body, bodyOf } from "./poses.ts";
 import { momentAt } from "./scene.ts";
@@ -383,3 +385,42 @@ test("thrown straight off his dribble, it goes from where it is", () => {
 	assert.isAbove(thrown, 40);
 	assert.isBelow(jumped / thrown, 0.08);
 }, 120_000);
+
+// (A free throw missed with another to come: the official under the basket has it after
+// a bounce, right below the rim it came off. Straight to him from there is through it.)
+test("off the rim to somebody under it, round the iron and not through it", () => {
+	const { tl } = compile("a", 8);
+	let missed = 0;
+	for (let n = 0; n < 40; n++) {
+		const play = playShot(
+			0,
+			{ x: endX(0) + 3, y: 25.3, z: RIM_Z + 2.4 },
+			{ x: -10 - (n % 8) * 0.9, y: -3.4 + Math.floor(n / 8), z: -8 },
+		);
+		if (play.made || !play.touches.some((h) => h.rim)) {
+			continue;
+		}
+		missed += 1;
+		const path = ballInPlay(play, 1000);
+		const { p, v } = play.end;
+		const down =
+			(v.z + Math.sqrt(v.z * v.z + 2 * GRAVITY * (p.z - BALL_R))) / GRAVITY;
+		const floor = { x: p.x + v.x * down, y: p.y + v.y * down, z: BALL_R };
+		const land = path.t1 + down * 1000;
+		const his = { x: endX(0) + 0.8, y: 25.4, z: 3.6 };
+		const off: CourtTimeline = {
+			...tl,
+			ball: [
+				path,
+				{ kind: "fly", t0: path.t1, t1: land, from: p, to: floor },
+				{ kind: "fly", t0: land, t1: land + 588, from: floor, to: his },
+				{ kind: "rest", t0: land + 588, at: his },
+			] as CourtTimeline["ball"],
+		};
+		for (let t = path.t0; t < land; t += 10) {
+			const into = intoRim(ballDrawn(off, t, () => body));
+			assert.isBelow(into, 0.08, `shot ${n} at ${Math.round(t - path.t0)}`);
+		}
+	}
+	assert.isAbove(missed, 15);
+});
