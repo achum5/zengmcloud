@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2537,
+		date: "2026-12-31",
+		text: "In online leagues, a phone that comes back online no longer spoils a sim that is under way. A change made without a connection, like releasing a player, could go up in the middle of a league mate's week or month, and the whole sim was taken back. Now it waits until the sim is done.",
+	},
+	{
 		n: 2536,
 		date: "2026-12-31",
 		text: "In online leagues, a week or month simmed on a slow connection no longer loses part of its results. When an upload took too long to be confirmed, your device could take its own results for somebody else's and never send the rest: the games were there, but records, stats and finances didn't match them.",
