@@ -1,3 +1,8 @@
+import {
+	type CourtMarks,
+	courtMarksFor,
+	PRO_MARKS,
+} from "../../../../common/courtMarks.ts";
 import { buildClocks, gameClockAt, shotClockAt } from "./clock.ts";
 import type { BallSeg, CourtTimeline, RawEvent, Track } from "./director.ts";
 import {
@@ -112,7 +117,8 @@ const INCH = 0.1;
 const STEP = 50;
 // (Read from this long before what is asked for, for the trip it is part of.)
 const LOOK_BACK = 30_000;
-const LANE_HALF = 8;
+// (The floor's lines: a college game's are its own.)
+let lines: CourtMarks = PRO_MARKS;
 // (Within this of an attacker, a defender is actively guarding him: arm's
 // length, Rule 10 VII - from middle to middle, his chest and reach.)
 const ARMS_LENGTH = 5.5;
@@ -199,7 +205,7 @@ const outBy = (p: Pt): number =>
 const inLane = (team: Side, p: Pt): number => {
 	const d = depthOf(team, p);
 	return Math.min(
-		LANE_HALF - Math.abs(p.y - COURT_H / 2),
+		lines.laneHalf - Math.abs(p.y - COURT_H / 2),
 		FT_LINE_DEPTH + FT_LINE_WIDTH - d,
 		d + 4,
 	);
@@ -210,9 +216,11 @@ export const refereed = (
 	events: RawEvent[],
 	from = -Infinity,
 	only?: (rule: Rule) => boolean,
+	college = false,
 ): Broken[] => {
+	lines = courtMarksFor(college);
 	const eyes = new Eyes(tl, from - LOOK_BACK);
-	const clocks = buildClocks(tl, events);
+	const clocks = buildClocks(tl, events, college);
 	const out: Broken[] = [];
 	const wants = (rule: Rule) => only === undefined || only(rule);
 	const call = (
@@ -285,10 +293,12 @@ const touches = (
 	// The team with it in play: since when (the game clock then), and whether
 	// it is over half court.
 	let has:
-		{ team: Side; t0: number; front: boolean; over: boolean } | undefined;
+		| { team: Side; t0: number; front: boolean; over: boolean }
+		| undefined;
 	// The last man to have it, how he had it, and whether he has dribbled.
 	let man:
-		{ pid: number; bounced: boolean; picked: boolean; t: number } | undefined;
+		| { pid: number; bounced: boolean; picked: boolean; t: number }
+		| undefined;
 	let threw: { pid: number; t: number; kind: "pass" | "shot" } | undefined;
 	const clock = (t: number) => gameClockAt(clocks, t);
 	const eight = (t: number, pid: number | undefined) => {
@@ -909,7 +919,7 @@ const atTheLine = (eyes: Eyes, events: RawEvent[], call: Call) => {
 				}
 				const across = Math.abs(P.y - COURT_H / 2);
 				const d = depthOf(team, P);
-				if (d < FT_LINE_DEPTH && across < LANE_HALF + 4) {
+				if (d < FT_LINE_DEPTH && across < lines.laneHalf + 4) {
 					const by = Math.max(
 						...eyes
 							.shoes(tr.pid, f.t0)
@@ -921,7 +931,7 @@ const atTheLine = (eyes: Eyes, events: RawEvent[], call: Call) => {
 					}
 				} else {
 					const far = Math.hypot(d - 5.25, across);
-					const arc = d < 14 ? 22 - across : 23.75 - far;
+					const arc = d < 14 ? lines.corner - across : lines.arc - far;
 					const by = Math.max(arc, FT_LINE_DEPTH - d);
 					if (by > INCH) {
 						call("laneBehind", f.t0, tr.pid, by, i.toString());

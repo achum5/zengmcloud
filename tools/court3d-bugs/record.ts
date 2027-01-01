@@ -400,7 +400,7 @@ writeFileSync(`${out}.f32`, Buffer.from(all.buffer));
 let calls: unknown[] = [];
 if (env.BUGS_REFEREE !== "0") {
 	try {
-		calls = refereed(tl, events, tl.from);
+		calls = refereed(tl, events, tl.from, undefined, college);
 	} catch (error) {
 		errors.push(`referee ${String(error).slice(0, 300)}`);
 	}
