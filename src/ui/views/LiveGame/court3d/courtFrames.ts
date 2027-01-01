@@ -1524,9 +1524,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let lettersAt = -Infinity;
 	// (And while the game itself is still on its way, everybody's there is, as its
 	// first picture has them: the starters', then the rest of them in their
-	// warm-up tops. On a thread of its own nothing else is waiting for it: as
-	// many a turn as leave it quick to hear the game come.)
-	const heldTurns = betweenFrames(undefined, () => !!screen);
+	// warm-up tops - as many a turn as leave it quick to hear the game come. So
+	// where a thread of its own shows the picture, nothing else waiting for this
+	// one; elsewhere the starters', one a turn.)
+	const heldTurns = betweenFrames(undefined, () => !!screen?.apart);
 	const heldAsked = new WeakSet<Look>();
 	// (A clip's: who is on his bench by then, and in what, only it says.)
 	const allLettered = (tops: readonly [string, string], clip: boolean) => {
@@ -1544,7 +1545,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				ask(pid, lookOf(pid));
 			}
 		}
-		for (const { pid, team } of clip ? [] : game.roster) {
+		for (const { pid, team } of clip || !screen?.apart ? [] : game.roster) {
 			if (!first.has(pid) && lk.looks.has(pid)) {
 				ask(pid, warmupLook(lookOf(pid), tops[team as 0 | 1]));
 			}
@@ -1821,7 +1822,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		cardSoonAt = now;
 		cardSoonDone ||= cardAhead(gpuRef.current);
-		gameSoonDone = cardSoonDone && gameAhead(gpu, lk.paint);
+		gameSoonDone = cardSoonDone && (!screen?.apart || gameAhead(gpu, lk.paint));
 	};
 
 	// Each frame drawn with the baskets as they are at the moment shown:
@@ -1831,6 +1832,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// new since the frame before - as the page's component was drawn
 		// again before it: see courtLooks.ts and courtGame.ts.)
 		lk.turn();
+		if (gpu) {
+			gpu.apart = !!screen?.apart;
+		}
 		// (The warm-ups staged there with it: the benches as this building has
 		// them.)
 		withEnds(lk.homeLeft, false, () => {

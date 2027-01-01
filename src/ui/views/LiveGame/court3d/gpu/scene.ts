@@ -563,6 +563,9 @@ type Scene = {
 	// (Its first frames, under black - see Frame.warm: how many men left
 	// to be made ready the next, so many a frame.)
 	behind: number;
+	// (Its frames shown by a thread of their own, nobody waiting on this one for
+	// anything else - see far/aheadOfScreen.ts Screen.apart.)
+	apart: boolean;
 	// (And what of the arena it wanted it didn't have yet, if anything - for
 	// them to wait for that too, if not for long: see Court3D.tsx warming.)
 	coming: string | undefined;
@@ -579,6 +582,10 @@ type Scene = {
 // (Its first frames, under black: the page's time on them for the men made
 // ready for the first time, ms - see prepGpu.)
 const WARM_MEN_MS = 6;
+// (On a thread of the court's own, that nobody waits on for anything else: most
+// of its time - all of a frame still in well before it would be a late one, see
+// courtFrames.ts WARM_GAP_MS.)
+const WARM_MEN_FAR_MS = 45;
 // (For the log, once a game: the card waited for after each part of a frame
 // as well, at this look.)
 const CARD_PARTS_AT = 2;
@@ -707,13 +714,14 @@ export const gpuScene = (
 // them, their heads, the floor and the building; and what stands in every
 // arena, once its files are in. Whether that is all of it: asked again every so
 // often till it is, a thing at a time and the next only once the card has made
-// the last - it has the lead-in's film to draw meanwhile.
-export const cardAhead = (canvas: PicCanvas): boolean => {
+// the last - it has the lead-in's film to draw meanwhile. (`early`: with a second
+// and more to go before any of it is wanted, all their files asked for at once.)
+export const cardAhead = (canvas: PicCanvas, early = false): boolean => {
 	const on = (shared ??= worksOnto(canvas));
 	if (!on || on.lost) {
 		return true;
 	}
-	if (!filesAsked && qualityHere().arena === "all") {
+	if (early && !filesAsked && qualityHere().arena === "all") {
 		filesAsked = true;
 		filesAhead();
 	}
@@ -847,6 +855,7 @@ const sceneOn = (on: Works): GpuScene => {
 		tested: 0,
 		waited: 0,
 		behind: 0,
+		apart: false,
 		coming: undefined,
 		logged: false,
 		boardSent: 0,
@@ -1414,11 +1423,15 @@ export const prepGpu = (
 		// the first time, much of the page's work on the frame; all of them
 		// at once, on a phone, a second or more of its thread.)
 		const menFrom = performance.now();
-		// (On a thread of the court's own, all of them in the one: nobody waits on
-		// it for anything else, and each frame more than that is all of the rest
-		// of a frame again - with a few of them in each, a second of a phone's
-		// black.)
-		const menMost = farOf(gl) ? Infinity : WARM_MEN_MS;
+		// (Shown by a thread of its own, all of them in the one: they are lettered
+		// by then - see courtFrames.ts allLettered -, and each frame more is all
+		// of the rest of a frame again, a second of a phone's black with a few of
+		// them in each.)
+		const menMost = sc.apart
+			? Infinity
+			: farOf(gl)
+				? WARM_MEN_FAR_MS
+				: WARM_MEN_MS;
 		// (Nothing of anybody in the floor of a room of its own.)
 		const carpet = !!f.venue?.room && !f.venue.court;
 		let fresh = 0;

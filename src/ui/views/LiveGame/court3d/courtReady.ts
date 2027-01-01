@@ -55,7 +55,7 @@ const cardComing = (frames: MessagePort): Coming => {
 			clearInterval(timer);
 			return;
 		}
-		if (cardAhead(up.canvas)) {
+		if (cardAhead(up.canvas, true)) {
 			clearInterval(timer);
 		}
 		if (up.card.any()) {
