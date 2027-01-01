@@ -4,10 +4,12 @@ import {
 	coverOf,
 	type Front,
 	type FrontOwn,
+	frontClear,
 	frontGraphic,
 	frontOf,
 	frontOn,
 	type FrontSees,
+	frontShut,
 	type FrontTurn,
 	skipFront,
 } from "./leadInFront.ts";
@@ -184,6 +186,38 @@ describe("the lead-in up to the arena", () => {
 		assert.isBelow(from("open"), 21_500);
 	});
 
+	test("a game's picture let go of for its next stretch: the doors shut across it, the cards over them till it is up again", () => {
+		const f = frontOf(true, undefined, true);
+		const turns: string[] = [f.turn];
+		let clear = 0;
+		let moving = 0;
+		assert.isTrue(frontClear(f));
+		while (f.turn !== "gone" && f.t < 60_000) {
+			frontOn(f, STEP, {
+				film: "none",
+				cards: 3,
+				ready: f.t > 12_000,
+				there: f.t > 15_000,
+			});
+			const turn = f.turn as FrontTurn;
+			if (turn !== turns.at(-1)) {
+				turns.push(turn);
+			}
+			if (turn === "shut" && frontClear(f)) {
+				clear = f.t;
+			}
+			if (!frontShut(f)) {
+				moving = f.t;
+			}
+		}
+		assert.deepEqual(turns, ["shut", "card", "hold", "open", "gone"]);
+		// (The picture under it seen till they are across, and no longer.)
+		assert.isAbove(clear, 400);
+		assert.isBelow(clear, 600);
+		// (And there till all that came in with them is still.)
+		assert.isAbove(moving, 1000);
+		assert.isBelow(moving, 1350);
+	});
 	test("the court behind it: nothing of it while anything moves, made ready behind shut doors, on as they open", () => {
 		const f = frontOf();
 		const seen: string[] = [];

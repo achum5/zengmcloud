@@ -36,7 +36,7 @@ describe("3D: room to build beside the picture", () => {
 		vi.resetModules();
 	});
 
-	test("the page gone with a builder up beside it: whole first from the next game on, for a day", async () => {
+	test("the page gone with a builder up beside it: never the two at once from the next game on, for a day", async () => {
 		const first = await page();
 		assert.isTrue(first.buildsBesideHere());
 		first.watchPageGone("game 1");
@@ -183,7 +183,7 @@ describe("3D: room to build beside the picture", () => {
 		assert.isFalse((await page()).buildsBesideHere());
 	});
 	// (See NO ROOM FOR THE TWO: told before the page is gone.)
-	test("short of memory for ten seconds with a builder beside the picture: told once, whole first from then on", async () => {
+	test("short of memory for ten seconds with a builder beside the picture: told once, never the two at once from then on", async () => {
 		const p = await page();
 		const { tellMemoryShort } = await import("./memory.ts");
 		let told = 0;

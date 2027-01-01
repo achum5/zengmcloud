@@ -88,7 +88,9 @@ import {
 	leftToBuild,
 	stageFirst,
 	stagingWantsMore,
+	stretchThrough,
 	type Wants,
+	whenOutOfIt,
 } from "./stageCourt.ts";
 import { courtsUp, courtUp, goesFromGameToGame } from "./aheadAsk.ts";
 import {
@@ -1029,14 +1031,15 @@ const CourtHere = ({
 	// The parts of it anybody is to be seen in, only its key plays watched: the
 	// rest are run through (see director.ts's ROUGH).
 	const started = !!latestTl;
+	const reelOn =
+		!!keyPlays?.settings.on &&
+		!clock &&
+		!picks &&
+		!condensed &&
+		until === undefined;
 	const seenIn = useMemo(
 		() =>
-			keyPlays?.settings.on &&
-			events &&
-			!clock &&
-			!picks &&
-			!condensed &&
-			until === undefined
+			reelOn && events
 				? partsSeen(
 						events,
 						gameParts,
@@ -1059,10 +1062,7 @@ const CourtHere = ({
 			events,
 			gameParts,
 			keyPlays,
-			clock,
-			picks,
-			condensed,
-			until,
+			reelOn,
 			rate,
 			gender,
 			gid,
@@ -1075,12 +1075,17 @@ const CourtHere = ({
 		stagingWantsMore();
 	}, [seenIn]);
 	stagingWants.current = () => ({
-		seen: seenIn && ((k) => seenIn[k] !== false),
+		seen: seenIn
+			? (k) => seenIn[k] !== false
+			: reelOn && !started
+				? () => undefined
+				: undefined,
 		at: join
 			? join(roomNow(), haveOf(latestTl), joinTakes(joinUsual()))
 			: partOn,
 		held: !pageStarted.current && startFirstHere(),
 		waits: !!standsStill.current && standsStill.current.gid === gid,
+		over: join?.over(latestTl?.upTo, roomNow()),
 		hand: join && ((k) => join.hand(k, roomNow())),
 		// (Maybe on another game in a few seconds: see nextUp.ts.)
 		// (Or, on a computer, one of several up, the builders there is room for
@@ -2060,6 +2065,21 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
+// (A stretch of it at a time, with no room to build beside its picture - see
+// stageCourt.ts stretchThrough: this much at least to watch before the next
+// stop, which is some 17 s of an iPhone's. A quarter is that and more, but for a
+// reel of two minutes: two of them there.)
+const STRETCH_LEAST_MS = 35_000;
+// About how long a game of so many parts takes to watch, as it is watched.
+// (A part is about a minute of the game's clock, less of it with the ball only
+// brought up.)
+const PART_WATCH_MS = 40_000;
+const watchMsOf = (p: Props, parts: number): number =>
+	p.clock
+		? p.clock.endsAt - p.clock.tipAt
+		: p.keyPlays?.settings.on && !p.condensed
+			? p.keyPlays.settings.minutes * 60_000
+			: (parts * PART_WATCH_MS) / Math.max(0.25, p.rate);
 // (Going from game to game, the league's clock on: this much of the one it is
 // on in hand, at least and at most - see clockJoin.ts makeReach.)
 const REACH_LEAST_MS = 20_000;
@@ -2081,6 +2101,10 @@ const useBuiltFirst = (
 	goOn: () => void;
 	allBuilt: () => boolean;
 	again: number;
+	// (Its picture about to be let go of once more, still there: the doors to be
+	// shut across it, and then `shut` told.)
+	shutting: boolean;
+	shut: () => void;
 } => {
 	// (All of it built here just now, none of it before.)
 	const fresh = useRef(true);
@@ -2097,37 +2121,50 @@ const useBuiltFirst = (
 	// (Built first once more, the picture gone from the page meanwhile: this
 	// many times. See buildFirst.ts NO ROOM FOR THE TWO.)
 	const [again, setAgain] = useState(0);
-	const seen = useRef<{ gid: number | undefined; of: readonly boolean[] }>(
-		undefined,
-	);
+	const [shutting, setShutting] = useState<number>();
+	// (Which of its parts are to be seen, and the one it was to go on with.)
+	const seen = useRef<{
+		gid: number | undefined;
+		of: readonly boolean[];
+		next?: number;
+	}>(undefined);
 	// (Let go of for a breather: nothing begun till it is over.)
 	const resting = useRef(false);
+	const anewNow = useRef<(() => void) | undefined>(undefined);
+	// (No builder beside it: the call that lets go of that.)
+	const alone = useRef<(() => void) | undefined>(undefined);
 	useEffect(() => {
 		if (!wanted()) {
 			return;
 		}
-		let letGo: (() => void) | undefined;
-		const anew = (of: readonly boolean[]) => {
-			seen.current = { gid, of };
+		const anew = (of: readonly boolean[], next?: number) => {
+			seen.current = { gid, of, next };
+			setShutting(undefined);
 			setSt({ gid, at: 0 });
 			setAgain((n) => n + 1);
+		};
+		anewNow.current = () => {
+			anew(seen.current?.of ?? seenOfKept(), seen.current?.next);
 		};
 		const stopBreather = whenBreather(() => {
 			resting.current = true;
 			anew(seenOfKept());
 		});
-		const stop = whenNoRoomBeside(() => {
-			letGo ??= besideNoMore((of) => {
-				logLine(
-					`game ${gid}: at the end of what is built of it, its picture let go of while the rest is`,
-				);
-				anew(of);
-			});
+		const stop = whenOutOfIt(gid, (of, next) => {
+			logLine(
+				`game ${gid}: at the end of what is built of it, its picture let go of while more is`,
+			);
+			// (On the league's clock, the page's own court takes over at once.)
+			if (join) {
+				anew(of, next);
+			} else {
+				seen.current = { gid, of, next };
+				setShutting(gid);
+			}
 		});
 		return () => {
 			stop();
 			stopBreather();
-			letGo?.();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid, again]);
@@ -2190,27 +2227,39 @@ const useBuiltFirst = (
 			return k < 0 ? Math.max(0, parts.length - 1) : k;
 		};
 		let unwatch = () => {};
-		const begin = (left: number) => {
+		const begin = async (left: number) => {
 			if (ac.signal.aborted) {
 				return;
 			}
-			const at = partOn();
+			const was = seen.current?.gid === gid ? seen.current : undefined;
+			// (From the one it was to go on with, if that is further on.)
+			const at = Math.max(partOn(), was?.next ?? 0);
 			// (Its picture can start on this one - and on the league's clock,
 			// which won't wait for the next, is not to run out of it before
-			// that is built beside it. The last there is, on a phone with no
-			// room to build beside it.)
+			// that is built beside it. A stretch of it, on a phone with no room
+			// to build beside it: see stageCourt.ts A STRETCH AT A TIME.)
 			// (Nor beside other games' pictures: all of it, before any is up.)
 			const whole = !buildsBesideHere() || inLine.withOthers();
-			const through = whole
+			const through = inLine.withOthers()
 				? parts.length - 1
-				: join
-					? Math.max(
+				: whole
+					? await stretchThrough(
+							input,
 							at,
-							join.on(
-								roomNow() + joinTakes(joinUsual()) * left + CLOCK_AHEAD_MS,
-							),
-						)
-					: at;
+							STRETCH_LEAST_MS / watchMsOf(p, parts.length),
+							was?.of,
+						).catch(() => parts.length - 1)
+					: join
+						? Math.max(
+								at,
+								join.on(
+									roomNow() + joinTakes(joinUsual()) * left + CLOCK_AHEAD_MS,
+								),
+							)
+						: at;
+			if (ac.signal.aborted) {
+				return;
+			}
 			const t0 = performance.now();
 			logLine(
 				`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
@@ -2247,12 +2296,17 @@ const useBuiltFirst = (
 				ac.signal,
 				() => far,
 				whole,
-				seen.current && seen.current.gid === gid ? seen.current.of : undefined,
+				was?.of,
 				// (Nothing to hold its doors over it on the league's clock.)
 				!whole && !join,
 			).then((how) => {
 				if (ac.signal.aborted) {
 					return;
+				}
+				if (!how) {
+					// (Beside it then, whatever room there is.)
+					alone.current?.();
+					alone.current = undefined;
 				}
 				fresh.current = left === 1 && how === "staged";
 				if (join && how && through === parts.length - 1) {
@@ -2262,17 +2316,20 @@ const useBuiltFirst = (
 					how === "saved"
 						? `game ${gid} built already, read back from this device`
 						: how === "staged"
-							? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through < parts.length - 1 ? ", the rest built beside it" : ""}`
+							? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through === parts.length - 1 ? "" : whole ? `, parts ${at + 1}-${through + 1} of ${parts.length}` : ", the rest built beside it"}`
 							: `game ${gid} not built first: staged beside the picture after all`,
 				);
 				// (Kept for the court till it is on the page: its lead-in may have a
 				// way to go, and the game goes on being built under it, nothing of the
 				// 3D there yet. Then no more of it begun till the court asks for it,
 				// its own start first: see stageCourt.ts START ORDER.)
-				goesOn.current = () => {
-					far = Infinity;
-					stagingWantsMore();
-				};
+				// (Not with no room beside it: its builder put down by now.)
+				goesOn.current = whole
+					? undefined
+					: () => {
+							far = Infinity;
+							stagingWantsMore();
+						};
 				theCourtsNow.current = () => {
 					far = through;
 					up();
@@ -2292,7 +2349,12 @@ const useBuiltFirst = (
 			});
 		};
 		fresh.current = true;
-		const rested = resting.current ? breathe(ac.signal) : Promise.resolve();
+		// (Its picture let go of just now: gone first - see oneAtATime.ts.)
+		const rested = resting.current
+			? breathe(ac.signal)
+			: again > 0
+				? whenAlone()
+				: Promise.resolve();
 		resting.current = false;
 		void rested.then(() => {
 			if (ac.signal.aborted) {
@@ -2317,6 +2379,27 @@ const useBuiltFirst = (
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid, again]);
+	// (After the above: a builder on its way for this very game is no builder
+	// beside a picture.)
+	useEffect(() => {
+		if (!wanted()) {
+			return;
+		}
+		const none = () => {
+			alone.current ??= besideNoMore();
+		};
+		if (!buildsBesideHere()) {
+			none();
+		}
+		const stop = whenNoRoomBeside(none);
+		return () => {
+			stop();
+			alone.current?.();
+			alone.current = undefined;
+			seen.current = undefined;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [gid]);
 	const handOver = useCallback(() => {
 		theCourtsNow.current?.();
 		theCourtsNow.current = undefined;
@@ -2326,6 +2409,9 @@ const useBuiltFirst = (
 		goesOn.current?.();
 	}, []);
 	const allBuilt = useCallback(() => fresh.current, []);
+	const shut = useCallback(() => {
+		anewNow.current?.();
+	}, []);
 	return {
 		building: st.gid === gid ? st.at : wanted() ? 0 : undefined,
 		under: st.gid === gid && !!st.under,
@@ -2333,6 +2419,8 @@ const useBuiltFirst = (
 		goOn,
 		allBuilt,
 		again,
+		shutting: shutting !== undefined && shutting === gid,
+		shut,
 	};
 };
 
@@ -2385,7 +2473,8 @@ const frontFor = (p: Props, again: number): FrontOn => {
 // staged again, as on a page loaded again, with nothing else to be done.
 // Its lead-in over it from the first, the court on the page under it: a
 // computer's made ready all the way, a phone's as soon as the game is built (one
-// built whole first, or with no lead-in but its doors: on the page only then) -
+// with no room for its builder beside it, or with no lead-in but its doors: on
+// the page only then) -
 // and either opened on once its picture is up.
 const Court3D = (props: Props) => {
 	const [made, setMade] = useState(0);
@@ -2394,10 +2483,18 @@ const Court3D = (props: Props) => {
 		() => (clock && events ? makeClockJoin(clock, events) : undefined),
 		[clock, events],
 	);
-	const { building, under, handOver, goOn, allBuilt, again } = useBuiltFirst(
-		props,
-		join,
-	);
+	const {
+		building,
+		under,
+		handOver,
+		goOn,
+		allBuilt,
+		again: times,
+		shutting,
+		shut,
+	} = useBuiltFirst(props, join);
+	// (Its doors the next time's already, as they shut over this one's picture.)
+	const again = shutting ? times + 1 : times;
 	const gid: number | undefined = props.boxScore?.gid;
 	// (On the league's clock: how long it took to come up - its first part in
 	// and its picture up. See clockJoin.ts.)
@@ -2441,13 +2538,16 @@ const Court3D = (props: Props) => {
 	const early = under && front.kind === "whole";
 	const { cover } = front;
 	const courtOn =
+		shutting ||
 		early ||
 		(building === undefined &&
 			(front.gone ||
 				!front.alone ||
 				(cover !== "moving" && cover !== "shutting")));
 	const waits =
-		early && (building !== undefined || (!front.gone && cover === "moving"));
+		!shutting &&
+		early &&
+		(building !== undefined || (!front.gone && cover === "moving"));
 	useEffect(() => {
 		if (courtOn && !waits) {
 			handOver();
@@ -2464,7 +2564,8 @@ const Court3D = (props: Props) => {
 		}
 	}, [courtOn, onLive]);
 	const whole = front.kind === "whole";
-	const ready = front.alone ? building === undefined : front.ready;
+	const ready =
+		!shutting && (front.alone ? building === undefined : front.ready);
 	const skip = () => {
 		change({ skipped: true });
 	};
@@ -2528,12 +2629,13 @@ const Court3D = (props: Props) => {
 						scoreBug={props.scoreBug}
 						flush={props.flush}
 						plain={!whole}
+						shuts={shutting}
 						over={courtOn}
-						done={building}
+						done={shutting ? 0 : building}
 						ready={ready}
 						// (On to the game itself, not the show: that in, too.)
 						there={front.there && (front.ready || (whole && !front.skipped))}
-						paused={props.paused}
+						paused={props.paused && !shutting}
 						skipped={front.skipped}
 						{...(whole && ready && !props.follower && !props.along
 							? { onSkip: skip }
@@ -2541,6 +2643,7 @@ const Court3D = (props: Props) => {
 						onCover={(cover, told) => {
 							change({ cover, told });
 						}}
+						onShut={shut}
 						onGone={() => {
 							change({ gone: true, cover: undefined });
 						}}
@@ -2552,7 +2655,7 @@ const Court3D = (props: Props) => {
 					key={made}
 					{...props}
 					join={join}
-					cover={front.gone ? undefined : front.cover}
+					cover={front.gone || shutting ? undefined : front.cover}
 					skipped={front.skipped}
 					told={front.told}
 					waits={waits}
