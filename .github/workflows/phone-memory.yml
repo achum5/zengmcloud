@@ -16,12 +16,12 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     env:
       SPORT: basketball
       OLD: 43937d4
@@ -53,20 +53,9 @@ jobs:
           up() { rm -rf build; cp -r /tmp/b-$1 build; node tools/preview.ts > /tmp/gate/preview.log 2>&1 & P=$!
             for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done; }
           down() { kill $P || true; sleep 2; }
-          up old; node tools/court3d-memory/budget.ts setup > /tmp/gate/setup.txt 2>&1; cp -r $D/base $D/base-old; down
-          # (The league opened once by the other build, till its own page is the one saved.)
-          cp -r $D/base $D/base-new; up new
-          cat > warm.ts <<'P'
-          import { webkit } from "playwright";
-          const c = await webkit.launchPersistentContext("/tmp/court3d-memory/base-new", { viewport: { width: 1280, height: 900 } });
-          const p = c.pages()[0] ?? (await c.newPage());
-          for (let i = 0; i < 3; i++) {
-            await p.goto("http://localhost:3000/", { waitUntil: "domcontentloaded" }).catch(() => {});
-            await new Promise((r) => setTimeout(r, 20000));
-          }
-          await c.close();
-          P
-          node warm.ts; down
+          # (Each build makes the league itself, off the same dice: one opened by another
+          # build loads itself again in the middle of a game, and that game has no 3D.)
+          for v in old new; do up $v; node tools/court3d-memory/budget.ts setup > /tmp/gate/setup-$v.txt 2>&1; mv $D/base $D/base-$v; down; done
           one() {
             up $1
             node tools/court3d-memory/budget.ts run --game 200 --clips 0 --base $D/base-$1 --out /tmp/gate/$2-$1.json > /tmp/gate/$2-$1.txt 2>&1 || true
