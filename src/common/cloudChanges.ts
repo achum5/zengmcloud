@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2537,
+		date: "2026-12-31",
+		text: "The Heat's first home is in 3D: the Miami Arena, where they played from 1988 to 1999. It's a small oval hall with dark green seats, a low wall all the way round the floor and the upper deck right over the last rows, built off film of the 1990 All-Star Game, the 1997 playoffs and a fan's video of 1999. The four-sided scoreboard over the court shows the signs seen on film in 1997 and 1999.",
+	},
+	{
 		n: 2536,
 		date: "2026-12-31",
 		text: "In online leagues, a week or month simmed on a slow connection no longer loses part of its results. When an upload took too long to be confirmed, your device could take its own results for somebody else's and never send the rest: the games were there, but records, stats and finances didn't match them.",
