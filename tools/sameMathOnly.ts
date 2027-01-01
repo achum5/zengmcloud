@@ -41,10 +41,13 @@ const STAGING = [
 const NOT_STAGING = [/\/stagingTick\.ts$/];
 // Allowed, and why: the clock that says how much of the ball's facing is
 // worked out ahead in a frame (evaluate.ts's warmFaces), never what it is;
+// how long ago numbers put by were last read (shelf.ts), never what they are,
+// and nothing is put by while a game is staged;
 // the dice a game's seeded ones stand in for (courtRng.ts), never thrown
 // while a game is staged (sameGame.test.ts); and sameMath.ts itself.
 const ALLOWED: [RegExp, RegExp][] = [
 	[/\/evaluate\.ts$/, /^performance\.now$/],
+	[/\/shelf\.ts$/, /^performance\.now$/],
 	[/\/courtRng\.ts$/, /^Math\.random$/],
 	[/\/sameMath\.ts$/, /^Math\.pow$/],
 ];

@@ -18,6 +18,7 @@ import {
 	underJaw,
 } from "../figure.ts";
 import type { Look } from "../dress.ts";
+import { onTheCard, toHand } from "../forCard.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
 import { printRound, sidesEndOf } from "../clothPrint.ts";
 import { ART_PANELS, ART_W, type KitArt } from "../kitArt.ts";
@@ -2610,7 +2611,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		gl.uniform3f(p.u("uTint"), 1, 1, 1);
 	}
 	const R = MESH_REST;
-	const base = baseOf(m);
+	const base = toHand(baseOf(m));
 	const { rest, nrm, rows, index, wide, first } = base;
 	// (His wears' lists his own on this card: a player's street clothes'
 	// put onto them as he is first in them - see streetReady.)
@@ -2623,6 +2624,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		index.subarray(0, first.faces / index.BYTES_PER_ELEMENT),
 		gl.ELEMENT_ARRAY_BUFFER,
 	);
+	onTheCard(base, ["rows", "index"]);
 	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
 	for (const pr of [prog, plain]) {
 		gl.useProgram(pr.p);
@@ -3080,7 +3082,7 @@ const wholeOnto = (gl: WebGL2RenderingContext, g: MenGl) => {
 	if (!g.first || !m) {
 		return;
 	}
-	const { rows, index } = baseOf(m);
+	const { rows, index } = toHand(baseOf(m));
 	gl.bindVertexArray(null);
 	g.vao = undefined;
 	gl.bindBuffer(gl.ARRAY_BUFFER, g.fixed);

@@ -1,13 +1,10 @@
-import { mergeCourt, type Staged } from "./parts.ts";
+import type { Staged } from "./parts.ts";
 import {
 	handedOver,
 	isLight,
-	leftIn,
 	partsIn,
-	strideAhead,
 	stridesLeft,
 	wholeOf,
-	type StridesAhead,
 } from "./stageCourt.ts";
 
 // THE GAME AS FAR AS IT IS STAGED, SAID TO A COURT ON A THREAD OF ITS OWN A
@@ -32,7 +29,8 @@ export type PartsSaid = {
 };
 
 // THE PAGE'S SIDE: the game so far, each time there is more of it (none: a
-// new game coming).
+// new game coming). (The court's is apart, in partsHeard.ts: it has all of how
+// the players move with it, which the page has no use for.)
 export const partsTeller = (send: (m: PartsSaid) => void) => {
 	let told: readonly Staged[] = [];
 	const tell = (tl: Staged | undefined) => {
@@ -68,32 +66,4 @@ export const partsTeller = (send: (m: PartsSaid) => void) => {
 		}
 	};
 	return tell;
-};
-
-// THE COURT'S SIDE: `more`, the game so far there.
-export const partsHearer = (more: (sofar: Staged) => void) => {
-	let sofar: Staged | undefined;
-	let left: StridesAhead[] = [];
-	return (m: PartsSaid) => {
-		if (m.again) {
-			sofar = undefined;
-			left = [];
-		}
-		const into = left;
-		m.parts.forEach((part, k) => {
-			sofar = sofar ? mergeCourt(sofar, part) : part;
-			if (m.left.includes(k)) {
-				strideAhead(
-					() => into,
-					part,
-					() => {},
-				);
-			}
-		});
-		if (sofar) {
-			sofar.staging = m.staging;
-			leftIn(sofar, left);
-			more(sofar);
-		}
-	};
 };

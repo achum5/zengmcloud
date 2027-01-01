@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2559,
+		n: 2560,
 		date: "2027-01-01",
 		text: "Jump shots in 3D games flow: players sink, rise and land on bent knees the way real NBA shooters do, learned from film, with no jerk going into the shot or coming down from it. Their release and wrist flick are as before.",
+	},
+	{
+		n: 2559,
+		date: "2027-01-01",
+		text: "3D games hold on to less of your phone's memory while they play, and a long game no longer holds more and more of it: only the part of the game you are watching is kept open. Everything looks and plays the same.",
 	},
 	{
 		n: 2558,

@@ -168,8 +168,30 @@ const BASKET_LATE = 0.5;
 const basketSize = (big: boolean, dunk: boolean, late: number): number =>
 	(big ? BASKET_BIG + (dunk ? BASKET_SLAM : 0) : BASKET) + BASKET_LATE * late;
 
+// (More of the game on the end of it: the shots up so long before that, ms, are
+// as they were - each found by where he was who took it, all of the game gone
+// through for them.)
+const FLIGHT_LONG = 10_000;
+const before = new WeakMap<CourtTimeline, { flights: Flight[]; to: number }>();
+export const flightsOn = (
+	sofar: CourtTimeline,
+	was: CourtTimeline,
+	at: number,
+) => {
+	const had = before.get(was);
+	const flights = made.get(was)?.flights ?? had?.flights;
+	if (flights) {
+		const to = at - FLIGHT_LONG;
+		before.set(sofar, {
+			flights,
+			to: made.has(was) ? to : Math.min(to, had!.to),
+		});
+	}
+};
 const flightsOf = (tl: CourtTimeline): Flight[] => {
-	const out: Flight[] = [];
+	const had = before.get(tl);
+	const since = had?.to ?? -Infinity;
+	const out = had?.flights.filter((f) => f.t0 < since) ?? [];
 	const cheers = tl.fx.filter((f) => f.kind === "cheer");
 	// (A free throw that goes has no cheer of its own: only its net.)
 	const nets = tl.fx.filter((f) => f.kind === "swish").map((f) => f.t);
@@ -178,7 +200,12 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 	for (let i = 0; i + 1 < tl.ball.length; i++) {
 		const a = tl.ball[i]!;
 		const b = tl.ball[i + 1]!;
-		if (a.kind !== "fly" || b.kind !== "path" || b.t0 !== a.t1) {
+		if (
+			a.kind !== "fly" ||
+			b.kind !== "path" ||
+			b.t0 !== a.t1 ||
+			a.t0 < since
+		) {
 			continue;
 		}
 		const team = possAt(tl, a.t0);

@@ -2,6 +2,7 @@ import type { Move, Track } from "./director.ts";
 import type { RunKept } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import type { RunShape } from "./motion.ts";
+import { type Shelf, takeDown } from "./shelf.ts";
 
 // A MAN'S RUNS, PACKED. A staged game is mostly its runs: the learned plays
 // lay one for every man every tenth of a second, 120,000 and more in a game,
@@ -64,6 +65,8 @@ export type RunCols = {
 	legs?: StrideCols;
 	// (On the page: the stretches of them made again and kept, by CHUNK.)
 	made?: (Chunk | undefined)[];
+	// (His numbers put by, the play far from them: see putBy.ts.)
+	away?: Shelf;
 };
 
 // HIS STRIDES AS EACH RUN BEGINS, PACKED (see Move's strides): the stride he
@@ -79,7 +82,12 @@ const STRIDES_SHORT = 3;
 const SAID_UP = 1;
 const SAID_FROM = 2;
 const LEFT = 2;
-export type StrideCols = { n: number; nums: Float64Array; up?: Uint8Array };
+export type StrideCols = {
+	n: number;
+	nums: Float64Array;
+	up?: Uint8Array;
+	away?: Shelf;
+};
 export const packStrides = (moves: readonly Move[]): StrideCols => {
 	const n = moves.length;
 	const said = (x: number | undefined): x is number =>
@@ -113,14 +121,24 @@ export const packStrides = (moves: readonly Move[]): StrideCols => {
 	});
 	return { n, nums, ...(up ? { up } : {}) };
 };
-const strided = ({ nums, up }: StrideCols, k: number): boolean =>
-	!Number.isNaN(nums[k * (up ? STRIDES_SHORT : STRIDES_PER_RUN)]!);
+const strided = (legs: StrideCols, k: number): boolean => {
+	if (legs.away !== undefined) {
+		takeDown(legs.away);
+	}
+	return !Number.isNaN(
+		legs.nums[k * (legs.up ? STRIDES_SHORT : STRIDES_PER_RUN)]!,
+	);
+};
 // Run k's, STRIDES_PER_RUN numbers into `out` (NaN for what isn't said).
 export const stridesInto = (
-	{ nums, up }: StrideCols,
+	legs: StrideCols,
 	k: number,
 	out: Float64Array,
 ): void => {
+	if (legs.away !== undefined) {
+		takeDown(legs.away);
+	}
+	const { nums, up } = legs;
 	if (!up) {
 		for (let j = 0; j < STRIDES_PER_RUN; j++) {
 			out[j] = nums[k * STRIDES_PER_RUN + j]!;
@@ -138,8 +156,18 @@ export const stridesInto = (
 	out[6] = b & (SAID_FROM << LEFT) ? -1 : Number.NaN;
 };
 // A man's runs through the game so far: a stretch of each part's (runs lo
-// to hi of its own), the first of each `at` in the whole.
-export type RunPiece = { cols: RunCols; lo: number; hi: number; at: number };
+// to hi of its own), the first of each `at` in the whole - and when that one
+// begins, when the last of them does and is over, once asked (`begins`, `last`,
+// `till`): found without the rest of them to hand.
+export type RunPiece = {
+	cols: RunCols;
+	lo: number;
+	hi: number;
+	at: number;
+	begins?: number;
+	last?: number;
+	till?: number;
+};
 // (`hint`: the piece last looked in - mostly the one looked in next. `last`:
 // the run last found begun by a moment, and `begun`, when each piece's first
 // begins - see runBefore.)
@@ -289,6 +317,48 @@ const beginOf = (cols: RunCols, i: number, which: number): number => {
 	}
 	return cols.begins[lo * RUN_ENDS + which]!;
 };
+const pieceBegins = (p: RunPiece): number =>
+	(p.begins ??= p.lo < p.hi ? beginOf(taken(p), p.lo, T) : Number.NaN);
+const pieceLast = (p: RunPiece): number =>
+	(p.last ??= p.lo < p.hi ? beginOf(taken(p), p.hi - 1, T) : Number.NaN);
+const pieceTill = (p: RunPiece): number =>
+	(p.till ??=
+		p.lo < p.hi ? taken(p).ends[(p.hi - 1) * RUN_ENDS + T]! : Number.NaN);
+// (All of every piece of his, found while they are all to hand: see putBy.ts.)
+export const piecesSeen = (tr: Track): void => {
+	for (const p of tr.runs?.pieces ?? []) {
+		pieceBegins(p);
+		pieceLast(p);
+		pieceTill(p);
+	}
+};
+// From when till when his runs are looked at, where he is over [a, b] asked
+// for: from the last piece of them begun by a, to the first begun after b.
+export const runsRound = (
+	tr: Track,
+	a: number,
+	b: number,
+): [number, number] => {
+	let from = a;
+	for (const t of tr.runs ? begunOf(tr.runs) : []) {
+		if (t <= a) {
+			from = t;
+		} else if (t > b) {
+			return [from, t];
+		}
+	}
+	return [from, b];
+};
+// (Its part's, to be read: taken down, if they are put by - see putBy.ts.)
+const taken = ({ cols }: RunPiece): RunCols => {
+	if (cols.away !== undefined) {
+		takeDown(cols.away);
+	}
+	return cols;
+};
+// (When each of his pieces begins.)
+const begunOf = (runs: PackedRuns): Float64Array =>
+	(runs.begun ??= Float64Array.from(runs.pieces, pieceBegins));
 export const piecesOf = (cols: RunCols): PackedRuns => ({
 	n: cols.n,
 	pieces: [{ cols, lo: 0, hi: cols.n, at: 0 }],
@@ -322,7 +392,7 @@ export const packedForPage = <T extends { tracks: Map<number, Track> }>(
 export const runCount = (tr: Track): number => tr.runs?.n ?? tr.moves.length;
 // (The piece run k is in, and where in its part's: lastAt.)
 let lastAt = 0;
-const pieceOf = (runs: PackedRuns, k: number): RunPiece => {
+const pieceAt = (runs: PackedRuns, k: number): RunPiece => {
 	const ps = runs.pieces;
 	let p = ps[runs.hint]!;
 	if (k < p.at || k >= p.at + p.hi - p.lo) {
@@ -342,14 +412,46 @@ const pieceOf = (runs: PackedRuns, k: number): RunPiece => {
 	lastAt = p.lo + k - p.at;
 	return p;
 };
+const pieceOf = (runs: PackedRuns, k: number): RunPiece => {
+	const p = pieceAt(runs, k);
+	if (p.cols.away !== undefined) {
+		takeDown(p.cols.away);
+	}
+	return p;
+};
 const beginAt = (runs: PackedRuns, k: number, which: number): number =>
 	beginOf(pieceOf(runs, k).cols, lastAt, which);
 const endAt = (runs: PackedRuns, k: number, which: number): number =>
 	pieceOf(runs, k).cols.ends[lastAt * RUN_ENDS + which]!;
+// (When the first of a part's begins, the last of them, and when that one is
+// over: known without the rest to hand.)
+const t0At = (runs: PackedRuns, k: number): number => {
+	const p = pieceAt(runs, k);
+	if (p.cols.away !== undefined) {
+		if (lastAt === p.lo) {
+			return pieceBegins(p);
+		}
+		if (lastAt === p.hi - 1) {
+			return pieceLast(p);
+		}
+		takeDown(p.cols.away);
+	}
+	return beginOf(p.cols, lastAt, T);
+};
+const t1At = (runs: PackedRuns, k: number): number => {
+	const p = pieceAt(runs, k);
+	if (p.cols.away !== undefined) {
+		if (lastAt === p.hi - 1) {
+			return pieceTill(p);
+		}
+		takeDown(p.cols.away);
+	}
+	return p.cols.ends[lastAt * RUN_ENDS + T]!;
+};
 export const runT0 = (tr: Track, k: number): number =>
-	tr.runs ? beginAt(tr.runs, k, T) : tr.moves[k]!.t0;
+	tr.runs ? t0At(tr.runs, k) : tr.moves[k]!.t0;
 export const runT1 = (tr: Track, k: number): number =>
-	tr.runs ? endAt(tr.runs, k, T) : tr.moves[k]!.t1;
+	tr.runs ? t1At(tr.runs, k) : tr.moves[k]!.t1;
 export const runFromX = (tr: Track, k: number): number =>
 	tr.runs ? beginAt(tr.runs, k, X) : tr.moves[k]!.from.x;
 export const runFromY = (tr: Track, k: number): number =>
@@ -521,9 +623,7 @@ export const runBefore = (tr: Track, t: number): number => {
 	}
 	let j = 0;
 	if (n > 1) {
-		const begun = (runs.begun ??= Float64Array.from(runs.pieces, (p) =>
-			beginOf(p.cols, p.lo, T),
-		));
+		const begun = begunOf(runs);
 		const h = runs.hint;
 		if ((h === 0 || begun[h]! <= t) && (h + 1 === n || begun[h + 1]! > t)) {
 			j = h;
@@ -541,7 +641,16 @@ export const runBefore = (tr: Track, t: number): number => {
 		}
 	}
 	const p = runs.pieces[j]!;
-	const { cols } = p;
+	// (None of them by then; or all: he has done no more since - both without the
+	// rest of his there to hand, see putBy.ts.)
+	if (t < pieceBegins(p)) {
+		return -1;
+	}
+	if (t >= pieceLast(p)) {
+		runs.last = p.at + p.hi - p.lo - 1;
+		return runs.last;
+	}
+	const cols = taken(p);
 	const was = (runs.last ?? -1) - p.at + p.lo;
 	let ans = -1;
 	if (isPieceAt(p, was, t)) {
@@ -713,6 +822,23 @@ export const legsIn = (cols: RunCols, legs: StrideCols): void => {
 export const runFrom = (tr: Track, c: number): number => {
 	let lo = 0;
 	let hi = runCount(tr);
+	// (Packed: in the last piece begun before c, or the first after it.)
+	if (tr.runs && hi > 0) {
+		const begun = begunOf(tr.runs);
+		let j = begun.length - 1;
+		while (j >= 0 && !(begun[j]! < c)) {
+			j -= 1;
+		}
+		if (j < 0) {
+			return 0;
+		}
+		const p = tr.runs.pieces[j]!;
+		lo = p.at;
+		hi = p.at + p.hi - p.lo;
+		if (pieceLast(p) < c) {
+			return hi;
+		}
+	}
 	while (lo < hi) {
 		const mid = (lo + hi) >> 1;
 		if (runT0(tr, mid) < c) {
@@ -740,6 +866,9 @@ export const joinedRuns = (a: Track, b: Track, c: number): PackedRuns => {
 					lo: p.lo + lo - p.at,
 					hi: p.lo + hi - p.at,
 					at: n,
+					begins: lo === p.at ? pieceBegins(p) : undefined,
+					last: hi === p.at + p.hi - p.lo ? pieceLast(p) : undefined,
+					till: hi === p.at + p.hi - p.lo ? pieceTill(p) : undefined,
 				});
 				n += hi - lo;
 			}

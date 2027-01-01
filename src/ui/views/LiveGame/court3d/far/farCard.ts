@@ -1,6 +1,8 @@
 import type { PicCanvas } from "../canvases.ts";
 import { allReadBack, pen2d, workCanvas } from "../canvases.ts";
 import { gl2Of } from "../glOf.ts";
+import { freeCard } from "../gpu/cardFree.ts";
+import { unusedFor } from "../letGo.ts";
 import { logFailed } from "../runLog.ts";
 import {
 	BIG_BYTES,
@@ -1110,21 +1112,49 @@ const solid = (px: Uint8ClampedArray): boolean => {
 };
 // A bitmap's own numbers, all four of each pixel as they are: read off a card
 // of this thread's own (none, if there is none to be had here).
+//
+// ONE CARD FOR ALL OF THEM, AND NOTHING LEFT ON IT. Each was read off one of
+// its own, lost right after - which frees nothing by itself (see
+// gpu/cardFree.ts): an arena comes with twenty such pictures. So one is kept
+// while they come in, each picture off it again as soon as it is read, and that
+// one let go of after.
+const READER_MS = 5000;
+let reader: { gl: WebGL2RenderingContext; into: WebGLFramebuffer } | undefined;
+const readerUsed = unusedFor(READER_MS, () => {
+	if (reader) {
+		reader.gl.deleteFramebuffer(reader.into);
+		freeCard(reader.gl);
+		reader = undefined;
+	}
+});
+const readerNow = () => {
+	if (!reader || reader.gl.isContextLost()) {
+		const gl = gl2Of(workCanvas(1, 1), { antialias: false, depth: false });
+		if (!gl) {
+			return undefined;
+		}
+		gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+		const into = gl.createFramebuffer();
+		gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+		reader = { gl, into };
+	}
+	readerUsed();
+	return reader.gl;
+};
 const exactly = (b: ImageBitmap): ImageData | undefined => {
 	const { width: w, height: h } = b;
-	const gl = gl2Of(workCanvas(1, 1), { antialias: false, depth: false });
+	const gl = readerNow();
 	if (!gl) {
 		return undefined;
 	}
-	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-	gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+	const tex = gl.createTexture();
+	gl.bindTexture(gl.TEXTURE_2D, tex);
 	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, b);
-	gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
 	gl.framebufferTexture2D(
 		gl.FRAMEBUFFER,
 		gl.COLOR_ATTACHMENT0,
 		gl.TEXTURE_2D,
-		(gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null) ?? null,
+		tex,
 		0,
 	);
 	const got = new ImageData(w, h);
@@ -1137,7 +1167,7 @@ const exactly = (b: ImageBitmap): ImageData | undefined => {
 		gl.UNSIGNED_BYTE,
 		new Uint8Array(got.data.buffer),
 	);
-	gl.getExtension("WEBGL_lose_context")?.loseContext();
+	gl.deleteTexture(tex);
 	return got;
 };
 

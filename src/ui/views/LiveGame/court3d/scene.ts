@@ -157,6 +157,7 @@ import type {
 	CrewShot,
 	Fx,
 	FxKind,
+	SitDown,
 } from "./director.ts";
 import {
 	arenaShotAt,
@@ -2155,138 +2156,180 @@ type Greet = {
 	greeters: Greeter[];
 	end: number;
 };
-const greetsOf = new WeakMap<CourtTimeline, Greet[]>();
+// (Each worked out as the play comes to it. All of a game's were at once, and
+// again with every part of it put on the end: every man who ever sits down,
+// drawn as he does, in the one frame.)
+export type Greets = {
+	// Those that may be on in a span.
+	near: (a: number, b: number) => readonly Greet[];
+};
+// (From so long before he is at his chair; and over long before so long after.)
+const GREET_BEFORE = 3000;
+const GREET_OVER = 15_000;
+const greetsOf = new WeakMap<CourtTimeline, Greets>();
 const NOBODY_ON: ReadonlySet<number> = new Set();
+const NO_GREETS: readonly Greet[] = [];
 export const greetsFor = (
 	tl: CourtTimeline,
 	roster: { pid: number; team: Side }[],
-): Greet[] => {
+): Greets => {
 	const had = greetsOf.get(tl);
 	if (had) {
 		return had;
 	}
+	const downs = (tl.sitDowns ?? []).toSorted((a, b) => a.t - b.t);
+	const made: (Greet | null | undefined)[] = [];
+	const greets: Greets = {
+		near: (a, b) => {
+			let lo = 0;
+			let hi = downs.length;
+			while (lo < hi) {
+				const mid = (lo + hi) >> 1;
+				if (downs[mid]!.t > a - GREET_OVER) {
+					hi = mid;
+				} else {
+					lo = mid + 1;
+				}
+			}
+			let out: Greet[] | undefined;
+			for (; lo < downs.length && downs[lo]!.t <= b + GREET_BEFORE; lo++) {
+				let g = made[lo];
+				if (g === undefined) {
+					g = greetAt(tl, roster, downs[lo]!) ?? null;
+					made[lo] = g;
+				}
+				if (g) {
+					(out ??= []).push(g);
+				}
+			}
+			return out ?? NO_GREETS;
+		},
+	};
+	greetsOf.set(tl, greets);
+	return greets;
+};
+const greetAt = (
+	tl: CourtTimeline,
+	roster: { pid: number; team: Side }[],
+	sd: SitDown,
+): Greet | undefined => {
 	// (Who sits where: see benchChairs.ts.)
 	const chairs = chairsFor(tl, roster, NOBODY_ON);
-	const out: Greet[] = [];
-	for (const sd of tl.sitDowns ?? []) {
-		const i = chairs.at(sd.pid, sd.t);
-		const team = roster.find((p) => p.pid === sd.pid)?.team;
-		if (i === undefined || team === undefined) {
-			continue;
-		}
-		const from = sd.t - 2500;
-		const to = sd.t + 3500;
-		const calm = (t: number) => {
-			const m = benchMoodAt(tl, t, team);
-			return m.now === "sat" && !m.from;
-		};
-		// (Nor a huddle on, or its ring not all back in their chairs yet -
-		// see ringPlan.)
-		const frame = { tl, roster, now: sd.t, moment: { t: sd.t } };
-		if (
-			!calm(from) ||
-			!calm(sd.t) ||
-			!calm(to) ||
-			(tl.huddles ?? []).some(
-				(h) =>
-					h.team === team &&
-					h.called < to + 1000 &&
-					(h.t1 > from - 1000 ||
-						// (All of them back in their chairs by RING_KEEP after it,
-						// whoever they are: only then how each went.)
-						(h.t1 + RING_KEEP > from - 1000 &&
-							ringDone(frame, h, chairs) > from - 1000)),
-			)
-		) {
-			continue;
-		}
-		// Sat there all through it: not on the floor, not on his way to the
-		// table or back from it, not just back himself.
-		const sat = (pid: number) =>
-			!shownAt(tl, pid, from) &&
-			!shownAt(tl, pid, sd.t) &&
-			!shownAt(tl, pid, to) &&
-			!(tl.checkIns ?? []).some(
-				(c) => c.pid === pid && c.t0 - BENCH_EASE < to && c.t1 > from,
-			) &&
-			!(tl.sitDowns ?? []).some(
-				(o) => o.pid === pid && o.t > from - 2000 && o.t < to,
-			);
-		// (Nor those whose hand he slapped on his way along to it.)
-		const had = new Set(slapsAlong(frame, chairs, sd).map((s) => s.b));
-		const seat = seatSpot(team, i);
-		const stood = standSpot(seat);
-		const greeters: Greeter[] = [];
-		for (const dir of [1, -1] as const) {
-			for (let k = 1; k <= GREET_ALONG; k++) {
-				const q = chairs.men[team].find(
-					(pid) =>
-						chairs.at(pid, sd.t) === i + dir * k && sat(pid) && !had.has(pid),
-				);
-				if (q === undefined) {
-					continue;
-				}
-				const at = seatSpot(team, i + dir * k);
-				const spot = {
-					x: seat.x + dir * Math.min(SEAT_GAP, GREET_APART),
-					y: stood.y + GREET_OUT,
-				};
-				const up = standSpot(at);
-				const d = Math.hypot(spot.x - up.x, spot.y - up.y);
-				const face = Math.atan2(spot.y - stood.y, spot.x - stood.x);
-				greeters.push({
-					pid: q,
-					seat: at,
-					spot,
-					walk: (d / GREET_PACE) * 1000,
-					slap: 0,
-					face,
-					toHim: face + Math.PI,
-				});
-				break;
-			}
-		}
-		if (greeters.length === 0) {
-			continue;
-		}
-		// The one he is facing more nearly first - round to him at the pace
-		// he turns, the slap once he is. (From the way he is drawn facing as he
-		// gets there, not the way he was sent in: a big turn in a small one's
-		// time spun him round.)
-		const cameIn = evalPlayer(tl, sd.pid, sd.t - 1).yaw;
-		const round = (g: Greeter) => Math.abs(turnTo(cameIn, g.face, 1) - cameIn);
-		greeters.sort((a, b) => round(a) - round(b));
-		const turn = Math.max(
-			GREET_TURN * 0.6,
-			(round(greeters[0]!) / (Math.PI / 2)) * GREET_TURN,
-		);
-		// (And not out in front of the bench in his way as he comes in: out
-		// once he is at his chair.)
-		const first = Math.max(
-			GREET_FIRST,
-			turn - 100,
-			greeters[0]!.walk + GREET_TURN + 50,
-		);
-		greeters.forEach((g, k) => {
-			g.slap = sd.t + first + k * GREET_SLAP;
-		});
-		const last = greeters.at(-1)!;
-		out.push({
-			pid: sd.pid,
-			team,
-			t: sd.t,
-			yaw: cameIn,
-			turn,
-			seat,
-			greeters,
-			end: Math.max(
-				last.slap + GREET_SLAP + BENCH_EASE,
-				...greeters.map((g) => g.slap + GREET_SLAP + g.walk + BENCH_EASE),
-			),
-		});
+	const i = chairs.at(sd.pid, sd.t);
+	const team = roster.find((p) => p.pid === sd.pid)?.team;
+	if (i === undefined || team === undefined) {
+		return undefined;
 	}
-	greetsOf.set(tl, out);
-	return out;
+	const from = sd.t - 2500;
+	const to = sd.t + 3500;
+	const calm = (t: number) => {
+		const m = benchMoodAt(tl, t, team);
+		return m.now === "sat" && !m.from;
+	};
+	// (Nor a huddle on, or its ring not all back in their chairs yet -
+	// see ringPlan.)
+	const frame = { tl, roster, now: sd.t, moment: { t: sd.t } };
+	if (
+		!calm(from) ||
+		!calm(sd.t) ||
+		!calm(to) ||
+		(tl.huddles ?? []).some(
+			(h) =>
+				h.team === team &&
+				h.called < to + 1000 &&
+				(h.t1 > from - 1000 ||
+					// (All of them back in their chairs by RING_KEEP after it,
+					// whoever they are: only then how each went.)
+					(h.t1 + RING_KEEP > from - 1000 &&
+						ringDone(frame, h, chairs) > from - 1000)),
+		)
+	) {
+		return undefined;
+	}
+	// Sat there all through it: not on the floor, not on his way to the
+	// table or back from it, not just back himself.
+	const sat = (pid: number) =>
+		!shownAt(tl, pid, from) &&
+		!shownAt(tl, pid, sd.t) &&
+		!shownAt(tl, pid, to) &&
+		!(tl.checkIns ?? []).some(
+			(c) => c.pid === pid && c.t0 - BENCH_EASE < to && c.t1 > from,
+		) &&
+		!(tl.sitDowns ?? []).some(
+			(o) => o.pid === pid && o.t > from - 2000 && o.t < to,
+		);
+	// (Nor those whose hand he slapped on his way along to it.)
+	const had = new Set(slapsAlong(frame, chairs, sd).map((s) => s.b));
+	const seat = seatSpot(team, i);
+	const stood = standSpot(seat);
+	const greeters: Greeter[] = [];
+	for (const dir of [1, -1] as const) {
+		for (let k = 1; k <= GREET_ALONG; k++) {
+			const q = chairs.men[team].find(
+				(pid) =>
+					chairs.at(pid, sd.t) === i + dir * k && sat(pid) && !had.has(pid),
+			);
+			if (q === undefined) {
+				continue;
+			}
+			const at = seatSpot(team, i + dir * k);
+			const spot = {
+				x: seat.x + dir * Math.min(SEAT_GAP, GREET_APART),
+				y: stood.y + GREET_OUT,
+			};
+			const up = standSpot(at);
+			const d = Math.hypot(spot.x - up.x, spot.y - up.y);
+			const face = Math.atan2(spot.y - stood.y, spot.x - stood.x);
+			greeters.push({
+				pid: q,
+				seat: at,
+				spot,
+				walk: (d / GREET_PACE) * 1000,
+				slap: 0,
+				face,
+				toHim: face + Math.PI,
+			});
+			break;
+		}
+	}
+	if (greeters.length === 0) {
+		return undefined;
+	}
+	// The one he is facing more nearly first - round to him at the pace
+	// he turns, the slap once he is. (From the way he is drawn facing as he
+	// gets there, not the way he was sent in: a big turn in a small one's
+	// time spun him round.)
+	const cameIn = evalPlayer(tl, sd.pid, sd.t - 1).yaw;
+	const round = (g: Greeter) => Math.abs(turnTo(cameIn, g.face, 1) - cameIn);
+	greeters.sort((a, b) => round(a) - round(b));
+	const turn = Math.max(
+		GREET_TURN * 0.6,
+		(round(greeters[0]!) / (Math.PI / 2)) * GREET_TURN,
+	);
+	// (And not out in front of the bench in his way as he comes in: out
+	// once he is at his chair.)
+	const first = Math.max(
+		GREET_FIRST,
+		turn - 100,
+		greeters[0]!.walk + GREET_TURN + 50,
+	);
+	greeters.forEach((g, k) => {
+		g.slap = sd.t + first + k * GREET_SLAP;
+	});
+	const last = greeters.at(-1)!;
+	return {
+		pid: sd.pid,
+		team,
+		t: sd.t,
+		yaw: cameIn,
+		turn,
+		seat,
+		greeters,
+		end: Math.max(
+			last.slap + GREET_SLAP + BENCH_EASE,
+			...greeters.map((g) => g.slap + GREET_SLAP + g.walk + BENCH_EASE),
+		),
+	};
 };
 // Whether a man is in on a greeting over a span (from a little before the
 // man coming off is back at his chair, till all sat down again).
@@ -2298,21 +2341,21 @@ const inGreet = (
 	b: number,
 ): boolean =>
 	g.team === team &&
-	b >= g.t - 3000 &&
+	b >= g.t - GREET_BEFORE &&
 	a < g.end &&
 	(g.pid === pid || g.greeters.some((x) => x.pid === pid));
 // A man in on a greeting at t - the man coming off, or a man greeting him -
 // or undefined.
 const greetState = (
 	tl: CourtTimeline,
-	greets: Greet[],
+	greets: Greets,
 	pid: number,
 	team: Side,
 	t: number,
 	// (How he is at his chair otherwise: sat his own way, or on his feet.)
 	rest: () => BenchPose,
 ): PlayerState | undefined => {
-	for (const g of greets) {
+	for (const g of greets.near(t, t)) {
 		if (!inGreet(g, pid, team, t, t)) {
 			continue;
 		}
@@ -2476,7 +2519,7 @@ const SIT_TURN = 420;
 const sitDownState = (
 	tl: CourtTimeline,
 	chairs: Chairs,
-	greets: Greet[],
+	greets: Greets,
 	pid: number,
 	team: Side,
 	t: number,
@@ -2487,7 +2530,7 @@ const sitDownState = (
 	if (
 		!sd ||
 		t >= sd.t + SIT_TURN + BENCH_EASE ||
-		greets.some((g) => g.pid === pid && g.t === sd.t)
+		greets.near(sd.t, sd.t).some((g) => g.pid === pid && g.t === sd.t)
 	) {
 		return undefined;
 	}
@@ -2691,7 +2734,7 @@ export const benchStates = (
 // up round a huddle.
 const benchFree = (
 	tl: CourtTimeline,
-	greets: Greet[],
+	greets: Greets,
 	pid: number,
 	team: Side,
 	a: number,
@@ -2702,7 +2745,7 @@ const benchFree = (
 	!(tl.checkIns ?? []).some(
 		(c) => c.pid === pid && c.t0 - BENCH_EASE < b && c.t1 > a,
 	) &&
-	!greets.some((g) => inGreet(g, pid, team, a, b)) &&
+	!greets.near(a, b).some((g) => inGreet(g, pid, team, a, b)) &&
 	!(tl.huddles ?? []).some(
 		(h) => h.team === team && h.called < b && h.t1 + RING_KEEP > a,
 	);
