@@ -41,9 +41,18 @@ let going = 0;
 let settledAt = 0;
 let waiting: (() => void)[] = [];
 
+// (Each builder, since when at work. At it since before this was here to see:
+// taken for one well into it.)
+const atWorkFrom = new WeakMap<object, number>();
 onWorkersUp((went) => {
-	if (went?.role === "builder" && (went.worked ?? 0) >= FULL_BUILDER_MS) {
-		settledAt = Math.max(settledAt, performance.now() + BUILDER_SETTLES_MS);
+	if (went?.role !== "builder" || !went.atWork) {
+		return;
+	}
+	const now = performance.now();
+	if (went.up) {
+		atWorkFrom.set(went.w, now);
+	} else if (now - (atWorkFrom.get(went.w) ?? -Infinity) >= FULL_BUILDER_MS) {
+		settledAt = Math.max(settledAt, now + BUILDER_SETTLES_MS);
 	}
 });
 

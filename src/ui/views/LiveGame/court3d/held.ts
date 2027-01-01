@@ -273,12 +273,12 @@ export const workerReport = (): WorkerHeld => {
 
 // THE WORKERS UP NOW, by what each is for, and each one's last word.
 export type WorkerRole = "builder" | "heads" | "court" | "shows";
-// (`since`: when it was first given something to do - performance.now().)
-type Up = { role: WorkerRole; said?: WorkerHeld; since?: number };
+// (`atWork`: it has been given something to do - see workerAtWork.)
+type Up = { role: WorkerRole; said?: WorkerHeld; atWork?: boolean };
 const workersUp = new Map<object, Up>();
-// (Told as one goes up or down: which - and, gone down, how long it had been at
-// work, ms.)
-type Went = { w: object; role: WorkerRole; up: boolean; worked?: number };
+// (Told as one goes up, is first at work, or goes down: which, and whether it
+// was at work by then.)
+type Went = { w: object; role: WorkerRole; up: boolean; atWork: boolean };
 type OnWorkers = (went?: Went) => void;
 const onWorkers = new Set<OnWorkers>();
 export const onWorkersUp = (f: OnWorkers): (() => void) => {
@@ -294,7 +294,7 @@ const sayWorkers = (went?: Went) => {
 };
 export const workerUp = (w: object, role: WorkerRole) => {
 	workersUp.set(w, { role });
-	sayWorkers({ w, role, up: true });
+	sayWorkers({ w, role, up: true, atWork: false });
 };
 export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
 	const up = workersUp.get(w);
@@ -305,17 +305,16 @@ export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
 export const workerDown = (w: object) => {
 	const went = workersUp.get(w);
 	if (went && workersUp.delete(w)) {
-		const { role, since } = went;
-		const worked = since === undefined ? 0 : performance.now() - since;
-		sayWorkers({ w, role, up: false, worked });
+		sayWorkers({ w, role: went.role, up: false, atWork: !!went.atWork });
 	}
 };
 // (Given something to do: one only started, its code loaded, waits holding next
 // to nothing, however long.)
 export const workerAtWork = (w: object) => {
 	const up = workersUp.get(w);
-	if (up) {
-		up.since ??= performance.now();
+	if (up && !up.atWork) {
+		up.atWork = true;
+		sayWorkers({ w, role: up.role, up: true, atWork: true });
 	}
 };
 // THE OTHER SIDE OF THE WALL. A court on a thread of its own shares a tab
