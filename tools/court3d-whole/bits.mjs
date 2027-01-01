@@ -1,5 +1,6 @@
 // bits.mjs A.wasm B.wasm : the same plays through two builds of whole.c, bit for bit
-import fs from "fs";
+/* global WebAssembly, console, performance, process */
+import fs from "node:fs";
 const J = JSON.parse(fs.readFileSync("/tmp/par.json")).slice(
 	0,
 	+(process.argv[4] ?? 6),
@@ -46,7 +47,11 @@ const run = (file) => {
 const [a, ta] = run(process.argv[2]),
 	[b, tb] = run(process.argv[3]);
 let d = 0;
-for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++;
+for (let i = 0; i < a.length; i++) {
+	if (a[i] !== b[i]) {
+		d++;
+	}
+}
 console.log(
 	a.length,
 	"numbers,",
