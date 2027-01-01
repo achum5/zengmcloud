@@ -1380,7 +1380,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		);
 		// (Those who move by themselves, a second or two ahead: see mover/men.ts.)
 		ask(
-			selvesAhead(tl, men, t),
+			cold ? fromCut(() => selvesAhead(tl, men, t)) : selvesAhead(tl, men, t),
 			Math.ceil(ROOM_STEP / perFrame),
 			() => stepFor === wanted,
 		);
