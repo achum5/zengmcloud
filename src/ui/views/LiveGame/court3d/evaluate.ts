@@ -429,6 +429,7 @@ import {
 	selfAt,
 	sentOf,
 	shareOf,
+	shootsAt,
 } from "./mover/men.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
 import { isUpAgainst } from "./mover/upAgainst.ts";
@@ -869,6 +870,8 @@ export type PlayerState = {
 	taking?: Taking;
 	// His jumper gone, his arms left up after it (see moves/follow.ts).
 	follows?: Following;
+	// (Moving by himself, up for a jump shot: how much of his arms are his shot's.)
+	shoots?: number;
 	// Up for the ball where it will be: the jump a typical player makes to
 	// get his hands there (feet) - his own reach decides how high he really
 	// goes (see withBody).
@@ -6883,13 +6886,11 @@ const easedOf = (tl: CourtTimeline, tr: Track): Eased => {
 // once he is down again (ms).
 const SHOT_ROUND_IN = 320;
 const SHOT_ROUND_OUT = 420;
-const shotRound = (
-	tl: CourtTimeline,
-	tr: Track,
-	t: number,
-	yaw: number,
-): number => {
-	let y = yaw;
+// (So far round, radians, and how much of him it has by then.)
+const shotRound = { by: 0, w: 0 };
+const roundToShot = (tl: CourtTimeline, tr: Track, t: number) => {
+	shotRound.by = 0;
+	shotRound.w = 0;
 	for (
 		let i = lastT0(tr.acts, t + SHOT_ROUND_IN);
 		i >= 0 && tr.acts[i]!.t0 > t - SHOT_ROUND_LONG;
@@ -6907,12 +6908,13 @@ const shotRound = (
 			smooth01((t - act.t0 + SHOT_ROUND_IN) / SHOT_ROUND_IN) *
 			smooth01((act.t1 + SHOT_ROUND_OUT - t) / SHOT_ROUND_OUT);
 		const u = clamp01((t - act.t0) / (act.t1 - act.t0));
-		y -=
+		shotRound.by -=
 			((shotTurn(anim, actClock(act, u)) * Math.PI) / 180) *
 			w *
 			(act.mirror ? -1 : 1);
+		shotRound.w = Math.max(shotRound.w, w);
 	}
-	return y;
+	return shotRound;
 };
 // (Longer than any of them lasts, and the way out of it.)
 const SHOT_ROUND_LONG = 2000;
@@ -6926,7 +6928,7 @@ const yawEasedKept = (
 	let y = kept.at.get(g / TURN_STEP);
 	if (Number.isNaN(y)) {
 		y = backedYaw(tr.backs, g, yawEased(tl, tr, g, kept));
-		y = shotRound(tl, tr, g, y);
+		y += roundToShot(tl, tr, g).by;
 		if (tr.takes) {
 			y = takenYaw(filmFor(tl), tr.takes, g, y);
 		}
@@ -14237,9 +14239,15 @@ const plainNow = (
 	// (Moving by himself: see mover/men.ts.)
 	const self = bare ? 0 : selfShare(tl, pid, t);
 	const hands = self > 0 ? handsHeld(tl, pid, t) : undefined;
-	const his = hands ? holdsHimself(tl, pid, t) : 0;
+	const shot = self > 0 ? shootsSo(tl, pid, t) : 0;
+	const holds = hands ? holdsHimself(tl, pid, t) : 0;
+	// (His own way of holding it till his arms are mostly his shot's: any sooner, and
+	// its guide hand is reached for from where he isn't yet.)
+	const his = holds * (1 - smooth01(2 * shot - 1));
 	const alone =
-		self >= 1 && (!hands || his >= 1) ? byHimself(tl, pid, t) : undefined;
+		self >= 1 && shot <= 0 && (!hands || his >= 1)
+			? byHimself(tl, pid, t)
+			: undefined;
 	if (alone) {
 		const off = apartAt(tl, tl.tracks.get(pid)!, t);
 		return off ? leantOff(alone, off) : alone;
@@ -14450,7 +14458,8 @@ const plainNow = (
 	// (Real movement on him, as staged - see moves/: up and down as the
 	// captured man went, not as his stride's picture has him.)
 	// (Coming round it, or off it, as by himself: see byHimself.)
-	const round = self > 0 && !hands ? roundIt(tl, pid, t) : undefined;
+	const round =
+		self > 0 && !hands && shot <= 0 ? roundIt(tl, pid, t) : undefined;
 	const mv = !st.shown
 		? undefined
 		: self > 0
@@ -14477,6 +14486,15 @@ const plainNow = (
 		st.look = Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look));
 		st.moved = mv;
 		st.z *= 1 - mv.w;
+		if (shot > 0) {
+			st.shoots = shot;
+			// (Off his own shoulders, wherever they are, and the ball with them: where the
+			// game has his hands only as far as it still had them.)
+			if (mv.hands) {
+				const by = ((1 - shot) * (1 - holds)) / (1 - holds + shot);
+				mv.hands = by > 0 ? [mv.hands[0] * by, mv.hands[1] * by] : undefined;
+			}
+		}
 		// (Put down out of his own two hands, they are off it as they were on it: only
 		// as much as he is the game's do they come off it the game's way.)
 		if (hands && st.dribble !== undefined && st.grip !== undefined) {
@@ -14635,6 +14653,9 @@ const handsHeld = (
 	}
 	return seg.style === "hold" ? BOTH_ON : NONE_ON;
 };
+// HIS JUMP SHOT: his arms are it, all of the rest of him his own (see mover/plays.ts).
+const shootsSo = (tl: CourtTimeline, pid: number, t: number): number =>
+	passesHimself() ? shootsAt(GAME, tl, pid, t) : 0;
 const BOTH_ON = [1, 1] as const;
 const NONE_ON = [0, 0] as const;
 // (On his dribble by himself, how much: the ball's own speed is in his fingers then,
@@ -14661,6 +14682,7 @@ const selfNow = (
 	t: number,
 ): PlayerState | undefined =>
 	selfShare(tl, pid, t) >= 1 &&
+	shootsSo(tl, pid, t) <= 0 &&
 	(!handsHeld(tl, pid, t) || holdsHimself(tl, pid, t) >= 1)
 		? byHimself(tl, pid, t)
 		: undefined;
@@ -14793,8 +14815,17 @@ const GAME: Game = {
 			x += Math.cos(yaw);
 			y += Math.sin(yaw);
 		}
-		return Math.atan2(y, x);
+		const meant = Math.atan2(y, x);
+		// (Up for a jump shot, as he stands to the hoop for it, and round to that
+		// by the time he goes into it.)
+		const { w } = roundToShot(tl, tr, t);
+		if (w <= 0) {
+			return meant;
+		}
+		const off = yawTold(tl, tr, t) - meant;
+		return meant + Math.atan2(Math.sin(off), Math.cos(off)) * w;
 	},
+	turns: (tl, tr, t) => roundToShot(tl, tr, t).w > 0,
 	ball: (tl, t) => ballSpot(tl, t),
 	off: (tl) => {
 		let on = offSpans.get(tl);
@@ -28073,9 +28104,12 @@ export const movedOnto = (
 	if (st.follows && st.follows.holds > (st.arm?.w ?? 0)) {
 		moved.arm = {
 			hand: st.follows.left ? "L" : "R",
-			w: st.follows.holds,
+			w: Math.max(st.follows.holds, st.shoots ?? 0),
 			up: true,
+			...(st.shoots ? { both: true, other: st.shoots } : {}),
 		};
+	} else if (st.shoots) {
+		moved.arm = { hand: "R", w: st.shoots, both: true };
 	} else if (st.arm && st.arm.w > 0) {
 		moved.arm = st.arm.both
 			? { hand: st.arm.hand, w: st.arm.w, both: true }
@@ -28515,7 +28549,12 @@ const poseFor = (st: PlayerState, gone?: { by: number }): Pose => {
 		? takenDown(takenIn(upped, st.taking), st.taking)
 		: upped;
 	const eased = st.follows
-		? followed(took, st.moved ? wholly(st.follows, st.moved.w) : st.follows)
+		? followed(
+				took,
+				st.moved
+					? wholly(st.follows, st.moved.w * (1 - (st.shoots ?? 0)))
+					: st.follows,
+			)
 		: took;
 	const fw = f && f.w > 0 ? f.w : 0;
 	const ground = groundedAt(st.z);

@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2559,
+		date: "2027-01-01",
+		text: "Jump shots in 3D games flow: players sink, rise and land on bent knees the way real NBA shooters do, learned from film, with no jerk going into the shot or coming down from it. Their release and wrist flick are as before.",
+	},
+	{
 		n: 2558,
 		date: "2027-01-01",
 		text: "Players in 3D games who are up against each other now step round each other's legs instead of through them, and players who run past each other leave the room real NBA players do. Battles for position are as close as before.",

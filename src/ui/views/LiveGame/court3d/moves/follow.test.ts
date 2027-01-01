@@ -20,6 +20,7 @@ const arms = {
 	elbowN: 0,
 	elbowF: 0,
 	tuck: 1,
+	girdle: 0.3,
 };
 const shot = (s: Partial<Shot> = {}): Shot => ({
 	release: 0,
