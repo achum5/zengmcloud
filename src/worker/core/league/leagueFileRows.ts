@@ -18,7 +18,10 @@ export type LeagueFileRow = {
 
 // How a key's value is read: each row of its list, the value whole, or not
 // at all.
-type Reading = "rows" | "whole" | "skip";
+type Reading = "rows" | "few" | "whole" | "skip";
+
+// How many rows are read of a key that only a few are wanted of.
+const FEW = 3;
 
 // Rows are handed on together, up to about this much of the file at a time.
 const BATCH_BYTES = 512 * 1024;
@@ -64,6 +67,7 @@ export class LeagueFileParser {
 
 	private key = "";
 	private reading: Reading = "skip";
+	private fewLeft = 0;
 	private readingOfKey: (key: string) => Reading;
 	private onRows: ((key: string) => void) | undefined;
 	private keysWithRows = new Set<string>();
@@ -219,6 +223,7 @@ export class LeagueFileParser {
 		if (this.state === "key") {
 			this.key = String(this.parseValue());
 			this.reading = this.readingOfKey(this.key);
+			this.fewLeft = FEW;
 			this.state = "colon";
 			if (!this.keyBytes.has(this.key)) {
 				this.keyBytes.set(this.key, 0);
@@ -327,7 +332,10 @@ export class LeagueFileParser {
 						this.state = "rowOrEnd";
 						i += 1;
 					} else {
-						this.startValue(byte, this.reading !== "skip");
+						this.startValue(
+							byte,
+							this.reading === "rows" || this.reading === "whole",
+						);
 					}
 					break;
 				}
@@ -345,7 +353,12 @@ export class LeagueFileParser {
 					} else {
 						this.state = "row";
 						this.hasRows();
-						this.startValue(byte, this.reading !== "skip");
+						this.startValue(
+							byte,
+							this.reading === "few"
+								? this.fewLeft-- > 0
+								: this.reading !== "skip",
+						);
 					}
 					break;
 				}
@@ -424,7 +437,8 @@ const readChunk = async (reader: ReadableStreamDefaultReader<Uint8Array>) => {
 
 // The rows of a league file, in batches of a few hundred KB: the next piece
 // of the file is read once the last batch has been dealt with. keysToRead:
-// the stores whose rows are wanted (all of them, if not given); onKey: told
+// the stores whose rows are wanted (all of them, if not given), or only a few
+// of them; onKey: told
 // of each key with anything in it, wanted or not, as it's come to.
 export const leagueFileRows = async function* (
 	stream: ReadableStream<Uint8Array>,
@@ -433,21 +447,19 @@ export const leagueFileRows = async function* (
 		onKey,
 		keyBytes,
 	}: {
-		keysToRead?: (key: string) => boolean;
+		keysToRead?: (key: string) => boolean | "few";
 		onKey?: (key: string) => void;
 		// Filled in with how much of the file each key takes up.
 		keyBytes?: Record<string, number>;
 	} = {},
 ): AsyncGenerator<LeagueFileRow[], void, void> {
-	const parser = new LeagueFileParser(
-		(key) =>
-			CUMULATIVE_OBJECTS.has(key)
-				? "whole"
-				: keysToRead === undefined || keysToRead(key)
-					? "rows"
-					: "skip",
-		onKey,
-	);
+	const parser = new LeagueFileParser((key) => {
+		if (CUMULATIVE_OBJECTS.has(key)) {
+			return "whole";
+		}
+		const wanted = keysToRead === undefined || keysToRead(key);
+		return wanted === "few" ? "few" : wanted ? "rows" : "skip";
+	}, onKey);
 
 	const reader = stream.getReader();
 	let atEnd = false;

@@ -1,3 +1,6 @@
+import { ruppCrest } from "./ruppMark.ts";
+import { ruppStudents } from "./ruppStudents.ts";
+import { atRupp } from "./rupp.ts";
 import { phillyBanners } from "./phillyBanners.ts";
 import { phillyCrest } from "./phillyMark.ts";
 import { gardenBoardCrest, gardenBoardFor } from "./gardenBoard.ts";
@@ -1255,6 +1258,8 @@ export const makeCourtLooks = ({
 				boardFetch(board, own);
 				boardFetch("clocks");
 			}
+			const rupp = !host && !site && !practiceGym && !own && !h.own &&
+				bowlKey === "college1" && h.region === "Kentucky" && atRupp(h, h.sid, season);
 			const nova = !host && !site && !practiceGym && !own && !of.arena?.own &&
 				of.arena?.phillyHome && bowlKey === "philadelphia" && season === 2027 &&
 				h.abbrev === "MLN" && h.region === "Villanova";
@@ -1267,7 +1272,8 @@ export const makeCourtLooks = ({
 					home: garden ? { ...h, abbrev: "SJU" } : h,
 					away: a,
 					...(host ? { host } : {}),
-					logos: nova ? [crests[0], phillyCrest(crests[1])]
+					logos: rupp ? [crests[0], ruppCrest(crests[1])]
+					: nova ? [crests[0], phillyCrest(crests[1])]
 						: garden ? [crests[0], gardenBoardCrest(crests[1])] : crests,
 					ads,
 					...(signPicture ? { sign: signPicture } : {}),
@@ -1348,6 +1354,8 @@ export const makeCourtLooks = ({
 					!host,
 				h.sid === undefined || h.own || host
 					? undefined
+					: bowlKey === "college1" && atRupp(home, h.sid, season)
+						? ruppStudents(bowlData)
 					: bowlKey === "newyork" && h.abbrev === "QNS"
 						? msgStudents(bowlData)
 					: bowlKey === "washington" && h.abbrev === "WAS"

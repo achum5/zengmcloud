@@ -31,6 +31,23 @@ export const whenFree = () =>
 		check();
 	});
 
+// The worker leaves what can wait till no picture is up (packAway.ts). Said
+// over and over, so that a page closed with one up doesn't hold it for good.
+const SAY_EVERY_MS = 20_000;
+let saying: ReturnType<typeof setInterval> | undefined;
+const sayCourtUp = () => {
+	const ms = courtsUp().length > 0 ? 2 * SAY_EVERY_MS : 0;
+	toWorker("main", "noteCourtUp", ms).catch(() => {});
+	return ms > 0;
+};
+onCourts(() => {
+	if (courtsUp().length > 0 === (saying !== undefined)) {
+		return;
+	}
+	clearInterval(saying);
+	saying = sayCourtUp() ? setInterval(sayCourtUp, SAY_EVERY_MS) : undefined;
+});
+
 // THE LEAGUE'S GAMES PLAYED - simmed here, or a league-mate's results come
 // in: the games this device is likely to watch next (its own team's, the
 // one it is asked to watch - see the worker's courtGamesAhead) staged ahead

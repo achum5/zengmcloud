@@ -1,4 +1,6 @@
 import { Cache, connectLeague, idb } from "../db/index.ts";
+import { clearOldDatabase } from "../db/moveLeague.ts";
+import { keepPacked } from "../db/packAway.ts";
 import { league } from "../core/index.ts";
 import { getConnectedLid, teardownSharedLeague } from "../core/sync/connect.ts";
 import { loadPartHere } from "../core/sync/partHere.ts";
@@ -253,6 +255,10 @@ const beforeLeagueSteps = async (newLid: number, conditions?: Conditions) => {
 
 	local.leagueLoaded = true;
 	loadLog("league loaded, status + phase + play menu");
+	void keepPacked(idb.cache);
+	clearOldDatabase(newLid).catch((error) => {
+		console.error("The league's old database couldn't be deleted", error);
+	});
 
 	await updateStatus();
 	if (loadingNewLid !== newLid) {

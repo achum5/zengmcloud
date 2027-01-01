@@ -1,3 +1,4 @@
+import { ruppPaths } from "./court3d/ruppMark.ts";
 import { novaPath, novaEdges } from "./court3d/phillyMark.ts";
 import { gardenMark, gardenLetters } from "./court3d/gardenCourt.ts";
 import { FiservFloor } from "./court3d/FiservFloor.tsx";
@@ -1001,6 +1002,7 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 
 const LiveCourt = ({
 	barnVenue,
+	ruppVenue,
 	phillyVenue,
 	gardenVenue,
 	capitalVenue,
@@ -1013,6 +1015,7 @@ const LiveCourt = ({
 	sceneMs,
 }: {
 	barnVenue?: boolean;
+	ruppVenue?: boolean;
 	phillyVenue?: boolean;
 	gardenVenue?: boolean;
 	capitalVenue?: boolean;
@@ -1838,6 +1841,7 @@ const LiveCourt = ({
 	const floorWide = useWideFloor(floorImageURL);
 	const floorEnd = floorWide ? WIDE_END : RAIL_W;
 	const floorSide = floorWide ? WIDE_SIDE : APRON;
+	const rupp = !!ruppVenue && college && !home?.court && home?.region === "Kentucky";
 	const nova = !!phillyVenue && college && !home?.court && home?.region === "Villanova";
 	const ink = courtInkOf(nova ? { lines: "#00205b" } : court);
 	const inkKey = JSON.stringify(ink);
@@ -2159,7 +2163,7 @@ const LiveCourt = ({
 	const homeText = court?.apronText || teamColor(home, 1, "#ffffff");
 	const centerTextColor = court?.centerTextColor || homeRail;
 	const benchTextColor = court?.benchTextColor || homeText;
-	const railName = (home?.name || home?.region || home?.abbrev || "")
+	const railName = rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
 		.toUpperCase()
 		.slice(0, 24);
 	// [the left rail's, the right's]
@@ -2775,6 +2779,10 @@ const LiveCourt = ({
 									opacity: 0.97,
 								}))}
 					/>
+				) : rupp && !floorTrophy && !floorImageURL ? (
+					<g transform="translate(47 25)" stroke="#fff" strokeWidth={0.4} fill="#0033a0">
+						{ruppPaths.map(d => <path key={d} d={d} />)}
+					</g>
 				) : nova && !floorTrophy && !floorImageURL ? (
 					<g transform="translate(47 25)" strokeLinejoin="miter">
 						{novaEdges.map(([stroke, width]) => (
@@ -2964,6 +2972,7 @@ const LiveCourt = ({
 			benchText,
 			benchTextColor,
 			capital,
+			rupp,
 			nova,
 			johnnies,
 			hoyas,

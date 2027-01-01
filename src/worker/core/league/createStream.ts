@@ -1,4 +1,5 @@
 import { ImportBuffer } from "./importBuffer.ts";
+import { storedFromText } from "../../../common/packedRow/storedRow.ts";
 import { importError } from "./importError.ts";
 import type { LeagueFileRow } from "./leagueFileRows.ts";
 import { isCollegeTid } from "../../../common/college.ts";
@@ -315,6 +316,9 @@ const preProcess = async (
 		if (typeof x.pick !== "number") {
 			x.pick = 0;
 		}
+	} else if (key === "liveGamePlayByPlay") {
+		// (An export can have them packed: makeExportStream.ts.)
+		x = storedFromText(x);
 	} else if (key === "games") {
 		// Fix missing +/-, blocks against in boxscore
 		if (__SPORT === "basketball") {
@@ -2551,7 +2555,10 @@ export const createStream = async (
 	// Whatever is there from a league that had this lid before
 	await remove(lid);
 
-	const buffer = new ImportBuffer(() => connectLeague(lid, { quiet: true }));
+	const { season } = gameAttributes;
+	const buffer = new ImportBuffer(() =>
+		connectLeague(lid, { quiet: true, season }),
+	);
 	const historyInFile =
 		isFile(leagueData) && !!fromFile.teams && keptKeys.has("teams");
 
@@ -2618,7 +2625,7 @@ export const createStream = async (
 	});
 
 	// Not assigned to idb.league yet, because another league might still be open. See the comment in afterDBStream where this league becomes the current league.
-	const db = await connectLeague(lid);
+	const db = await connectLeague(lid, { season });
 
 	try {
 		await afterDBStream({

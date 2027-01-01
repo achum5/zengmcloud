@@ -117,9 +117,9 @@ test("a full device is said in plain words, at once", async () => {
 		tries += 1;
 		throw new DOMException("Quota exceeded", "QuotaExceededError");
 	});
-	await buffer.add("games", { gid: 1 });
 	let error: any;
 	try {
+		await buffer.add("games", { gid: 1 });
 		await buffer.finalize();
 	} catch (error_) {
 		error = error_;

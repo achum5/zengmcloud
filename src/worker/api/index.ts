@@ -542,6 +542,7 @@ import {
 	applySchoolInfo,
 	schoolInfoListed,
 } from "../core/collegeLevel/schoolInfo.ts";
+import { databaseName } from "../db/leagueDatabase.ts";
 import { getMetaAttribute, putMetaAttribute } from "../db/metaAttributes.ts";
 import {
 	ALL_STAR_GAME_TIDS,
@@ -4396,6 +4397,12 @@ const handleUploadedDraftClass = async ({
 	await draft.genPlayers(draftYear, scoutingLevel);
 
 	await toUI("realtimeUpdate", [["playerMovement"]]);
+};
+
+const getLeagueDatabaseName = (lid: number) => databaseName(lid);
+
+const noteCourtUp = (ms: number) => {
+	local.courtUpUntil = Date.now() + ms;
 };
 
 const idbCacheFlush = async () => {
@@ -9813,6 +9820,8 @@ const api = {
 		ping,
 		prefetchRealPlayerStats,
 		handleUploadedDraftClass,
+		getLeagueDatabaseName,
+		noteCourtUp,
 		idbCacheFlush,
 		importPlayers,
 		importPlayersGetReal,

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2549,
+		date: "2027-01-01",
+		text: "Leagues take up far less room on your device, with nothing lost: saved replays about 30 times less, and past seasons' box scores about 9 times less. A league you already have is repacked bit by bit while you have it open, and you can keep playing meanwhile. Exported files are about half the size.",
+	},
+	{
 		n: 2548,
 		date: "2027-01-01",
 		text: "3D: players keep a foot on the floor about as often as real players do, where they still floated along with both feet in the air for a moment. Their legs pass through each other far less when they slide, and elbows no longer fold tighter than a real arm can.",

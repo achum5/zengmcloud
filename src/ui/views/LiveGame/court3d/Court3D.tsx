@@ -1,3 +1,5 @@
+import { schoolSideSid } from "../../../../common/college.ts";
+import { atRupp } from "./rupp.ts";
 import type { ScoreBugStyle } from "../../../../common/types.ts";
 import type { ClockGame } from "../../../../common/clockGame.ts";
 import { isSchoolTid } from "../../../../common/college.ts";
@@ -838,6 +840,8 @@ const CourtHere = ({
 	const fiservVenue = !site && !practiceGym && !boxScore?.neutralSite &&
 		!boxScore?.arena?.own && home?.abbrev === "MIL" && season === 2026 &&
 		gameBowlKey(home, season, boxScore?.arena) === "milwaukee";
+	const ruppVenue = !site && !practiceGym && !boxScore?.neutralSite &&
+		!boxScore?.arena?.own && atRupp(home, schoolSideSid(home), season);
 	const barnVenue =
 		!site && !practiceGym && !boxScore?.neutralSite &&
 		home?.abbrev === "MIN" &&
@@ -1343,6 +1347,7 @@ const CourtHere = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		gid,
+		ruppVenue,
 		barnVenue,
 		phillyVenue,
 		gardenVenue,
@@ -1889,6 +1894,7 @@ const CourtHere = ({
 					<LiveCourt
 						scene={undefined}
 						teams={[away, floorHome]}
+						ruppVenue={ruppVenue}
 						barnVenue={barnVenue}
 						phillyVenue={phillyVenue}
 						gardenVenue={gardenVenue}

@@ -3,6 +3,12 @@ import { LEAGUE_DATABASE_VERSION } from "../../../common/constants.ts";
 import connectLeague from "../../db/connectLeague.ts";
 import type { LeagueDB } from "../../db/connectLeague.ts";
 import { layOut, layoutOf } from "../../db/layout.ts";
+import { rowsAsKept } from "../../db/packedStores.ts";
+import {
+	isStoredPacked,
+	storedFromText,
+	storedToText,
+} from "../../../common/packedRow/storedRow.ts";
 import {
 	DEVICE_LOCAL_GAME_ATTRIBUTES,
 	DEVICE_LOCAL_STORES,
@@ -54,6 +60,9 @@ const storeOf = (db: AnyDb, store: string, mode: "readonly" | "readwrite") =>
 // This device's own marks on a shared record stay here, as they do when the
 // record changes (preserveOwnMarks).
 const shared = (store: string, row: any) => {
+	if (isStoredPacked(row)) {
+		return storedToText(row);
+	}
 	if (
 		store === "players" &&
 		OWN_PLAYER_MARKS.some((mark) => row[mark] !== undefined)
@@ -64,8 +73,10 @@ const shared = (store: string, row: any) => {
 	return row;
 };
 
-// The copy as text: a line saying what follows, then a line a record.
-export async function* readLeague(db: AnyDb): AsyncGenerator<string> {
+// The copy as text: a line saying what follows, then a line a record. Old box
+// scores that are packed go packed.
+export async function* readLeague(league: AnyDb): AsyncGenerator<string> {
+	const db = rowsAsKept(league);
 	yield `${JSON.stringify({
 		format: COPY_FORMAT,
 		database: LEAGUE_DATABASE_VERSION,
@@ -252,7 +263,7 @@ export const layLeague = async ({
 				await save();
 				ended = true;
 			} else {
-				rows.push(value);
+				rows.push(storedFromText(value));
 				size += line.length;
 				if (size >= BATCH_CHARS) {
 					await save();

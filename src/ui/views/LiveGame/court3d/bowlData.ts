@@ -1,3 +1,4 @@
+import { atRupp } from "./rupp.ts";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { raisedBarn } from "./here.ts";
 import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
@@ -3631,6 +3632,7 @@ export const arenaBowlKey = (
 	school?: { seats: number | undefined; sid?: number; own?: SchoolArena },
 ): string => {
 	if (school) {
+		if (!school.own && atRupp(home, school.sid, season)) return "college1";
 		if (
 			!school.own && season === 2027 && home?.abbrev === "WAS" &&
 			(home.region === "Washington" || home.region === "Georgetown") &&
