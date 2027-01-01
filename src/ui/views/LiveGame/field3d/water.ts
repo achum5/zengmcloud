@@ -1,4 +1,4 @@
-import { type PicPen } from "../court3d/canvases.ts";
+import type { PicPen } from "../court3d/canvases.ts";
 import { depthOf, project, type Camera } from "../court3d/camera.ts";
 import { skeleton, type Body, type V3 } from "../court3d/poses.ts";
 import { FIGURE_SCALE } from "./body.ts";

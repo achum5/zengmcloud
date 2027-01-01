@@ -3,7 +3,7 @@
 // learned engine behind it, is 2 MB of script to load and hold - twice over
 // on a phone, the page and the court's own thread. So whatever is drawn
 // from a timeline has the director's types only, and what little it runs is
-// here (see drawsAlone.test.ts).
+// here (see tools/lib/loadedAtOnce.test.ts).
 import type { CourtTimeline } from "./director.ts";
 
 // A picture's timeline with nothing in it but how long it runs (ms): the

@@ -3,7 +3,7 @@ import type {
 	TightsLength,
 	WristWidth,
 } from "../../../../common/playerGear.ts";
-import type { Gear } from "./figure.ts";
+import type { Gear } from "./dress.ts";
 import type { RGB } from "./gameBall.ts";
 import { MARK_GLSL, MARK_OF } from "./gearMarks.ts";
 import { MESH_BONES, MESH_REST } from "./meshBody.ts";

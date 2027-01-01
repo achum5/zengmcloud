@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { schoolTid } from "../../common/college.ts";
 import { DEFAULT_LEVEL } from "../../common/budgetLevels.ts";
-import { realShoesSchema } from "../../common/realShoes.ts";
+import { realShoesSchema } from "../../common/realShoesSchema.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";

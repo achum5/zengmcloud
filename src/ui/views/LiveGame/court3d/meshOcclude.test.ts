@@ -1,3 +1,4 @@
+import { keyWay } from "./keyLight.ts";
 import { beforeAll, describe, expect, test } from "vitest";
 import {
 	loadMesh,
@@ -14,7 +15,6 @@ import {
 	CAPSULES,
 	capsulesOf,
 	faceParts,
-	keyWay,
 	occludedAt,
 	PARTS,
 	partsOf,

@@ -20,7 +20,7 @@ import {
 } from "../../../../common/scoreBug.ts";
 import { BugNote, type BugRefs, type BugTeam } from "./ScoreBug.tsx";
 import { bugShown, writeBug, type BugNow } from "./bugWriter.ts";
-import { lightness } from "./figure.ts";
+import { lightness } from "./colors.ts";
 import { useScreenPicture } from "./bugScale.ts";
 import { clipOf, priorityOf, roomOf, settleBug } from "./fitText.ts";
 

@@ -40,7 +40,7 @@ import {
 	type StreetTop,
 } from "./streetWear.ts";
 import { cameraAt } from "./camera.ts";
-import { kitsFor, type Look } from "./figure.ts";
+import { kitsFor, type Look } from "./dress.ts";
 import {
 	type AnimName,
 	ANIMS,

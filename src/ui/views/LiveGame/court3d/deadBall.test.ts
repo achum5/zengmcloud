@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
-import { deadSpansOf, evalPlayer, fastAt } from "./evaluate.ts";
+import { deadSpansOf, evalPlayer } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { compile } from "./testGame.ts";
 import { baseOf, type AnimName } from "./poses.ts";
 

@@ -1,5 +1,5 @@
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
-import { type PicCanvas, type PicPen } from "./canvases.ts";
+import type { PicCanvas, PicPen } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
 import { DOT_WIDE, dotStep, drawDots, twoLines } from "./dotLetters.ts";
 import {

@@ -30,7 +30,8 @@ import {
 import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
 import { isLefty } from "../lefty.ts";
 import type { Hand } from "../poses.ts";
-import { hash01, type Joins } from "../stepper.ts";
+import { hash01 } from "../hash01.ts";
+import type { Joins } from "../stepper.ts";
 import type { FilmChain } from "./chain.ts";
 import { FILM_HZ, type FilmLib } from "./library.ts";
 import { filmFor } from "./load.ts";

@@ -7,7 +7,8 @@ import {
 	type Through,
 } from "./between.ts";
 import type { Chase, CourtTimeline, Fx } from "./director.ts";
-import { cameraCuts, fastAt } from "./evaluate.ts";
+import { cameraCuts } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import type { Follow } from "./follow.ts";
 import { type KeySegment, segmentAt } from "./keyPlays.ts";
 import { chaseShown, chaseSpan } from "./lens.ts";

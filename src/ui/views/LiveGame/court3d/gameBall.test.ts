@@ -4,10 +4,10 @@ import {
 	bodyPoint,
 	evalBall,
 	evalPlayer,
-	fastAt,
 	poseOf,
 	withBody,
 } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { ballTurn, channelDistance, facingCamera, HELD } from "./gameBall.ts";
 import { makeCamera } from "./camera.ts";
 import { viewFrame } from "./gameBall.ts";

@@ -4,7 +4,7 @@ import {
 	BANNER_SHAPES,
 	type BannerShape,
 } from "../../../../common/realBanners.ts";
-import { type BannerFace } from "./bannerStyle.ts";
+import type { BannerFace } from "./bannerStyle.ts";
 import { bannersHung } from "./arena.ts";
 import {
 	type BannerRun,

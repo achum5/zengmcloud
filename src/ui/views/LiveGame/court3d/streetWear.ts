@@ -5,7 +5,7 @@ import type {
 	StreetFit,
 	StreetTop,
 	StreetTopStyle,
-} from "./figure.ts";
+} from "./dress.ts";
 import type { STREET_DATA } from "./streetMesh.data.ts";
 
 // A PLAYER'S STREET CLOTHES, MADE AS CLOTH: what he wears off the floor -

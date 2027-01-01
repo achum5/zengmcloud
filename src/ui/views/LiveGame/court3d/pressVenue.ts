@@ -8,7 +8,7 @@ import {
 import { cutPaint } from "./cut.ts";
 import { drawBall } from "./arena.ts";
 import { depthOf } from "./camera.ts";
-import { lightness, shade } from "./figure.ts";
+import { lightness, shade } from "./colors.ts";
 import type { HungOne } from "./gpu/hung.ts";
 import { paintBlankJersey, paintHungJersey } from "./hungJersey.ts";
 import type { PressSeen, PressTake } from "./pressStage.ts";

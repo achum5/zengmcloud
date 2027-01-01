@@ -1,14 +1,9 @@
 import type { BallSeg, Beat, CourtTimeline, Fx } from "../director.ts";
-import {
-	BALL_R,
-	dribbleContacts,
-	floorSpotOf,
-	footsDown,
-} from "../evaluate.ts";
-import { lastT0 } from "../dribbleClock.ts";
+import { BALL_R, COURT_H, COURT_W, RIM_Z, endX } from "../geometry.ts";
+import { dribbleContacts, floorSpotOf, footsDown } from "../evaluate.ts";
+import { lastT0 } from "../lastOf.ts";
 import { floorTouches, OUT_CAP, wallHitAt } from "../floorRoll.ts";
-import { COURT_H, COURT_W, RIM_Z, endX } from "../geometry.ts";
-import { spotAt } from "../possession/through.ts";
+import { spotAt } from "../possession/spotAt.ts";
 import { contactCues, letGoCues } from "./contact.ts";
 import { nearMic } from "./mics.ts";
 import { hash01 } from "./mix.ts";

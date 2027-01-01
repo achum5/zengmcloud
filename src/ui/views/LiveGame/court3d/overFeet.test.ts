@@ -2,12 +2,12 @@ import { assert, describe, test } from "vitest";
 import {
 	bodyPoint,
 	evalPlayer,
-	fastAt,
 	joltAt,
 	plainly,
 	poseOf,
 	withBody,
 } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { compile } from "./testGame.ts";
 

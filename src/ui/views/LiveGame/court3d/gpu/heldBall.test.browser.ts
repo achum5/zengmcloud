@@ -1,7 +1,7 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { makeCamera, MAIN_RIG } from "../camera.ts";
 import type { PlayerState } from "../evaluate.ts";
-import type { Look } from "../figure.ts";
+import type { Look } from "../dress.ts";
 import { CAST, CAST_POINTS, type HeadCast } from "../headCast.ts";
 import { loadMesh } from "../meshBody.ts";
 import { bodyOf } from "../poses.ts";

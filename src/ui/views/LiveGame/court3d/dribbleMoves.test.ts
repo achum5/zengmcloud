@@ -1,15 +1,15 @@
 import { assert, describe, test } from "vitest";
 import { ballDrawn } from "./ballTrue.ts";
+import { BALL_R } from "./geometry.ts";
 import {
-	BALL_R,
 	bodyPoint,
 	CROSS_RATE,
 	evalBall,
 	evalPlayer,
-	fastAt,
 	poseOf,
 	withBody,
 } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { bodyOf, skeleton, underPalm } from "./poses.ts";
 import { compile } from "./testGame.ts";
 

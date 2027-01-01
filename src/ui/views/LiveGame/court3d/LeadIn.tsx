@@ -9,7 +9,7 @@ import {
 	type RefObject,
 } from "react";
 import { PlayerPicture } from "../../../components/PlayerPicture.tsx";
-import { lightness, shade } from "./figure.ts";
+import { lightness, shade } from "./colors.ts";
 import type { LeadInBars, LeadInCardSkin } from "../../../../common/types.ts";
 import {
 	calledAt,
@@ -23,7 +23,7 @@ import {
 	type LeadInWipe as WipeOn,
 	WIPE_MS,
 	wipeAt,
-} from "./leadIn.ts";
+} from "./leadInTimes.ts";
 import { LeadInFeature, LeadInName, LeadInWipe } from "./LeadInFeature.tsx";
 import { LeadInBar, type BarState, type LeadInSite } from "./LeadInBar.tsx";
 import { leadInBarOutMs } from "./leadInBarMoves.ts";
@@ -41,7 +41,7 @@ import type {
 	LeadInCard as LeadInCardData,
 	StarLately,
 } from "../../../../common/leadInCards.ts";
-import { faceBox, headBox } from "./leadInHeads.ts";
+import { faceBox, headBox } from "./headBox.ts";
 
 // THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts, and
 // leadInFront.ts before the arena): the matchup bar under the look over the

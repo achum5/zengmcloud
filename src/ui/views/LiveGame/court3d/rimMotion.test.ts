@@ -1,8 +1,8 @@
 import { assert, test } from "vitest";
 import { dunkHeight } from "./dunkFlight.ts";
 import type { CourtTimeline, Track } from "./director.ts";
+import { BALL_R } from "./geometry.ts";
 import {
-	BALL_R,
 	bodyPoint,
 	handWorld,
 	withBody,

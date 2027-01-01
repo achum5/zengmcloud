@@ -1,4 +1,4 @@
-import { hash01 } from "../stepper.ts";
+import { hash01 } from "../hash01.ts";
 import { TOPS } from "./dribbleFilm.ts";
 
 // WHERE HIS HAND HAS IT AT THE TOP OF A BOUNCE of his dribble, when he moves by himself:

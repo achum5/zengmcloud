@@ -111,8 +111,8 @@ export const cardHere = (gl: WebGL2RenderingContext): CardHere => {
 	return { is, can, knows, drawIds: drawIds(gl) };
 };
 
-// A FRAME'S NUMBERS, kept on the page till it is due: in a list of its own
-// used over and over (see onScreen.ts) - read as each kind of them there is.
+// A FRAME'S NUMBERS, kept on the page till it is due (see onScreen.ts) - read as
+// each kind of them there is.
 export type Words = {
 	i: Int32Array<ArrayBuffer>;
 	f: Float32Array<ArrayBuffer>;

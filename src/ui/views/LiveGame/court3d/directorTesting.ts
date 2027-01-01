@@ -1,6 +1,6 @@
 // Shared by the 3D director's tests (director*.test.ts), split across
 // files so they run side by side.
-import { type CourtTimeline } from "./director.ts";
+import type { CourtTimeline } from "./director.ts";
 import { BACKS, FORM_IDS, jumperAnim } from "./jumpers.ts";
 import { bodyOf } from "./poses.ts";
 

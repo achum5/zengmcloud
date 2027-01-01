@@ -15,6 +15,7 @@ import { minifySync } from "rolldown/utils";
 const NOT_MAKERS = [
 	/\/src\/common\/polyfills\.ts$/,
 	/\/src\/heads\/index\.ts$/,
+	/\/court3d\/headServe\.ts$/,
 	/\/court3d\/headWorker\.ts$/,
 	/\/court3d\/held\.ts$/,
 	/\/court3d\/here\.ts$/,

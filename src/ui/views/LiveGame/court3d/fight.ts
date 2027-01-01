@@ -22,7 +22,7 @@
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { releaseAt, stoodHeights } from "./poses.ts";
 import { between } from "./learned/offRoom.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 type Pt3 = { x: number; y: number; z: number };
 

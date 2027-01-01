@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
-import { evalPlayer, fastAt, floorSpotOf, weightSpotOf } from "./evaluate.ts";
+import { evalPlayer, floorSpotOf, weightSpotOf } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { rimX } from "./geometry.ts";
 import { compileCourt } from "./director.ts";
 import { follow, meetAtJoins, toMoves, wantFrom } from "./stepper.ts";

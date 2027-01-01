@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { generate } from "facesjs";
 import { buildBatchPrompt, parseFaceBatch } from "./faceBatch.ts";
+import { FACE_FROM_PHOTO_PROMPT } from "./faceFromPhotoPrompt.ts";
 
 const face = (overrides: Record<string, unknown> = {}) => ({
 	...generate(),
@@ -76,6 +77,7 @@ Notes:
 describe("buildBatchPrompt", () => {
 	test("roster lines, the single-photo method, and the reply format at both ends", () => {
 		const prompt = buildBatchPrompt(
+			FACE_FROM_PHOTO_PROMPT,
 			[
 				{ n: 1, pid: 101, name: "A One" },
 				{ n: 2, pid: 202, name: "B Two" },
@@ -101,7 +103,7 @@ describe("buildBatchPrompt", () => {
 			pid: 500 + i,
 			name: `P ${i + 1}`,
 		}));
-		const prompt = buildBatchPrompt(entries, "sheet", {
+		const prompt = buildBatchPrompt(FACE_FROM_PHOTO_PROMPT, entries, "sheet", {
 			perSheet: 20,
 			cols: 5,
 		});

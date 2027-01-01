@@ -10,6 +10,7 @@ import {
 	type CardTold,
 	type ScreenSays,
 } from "./cardWire.ts";
+import { doneWith } from "./doneWith.ts";
 import { makeNearCard, type Words, wordsOn } from "./nearCard.ts";
 import type { Turns } from "./screenTurns.ts";
 import type { FromScreen, ToScreen } from "./screenWire.ts";
@@ -34,10 +35,6 @@ const BEHIND = 0.75;
 // (Nothing drawn this long - out of sight, or the page stuck: what the court
 // says heard as it comes.)
 const NOT_DRAWN_MS = 300;
-const ROOM_BYTES = 64 * 1024;
-// (A frame of more than this - a game's start, its pictures sent - kept as it
-// came: no list of this page's own that long, held for good after it.)
-const ROOM_MOST_BYTES = 1024 * 1024;
 const LOG_EVERY_MS = 10_000;
 // (A turn begun this much of a frame's time late, or more: a late one.)
 const LATE = 0.4;
@@ -61,69 +58,6 @@ type Kept = {
 };
 
 const PICTURE_BYTES = 60_000;
-
-// THE LISTS DONE WITH, used again: for a frame of so many words, the shortest
-// there is with room for them (the last done with, of those) - none with: the longest, to be made longer.
-// Never one more than twice as long as it needs (and longer than a list is made
-// at the least): that is one of the few for a frame sent whole (three times the
-// rest: see follow.ts) - taken for any, all of them were soon that long.
-//
-// No more of them than the frames ever in hand at once: over that, the one
-// longest without a frame let go of. (Frames of next to nothing - a break, a
-// court under black - took none of the lists there were, each a new one: 60 a
-// second, 64 KB each, all of them kept.) Nor one no frame has wanted in the last
-// so many: those of a moment with many in hand, or of longer ones than now.
-const SPARE_MOST = 40;
-const SPARE_FOR = 60;
-type Listed = { words: { i: { length: number } } };
-export const makeSpare = <K extends Listed>() => {
-	// (The one done with last at the end.)
-	const spare: K[] = [];
-	// (How many had been given back as each was.)
-	const since: number[] = [];
-	let given = 0;
-	return {
-		all: spare as readonly K[],
-		take: (n: number): K | undefined => {
-			const most = Math.max(2 * n, ROOM_BYTES / 4);
-			let best = -1;
-			let was = -1;
-			for (const [j, { words }] of spare.entries()) {
-				const has = words.i.length;
-				if (has <= most && (was < n ? has >= was : has >= n && has <= was)) {
-					best = j;
-					was = has;
-				}
-			}
-			if (best < 0) {
-				return undefined;
-			}
-			since.splice(best, 1);
-			return spare.splice(best, 1)[0];
-		},
-		give: (k: K) => {
-			spare.push(k);
-			given += 1;
-			since.push(given);
-			while (spare.length > SPARE_MOST || since[0]! < given - SPARE_FOR) {
-				spare.shift();
-				since.shift();
-			}
-		},
-	};
-};
-
-// LET GO OF NOW, not at the page's next clean-up: what came with a frame, once
-// it is read. New memory each frame, half a MB and more of it on a slow screen,
-// and a clean-up only every half a minute or so: some 100 MB of them had built
-// up by then on the page (2026-12-27). (A browser without the means keeps them
-// till its clean-up, as before.)
-export const doneWith = (what: unknown) => {
-	const buffer = ArrayBuffer.isView(what) ? what.buffer : what;
-	if (buffer instanceof ArrayBuffer && buffer.byteLength > 0) {
-		(buffer as { transfer?: (bytes: number) => ArrayBuffer }).transfer?.(0);
-	}
-};
 
 // (What was made on the card before there was a picture asked after this often,
 // till all of it is.)
@@ -219,10 +153,12 @@ export const makeOnScreen = (
 	if (!near) {
 		return undefined;
 	}
-	// (In the order they are to be seen - and those done with, their lists
-	// used again.)
+	// (In the order they are to be seen: each as it came, its numbers and its
+	// pictures let go of the moment it is done with - see doneWith.ts. Read over
+	// into lists of this page's own once, used again and again: as many again of
+	// them as there were frames in hand, and a new one for every few frames that
+	// took none of those there were, 2 MB a second - 2027-01-01.)
 	const queue: Kept[] = [];
-	const spare = makeSpare<Kept>();
 	let stopped = false;
 	let seenOn = !!canvas;
 	let turnAt = -Infinity;
@@ -308,19 +244,11 @@ export const makeOnScreen = (
 		});
 	};
 
-	const letGo = (k: Kept) => {
-		k.ready = false;
-		k.work = 0;
-		for (const x of k.big) {
+	const letGo = ({ words, big }: Pick<Kept, "words" | "big">) => {
+		doneWith(words.i);
+		for (const x of big) {
 			doneWith(x);
 		}
-		k.big = [];
-		k.says = [];
-		if (k.words.i.length * 4 > ROOM_MOST_BYTES * 1.5) {
-			doneWith(k.words.i);
-			k.words = wordsOn(new ArrayBuffer(ROOM_BYTES));
-		}
-		spare.give(k);
 	};
 	const failed = (error: unknown) => {
 		stopped = true;
@@ -479,7 +407,9 @@ export const makeOnScreen = (
 				return;
 			}
 			try {
-				near.tell({ words: wordsOn(words), n, big }, true);
+				const told = { words: wordsOn(words), n, big };
+				near.tell(told, true);
+				letGo(told);
 				askEarly();
 			} catch (error) {
 				failed(error);
@@ -489,46 +419,22 @@ export const makeOnScreen = (
 			if (stopped) {
 				return;
 			}
-			const k = spare.take(f.n) ?? {
-				at: 0,
-				gap: 0,
-				words: wordsOn(new ArrayBuffer(ROOM_BYTES)),
-				n: 0,
-				big: [],
-				says: [],
-				asks: false,
-				late: false,
-				ready: false,
-				work: 0,
-			};
-			const long = f.n * 4 > ROOM_MOST_BYTES;
-			if (long) {
-				k.words = wordsOn(f.words);
-			} else if (k.words.i.length < f.n) {
-				k.words = wordsOn(
-					new ArrayBuffer(Math.ceil((f.n * 5) / ROOM_BYTES) * ROOM_BYTES),
-				);
-			}
-			// (Over into a list of this page's own at once: what came with the
-			// message let go of now, while it is new - kept till its frame is
-			// due, six of them at any time, it was cleared up after with all
-			// the rest of the page's memory.)
-			if (!long) {
-				k.words.i.set(new Int32Array(f.words, 0, f.n));
-				doneWith(f.words);
-			}
 			tally.bytes += f.n * 4;
 			for (const x of f.big) {
 				tally.big += ArrayBuffer.isView(x) ? x.byteLength : 0;
 			}
-			k.at = f.at;
-			k.gap = f.gap;
-			k.n = f.n;
-			k.big = f.big;
-			k.says = says;
-			k.asks = f.asks;
-			k.late = queue.length === 0 && turnAt >= f.at - USUAL_BEAT_MS / 2;
-			queue.push(k);
+			queue.push({
+				at: f.at,
+				gap: f.gap,
+				words: wordsOn(f.words),
+				n: f.n,
+				big: f.big,
+				says,
+				asks: f.asks,
+				late: queue.length === 0 && turnAt >= f.at - USUAL_BEAT_MS / 2,
+				ready: false,
+				work: 0,
+			});
 			turns.wanted(true);
 			soon();
 		},

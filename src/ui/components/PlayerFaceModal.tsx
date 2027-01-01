@@ -14,8 +14,8 @@ import { toWorker } from "../util/toWorker.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { updatePlayerFaceData } from "../util/playerFaces.ts";
 import { FACE_CROPS, FULL_FACE } from "../../common/faceCrops.ts";
-import { FACE_FROM_PHOTO_PROMPT } from "../../common/faceFromPhotoPrompt.ts";
 import { parseFaceJson } from "../../common/repairFaceJson.ts";
+import { useFacePrompt } from "../hooks/useFacePrompt.ts";
 
 // `jersey` and `teamColors` have no controls on purpose: the game overrides
 // both with the player's team on the way to the screen, so editing them would
@@ -870,6 +870,7 @@ export const FaceEditorModal = ({
 	// a mode, and a label that flips back after a couple of seconds just makes
 	// you wonder whether it worked.
 	const [copied, setCopied] = useState(false);
+	const prompt = useFacePrompt();
 
 	const face = parseFaceJson(text) as FaceConfig | undefined;
 
@@ -917,9 +918,10 @@ export const FaceEditorModal = ({
 			<Modal.Footer>
 				<button
 					className="btn btn-secondary me-auto"
+					disabled={prompt === undefined}
 					onClick={async () => {
 						try {
-							await navigator.clipboard.writeText(FACE_FROM_PHOTO_PROMPT);
+							await navigator.clipboard.writeText(prompt!);
 							setCopied(true);
 						} catch {
 							showNotification({

@@ -12,6 +12,7 @@
 // one it laid out, less what no man could do (a lurch, a corner turned on
 // the spot at a run). What each man wants comes next, a part at a time.
 
+import { apart } from "./apart.ts";
 import {
 	handlerAt,
 	leftOdds,
@@ -44,6 +45,7 @@ import {
 	SEP_MS,
 	whileStill,
 } from "./evaluate.ts";
+import { hash01 } from "./hash01.ts";
 import { bounceSpot, type DribbleMove, type Hand } from "./poses.ts";
 import {
 	COURT_H,
@@ -75,14 +77,6 @@ const unitVec = (a: Pt, b: Pt): Pt => {
 	return { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
 };
 
-// A number from 0 to 1 from two others, the same every time (every device
-// stepping the same game the same way).
-export const hash01 = (a: number, b: number): number => {
-	let h = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca77);
-	h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-	h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-	return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
-};
 // How hard he can pull up or turn (feet a second, a second) - the same
 // braking motion.ts has him pulling up with, a touch over.
 const BRAKE = 24;
@@ -484,300 +478,310 @@ export const follow = (
 	// (The cuts in his way, and the next he is coming to.)
 	const corners = cornersOf(wanted, t0, t1, cut);
 	let ci = 0;
-	for (let t = t0; t <= t1; t += STEP_MS) {
-		shot.from(t);
-		const next = W;
-		W = ahead;
-		ahead = next;
-		// (Just after a cut: not where the last shot left him.)
-		const hasW = cut.hit(t - STEP_MS, t) ? want(t, W) : hasAhead;
-		hasAhead = want(t + STEP_MS, ahead);
-		if (!hasW) {
-			p = undefined;
-			continue;
-		}
-		const W1 = hasAhead ? ahead : W;
-		const wx = (W1.x - W.x) / dt;
-		const wy = (W1.y - W.y) / dt;
-		if (p && held.hit(t - STEP_MS, t) && !cut.hit(t - STEP_MS, t)) {
-			// (Still short of it as it starts - something of his starting
-			// sooner than he could be eased onto it: on to it, no faster than
-			// the play has him going and HELD_CATCH more, nor than he can get
-			// going to or anybody goes - not put there.)
-			const gx = W.x - p.x;
-			const gy = W.y - p.y;
-			const g = Math.hypot(gx, gy);
-			const most = catchUpTo(Math.hypot(wx, wy), Math.hypot(vx, vy)) * dt;
-			if (g > most) {
-				vx = (gx / g) * (most / dt);
-				vy = (gy / g) * (most / dt);
-				p = { x: p.x + vx * dt, y: p.y + vy * dt };
+	apart(() => {
+		for (let t = t0; t <= t1; t += STEP_MS) {
+			shot.from(t);
+			const next = W;
+			W = ahead;
+			ahead = next;
+			// (Just after a cut: not where the last shot left him.)
+			const hasW = cut.hit(t - STEP_MS, t) ? want(t, W) : hasAhead;
+			hasAhead = want(t + STEP_MS, ahead);
+			if (!hasW) {
+				p = undefined;
+				continue;
+			}
+			const W1 = hasAhead ? ahead : W;
+			const wx = (W1.x - W.x) / dt;
+			const wy = (W1.y - W.y) / dt;
+			if (p && held.hit(t - STEP_MS, t) && !cut.hit(t - STEP_MS, t)) {
+				// (Still short of it as it starts - something of his starting
+				// sooner than he could be eased onto it: on to it, no faster than
+				// the play has him going and HELD_CATCH more, nor than he can get
+				// going to or anybody goes - not put there.)
+				const gx = W.x - p.x;
+				const gy = W.y - p.y;
+				const g = Math.hypot(gx, gy);
+				const most = catchUpTo(Math.hypot(wx, wy), Math.hypot(vx, vy)) * dt;
+				if (g > most) {
+					vx = (gx / g) * (most / dt);
+					vy = (gy / g) * (most / dt);
+					p = { x: p.x + vx * dt, y: p.y + vy * dt };
+					out.push({ t, x: p.x, y: p.y, vx, vy });
+					continue;
+				}
+			}
+			// (However far from him the play suddenly wants him, he goes there on
+			// his own legs: he is only ever put anywhere as the picture cuts, or
+			// as he comes on.)
+			if (!p || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
+				// (Where the play has him, as fast as it has him going.)
+				p = { ...W };
+				vx = wx;
+				vy = wy;
 				out.push({ t, x: p.x, y: p.y, vx, vy });
 				continue;
 			}
-		}
-		// (However far from him the play suddenly wants him, he goes there on
-		// his own legs: he is only ever put anywhere as the picture cuts, or
-		// as he comes on.)
-		if (!p || held.hit(t - STEP_MS, t) || cut.hit(t - STEP_MS, t)) {
-			// (Where the play has him, as fast as it has him going.)
-			p = { ...W };
-			vx = wx;
-			vy = wy;
-			out.push({ t, x: p.x, y: p.y, vx, vy });
-			continue;
-		}
-		// Where he wants to be going: at where the play will have him a
-		// moment from now - as far ahead as it takes him to pull up at the
-		// pace he is going, so a turn or a stop coming is one he sees coming
-		// - and no faster than a little quicker than the play has him going.
-		const v0 = Math.hypot(vx, vy);
-		// (Stood, and the play not yet sending him anywhere, he waits for it:
-		// no setting off ahead of it.)
-		const see = seeAt(t);
-		const look =
-			see <= 0 || (v0 < 1 && Math.hypot(wx, wy) < 0.5)
-				? 0
-				: Math.max(LOOK_LEAST, Math.min(LOOK_MOST, see, (v0 / BRAKE) * 0.9));
-		let L: Pt = look > 0 && want(t + look * 1000, fL) ? fL : W;
-		let L1: Pt =
-			look > 0
-				? want(t + look * 1000 + STEP_MS, fL1)
-					? fL1
-					: L
-				: hasAhead
-					? ahead
-					: W;
-		let reach = Math.max(look, LOOK_LEAST);
-		// A cut coming up in that: not round it - to the corner, and through
-		// it no faster than he can turn it.
-		while (
-			ci < corners.length &&
-			(Math.hypot(corners[ci]!.at.x - p.x, corners[ci]!.at.y - p.y) <
-				CORNER_AT ||
-				t > corners[ci]!.t + CORNER_LATE)
-		) {
-			ci += 1;
-		}
-		let plant = TOP;
-		const C = corners[ci];
-		const turns =
-			C !== undefined && look > 0 && C.t < t + look * 1000 && !cut.hit(t, C.t);
-		if (turns) {
-			L = C.at;
-			L1 = C.at;
-			reach = Math.max(LOOK_LEAST, (C.t - t) / 1000);
-			plant =
-				Math.max(2, CORNER_PACE * (0.5 + C.cos)) +
-				Math.sqrt(2 * BRAKE * Math.hypot(C.at.x - p.x, C.at.y - p.y));
-		}
-		const aim =
-			look > 0 && !turns && !cut.hit(t, t + look * 1000)
-				? steerAlong(want, t, W, L, look, TURN, fAim)
-				: L;
-		let cx = (aim.x - p.x) / reach + (look > 0 ? 0 : wx);
-		let cy = (aim.y - p.y) / reach + (look > 0 ? 0 : wy);
-		const lv = Math.hypot(L1.x - L.x, L1.y - L.y) / dt;
-		// Where he is going to stand: pulled up into it evenly, and set -
-		// not crept up on.
-		const stop = lv < STILL && Math.hypot(wx, wy) < 0.5;
-		const toStop = Math.hypot(L.x - p.x, L.y - p.y);
-		if (stop && toStop > 1e-6) {
-			const sv = Math.min(
-				Math.hypot(cx, cy) + 1,
-				Math.sqrt(2 * SET_BRAKE * toStop),
-			);
-			cx = ((L.x - p.x) / toStop) * sv;
-			cy = ((L.y - p.y) / toStop) * sv;
-		}
-		{
-			const most = Math.min(plant, Math.max(lv, Math.hypot(wx, wy)) + CATCH_UP);
-			const cv = Math.hypot(cx, cy);
-			if (cv > most) {
-				cx *= most / cv;
-				cy *= most / cv;
-			}
-		}
-		// Stood, and the play sets him off: a beat to react first - his own
-		// - unless something of his is coming up soon that he has to be in
-		// time for.
-		const due0 = shot.next(held, t);
-		// (How fast the play has him going over the moment to come: setting
-		// off, it eases him in - the first step of it is not yet going.)
-		const soon = want(t + REACT_SEE, fSoon) ? fSoon : W;
-		const going = Math.max(
-			Math.hypot(wx, wy),
-			(Math.hypot(soon.x - W.x, soon.y - W.y) * 1000) / REACT_SEE,
-		);
-		if (Math.hypot(vx, vy) < 1 && going > 0.5) {
-			if (!off) {
-				// (Sent off flat out, he goes the quicker: his beat to react
-				// shorter the faster the play has him going.)
-				// (Stood out of bounds - he has just taken it in, or is coming
-				// on: nothing to react to - he goes with the play.)
-				const out = p.x < 0 || p.x > COURT_W || p.y < 0 || p.y > COURT_H;
-				const lag =
-					out || sharp.hit(t, t + 1)
-						? 0
-						: lagAt(t) * Math.min(1, REACT_PACE / Math.max(going, 2));
-				// (Counted from when the play really has him going - seen
-				// coming, he is stood still till then all the same.)
-				const from = Math.hypot(wx, wy) > 0.5 ? t : t + REACT_SEE;
-				off =
-					due0 - from > lag + REACT_ROOM
-						? { t: from, lag }
-						: { t: from, lag: 0 };
-			}
-		} else if (going < 0.5) {
-			off = undefined;
-		}
-		if (off && t - off.t < off.lag) {
-			cx = 0;
-			cy = 0;
-		}
-		// Something of his coming up where the play has him: he sees it
-		// coming and is easing up into it in time - no faster, with the room
-		// left, than he can comfortably pull up to the pace he does it at.
-		let cap = TOP;
-		const due = shot.next(held, t);
-		if (due - t < ARRIVE_MS) {
-			const Q = fQ;
-			const Q1 = fQ1;
-			if (want(due, Q) && want(due + STEP_MS, Q1)) {
-				const qv = Math.hypot(Q1.x - Q.x, Q1.y - Q.y) / dt;
-				cap = Math.min(
-					cap,
-					qv + Math.sqrt(2 * EASE_UP * Math.hypot(Q.x - p.x, Q.y - p.y)),
-				);
-			}
-		}
-		// Going where the play has him now, seeing none of it ahead (see
-		// seeAt) - but where it stands him a moment from now, he sees that
-		// coming: no faster than he can pull up there (a closeout, chopping
-		// his feet - not run past it and back).
-		if (see <= 0 && v0 > STOP_FAST) {
-			const F = fQ;
-			const F1 = fQ1;
-			if (
-				want(t + STOP_SEE, F) &&
-				want(t + STOP_SEE + STEP_MS, F1) &&
-				Math.hypot(F1.x - F.x, F1.y - F.y) / dt < STILL
+			// Where he wants to be going: at where the play will have him a
+			// moment from now - as far ahead as it takes him to pull up at the
+			// pace he is going, so a turn or a stop coming is one he sees coming
+			// - and no faster than a little quicker than the play has him going.
+			const v0 = Math.hypot(vx, vy);
+			// (Stood, and the play not yet sending him anywhere, he waits for it:
+			// no setting off ahead of it.)
+			const see = seeAt(t);
+			const look =
+				see <= 0 || (v0 < 1 && Math.hypot(wx, wy) < 0.5)
+					? 0
+					: Math.max(LOOK_LEAST, Math.min(LOOK_MOST, see, (v0 / BRAKE) * 0.9));
+			let L: Pt = look > 0 && want(t + look * 1000, fL) ? fL : W;
+			let L1: Pt =
+				look > 0
+					? want(t + look * 1000 + STEP_MS, fL1)
+						? fL1
+						: L
+					: hasAhead
+						? ahead
+						: W;
+			let reach = Math.max(look, LOOK_LEAST);
+			// A cut coming up in that: not round it - to the corner, and through
+			// it no faster than he can turn it.
+			while (
+				ci < corners.length &&
+				(Math.hypot(corners[ci]!.at.x - p.x, corners[ci]!.at.y - p.y) <
+					CORNER_AT ||
+					t > corners[ci]!.t + CORNER_LATE)
 			) {
-				cap = Math.min(
-					cap,
-					Math.sqrt(2 * BRAKE * STOP_SHARE * Math.hypot(F.x - p.x, F.y - p.y)),
-				);
+				ci += 1;
 			}
-		}
-		const c = Math.hypot(cx, cy);
-		if (c > cap) {
-			cx *= cap / c;
-			cy *= cap / c;
-		}
-		// The lines of the floor he sees coming too: at one no faster than he
-		// can pull up inside it - if the play keeps him inside.
-		cx = insideLines(p.x, cx, W.x, L.x, COURT_W);
-		cy = insideLines(p.y, cy, W.y, L.y, COURT_H);
-		// No quicker than his legs: speeding up as hard as he still can at
-		// the pace he is going, pulling up and turning as hard as a man can.
-		let ax = (cx - vx) / dt;
-		let ay = (cy - vy) / dt;
-		const v = Math.hypot(vx, vy);
-		const ux = v > 1e-6 ? vx / v : 0;
-		const uy = v > 1e-6 ? vy / v : 0;
-		let along = v > 1e-6 ? ax * ux + ay * uy : Math.hypot(ax, ay);
-		let side = v > 1e-6 ? -ax * uy + ay * ux : 0;
-		const fx =
-			v > 1e-6 ? ux : Math.hypot(ax, ay) > 1e-9 ? ax / Math.hypot(ax, ay) : 0;
-		const fy =
-			v > 1e-6 ? uy : Math.hypot(ax, ay) > 1e-9 ? ay / Math.hypot(ax, ay) : 0;
-		along = Math.max(-BRAKE, Math.min(pushFrom(v), along));
-		side = Math.max(-TURN, Math.min(TURN, side));
-		ax = fx * along - fy * side;
-		ay = fy * along + fx * side;
-		vx += ax * dt;
-		vy += ay * dt;
-		// Something of his coming up: eased onto where the play has him for
-		// it, there as it starts - his pace bent round to what gets him there
-		// then, more and more of it as it comes. (As much sooner as he is
-		// further off it - no more than ONTO_PACE quicker than he was going
-		// - and once begun for it, kept to.)
-		// (How far off it he is: where the play has him, against where he
-		// would be going on as it goes - the step it takes this step no gap.)
-		const gx = W.x - wx * dt - p.x;
-		const gy = W.y - wy * dt - p.y;
-		if (onto?.due !== due) {
-			const window = Math.min(
-				ONTO_MOST,
-				Math.max(ONTO_MS, (Math.hypot(gx, gy) / ONTO_PACE) * 1000),
-			);
-			onto = due - t < window ? { due, window } : undefined;
-		}
-		if (onto) {
-			const rem = Math.max(0, due - t - ONTO_SETTLE) / 1000 + dt;
-			const u = 1 - Math.max(0, due - t) / onto.window;
-			const k = u * u * (3 - 2 * u);
-			// (Back onto the play's own way there - going as it goes, pulling
-			// up as it does, the gap to it closed by then - not on at
-			// whatever pace gets him to the spot and stopped dead as it
-			// starts.)
-			let tx = wx + (2 * gx) / rem;
-			let ty = wy + (2 * gy) / rem;
-			// (No quicker than he can pull up from to the pace the play has
-			// him going there as it starts: the play pulling up to stand for
-			// it, he is not hurried on past its pace to then stop dead.)
-			const Q = fQ;
-			const Q1 = fQ1;
-			if (want(due, Q) && want(due + STEP_MS, Q1)) {
-				const qv = Math.hypot(Q1.x - Q.x, Q1.y - Q.y) / dt;
-				// (Nor faster than anybody goes, or than he can get going to by
-				// then: what is left of it made up as it starts - see
-				// HELD_CATCH.)
-				const most = Math.min(
-					Math.min(TOP, Math.max(qv, Math.hypot(wx, wy), v + HELD_PUSH * dt)),
-					Math.sqrt(
-						qv * qv + 2 * ONTO_BRAKE * Math.hypot(Q.x - p.x, Q.y - p.y),
-					),
+			let plant = TOP;
+			const C = corners[ci];
+			const turns =
+				C !== undefined &&
+				look > 0 &&
+				C.t < t + look * 1000 &&
+				!cut.hit(t, C.t);
+			if (turns) {
+				L = C.at;
+				L1 = C.at;
+				reach = Math.max(LOOK_LEAST, (C.t - t) / 1000);
+				plant =
+					Math.max(2, CORNER_PACE * (0.5 + C.cos)) +
+					Math.sqrt(2 * BRAKE * Math.hypot(C.at.x - p.x, C.at.y - p.y));
+			}
+			const aim =
+				look > 0 && !turns && !cut.hit(t, t + look * 1000)
+					? steerAlong(want, t, W, L, look, TURN, fAim)
+					: L;
+			let cx = (aim.x - p.x) / reach + (look > 0 ? 0 : wx);
+			let cy = (aim.y - p.y) / reach + (look > 0 ? 0 : wy);
+			const lv = Math.hypot(L1.x - L.x, L1.y - L.y) / dt;
+			// Where he is going to stand: pulled up into it evenly, and set -
+			// not crept up on.
+			const stop = lv < STILL && Math.hypot(wx, wy) < 0.5;
+			const toStop = Math.hypot(L.x - p.x, L.y - p.y);
+			if (stop && toStop > 1e-6) {
+				const sv = Math.min(
+					Math.hypot(cx, cy) + 1,
+					Math.sqrt(2 * SET_BRAKE * toStop),
 				);
-				const tv = Math.hypot(tx, ty);
-				if (tv > most) {
-					tx *= most / tv;
-					ty *= most / tv;
+				cx = ((L.x - p.x) / toStop) * sv;
+				cy = ((L.y - p.y) / toStop) * sv;
+			}
+			{
+				const most = Math.min(
+					plant,
+					Math.max(lv, Math.hypot(wx, wy)) + CATCH_UP,
+				);
+				const cv = Math.hypot(cx, cy);
+				if (cv > most) {
+					cx *= most / cv;
+					cy *= most / cv;
 				}
 			}
-			vx += (tx - vx) * k;
-			vy += (ty - vy) * k;
-		}
-		p = { x: p.x + vx * dt, y: p.y + vy * dt };
-		// Wanted inside the lines and over one: drawn back in, a step at a
-		// time - never put there.
-		if (W.x >= 0 && W.x <= COURT_W && W.y >= 0 && W.y <= COURT_H) {
-			const ix = Math.min(COURT_W, Math.max(0, p.x));
-			const iy = Math.min(COURT_H, Math.max(0, p.y));
-			const over = Math.hypot(ix - p.x, iy - p.y);
-			if (over > 0) {
-				const k = Math.min(1, (LINE_PULL * dt) / over);
-				p = { x: p.x + (ix - p.x) * k, y: p.y + (iy - p.y) * k };
+			// Stood, and the play sets him off: a beat to react first - his own
+			// - unless something of his is coming up soon that he has to be in
+			// time for.
+			const due0 = shot.next(held, t);
+			// (How fast the play has him going over the moment to come: setting
+			// off, it eases him in - the first step of it is not yet going.)
+			const soon = want(t + REACT_SEE, fSoon) ? fSoon : W;
+			const going = Math.max(
+				Math.hypot(wx, wy),
+				(Math.hypot(soon.x - W.x, soon.y - W.y) * 1000) / REACT_SEE,
+			);
+			if (Math.hypot(vx, vy) < 1 && going > 0.5) {
+				if (!off) {
+					// (Sent off flat out, he goes the quicker: his beat to react
+					// shorter the faster the play has him going.)
+					// (Stood out of bounds - he has just taken it in, or is coming
+					// on: nothing to react to - he goes with the play.)
+					const out = p.x < 0 || p.x > COURT_W || p.y < 0 || p.y > COURT_H;
+					const lag =
+						out || sharp.hit(t, t + 1)
+							? 0
+							: lagAt(t) * Math.min(1, REACT_PACE / Math.max(going, 2));
+					// (Counted from when the play really has him going - seen
+					// coming, he is stood still till then all the same.)
+					const from = Math.hypot(wx, wy) > 0.5 ? t : t + REACT_SEE;
+					off =
+						due0 - from > lag + REACT_ROOM
+							? { t: from, lag }
+							: { t: from, lag: 0 };
+				}
+			} else if (going < 0.5) {
+				off = undefined;
 			}
+			if (off && t - off.t < off.lag) {
+				cx = 0;
+				cy = 0;
+			}
+			// Something of his coming up where the play has him: he sees it
+			// coming and is easing up into it in time - no faster, with the room
+			// left, than he can comfortably pull up to the pace he does it at.
+			let cap = TOP;
+			const due = shot.next(held, t);
+			if (due - t < ARRIVE_MS) {
+				const Q = fQ;
+				const Q1 = fQ1;
+				if (want(due, Q) && want(due + STEP_MS, Q1)) {
+					const qv = Math.hypot(Q1.x - Q.x, Q1.y - Q.y) / dt;
+					cap = Math.min(
+						cap,
+						qv + Math.sqrt(2 * EASE_UP * Math.hypot(Q.x - p.x, Q.y - p.y)),
+					);
+				}
+			}
+			// Going where the play has him now, seeing none of it ahead (see
+			// seeAt) - but where it stands him a moment from now, he sees that
+			// coming: no faster than he can pull up there (a closeout, chopping
+			// his feet - not run past it and back).
+			if (see <= 0 && v0 > STOP_FAST) {
+				const F = fQ;
+				const F1 = fQ1;
+				if (
+					want(t + STOP_SEE, F) &&
+					want(t + STOP_SEE + STEP_MS, F1) &&
+					Math.hypot(F1.x - F.x, F1.y - F.y) / dt < STILL
+				) {
+					cap = Math.min(
+						cap,
+						Math.sqrt(
+							2 * BRAKE * STOP_SHARE * Math.hypot(F.x - p.x, F.y - p.y),
+						),
+					);
+				}
+			}
+			const c = Math.hypot(cx, cy);
+			if (c > cap) {
+				cx *= cap / c;
+				cy *= cap / c;
+			}
+			// The lines of the floor he sees coming too: at one no faster than he
+			// can pull up inside it - if the play keeps him inside.
+			cx = insideLines(p.x, cx, W.x, L.x, COURT_W);
+			cy = insideLines(p.y, cy, W.y, L.y, COURT_H);
+			// No quicker than his legs: speeding up as hard as he still can at
+			// the pace he is going, pulling up and turning as hard as a man can.
+			let ax = (cx - vx) / dt;
+			let ay = (cy - vy) / dt;
+			const v = Math.hypot(vx, vy);
+			const ux = v > 1e-6 ? vx / v : 0;
+			const uy = v > 1e-6 ? vy / v : 0;
+			let along = v > 1e-6 ? ax * ux + ay * uy : Math.hypot(ax, ay);
+			let side = v > 1e-6 ? -ax * uy + ay * ux : 0;
+			const fx =
+				v > 1e-6 ? ux : Math.hypot(ax, ay) > 1e-9 ? ax / Math.hypot(ax, ay) : 0;
+			const fy =
+				v > 1e-6 ? uy : Math.hypot(ax, ay) > 1e-9 ? ay / Math.hypot(ax, ay) : 0;
+			along = Math.max(-BRAKE, Math.min(pushFrom(v), along));
+			side = Math.max(-TURN, Math.min(TURN, side));
+			ax = fx * along - fy * side;
+			ay = fy * along + fx * side;
+			vx += ax * dt;
+			vy += ay * dt;
+			// Something of his coming up: eased onto where the play has him for
+			// it, there as it starts - his pace bent round to what gets him there
+			// then, more and more of it as it comes. (As much sooner as he is
+			// further off it - no more than ONTO_PACE quicker than he was going
+			// - and once begun for it, kept to.)
+			// (How far off it he is: where the play has him, against where he
+			// would be going on as it goes - the step it takes this step no gap.)
+			const gx = W.x - wx * dt - p.x;
+			const gy = W.y - wy * dt - p.y;
+			if (onto?.due !== due) {
+				const window = Math.min(
+					ONTO_MOST,
+					Math.max(ONTO_MS, (Math.hypot(gx, gy) / ONTO_PACE) * 1000),
+				);
+				onto = due - t < window ? { due, window } : undefined;
+			}
+			if (onto) {
+				const rem = Math.max(0, due - t - ONTO_SETTLE) / 1000 + dt;
+				const u = 1 - Math.max(0, due - t) / onto.window;
+				const k = u * u * (3 - 2 * u);
+				// (Back onto the play's own way there - going as it goes, pulling
+				// up as it does, the gap to it closed by then - not on at
+				// whatever pace gets him to the spot and stopped dead as it
+				// starts.)
+				let tx = wx + (2 * gx) / rem;
+				let ty = wy + (2 * gy) / rem;
+				// (No quicker than he can pull up from to the pace the play has
+				// him going there as it starts: the play pulling up to stand for
+				// it, he is not hurried on past its pace to then stop dead.)
+				const Q = fQ;
+				const Q1 = fQ1;
+				if (want(due, Q) && want(due + STEP_MS, Q1)) {
+					const qv = Math.hypot(Q1.x - Q.x, Q1.y - Q.y) / dt;
+					// (Nor faster than anybody goes, or than he can get going to by
+					// then: what is left of it made up as it starts - see
+					// HELD_CATCH.)
+					const most = Math.min(
+						Math.min(TOP, Math.max(qv, Math.hypot(wx, wy), v + HELD_PUSH * dt)),
+						Math.sqrt(
+							qv * qv + 2 * ONTO_BRAKE * Math.hypot(Q.x - p.x, Q.y - p.y),
+						),
+					);
+					const tv = Math.hypot(tx, ty);
+					if (tv > most) {
+						tx *= most / tv;
+						ty *= most / tv;
+					}
+				}
+				vx += (tx - vx) * k;
+				vy += (ty - vy) * k;
+			}
+			p = { x: p.x + vx * dt, y: p.y + vy * dt };
+			// Wanted inside the lines and over one: drawn back in, a step at a
+			// time - never put there.
+			if (W.x >= 0 && W.x <= COURT_W && W.y >= 0 && W.y <= COURT_H) {
+				const ix = Math.min(COURT_W, Math.max(0, p.x));
+				const iy = Math.min(COURT_H, Math.max(0, p.y));
+				const over = Math.hypot(ix - p.x, iy - p.y);
+				if (over > 0) {
+					const k = Math.min(1, (LINE_PULL * dt) / over);
+					p = { x: p.x + (ix - p.x) * k, y: p.y + (iy - p.y) * k };
+				}
+			}
+			if (
+				stop &&
+				Math.hypot(L.x - p.x, L.y - p.y) < SET_AT &&
+				Math.hypot(vx, vy) < SET_PACE
+			) {
+				p = { x: L.x, y: L.y };
+				vx = 0;
+				vy = 0;
+			}
+			const base = overAt?.(t);
+			if (base !== undefined) {
+				const q = { x: p.x, vx };
+				pullUpShort(q, p.x - vx * dt, out.at(-1)?.vx ?? vx, base, dt);
+				p = { x: q.x, y: p.y };
+				vx = q.vx;
+			}
+			out.push({ t, x: p.x, y: p.y, vx, vy });
 		}
-		if (
-			stop &&
-			Math.hypot(L.x - p.x, L.y - p.y) < SET_AT &&
-			Math.hypot(vx, vy) < SET_PACE
-		) {
-			p = { x: L.x, y: L.y };
-			vx = 0;
-			vy = 0;
-		}
-		const base = overAt?.(t);
-		if (base !== undefined) {
-			const q = { x: p.x, vx };
-			pullUpShort(q, p.x - vx * dt, out.at(-1)?.vx ?? vx, base, dt);
-			p = { x: q.x, y: p.y };
-			vx = q.vx;
-		}
-		out.push({ t, x: p.x, y: p.y, vx, vy });
-	}
+	});
 	return out;
 };
 

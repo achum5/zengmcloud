@@ -8,11 +8,10 @@ import {
 } from "../../../common/constants.ts";
 import { helpers } from "../../util/helpers.ts";
 import type { InputAward } from "../AwardRaces.tsx";
-import {
-	awardSettingsSchema,
-	type AwardInfoCommon,
-	type AwardSettingIndividual,
-	type AwardSettingTeam,
+import type {
+	AwardInfoCommon,
+	AwardSettingIndividual,
+	AwardSettingTeam,
 } from "../../../common/types.ts";
 import { orderBy } from "../../../common/utils.ts";
 import type { ZodError } from "zod";
@@ -193,9 +192,12 @@ export const getUniqueErrorMessages = (
 	);
 };
 
+export const checkAwards = async (awards: unknown) =>
+	(await import("./awardsCheck.ts")).check(awards);
+
 // Returns either the award settings, or error messages if they are not valid
-export const editingStatesToAwards = (editingStates: EditingState[]) => {
-	// Combine error messages from editingStateToAward and awardSettingsSchema
+export const editingStatesToAwards = async (editingStates: EditingState[]) => {
+	// Combine error messages from editingStateToAward and checkAwards
 	const errorMessages: {
 		index: number;
 		message: string;
@@ -212,7 +214,7 @@ export const editingStatesToAwards = (editingStates: EditingState[]) => {
 		}
 	}
 
-	const result = awardSettingsSchema.safeParse(awards);
+	const result = await checkAwards(awards);
 	if (result.success) {
 		if (errorMessages.length === 0) {
 			return {

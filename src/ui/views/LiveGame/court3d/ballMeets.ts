@@ -1,6 +1,6 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
-import { BALL_R, floorSpotOf, runSpotOf } from "./evaluate.ts";
-import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
+import { BALL_R, COURT_H, COURT_W, type Pt } from "./geometry.ts";
+import { floorSpotOf, runSpotOf } from "./evaluate.ts";
 import { LOB_WIND } from "./learned/lobs.ts";
 import { passReach } from "./learned/passAir.ts";
 import { QUICKER, throwOf } from "./waitsToThrow.ts";

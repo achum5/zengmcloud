@@ -9,7 +9,7 @@ import {
 import { COURT_H, type Pt, rimX } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // THE PASSES THAT GET A CROWD UP. Behind his back off the dribble to a man
 // on his other side; wrapped round the big man who has stepped up to him

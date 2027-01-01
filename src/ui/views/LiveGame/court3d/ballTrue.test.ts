@@ -1,22 +1,29 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { ballDrawn, type BallDrawn } from "./ballTrue.ts";
-import { crewAt, crewFor } from "./crew.ts";
+import { crewAt } from "./crew.ts";
+import { crewFor } from "./crewWho.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
 	bounceTimes,
 	armsDrawn,
-	BALL_R,
 	ballIndexAt,
 	bodyPoint,
 	cameraCuts,
-	fastAtIn,
 	GRAVITY,
 	type PlayerState,
 	poseOf,
 	shownAt,
 	whereIs,
 } from "./evaluate.ts";
-import { COURT_H, COURT_W, endX, type Pt3, withEndsAt } from "./geometry.ts";
+import {
+	BALL_R,
+	COURT_H,
+	COURT_W,
+	endX,
+	type Pt3,
+	withEndsAt,
+} from "./geometry.ts";
+import { fastAtIn } from "./pictureSpeed.ts";
 import { type Body, bodyOf } from "./poses.ts";
 import { momentAt } from "./scene.ts";
 import { compile, gidOf } from "./testGame.ts";

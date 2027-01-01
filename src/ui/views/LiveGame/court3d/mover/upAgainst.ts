@@ -1,6 +1,6 @@
 import type { Act, CourtTimeline, Track } from "../director.ts";
 import { baseOf } from "../poses.ts";
-import { hash01 } from "../stepper.ts";
+import { hash01 } from "../hash01.ts";
 import { MEN_AT_IT } from "./meetsFilm.ts";
 
 // UP AGAINST ANOTHER MAN, neither of them shooting: a man set where another runs into him,

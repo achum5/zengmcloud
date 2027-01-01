@@ -1,6 +1,6 @@
 import { faceToSvgString, generate, svgsIndex, type FaceConfig } from "facesjs";
 import { assert, describe, test } from "vitest";
-import { faceFor } from "./crew.ts";
+import { faceFor } from "./crewWho.ts";
 import {
 	hairKind,
 	isFemale,

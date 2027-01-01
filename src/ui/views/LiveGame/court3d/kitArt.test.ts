@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import { STORES } from "../../../../worker/db/Cache.ts";
 import { SIM_INERT_STORES } from "../../../../worker/core/sync/publishGuards.ts";
 import { serializeUniform } from "../../../../common/uniform.ts";
-import { gearFor, kitsFor } from "./figure.ts";
+import { gearFor, kitsFor } from "./dress.ts";
 import { isLefty } from "./lefty.ts";
 import {
 	ART_BACK_DIGITS,

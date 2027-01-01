@@ -5,7 +5,7 @@ import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
 import { along, ballTo, goingAt, layRuns, TICK } from "./poster.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // RUN DOWN FROM BEHIND. A man in on his own at the rim, one of theirs after
 // him the length of the floor: the last of it flat out, off the one foot ten

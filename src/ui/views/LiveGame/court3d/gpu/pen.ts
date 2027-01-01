@@ -23,7 +23,7 @@ import {
 	type Projected,
 	projectTo,
 } from "../camera.ts";
-import { BALL_R } from "../evaluate.ts";
+import { BALL_R } from "../geometry.ts";
 import {
 	ballChannel,
 	ballLeather,
@@ -39,7 +39,7 @@ import type { Pt3 } from "../geometry.ts";
 import type { Quat } from "../physics.ts";
 import type { PlaneTaker, TexturedPlane } from "../planes.ts";
 import type { FrameItem } from "../scene.ts";
-import { BALL_GLSL } from "../sculptGl.ts";
+import { BALL_GLSL, f1, v3 } from "./ballPaint.ts";
 import { ballMapOn } from "./ballMap.ts";
 import { itemRect } from "./floor.ts";
 import { compile, css, type Prog } from "./gl.ts";
@@ -918,8 +918,6 @@ void main() {
 	vPx = p;
 	gl_Position = vec4(p.x / uSize.x * 2.0 - 1.0, 1.0 - p.y / uSize.y * 2.0, uZ, 1.0);
 }`;
-const f1 = (x: number) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
-const v3 = (c: readonly number[]) => `vec3(${c.map(f1).join(", ")})`;
 export const BALL_FRAG = (() => {
 	const ink = css(INK);
 	return `#version 300 es

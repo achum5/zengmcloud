@@ -1,5 +1,5 @@
 import type { FaceConfig } from "facesjs";
-import type { Look } from "./figure.ts";
+import type { Look } from "./dress.ts";
 
 // OFF THE COURT - on the team's plane, at a press conference, on draft
 // night: nothing on his head he plays in. No headband, no eye black, no cap

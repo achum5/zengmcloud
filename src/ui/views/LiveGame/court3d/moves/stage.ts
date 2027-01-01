@@ -4,7 +4,8 @@
 // - and read back on the page at any moment by time alone.
 
 import type { CourtTimeline, StageInput } from "../director.ts";
-import { courseOf, fastAtIn } from "../evaluate.ts";
+import { courseOf } from "../evaluate.ts";
+import { fastAtIn } from "../pictureSpeed.ts";
 import { type AnimName, type Body, bodyOf } from "../poses.ts";
 import { KINDS } from "./library.ts";
 import { bankFor, libraryNow, loadLibrary } from "./load.ts";

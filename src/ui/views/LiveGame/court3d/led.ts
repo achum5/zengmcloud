@@ -1,5 +1,5 @@
 import type { PicPen } from "./canvases.ts";
-import { shade } from "./figure.ts";
+import { shade } from "./colors.ts";
 
 // THE DIGITS OF AN OLD CLOCK OR SCOREBOARD, lit one bar at a time.
 

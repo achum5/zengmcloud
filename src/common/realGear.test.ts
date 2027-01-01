@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
-import { realGearFor, realGearOf, realGearSchema } from "./realGear.ts";
+import { realGearFor, realGearOf } from "./realGear.ts";
+import { realGearSchema } from "./realGearSchema.ts";
 
 const sleeve = { arm: "shoot", length: "full", color: "white" } as const;
 

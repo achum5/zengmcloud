@@ -1,5 +1,5 @@
 import type { Pt3 } from "./geometry.ts";
-import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
+import { KEY_LEFT, KEY_TOWARD } from "./keyLight.ts";
 import { LIGHTS } from "./skin.ts";
 
 // THE LAMPS OF A PLACE, and what they put on whoever is in it. In a game the

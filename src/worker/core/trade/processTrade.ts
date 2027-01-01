@@ -13,14 +13,14 @@ import {
 	toUI,
 	updatePlayMenu,
 } from "../../util/index.ts";
-import {
-	type DraftPick,
-	type EventBBGM,
-	type Player,
-	type Team,
-	type TeamSeason,
-	type TradeEventTeams,
-	type TradeTeams,
+import type {
+	DraftPick,
+	EventBBGM,
+	Player,
+	Team,
+	TeamSeason,
+	TradeEventTeams,
+	TradeTeams,
 } from "../../../common/types.ts";
 import { getTeammateJerseyNumbers } from "../player/genJerseyNumber.ts";
 import {

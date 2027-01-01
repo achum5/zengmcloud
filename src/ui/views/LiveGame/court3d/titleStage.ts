@@ -6,7 +6,7 @@ import {
 	type Cam,
 } from "./draftStage.ts";
 import { COURT_W, dist, type Pt, type Pt3 } from "./geometry.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 import { mobPlaces, mobRows } from "./mob.ts";
 import { ANIMS, JOY_LEAP, TROPHY_PASS, type AnimName } from "./poses.ts";
 import type { PlayerState } from "./evaluate.ts";

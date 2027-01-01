@@ -12,11 +12,11 @@ import type {
 import {
 	bodyPoint,
 	evalPlayer,
-	fastAt,
 	joltAt,
 	poseOf,
 	withBody,
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import { fastAt } from "../../src/ui/views/LiveGame/court3d/pictureSpeed.ts";
 import { COURT_H, rimX } from "../../src/ui/views/LiveGame/court3d/geometry.ts";
 import { bodyOf, skeleton } from "../../src/ui/views/LiveGame/court3d/poses.ts";
 

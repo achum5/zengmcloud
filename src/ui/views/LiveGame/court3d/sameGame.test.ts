@@ -20,7 +20,8 @@ import {
 } from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
 import { CLIP_LEAD_IN } from "./stageCourt.ts";
-import { type Starts, startsBy, startsOf, withStarts } from "./starts.ts";
+import { type Starts, withStarts } from "./startsKept.ts";
+import { startsBy, startsOf } from "./starts.ts";
 import { packedForPage, runsKept, runsPacked } from "./runs.ts";
 import { momentAt } from "./scene.ts";
 import { bodyOf, MESH_BUILD } from "./poses.ts";

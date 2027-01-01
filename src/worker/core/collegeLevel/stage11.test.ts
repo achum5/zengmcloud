@@ -3,7 +3,7 @@ import {
 	putSchoolSeason,
 } from "../../../test/college/schoolSeasons.ts";
 import { assert, beforeEach, test } from "vitest";
-import { type School } from "../../../common/collegeTypes.ts";
+import type { School } from "../../../common/collegeTypes.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import type { Player } from "../../../common/types.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";

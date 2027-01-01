@@ -1,7 +1,7 @@
 import { afterAll, assert, describe, test, vi } from "vitest";
 import { makeCamera } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
-import { kitsFor, type Gear, type Look } from "./figure.ts";
+import { kitsFor, type Gear, type Look } from "./dress.ts";
 import { facingCamera } from "./gameBall.ts";
 import { bodyOf } from "./poses.ts";
 import { sculpt } from "./sculpt.ts";

@@ -35,7 +35,8 @@ import {
 	type SoundScore,
 } from "./mix.ts";
 import { lifeAt, lineMicsAt, micGain, micsAt } from "./mics.ts";
-import { musicAt, noMusic, riffsOf } from "./music.ts";
+import { musicAt, riffsOf } from "./music.ts";
+import { noMusic } from "./tunes.ts";
 
 // THE GAME'S SOUND, WORKED OUT: each frame, as the picture is drawn, the
 // court reads off the timeline the next tenth of a second of sounds on the

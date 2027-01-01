@@ -1,3 +1,4 @@
+import { apart } from "../apart.ts";
 import {
 	armsRound,
 	facingOf,
@@ -428,283 +429,289 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 		xy[i * 2 + 1] = inY(x, y);
 		side += x;
 	}
-	wayThrough(at, xy, P);
-	const { mu, sd } = net;
-	C.fill(0);
-	for (let t = 0; t < n; t++) {
-		if (!known(t)) {
-			continue;
-		}
-		const c = t * WIDE;
-		const o = t * N3;
-		const y = facingOf(X, o) - y0;
-		const [cy, sy] = [Math.cos(y), Math.sin(y)];
-		const hx = (X[o + 18]! + X[o + 21]!) / 2;
-		const hy = (X[o + 19]! + X[o + 22]!) / 2;
-		C[c] = 1;
-		C[c + 1] = (inX(hx, hy) - P[t * 2]!) / OFF;
-		C[c + 2] = (inY(hx, hy) - P[t * 2 + 1]!) / OFF;
-		C[c + 3] = ((X[o + 20]! + X[o + 23]!) / 2 - HIPS) * 3;
-		C[c + 4] = cy;
-		C[c + 5] = sy;
-		for (let p = 0; p < POINTS; p++) {
-			const dx = inX(X[o + p * 3]!, X[o + p * 3 + 1]!) - inX(hx, hy);
-			const dy = inY(X[o + p * 3]!, X[o + p * 3 + 1]!) - inY(hx, hy);
-			C[c + 6 + p * 3] = dx * cy + dy * sy;
-			C[c + 7 + p * 3] = dy * cy - dx * sy;
-			C[c + 8 + p * 3] = X[o + p * 3 + 2]!;
-		}
-		C[c + 1 + NX - 2] = st.down[(a + t) * 2]! * 2 - 1;
-		C[c + 1 + NX - 1] = st.down[(a + t) * 2 + 1]! * 2 - 1;
-		for (let i = 0; i < NX; i++) {
-			C[c + 1 + i] = (C[c + 1 + i]! - mu[i]!) / sd[i]!;
-		}
-	}
-	// (How fast the way goes, how that changes.)
-	const slope = (F: (t: number) => number, t: number) =>
-		(t === 0
-			? F(1) - F(0)
-			: t === n - 1
-				? F(t) - F(t - 1)
-				: (F(t + 1) - F(t - 1)) / 2) * HZ;
-	const hoop = side > 0 ? 1 : -1;
-	const hoopAt = says.hoop?.(hoop);
-	for (let t = 0; t < n; t++) {
-		const c = t * WIDE + 1 + NX;
-		for (let q = 0; q < 2; q++) {
-			const v = (k: number) => slope((i) => P[i * 2 + q]!, k);
-			C[c + q] = (P[t * 2 + q]! - P[q]!) / 20;
-			C[c + 2 + q] = v(t) / 10;
-			C[c + 4 + q] = Math.max(-3, Math.min(3, slope(v, t) / 20));
-		}
-		const b = says.ball(ms(t));
-		if (b) {
-			C[c + 10] = 1;
-			C[c + 11] = Math.max(-3, Math.min(3, (inX(b[0], b[1]) - P[t * 2]!) / 15));
-			C[c + 12] = Math.max(
-				-3,
-				Math.min(3, (inY(b[0], b[1]) - P[t * 2 + 1]!) / 15),
-			);
-			C[c + 13] = b[2] / 8;
-		}
-		if (hoopAt !== undefined) {
-			C[c + 14] = 1;
-			C[c + 15] = (inX(hoopAt, 0) - P[t * 2]!) / 20;
-			C[c + 16] = (inY(hoopAt, 0) - P[t * 2 + 1]!) / 20;
-		}
-		// (What he has in his hands.)
-		C[c + 17 + held[t + ARMS_EASE]!] = 1;
-		C[c + 23] = says.guards?.(ms(t)) ? 1 : 0;
-		const floor = says.floor?.(ms(t));
-		if (floor) {
-			if (floor.hold !== 0) {
-				const off = (v: number) => Math.max(-3, Math.min(3, v / HOLD_OFF));
-				C[c + 14] = floor.hold;
-				C[c + 15] = off(inX(floor.x, floor.y) - P[t * 2]!);
-				C[c + 16] = off(inY(floor.x, floor.y) - P[t * 2 + 1]!);
-			}
-			C[c + 18] = floor.down;
-			C[c + 19] = floor.down > 0 ? floor.front : 0;
-			C[c + 20] = floor.rises ? 1 : 0;
-		}
-	}
-	const told = (reach: Reach, first: number, end: number) => {
-		// (Where it is off him there, as his way has him then.)
-		const [rx, ry, rz] = reach.at;
-		const w = Math.max(0, Math.min(n - 1, (reach.t - ms(0)) / FRAME_MS));
-		const k = Math.min(Math.floor(w), n - 2);
-		const far = (v: number, q: number) => {
-			const p = P[k * 2 + q]! * (1 - w + k) + P[k * 2 + 2 + q]! * (w - k);
-			return Math.max(-3, Math.min(3, (v - p) / REACH_OFF));
-		};
-		const dx = far(inX(rx, ry), 0);
-		const dy = far(inY(rx, ry), 1);
-		for (let t = first; t < end; t++) {
-			const c = t * WIDE + 1 + NX + 24;
-			C[c] = 1;
-			C[c + 1] = dx;
-			C[c + 2] = dy;
-			C[c + 3] = rz - REACH_UP;
-			C[c + 4] = Math.max(-2, Math.min(2, (reach.t - ms(t)) / 1000));
-			C[c + 5] = reach.both ? 0 : reach.left ? -1 : 1;
-			C[c + 6] = Math.max(
-				0,
-				1 - Math.abs(reach.t - ms(t)) / FRAME_MS / REACH_WIDE,
-			);
-		}
-	};
-	const plays = net.passes
-		? says.plays?.(ms(PAST - 1), ms(n + REACH_ON))
-		: undefined;
-	const reach = plays
-		? undefined
-		: says.reach?.(ms(PAST - 1), ms(n + REACH_ON));
-	if (plays) {
-		let k = 0;
+	apart(() => {
+		wayThrough(at, xy, P);
+		const { mu, sd } = net;
+		C.fill(0);
 		for (let t = 0; t < n; t++) {
-			const now = ms(t);
-			while (k < plays.length && plays[k]!.t < now - FRAME_MS / 2) {
-				k++;
-			}
-			const next = plays[k];
-			const has = held[t + ARMS_EASE]!;
-			const at =
-				has === 1
-					? says.holds?.(now)
-					: ((has === 2 && !(next && next.t - now < SOON * FRAME_MS)
-							? says.holds?.(now)
-							: undefined) ??
-						next ??
-						plays.at(-1));
-			if (at) {
-				told(at, t, t + 1);
-			}
-		}
-	} else if (reach) {
-		told(reach, 0, n);
-	} else if (says.holds) {
-		for (let t = 0; t < n; t++) {
-			const at = says.holds(ms(t));
-			if (at) {
-				told(at, t, t + 1);
-			}
-		}
-	}
-	for (const { t: top, high } of says.leaps?.(
-		ms(0) - LEAP_AFTER - halfUp(LEAP_MOST),
-		ms(n) + LEAP_SOON + halfUp(LEAP_MOST),
-	) ?? []) {
-		const half = halfUp(high);
-		for (let t = 0; t < n; t++) {
-			const c = t * WIDE + 1 + NX + 20;
-			const till = top - ms(t);
-			// (Two of them close together: the one he is nearer the top of.)
-			if (
-				till > half + LEAP_SOON ||
-				till < -half - LEAP_AFTER ||
-				(C[c + 1]! > 0 && Math.abs(C[c + 2]! * 1000) < Math.abs(till))
-			) {
+			if (!known(t)) {
 				continue;
-			}
-			const s = till / 1000;
-			C[c] = Math.max(0, high - (FALL / 2) * s * s);
-			C[c + 1] = high;
-			C[c + 2] = Math.max(LEAP_TIME[0], Math.min(LEAP_TIME[1], s));
-		}
-	}
-	if (net.meets) {
-		for (const m of says.meets?.(ms(0) - MET_AFTER, ms(n) + MET_BEFORE) ?? []) {
-			for (let t = 0; t < n; t++) {
-				const now = ms(t);
-				const c = t * WIDE + NC;
-				const on = smooth(
-					Math.max(
-						0,
-						Math.min(
-							1,
-							1 - (m.from - now) / MET_BEFORE,
-							1 - (now - m.till) / MET_AFTER,
-						),
-					),
-				);
-				if (on <= C[c]!) {
-					continue;
-				}
-				const [x, y] = m.at(now);
-				const off = (v: number) => Math.max(-3, Math.min(3, v / MET_OFF));
-				C[c] = on;
-				C[c + 1] = off(inX(x, y) - P[t * 2]!);
-				C[c + 2] = off(inY(x, y) - P[t * 2 + 1]!);
-				C[c + 3] = m.stands;
-				C[c + 4] = m.back;
-				C[c + 5] = Math.max(-1.5, Math.min(1.5, (m.t - now) / 1000));
-				const b = m.like.at;
-				const way = (k: number, j: number, one: number) => {
-					C[c + j] = (b[k]! * cos + b[k + 1]! * sin) / one;
-					C[c + j + 1] = (b[k + 1]! * cos - b[k]! * sin) / one;
-				};
-				way(0, 6, MET_HAND);
-				C[c + 8] = b[2]! / MET_HAND;
-				way(3, 9, MET_HAND);
-				C[c + 11] = b[5]! / MET_HAND;
-				way(6, 12, MET_FEET);
-				C[c + 14] = (b[8]! - MET_HIPS[0]) / MET_HIPS[1];
-				way(9, 15, 1);
-			}
-		}
-	}
-	if (net.arms && says.arms) {
-		// (His hands free: nothing in them, none of them told where to be soon or just
-		// now, nobody up against him, on his feet - eased into and out of.)
-		const next =
-			plays ??
-			[says.reach?.(ms(0) - TOLD_OUT, ms(n) + TOLD_IN)].filter(
-				(r) => r !== undefined,
-			);
-		const past = net.passes
-			? (says.plays?.(ms(0) - TOLD_OUT, ms(n) + TOLD_IN) ?? next)
-			: next;
-		for (let t = 0; t < n; t++) {
-			const now = ms(t);
-			let free = 1;
-			for (let k = -ARMS_EASE; k <= ARMS_EASE; k++) {
-				if (held[t + k + ARMS_EASE] !== 0) {
-					free = Math.min(free, Math.abs(k) / (ARMS_EASE + 1));
-				}
 			}
 			const c = t * WIDE;
-			const top = C[c + 1 + NX + 21]!;
-			if (top > 0) {
-				const till = Math.abs(C[c + 1 + NX + 22]! * 1000) - halfUp(top);
-				free = Math.min(free, Math.max(0, till / LEAP_AFTER - 1));
+			const o = t * N3;
+			const y = facingOf(X, o) - y0;
+			const [cy, sy] = [Math.cos(y), Math.sin(y)];
+			const hx = (X[o + 18]! + X[o + 21]!) / 2;
+			const hy = (X[o + 19]! + X[o + 22]!) / 2;
+			C[c] = 1;
+			C[c + 1] = (inX(hx, hy) - P[t * 2]!) / OFF;
+			C[c + 2] = (inY(hx, hy) - P[t * 2 + 1]!) / OFF;
+			C[c + 3] = ((X[o + 20]! + X[o + 23]!) / 2 - HIPS) * 3;
+			C[c + 4] = cy;
+			C[c + 5] = sy;
+			for (let p = 0; p < POINTS; p++) {
+				const dx = inX(X[o + p * 3]!, X[o + p * 3 + 1]!) - inX(hx, hy);
+				const dy = inY(X[o + p * 3]!, X[o + p * 3 + 1]!) - inY(hx, hy);
+				C[c + 6 + p * 3] = dx * cy + dy * sy;
+				C[c + 7 + p * 3] = dy * cy - dx * sy;
+				C[c + 8 + p * 3] = X[o + p * 3 + 2]!;
 			}
-			const alone = 1 - C[c + NC]!;
-			// (How low he is a ball on its way to him has no say in.)
-			const low = net.arms.head.lows ? smooth(Math.max(0, free)) * alone : 0;
-			for (const r of past) {
-				const off = r.t - now;
-				free = Math.min(
-					free,
-					Math.max(0, 2 * (off > 0 ? off / TOLD_IN : -off / TOLD_OUT) - 1),
+			C[c + 1 + NX - 2] = st.down[(a + t) * 2]! * 2 - 1;
+			C[c + 1 + NX - 1] = st.down[(a + t) * 2 + 1]! * 2 - 1;
+			for (let i = 0; i < NX; i++) {
+				C[c + 1 + i] = (C[c + 1 + i]! - mu[i]!) / sd[i]!;
+			}
+		}
+		// (How fast the way goes, how that changes.)
+		const slope = (F: (t: number) => number, t: number) =>
+			(t === 0
+				? F(1) - F(0)
+				: t === n - 1
+					? F(t) - F(t - 1)
+					: (F(t + 1) - F(t - 1)) / 2) * HZ;
+		const hoop = side > 0 ? 1 : -1;
+		const hoopAt = says.hoop?.(hoop);
+		for (let t = 0; t < n; t++) {
+			const c = t * WIDE + 1 + NX;
+			for (let q = 0; q < 2; q++) {
+				const v = (k: number) => slope((i) => P[i * 2 + q]!, k);
+				C[c + q] = (P[t * 2 + q]! - P[q]!) / 20;
+				C[c + 2 + q] = v(t) / 10;
+				C[c + 4 + q] = Math.max(-3, Math.min(3, slope(v, t) / 20));
+			}
+			const b = says.ball(ms(t));
+			if (b) {
+				C[c + 10] = 1;
+				C[c + 11] = Math.max(
+					-3,
+					Math.min(3, (inX(b[0], b[1]) - P[t * 2]!) / 15),
+				);
+				C[c + 12] = Math.max(
+					-3,
+					Math.min(3, (inY(b[0], b[1]) - P[t * 2 + 1]!) / 15),
+				);
+				C[c + 13] = b[2] / 8;
+			}
+			if (hoopAt !== undefined) {
+				C[c + 14] = 1;
+				C[c + 15] = (inX(hoopAt, 0) - P[t * 2]!) / 20;
+				C[c + 16] = (inY(hoopAt, 0) - P[t * 2 + 1]!) / 20;
+			}
+			// (What he has in his hands.)
+			C[c + 17 + held[t + ARMS_EASE]!] = 1;
+			C[c + 23] = says.guards?.(ms(t)) ? 1 : 0;
+			const floor = says.floor?.(ms(t));
+			if (floor) {
+				if (floor.hold !== 0) {
+					const off = (v: number) => Math.max(-3, Math.min(3, v / HOLD_OFF));
+					C[c + 14] = floor.hold;
+					C[c + 15] = off(inX(floor.x, floor.y) - P[t * 2]!);
+					C[c + 16] = off(inY(floor.x, floor.y) - P[t * 2 + 1]!);
+				}
+				C[c + 18] = floor.down;
+				C[c + 19] = floor.down > 0 ? floor.front : 0;
+				C[c + 20] = floor.rises ? 1 : 0;
+			}
+		}
+		const told = (reach: Reach, first: number, end: number) => {
+			// (Where it is off him there, as his way has him then.)
+			const [rx, ry, rz] = reach.at;
+			const w = Math.max(0, Math.min(n - 1, (reach.t - ms(0)) / FRAME_MS));
+			const k = Math.min(Math.floor(w), n - 2);
+			const far = (v: number, q: number) => {
+				const p = P[k * 2 + q]! * (1 - w + k) + P[k * 2 + 2 + q]! * (w - k);
+				return Math.max(-3, Math.min(3, (v - p) / REACH_OFF));
+			};
+			const dx = far(inX(rx, ry), 0);
+			const dy = far(inY(rx, ry), 1);
+			for (let t = first; t < end; t++) {
+				const c = t * WIDE + 1 + NX + 24;
+				C[c] = 1;
+				C[c + 1] = dx;
+				C[c + 2] = dy;
+				C[c + 3] = rz - REACH_UP;
+				C[c + 4] = Math.max(-2, Math.min(2, (reach.t - ms(t)) / 1000));
+				C[c + 5] = reach.both ? 0 : reach.left ? -1 : 1;
+				C[c + 6] = Math.max(
+					0,
+					1 - Math.abs(reach.t - ms(t)) / FRAME_MS / REACH_WIDE,
 				);
 			}
-			const on = smooth(Math.max(0, free)) * alone;
-			if (Math.max(on, low) <= 0.01) {
-				continue;
-			}
-			const arms = says.arms(now);
-			if (on > 0.01) {
-				C[c + ARMS_AT] = on;
-				for (let k = 0; k < ARMS_TOLD; k++) {
-					C[c + ARMS_AT + 1 + k] = arms[k]!;
+		};
+		const plays = net.passes
+			? says.plays?.(ms(PAST - 1), ms(n + REACH_ON))
+			: undefined;
+		const reach = plays
+			? undefined
+			: says.reach?.(ms(PAST - 1), ms(n + REACH_ON));
+		if (plays) {
+			let k = 0;
+			for (let t = 0; t < n; t++) {
+				const now = ms(t);
+				while (k < plays.length && plays[k]!.t < now - FRAME_MS / 2) {
+					k++;
+				}
+				const next = plays[k];
+				const has = held[t + ARMS_EASE]!;
+				const at =
+					has === 1
+						? says.holds?.(now)
+						: ((has === 2 && !(next && next.t - now < SOON * FRAME_MS)
+								? says.holds?.(now)
+								: undefined) ??
+							next ??
+							plays.at(-1));
+				if (at) {
+					told(at, t, t + 1);
 				}
 			}
-			if (low > 0.01) {
-				C[c + LOW_AT] = low;
-				for (const k of LOW_FROM.keys()) {
-					C[c + LOW_AT + 1 + k] =
-						(arms[ARMS_TOLD + k]! - LOW_FROM[k]!) / LOW_ONE[k]!;
+		} else if (reach) {
+			told(reach, 0, n);
+		} else if (says.holds) {
+			for (let t = 0; t < n; t++) {
+				const at = says.holds(ms(t));
+				if (at) {
+					told(at, t, t + 1);
 				}
 			}
 		}
-	}
-	for (const t of at) {
-		const c = t * WIDE + 1 + NX;
-		C[c + 6] = 1;
-		if (!known(t)) {
-			const f = says.facing(ms(t));
-			if (Number.isFinite(f)) {
-				C[c + 7] = 1;
-				C[c + 8] = Math.cos(f - y0);
-				C[c + 9] = Math.sin(f - y0);
+		for (const { t: top, high } of says.leaps?.(
+			ms(0) - LEAP_AFTER - halfUp(LEAP_MOST),
+			ms(n) + LEAP_SOON + halfUp(LEAP_MOST),
+		) ?? []) {
+			const half = halfUp(high);
+			for (let t = 0; t < n; t++) {
+				const c = t * WIDE + 1 + NX + 20;
+				const till = top - ms(t);
+				// (Two of them close together: the one he is nearer the top of.)
+				if (
+					till > half + LEAP_SOON ||
+					till < -half - LEAP_AFTER ||
+					(C[c + 1]! > 0 && Math.abs(C[c + 2]! * 1000) < Math.abs(till))
+				) {
+					continue;
+				}
+				const s = till / 1000;
+				C[c] = Math.max(0, high - (FALL / 2) * s * s);
+				C[c + 1] = high;
+				C[c + 2] = Math.max(LEAP_TIME[0], Math.min(LEAP_TIME[1], s));
 			}
 		}
-	}
-	const any = bell(says.seed + a * SEED_EACH);
-	for (let i = 0; i < Z.length; i++) {
-		Z[i] = any();
-	}
-	doing = { st, at, n, last, r0, cos, sin, says };
+		if (net.meets) {
+			for (const m of says.meets?.(ms(0) - MET_AFTER, ms(n) + MET_BEFORE) ??
+				[]) {
+				for (let t = 0; t < n; t++) {
+					const now = ms(t);
+					const c = t * WIDE + NC;
+					const on = smooth(
+						Math.max(
+							0,
+							Math.min(
+								1,
+								1 - (m.from - now) / MET_BEFORE,
+								1 - (now - m.till) / MET_AFTER,
+							),
+						),
+					);
+					if (on <= C[c]!) {
+						continue;
+					}
+					const [x, y] = m.at(now);
+					const off = (v: number) => Math.max(-3, Math.min(3, v / MET_OFF));
+					C[c] = on;
+					C[c + 1] = off(inX(x, y) - P[t * 2]!);
+					C[c + 2] = off(inY(x, y) - P[t * 2 + 1]!);
+					C[c + 3] = m.stands;
+					C[c + 4] = m.back;
+					C[c + 5] = Math.max(-1.5, Math.min(1.5, (m.t - now) / 1000));
+					const b = m.like.at;
+					const way = (k: number, j: number, one: number) => {
+						C[c + j] = (b[k]! * cos + b[k + 1]! * sin) / one;
+						C[c + j + 1] = (b[k + 1]! * cos - b[k]! * sin) / one;
+					};
+					way(0, 6, MET_HAND);
+					C[c + 8] = b[2]! / MET_HAND;
+					way(3, 9, MET_HAND);
+					C[c + 11] = b[5]! / MET_HAND;
+					way(6, 12, MET_FEET);
+					C[c + 14] = (b[8]! - MET_HIPS[0]) / MET_HIPS[1];
+					way(9, 15, 1);
+				}
+			}
+		}
+		if (net.arms && says.arms) {
+			// (His hands free: nothing in them, none of them told where to be soon or just
+			// now, nobody up against him, on his feet - eased into and out of.)
+			const next =
+				plays ??
+				[says.reach?.(ms(0) - TOLD_OUT, ms(n) + TOLD_IN)].filter(
+					(r) => r !== undefined,
+				);
+			const past = net.passes
+				? (says.plays?.(ms(0) - TOLD_OUT, ms(n) + TOLD_IN) ?? next)
+				: next;
+			for (let t = 0; t < n; t++) {
+				const now = ms(t);
+				let free = 1;
+				for (let k = -ARMS_EASE; k <= ARMS_EASE; k++) {
+					if (held[t + k + ARMS_EASE] !== 0) {
+						free = Math.min(free, Math.abs(k) / (ARMS_EASE + 1));
+					}
+				}
+				const c = t * WIDE;
+				const top = C[c + 1 + NX + 21]!;
+				if (top > 0) {
+					const till = Math.abs(C[c + 1 + NX + 22]! * 1000) - halfUp(top);
+					free = Math.min(free, Math.max(0, till / LEAP_AFTER - 1));
+				}
+				const alone = 1 - C[c + NC]!;
+				// (How low he is a ball on its way to him has no say in.)
+				const low = net.arms.head.lows ? smooth(Math.max(0, free)) * alone : 0;
+				for (const r of past) {
+					const off = r.t - now;
+					free = Math.min(
+						free,
+						Math.max(0, 2 * (off > 0 ? off / TOLD_IN : -off / TOLD_OUT) - 1),
+					);
+				}
+				const on = smooth(Math.max(0, free)) * alone;
+				if (Math.max(on, low) <= 0.01) {
+					continue;
+				}
+				const arms = says.arms(now);
+				if (on > 0.01) {
+					C[c + ARMS_AT] = on;
+					for (let k = 0; k < ARMS_TOLD; k++) {
+						C[c + ARMS_AT + 1 + k] = arms[k]!;
+					}
+				}
+				if (low > 0.01) {
+					C[c + LOW_AT] = low;
+					for (const k of LOW_FROM.keys()) {
+						C[c + LOW_AT + 1 + k] =
+							(arms[ARMS_TOLD + k]! - LOW_FROM[k]!) / LOW_ONE[k]!;
+					}
+				}
+			}
+		}
+		for (const t of at) {
+			const c = t * WIDE + 1 + NX;
+			C[c + 6] = 1;
+			if (!known(t)) {
+				const f = says.facing(ms(t));
+				if (Number.isFinite(f)) {
+					C[c + 7] = 1;
+					C[c + 8] = Math.cos(f - y0);
+					C[c + 9] = Math.sin(f - y0);
+				}
+			}
+		}
+		const any = bell(says.seed + a * SEED_EACH);
+		for (let i = 0; i < Z.length; i++) {
+			Z[i] = any();
+		}
+		doing = { st, at, n, last, r0, cos, sin, says };
+	});
 };
 
 // (Two frames a token: his numbers so far, then what he is told, of each.)

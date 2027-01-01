@@ -1,6 +1,6 @@
 import { makeCourtRng } from "../courtRng.ts";
 import type { ArenaTeam } from "./arena.ts";
-import { lightness, rgbOf, shade } from "./figure.ts";
+import { lightness, rgbOf, shade } from "./colors.ts";
 import { collegeBuilding, isHomeOf } from "./bowlData.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 import { JUMBO_STYLES, type JumboStyle } from "./jumbotron.ts";

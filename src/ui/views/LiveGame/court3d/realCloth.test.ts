@@ -1,5 +1,5 @@
 import { assert, beforeAll, describe, test } from "vitest";
-import type { Look, Outfit } from "./figure.ts";
+import type { Look, Outfit } from "./dress.ts";
 import { loadMesh, wearOf } from "./meshBody.ts";
 import { pressWear } from "./pressDress.ts";
 import { inTeamCloth } from "./realCloth.ts";

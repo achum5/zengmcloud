@@ -1,6 +1,6 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import type { TeamDay, TeamDayMood } from "../../../../../common/teamDay.ts";
-import type { Look } from "../figure.ts";
+import type { Look } from "../dress.ts";
 import { bodyOf } from "../poses.ts";
 import { inTeamCloth } from "../realCloth.ts";
 import {

@@ -13,3 +13,7 @@
 export const apart = (work: () => void): void => {
 	work();
 };
+
+// ... and one that may be the last of what it is in: true, and the loop round
+// it goes on to its next, or the function it is in is done.
+export const apartDone = (work: () => boolean): boolean => work();

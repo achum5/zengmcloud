@@ -1,11 +1,10 @@
 import { assert, describe, test } from "vitest";
-import { type CourtTimeline } from "./director.ts";
+import type { CourtTimeline } from "./director.ts";
 import {
 	armsDrawn,
 	bodyPoint,
 	evalBall,
 	evalPlayer,
-	fastAt,
 	handWorld,
 	heldBall,
 	offenseAt,
@@ -13,6 +12,7 @@ import {
 	type PlayerState,
 	withBody,
 } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { COURT_H, COURT_W, RIM_Z, rimX } from "./geometry.ts";
 import { bodyOf, posed, skeleton, LAYUPS } from "./poses.ts";
 import { compile, whenOf } from "./testGame.ts";

@@ -20,14 +20,15 @@ import {
 import {
 	evalBall,
 	evalPlayer,
-	fastAt,
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import { fastAt } from "../../src/ui/views/LiveGame/court3d/pictureSpeed.ts";
 import { bodyOf } from "../../src/ui/views/LiveGame/court3d/poses.ts";
 import {
 	crowdUp,
 	greetsFor,
 } from "../../src/ui/views/LiveGame/court3d/scene.ts";
-import { crewAt, crewFor } from "../../src/ui/views/LiveGame/court3d/crew.ts";
+import { crewAt } from "../../src/ui/views/LiveGame/court3d/crew.ts";
+import { crewFor } from "../../src/ui/views/LiveGame/court3d/crewWho.ts";
 import {
 	RIM_R,
 	RIM_Z,

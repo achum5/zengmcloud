@@ -2,7 +2,8 @@ import { canvasHere, type PicCanvas, makeCanvas, pen2d } from "../canvases.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import type { Authored } from "../authored.ts";
 import { filmed, seenOf, type Take, type Walls } from "../camerawork.ts";
-import { crewBody, dress, faceFor, type CrewMember } from "../crew.ts";
+import { crewBody } from "../crew.ts";
+import { dress, faceFor, type CrewMember } from "../crewWho.ts";
 import type { CourtTimeline } from "../director.ts";
 import { stillTimeline } from "../timelineBits.ts";
 import {
@@ -14,7 +15,8 @@ import {
 	type Cam,
 } from "../draftStage.ts";
 import { withBody, type PlayerState } from "../evaluate.ts";
-import { lightness, shade, type Outfit } from "../figure.ts";
+import { lightness, shade } from "../colors.ts";
+import type { Outfit } from "../dress.ts";
 import type { Pt, Pt3 } from "../geometry.ts";
 import {
 	bodyOf,

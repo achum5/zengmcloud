@@ -1,4 +1,4 @@
-import { type PicPen } from "../court3d/canvases.ts";
+import type { PicPen } from "../court3d/canvases.ts";
 import { project, type Camera } from "../court3d/camera.ts";
 import type { Play } from "./director.ts";
 import { FIELD_L, MID_Y, NET_BACK, type Side } from "./geometry.ts";

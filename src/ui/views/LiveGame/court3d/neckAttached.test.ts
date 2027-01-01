@@ -1,7 +1,8 @@
 import { assert, test } from "vitest";
 import { makeCamera, MAIN_RIG } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
-import { headOf, kitsFor, type Look } from "./figure.ts";
+import { headOf } from "./figure.ts";
+import { kitsFor, type Look } from "./dress.ts";
 import { ANIMS, bodyOf, type AnimName } from "./poses.ts";
 import { build, NECK } from "./sculpt.ts";
 

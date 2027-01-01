@@ -5,7 +5,7 @@ import {
 	muchOf,
 	newActing,
 } from "./acting.ts";
-import { isOfficial } from "./crew.ts";
+import { isOfficial } from "./crewWho.ts";
 import type { CourtTimeline } from "./director.ts";
 import { type PlayerState, samePose } from "./evaluate.ts";
 import {
@@ -18,7 +18,7 @@ import {
 import { JAW } from "./faceUnits.ts";
 import { type Mood, ownMood } from "./mood.ts";
 import { type Felt, feltAt } from "./outburst.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // WHAT SHOWS OF IT WITH THE GAME GOING ON (see outburst.ts for what comes
 // over him and when; acting.ts for the same over a break and after the

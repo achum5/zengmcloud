@@ -7,7 +7,8 @@ import {
 	type Take,
 	type Walls,
 } from "./camerawork.ts";
-import { crewBody, type CrewMember } from "./crew.ts";
+import { crewBody } from "./crew.ts";
+import type { CrewMember } from "./crewWho.ts";
 import type { CourtTimeline } from "./director.ts";
 import { lookOf } from "./draftGuests.ts";
 import type { Kid } from "./draftKin.ts";

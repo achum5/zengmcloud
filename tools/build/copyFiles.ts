@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { type Sport } from "../lib/getSport.ts";
+import type { Sport } from "../lib/getSport.ts";
 
 export const copyFiles = async (
 	sport: Sport,

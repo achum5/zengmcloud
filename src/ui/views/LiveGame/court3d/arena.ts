@@ -1,3 +1,4 @@
+import { apart } from "./apart.ts";
 import {
 	canvasHere,
 	type PicCanvas,
@@ -23,8 +24,40 @@ import { drawTexturedPlane, type TexturedPlane } from "./planes.ts";
 import { anchorOf, drawModel, type ModelPlace } from "./arenaModel.ts";
 import { STANCHION } from "./stanchionModel.ts";
 import type { BoardPic } from "./jumbotron.ts";
-import { BALL_R } from "./evaluate.ts";
-import { shade } from "./figure.ts";
+import {
+	BALL_R,
+	BESIDE_W,
+	BESIDE_Y,
+	besideSeats,
+	besideX0,
+	BENCH_LEN,
+	BENCH_SEATS,
+	BENCH_Y,
+	benchStart,
+	COURT_H,
+	COURT_W,
+	RIM_R,
+	RIM_Z,
+	SEAT_GAP,
+	byStanchion,
+	END_ROW,
+	endRowSeats,
+	NEAR_ROW,
+	nearRowSeats,
+	reporterSeat,
+	STANCHION_BACK,
+	TABLE_D,
+	TABLE_H,
+	TABLE_X0,
+	TABLE_X1,
+	TABLE_Y,
+	type Pt,
+	type Pt3,
+	type Side,
+	type HungClock,
+	benchEnd,
+} from "./geometry.ts";
+import { shade } from "./colors.ts";
 import {
 	houseFace,
 	inkOn,
@@ -72,38 +105,6 @@ import {
 	paintBall,
 	viewFrame,
 } from "./gameBall.ts";
-import {
-	BESIDE_W,
-	BESIDE_Y,
-	besideSeats,
-	besideX0,
-	BENCH_LEN,
-	BENCH_SEATS,
-	BENCH_Y,
-	benchStart,
-	COURT_H,
-	COURT_W,
-	RIM_R,
-	RIM_Z,
-	SEAT_GAP,
-	byStanchion,
-	END_ROW,
-	endRowSeats,
-	NEAR_ROW,
-	nearRowSeats,
-	reporterSeat,
-	STANCHION_BACK,
-	TABLE_D,
-	TABLE_H,
-	TABLE_X0,
-	TABLE_X1,
-	TABLE_Y,
-	type Pt,
-	type Pt3,
-	type Side,
-	type HungClock,
-	benchEnd,
-} from "./geometry.ts";
 export { TABLE_D, TABLE_H, TABLE_X0, TABLE_X1, TABLE_Y };
 
 // THE BUILDING: the stands, the LED boards along their front, the scorer's
@@ -1188,324 +1189,333 @@ export const paintStands = (
 	for (const st of seats) {
 		byRow[st.r]!.push(st);
 	}
-	const signs: { x: number; top: number }[] = [];
-	const glows: Glow[] = [];
-	const rooms: Room[] = [];
-	// Rows from the back (top of the picture) down to the front, each the
-	// row behind's lower half hidden behind its heads - the stands as seen
-	// from the floor: a bank of heads and shoulders.
-	for (let r = rows - 1; r >= 0; r--) {
-		const yb = h - r * ROW_FT * px;
-		// (No two rows sat quite the same way across.)
-		const shift = (((((r * 0.618) % 1) + 1) % 1) - 0.5) * 0.8 * px;
-		if (r === RIBBON_ROW) {
-			// The ribbon board goes here (see RIBBON) - behind the baskets,
-			// lit once the stands are (see below).
-			ctx.fillStyle = "#050507";
-			ctx.fillRect(0, yb - ROW_FT * px, w, ROW_FT * px);
-			continue;
-		}
-		const level = SUITE_LEVELS.find(([a, b]) => r >= a && r <= b);
-		if (level) {
-			if (r === level[1]) {
-				paintSuites(
-					ctx,
-					w,
-					yb - ROW_FT * px,
-					yb + (level[1] - level[0]) * ROW_FT * px,
-					px,
-					rng,
-					(x, at) => {
-						const face =
-							faces && faces.length > 0
-								? faces[Math.floor(faceRng() * faces.length)]!
-								: undefined;
-						const color = rng() < 0.3 ? homeC[0]! : clothes(rng());
-						drawFan(
-							ctx,
-							{
-								x,
-								yb: at,
-								bodyW: (1.3 + rng() * 0.3) * px,
-								color,
-								skin: face?.skin ?? skins[Math.floor(rng() * skins.length)]!,
-								...(face ? { face } : {}),
-								pants: PANTS[Math.floor(rng() * PANTS.length)]!,
-							},
-							px,
-						);
-					},
-					glows,
-					rooms,
-				);
-			}
-			continue;
-		}
-		// Seat backs.
-		ctx.fillStyle = r % 2 ? "#22252c" : "#1d2026";
-		ctx.fillRect(0, yb - 0.9 * px, w, 0.9 * px);
-		// (The row drawn taller up the rake: see RAKE_TALL.)
-		ctx.save();
-		ctx.translate(0, yb);
-		ctx.scale(1, RAKE_TALL);
-		ctx.translate(0, -yb);
-		for (const seat of byRow[r]!) {
-			const xf = seat.xf;
-			if (seat.want > taken) {
-				// An empty seat.
-				ctx.fillStyle = seatColor;
-				ctx.beginPath();
-				ctx.roundRect(
-					(xf - A0) * px - 0.62 * px + shift,
-					yb - 1.55 * px,
-					1.24 * px,
-					1.2 * px,
-					0.25 * px,
-				);
-				ctx.fill();
+	apart(() => {
+		const signs: { x: number; top: number }[] = [];
+		const glows: Glow[] = [];
+		const rooms: Room[] = [];
+		// Rows from the back (top of the picture) down to the front, each the
+		// row behind's lower half hidden behind its heads - the stands as seen
+		// from the floor: a bank of heads and shoulders.
+		for (let r = rows - 1; r >= 0; r--) {
+			const yb = h - r * ROW_FT * px;
+			// (No two rows sat quite the same way across.)
+			const shift = (((((r * 0.618) % 1) + 1) % 1) - 0.5) * 0.8 * px;
+			if (r === RIBBON_ROW) {
+				// The ribbon board goes here (see RIBBON) - behind the baskets,
+				// lit once the stands are (see below).
+				ctx.fillStyle = "#050507";
+				ctx.fillRect(0, yb - ROW_FT * px, w, ROW_FT * px);
 				continue;
 			}
-			// (Sat a little to one side or the other of his seat; a kid now
-			// and then, smaller.)
-			const x = (xf - A0) * px + shift + (rng() - 0.5) * 0.45 * px;
-			const kid = faceRng() < 0.05;
-			const fpx = px * (kid ? 0.84 : 1.08);
-			const bodyW = (1.3 + rng() * 0.38) * fpx;
-			// (Picked either way, so the rest of the crowd is the same people.)
-			const picked = shirt();
-			// PLAYOFF COLOR-OUT (see colorOutOf): every seat in a section in the
-			// shirt left on it, the next section over in its other if it has
-			// one - but for the few in their own clothes.
-			const inShirt = !!out && outRng() < COLOR_OUT_SHARE;
-			const color = inShirt ? out[Math.floor((xf - A0) / aisle) % 2]! : picked;
-			const face =
-				faces && faces.length > 0
-					? faces[Math.floor(faceRng() * faces.length)]!
-					: undefined;
-			// (Drawn whether he has a face or not: the same crowd either way.)
-			const own = skins[Math.floor(rng() * skins.length)]!;
-			const homeFan = inShirt || color === homeC[0] || color === homeC[1];
-			const standing = up > 0 && rise() < riseShare(homeFan, energy);
-			const jersey = homeFan && faceRng() < JERSEY_SHARE;
-			const pants = PANTS[Math.floor(faceRng() * PANTS.length)]!;
-			const number = jersey ? Math.floor(faceRng() * 40) : 0;
-			const phone = faceRng() < 0.05;
-			// (A color-out has nobody in a jacket over his color, or a cap
-			// in any other.)
-			const jacket =
-				!jersey && faceRng() < 0.16 && !playoffs
-					? JACKETS[Math.floor(faceRng() * JACKETS.length)]!
-					: undefined;
-			const cap =
-				faceRng() < 0.09
-					? faceRng() < 0.5 || playoffs
-						? color
-						: clothes(faceRng())
-					: undefined;
-			let arms: Fan["arms"];
-			if (standing) {
-				const reach = 1.25 + rise() * 0.45;
-				const towel =
-					homeFan && rise() < 0.35
-						? rise() < 0.5
-							? "#f4f4f4"
-							: homeC[0]!
+			const level = SUITE_LEVELS.find(([a, b]) => r >= a && r <= b);
+			if (level) {
+				if (r === level[1]) {
+					paintSuites(
+						ctx,
+						w,
+						yb - ROW_FT * px,
+						yb + (level[1] - level[0]) * ROW_FT * px,
+						px,
+						rng,
+						(x, at) => {
+							const face =
+								faces && faces.length > 0
+									? faces[Math.floor(faceRng() * faces.length)]!
+									: undefined;
+							const color = rng() < 0.3 ? homeC[0]! : clothes(rng());
+							drawFan(
+								ctx,
+								{
+									x,
+									yb: at,
+									bodyW: (1.3 + rng() * 0.3) * px,
+									color,
+									skin: face?.skin ?? skins[Math.floor(rng() * skins.length)]!,
+									...(face ? { face } : {}),
+									pants: PANTS[Math.floor(rng() * PANTS.length)]!,
+								},
+								px,
+							);
+						},
+						glows,
+						rooms,
+					);
+				}
+				continue;
+			}
+			// Seat backs.
+			ctx.fillStyle = r % 2 ? "#22252c" : "#1d2026";
+			ctx.fillRect(0, yb - 0.9 * px, w, 0.9 * px);
+			// (The row drawn taller up the rake: see RAKE_TALL.)
+			ctx.save();
+			ctx.translate(0, yb);
+			ctx.scale(1, RAKE_TALL);
+			ctx.translate(0, -yb);
+			for (const seat of byRow[r]!) {
+				const xf = seat.xf;
+				if (seat.want > taken) {
+					// An empty seat.
+					ctx.fillStyle = seatColor;
+					ctx.beginPath();
+					ctx.roundRect(
+						(xf - A0) * px - 0.62 * px + shift,
+						yb - 1.55 * px,
+						1.24 * px,
+						1.2 * px,
+						0.25 * px,
+					);
+					ctx.fill();
+					continue;
+				}
+				// (Sat a little to one side or the other of his seat; a kid now
+				// and then, smaller.)
+				const x = (xf - A0) * px + shift + (rng() - 0.5) * 0.45 * px;
+				const kid = faceRng() < 0.05;
+				const fpx = px * (kid ? 0.84 : 1.08);
+				const bodyW = (1.3 + rng() * 0.38) * fpx;
+				// (Picked either way, so the rest of the crowd is the same people.)
+				const picked = shirt();
+				// PLAYOFF COLOR-OUT (see colorOutOf): every seat in a section in the
+				// shirt left on it, the next section over in its other if it has
+				// one - but for the few in their own clothes.
+				const inShirt = !!out && outRng() < COLOR_OUT_SHARE;
+				const color = inShirt
+					? out[Math.floor((xf - A0) / aisle) % 2]!
+					: picked;
+				const face =
+					faces && faces.length > 0
+						? faces[Math.floor(faceRng() * faces.length)]!
 						: undefined;
-				arms = { up: up as 1 | 2, reach, ...(towel ? { towel } : {}) };
+				// (Drawn whether he has a face or not: the same crowd either way.)
+				const own = skins[Math.floor(rng() * skins.length)]!;
+				const homeFan = inShirt || color === homeC[0] || color === homeC[1];
+				const standing = up > 0 && rise() < riseShare(homeFan, energy);
+				const jersey = homeFan && faceRng() < JERSEY_SHARE;
+				const pants = PANTS[Math.floor(faceRng() * PANTS.length)]!;
+				const number = jersey ? Math.floor(faceRng() * 40) : 0;
+				const phone = faceRng() < 0.05;
+				// (A color-out has nobody in a jacket over his color, or a cap
+				// in any other.)
+				const jacket =
+					!jersey && faceRng() < 0.16 && !playoffs
+						? JACKETS[Math.floor(faceRng() * JACKETS.length)]!
+						: undefined;
+				const cap =
+					faceRng() < 0.09
+						? faceRng() < 0.5 || playoffs
+							? color
+							: clothes(faceRng())
+						: undefined;
+				let arms: Fan["arms"];
+				if (standing) {
+					const reach = 1.25 + rise() * 0.45;
+					const towel =
+						homeFan && rise() < 0.35
+							? rise() < 0.5
+								? "#f4f4f4"
+								: homeC[0]!
+							: undefined;
+					arms = { up: up as 1 | 2, reach, ...(towel ? { towel } : {}) };
+				}
+				const fan: Fan = {
+					x,
+					yb,
+					bodyW,
+					color,
+					skin: face?.skin ?? own,
+					...(face ? { face } : {}),
+					pants,
+					...(jersey ? { number } : {}),
+					...(arms ? { arms } : {}),
+					...(phone && !arms ? { holding: "phone" as const } : {}),
+					...(jacket && jacket !== color ? { jacket } : {}),
+					...(cap ? { cap } : {}),
+				};
+				const headY = yb - (yb - fanHeadY(fan, fpx)) * RAKE_TALL;
+				// Now and then a home fan down low holds a sign up over his head
+				// (painted once the rows behind him are: see below).
+				if (homeFan && r < SIGN_ROWS && seatRng() < spec.stands.signShare) {
+					signs.push({ x, top: headY - 0.55 * px - (standing ? 0.6 * px : 0) });
+				}
+				fan.fist = rng() < 0.05 && !standing && !fan.holding;
+				if (
+					clapRng() < CLAP_SHARE * clapShare(energy) &&
+					clap &&
+					homeFan &&
+					!standing
+				) {
+					fan.holding = "clap";
+					fan.fist = false;
+				}
+				drawFan(ctx, fan, fpx);
 			}
-			const fan: Fan = {
-				x,
-				yb,
-				bodyW,
-				color,
-				skin: face?.skin ?? own,
-				...(face ? { face } : {}),
-				pants,
-				...(jersey ? { number } : {}),
-				...(arms ? { arms } : {}),
-				...(phone && !arms ? { holding: "phone" as const } : {}),
-				...(jacket && jacket !== color ? { jacket } : {}),
-				...(cap ? { cap } : {}),
-			};
-			const headY = yb - (yb - fanHeadY(fan, fpx)) * RAKE_TALL;
-			// Now and then a home fan down low holds a sign up over his head
-			// (painted once the rows behind him are: see below).
-			if (homeFan && r < SIGN_ROWS && seatRng() < spec.stands.signShare) {
-				signs.push({ x, top: headY - 0.55 * px - (standing ? 0.6 * px : 0) });
+			ctx.restore();
+			// The aisles - a light on each step.
+			ctx.fillStyle = "#2b2e35";
+			for (let xf = A0; xf < A1; xf += aisle) {
+				ctx.fillRect((xf - A0) * px, yb - ROW_FT * px, 2.4 * px, ROW_FT * px);
 			}
-			fan.fist = rng() < 0.05 && !standing && !fan.holding;
-			if (
-				clapRng() < CLAP_SHARE * clapShare(energy) &&
-				clap &&
-				homeFan &&
-				!standing
-			) {
-				fan.holding = "clap";
-				fan.fist = false;
+			ctx.fillStyle = "rgba(255,214,140,0.55)";
+			for (let xf = A0; xf < A1; xf += aisle) {
+				ctx.fillRect(
+					(xf - A0 + 0.15) * px,
+					yb - 0.35 * px,
+					0.35 * px,
+					0.2 * px,
+				);
 			}
-			drawFan(ctx, fan, fpx);
+			// Down at their seats, in the shadow of the row in front.
+			const low = ctx.createLinearGradient(0, yb - 1.2 * px, 0, yb);
+			low.addColorStop(0, "rgba(0, 0, 0, 0)");
+			low.addColorStop(1, "rgba(0, 0, 0, 0.42)");
+			ctx.fillStyle = low;
+			ctx.fillRect(0, yb - 1.2 * px, w, 1.2 * px);
 		}
-		ctx.restore();
-		// The aisles - a light on each step.
-		ctx.fillStyle = "#2b2e35";
-		for (let xf = A0; xf < A1; xf += aisle) {
-			ctx.fillRect((xf - A0) * px, yb - ROW_FT * px, 2.4 * px, ROW_FT * px);
-		}
-		ctx.fillStyle = "rgba(255,214,140,0.55)";
-		for (let xf = A0; xf < A1; xf += aisle) {
-			ctx.fillRect((xf - A0 + 0.15) * px, yb - 0.35 * px, 0.35 * px, 0.2 * px);
-		}
-		// Down at their seats, in the shadow of the row in front.
-		const low = ctx.createLinearGradient(0, yb - 1.2 * px, 0, yb);
-		low.addColorStop(0, "rgba(0, 0, 0, 0)");
-		low.addColorStop(1, "rgba(0, 0, 0, 0.42)");
-		ctx.fillStyle = low;
-		ctx.fillRect(0, yb - 1.2 * px, w, 1.2 * px);
-	}
-	// The signs held up: the D and the fence, in the home team's color.
-	for (const { x, top } of signs) {
-		const sw = 2.2 * px;
-		const sh = 1.3 * px;
-		const sx = x - sw / 2;
-		const sy = top - sh;
-		ctx.fillStyle = "#f4f4f2";
-		ctx.fillRect(sx, sy, sw, sh);
-		ctx.strokeStyle = "#1b1c20";
-		ctx.lineWidth = Math.max(1, 0.08 * px);
-		ctx.strokeRect(sx, sy, sw, sh);
-		ctx.fillStyle = homeC[0]!;
-		ctx.font = `900 ${Math.round(sh * 0.9)}px sans-serif`;
-		ctx.textBaseline = "middle";
-		ctx.fillText("D", sx + 0.12 * px, sy + sh / 2 + 0.05 * px);
-		ctx.strokeStyle = homeC[0]!;
-		ctx.lineWidth = Math.max(1, 0.12 * px);
-		ctx.beginPath();
-		for (let k = 0; k < 4; k++) {
-			const fx = sx + sw * (0.52 + k * 0.13);
-			ctx.moveTo(fx, sy + sh * 0.18);
-			ctx.lineTo(fx, sy + sh * 0.86);
-		}
-		ctx.moveTo(sx + sw * 0.47, sy + sh * 0.45);
-		ctx.lineTo(sx + sw * 0.93, sy + sh * 0.45);
-		ctx.stroke();
-	}
-	// The tunnels in under the lower deck, at every other aisle (see
-	// ArenaSpec.stands): a mouth a few rows up from the front, its walls in
-	// shadow going in and the concourse lit at the far end of it, a glass
-	// rail round its top and its section's number over it.
-	const every = spec.stands.tunnelEvery;
-	for (let k = 1, xf = A0 + aisle; xf < A1 - 4; k++, xf += aisle) {
-		if (every <= 0 || k % every) {
-			continue;
-		}
-		const x = (xf - A0 + 1.2 - TUNNEL_W / 2) * px;
-		const top = h - (TUNNEL_ROWS[1] + 1) * ROW_FT * px;
-		const tall = (TUNNEL_ROWS[1] - TUNNEL_ROWS[0] + 1) * ROW_FT * px;
-		const tw = TUNNEL_W * px;
-		const inside = ctx.createLinearGradient(0, top, 0, top + tall);
-		inside.addColorStop(0, "#13110e");
-		inside.addColorStop(1, "#2a231a");
-		ctx.fillStyle = inside;
-		ctx.fillRect(x, top, tw, tall);
-		const ex = x + tw * 0.24;
-		const ew = tw * 0.52;
-		const et = top + tall * 0.32;
-		const lit = ctx.createLinearGradient(0, et, 0, top + tall);
-		lit.addColorStop(0, "#9a8566");
-		lit.addColorStop(1, "#5c4d39");
-		ctx.fillStyle = lit;
-		ctx.fillRect(ex, et, ew, top + tall - et);
-		ctx.fillStyle = "#fff0d2";
-		ctx.fillRect(ex + ew * 0.3, et + 0.12 * px, ew * 0.4, 0.16 * px);
-		ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
-		for (const [a, b] of [
-			[x, ex],
-			[x + tw, ex + ew],
-		] as const) {
+		// The signs held up: the D and the fence, in the home team's color.
+		for (const { x, top } of signs) {
+			const sw = 2.2 * px;
+			const sh = 1.3 * px;
+			const sx = x - sw / 2;
+			const sy = top - sh;
+			ctx.fillStyle = "#f4f4f2";
+			ctx.fillRect(sx, sy, sw, sh);
+			ctx.strokeStyle = "#1b1c20";
+			ctx.lineWidth = Math.max(1, 0.08 * px);
+			ctx.strokeRect(sx, sy, sw, sh);
+			ctx.fillStyle = homeC[0]!;
+			ctx.font = `900 ${Math.round(sh * 0.9)}px sans-serif`;
+			ctx.textBaseline = "middle";
+			ctx.fillText("D", sx + 0.12 * px, sy + sh / 2 + 0.05 * px);
+			ctx.strokeStyle = homeC[0]!;
+			ctx.lineWidth = Math.max(1, 0.12 * px);
 			ctx.beginPath();
-			ctx.moveTo(a, top);
-			ctx.lineTo(b, et);
-			ctx.lineTo(b, top + tall);
-			ctx.lineTo(a, top + tall);
-			ctx.closePath();
-			ctx.fill();
+			for (let k = 0; k < 4; k++) {
+				const fx = sx + sw * (0.52 + k * 0.13);
+				ctx.moveTo(fx, sy + sh * 0.18);
+				ctx.lineTo(fx, sy + sh * 0.86);
+			}
+			ctx.moveTo(sx + sw * 0.47, sy + sh * 0.45);
+			ctx.lineTo(sx + sw * 0.93, sy + sh * 0.45);
+			ctx.stroke();
 		}
-		ctx.fillStyle = "rgba(190, 210, 235, 0.16)";
-		ctx.fillRect(x - 0.4 * px, top - 1.0 * px, tw + 0.8 * px, 0.65 * px);
-		ctx.fillStyle = "#3a3e47";
-		ctx.fillRect(
-			x - 0.4 * px,
-			top - 0.35 * px,
-			(TUNNEL_W + 0.8) * px,
-			0.35 * px,
-		);
-		ctx.fillStyle = "#6b707a";
-		ctx.fillRect(x - 0.4 * px, top - 1.05 * px, tw + 0.8 * px, 0.1 * px);
-		const pw = 2.2 * px;
-		ctx.fillStyle = "#0e0f12";
-		ctx.fillRect(x + tw / 2 - pw / 2, top - 1.9 * px, pw, 0.75 * px);
-		ctx.fillStyle = "#e8e8e4";
-		ctx.font = `700 ${Math.max(5, Math.round(0.6 * px))}px sans-serif`;
-		ctx.textAlign = "center";
-		ctx.textBaseline = "middle";
-		ctx.fillText(
-			String((end === undefined ? 10 : end === 0 ? 1 : 20) + k),
-			x + tw / 2,
-			top - 1.5 * px,
-		);
-		ctx.textAlign = "start";
-	}
-	// The light falls on the court: the upper deck fades into the dark.
-	const dark = ctx.createLinearGradient(0, 0, 0, h);
-	const bowl = spec.lighting.bowl;
-	dark.addColorStop(0, `rgba(3,3,6,${Math.min(1, 0.88 * bowl)})`);
-	dark.addColorStop(0.45, `rgba(3,3,6,${Math.min(1, 0.5 * bowl)})`);
-	dark.addColorStop(1, `rgba(3,3,6,${Math.min(1, 0.12 * bowl)})`);
-	ctx.fillStyle = dark;
-	ctx.fillRect(0, 0, w, h);
-	// The suites lit from inside, whatever the dark round them.
-	ctx.globalCompositeOperation = "lighter";
-	for (const rm of rooms) {
-		const g = ctx.createLinearGradient(0, rm.y, 0, rm.y + rm.h);
-		g.addColorStop(0, "rgba(118, 84, 46, 0.34)");
-		g.addColorStop(1, "rgba(60, 40, 22, 0.1)");
-		ctx.fillStyle = g;
-		ctx.fillRect(rm.x, rm.y, rm.w, rm.h);
-	}
-	for (const gl of glows) {
-		const g = ctx.createRadialGradient(gl.x, gl.y, 0, gl.x, gl.y, gl.r);
-		g.addColorStop(0, "rgba(255, 222, 165, 0.6)");
-		g.addColorStop(1, "rgba(255, 222, 165, 0)");
-		ctx.fillStyle = g;
-		ctx.fillRect(gl.x - gl.r, gl.y - gl.r, gl.r * 2, gl.r * 2);
-	}
-	ctx.globalCompositeOperation = "source-over";
-	// Behind the baskets, the ribbon round the building between the two
-	// levels of suites (along the side it is its own board: see RIBBON) -
-	// the home team's name along it on its color.
-	if (end !== undefined) {
-		const top = h - (RIBBON_ROW + 1) * ROW_FT * px;
-		const rh = ROW_FT * px;
-		const band = ctx.createLinearGradient(0, top, 0, top + rh);
-		band.addColorStop(0, shade(homeC[0]!, 0.12));
-		band.addColorStop(1, shade(homeC[0]!, -0.25));
-		ctx.fillStyle = band;
-		ctx.fillRect(0, top + 0.12 * rh, w, 0.76 * rh);
-		ctx.fillStyle = homeC[1]!;
-		ctx.fillRect(0, top + 0.12 * rh, w, Math.max(1, 0.06 * rh));
-		ctx.fillRect(0, top + 0.82 * rh, w, Math.max(1, 0.06 * rh));
-		const name = (home?.name ?? home?.abbrev ?? "").toUpperCase();
-		if (name) {
-			ctx.fillStyle = inkOn(homeC[0]!);
-			ctx.font = `900 ${Math.round(0.46 * rh)}px sans-serif`;
+		// The tunnels in under the lower deck, at every other aisle (see
+		// ArenaSpec.stands): a mouth a few rows up from the front, its walls in
+		// shadow going in and the concourse lit at the far end of it, a glass
+		// rail round its top and its section's number over it.
+		const every = spec.stands.tunnelEvery;
+		for (let k = 1, xf = A0 + aisle; xf < A1 - 4; k++, xf += aisle) {
+			if (every <= 0 || k % every) {
+				continue;
+			}
+			const x = (xf - A0 + 1.2 - TUNNEL_W / 2) * px;
+			const top = h - (TUNNEL_ROWS[1] + 1) * ROW_FT * px;
+			const tall = (TUNNEL_ROWS[1] - TUNNEL_ROWS[0] + 1) * ROW_FT * px;
+			const tw = TUNNEL_W * px;
+			const inside = ctx.createLinearGradient(0, top, 0, top + tall);
+			inside.addColorStop(0, "#13110e");
+			inside.addColorStop(1, "#2a231a");
+			ctx.fillStyle = inside;
+			ctx.fillRect(x, top, tw, tall);
+			const ex = x + tw * 0.24;
+			const ew = tw * 0.52;
+			const et = top + tall * 0.32;
+			const lit = ctx.createLinearGradient(0, et, 0, top + tall);
+			lit.addColorStop(0, "#9a8566");
+			lit.addColorStop(1, "#5c4d39");
+			ctx.fillStyle = lit;
+			ctx.fillRect(ex, et, ew, top + tall - et);
+			ctx.fillStyle = "#fff0d2";
+			ctx.fillRect(ex + ew * 0.3, et + 0.12 * px, ew * 0.4, 0.16 * px);
+			ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+			for (const [a, b] of [
+				[x, ex],
+				[x + tw, ex + ew],
+			] as const) {
+				ctx.beginPath();
+				ctx.moveTo(a, top);
+				ctx.lineTo(b, et);
+				ctx.lineTo(b, top + tall);
+				ctx.lineTo(a, top + tall);
+				ctx.closePath();
+				ctx.fill();
+			}
+			ctx.fillStyle = "rgba(190, 210, 235, 0.16)";
+			ctx.fillRect(x - 0.4 * px, top - 1.0 * px, tw + 0.8 * px, 0.65 * px);
+			ctx.fillStyle = "#3a3e47";
+			ctx.fillRect(
+				x - 0.4 * px,
+				top - 0.35 * px,
+				(TUNNEL_W + 0.8) * px,
+				0.35 * px,
+			);
+			ctx.fillStyle = "#6b707a";
+			ctx.fillRect(x - 0.4 * px, top - 1.05 * px, tw + 0.8 * px, 0.1 * px);
+			const pw = 2.2 * px;
+			ctx.fillStyle = "#0e0f12";
+			ctx.fillRect(x + tw / 2 - pw / 2, top - 1.9 * px, pw, 0.75 * px);
+			ctx.fillStyle = "#e8e8e4";
+			ctx.font = `700 ${Math.max(5, Math.round(0.6 * px))}px sans-serif`;
 			ctx.textAlign = "center";
 			ctx.textBaseline = "middle";
-			for (let xf = 10; xf < A1 - A0; xf += 26) {
-				ctx.fillText(name, xf * px, top + 0.52 * rh);
-			}
+			ctx.fillText(
+				String((end === undefined ? 10 : end === 0 ? 1 : 20) + k),
+				x + tw / 2,
+				top - 1.5 * px,
+			);
 			ctx.textAlign = "start";
 		}
-	}
+		// The light falls on the court: the upper deck fades into the dark.
+		const dark = ctx.createLinearGradient(0, 0, 0, h);
+		const bowl = spec.lighting.bowl;
+		dark.addColorStop(0, `rgba(3,3,6,${Math.min(1, 0.88 * bowl)})`);
+		dark.addColorStop(0.45, `rgba(3,3,6,${Math.min(1, 0.5 * bowl)})`);
+		dark.addColorStop(1, `rgba(3,3,6,${Math.min(1, 0.12 * bowl)})`);
+		ctx.fillStyle = dark;
+		ctx.fillRect(0, 0, w, h);
+		// The suites lit from inside, whatever the dark round them.
+		ctx.globalCompositeOperation = "lighter";
+		for (const rm of rooms) {
+			const g = ctx.createLinearGradient(0, rm.y, 0, rm.y + rm.h);
+			g.addColorStop(0, "rgba(118, 84, 46, 0.34)");
+			g.addColorStop(1, "rgba(60, 40, 22, 0.1)");
+			ctx.fillStyle = g;
+			ctx.fillRect(rm.x, rm.y, rm.w, rm.h);
+		}
+		for (const gl of glows) {
+			const g = ctx.createRadialGradient(gl.x, gl.y, 0, gl.x, gl.y, gl.r);
+			g.addColorStop(0, "rgba(255, 222, 165, 0.6)");
+			g.addColorStop(1, "rgba(255, 222, 165, 0)");
+			ctx.fillStyle = g;
+			ctx.fillRect(gl.x - gl.r, gl.y - gl.r, gl.r * 2, gl.r * 2);
+		}
+		ctx.globalCompositeOperation = "source-over";
+		// Behind the baskets, the ribbon round the building between the two
+		// levels of suites (along the side it is its own board: see RIBBON) -
+		// the home team's name along it on its color.
+		if (end !== undefined) {
+			const top = h - (RIBBON_ROW + 1) * ROW_FT * px;
+			const rh = ROW_FT * px;
+			const band = ctx.createLinearGradient(0, top, 0, top + rh);
+			band.addColorStop(0, shade(homeC[0]!, 0.12));
+			band.addColorStop(1, shade(homeC[0]!, -0.25));
+			ctx.fillStyle = band;
+			ctx.fillRect(0, top + 0.12 * rh, w, 0.76 * rh);
+			ctx.fillStyle = homeC[1]!;
+			ctx.fillRect(0, top + 0.12 * rh, w, Math.max(1, 0.06 * rh));
+			ctx.fillRect(0, top + 0.82 * rh, w, Math.max(1, 0.06 * rh));
+			const name = (home?.name ?? home?.abbrev ?? "").toUpperCase();
+			if (name) {
+				ctx.fillStyle = inkOn(homeC[0]!);
+				ctx.font = `900 ${Math.round(0.46 * rh)}px sans-serif`;
+				ctx.textAlign = "center";
+				ctx.textBaseline = "middle";
+				for (let xf = 10; xf < A1 - A0; xf += 26) {
+					ctx.fillText(name, xf * px, top + 0.52 * rh);
+				}
+				ctx.textAlign = "start";
+			}
+		}
+	});
 	return canvas;
 };
 

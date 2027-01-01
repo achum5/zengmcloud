@@ -86,7 +86,7 @@ import {
 	HARD_STRIDE,
 	hangBanners,
 } from "./bannerData.ts";
-import { glForced } from "./sculptGl.ts";
+import { glForced } from "./cardAsked.ts";
 import {
 	ByMaker,
 	doneWith,

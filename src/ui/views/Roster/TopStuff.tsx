@@ -12,7 +12,7 @@ import PlayThroughInjurySliders, {
 	PlayThroughInjuriesMenu,
 } from "./PlayThroughInjuriesSliders.tsx";
 import RestInGarbageTime from "./RestInGarbageTime.tsx";
-import { type LocalStateUI, type View } from "../../../common/types.ts";
+import type { LocalStateUI, View } from "../../../common/types.ts";
 import Note from "../Player/Note.tsx";
 import { buildTeamSeasonRecapLinks } from "../../util/linkifyRecap.ts";
 import { PlusMinus } from "../../components/PlusMinus.tsx";

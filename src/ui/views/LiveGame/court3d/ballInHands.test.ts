@@ -8,9 +8,9 @@ import {
 	onRim,
 	poseOf,
 	withBody,
-	BALL_R,
 	type PlayerState,
 } from "./evaluate.ts";
+import { BALL_R } from "./geometry.ts";
 import { bodyOf, dribbleIn, skeleton } from "./poses.ts";
 import { compile, fakeGame, gidOf } from "./testGame.ts";
 import { compileCourt, type CourtTimeline } from "./director.ts";

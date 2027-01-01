@@ -1,5 +1,5 @@
 import { makeCanvas, pen2d, type PicCanvas } from "./canvases.ts";
-import { lightness, shade } from "./figure.ts";
+import { lightness, shade } from "./colors.ts";
 
 // THE WALL BEHIND A COLLEGE TITLE'S STAGE (see gpu/titleSet.ts): screens the
 // width of it in the school's color, its logo in the middle of them,

@@ -1,4 +1,4 @@
-import { type PicCanvas, type PicPen } from "../court3d/canvases.ts";
+import type { PicCanvas, PicPen } from "../court3d/canvases.ts";
 import type { HelmetLook } from "../../../../common/types.ts";
 import { depthOf } from "../court3d/camera.ts";
 import { makeScratch, type Scratch } from "../court3d/sprite.ts";

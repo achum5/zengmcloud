@@ -31,6 +31,26 @@ test("a file of data comes out as JSON beside the script that asks for it", asyn
 	});
 });
 
+test("the list of what changed in the game: data too", async () => {
+	const dir = mkdtempSync(path.join(tmpdir(), "data-files-"));
+	writeFileSync(
+		path.join(dir, "cloudChanges.ts"),
+		'export const CLOUD_CHANGES = [{ id: 2, text: "Two." }, { id: 1, text: "One." }];\n',
+	);
+	writeFileSync(
+		path.join(dir, "index.ts"),
+		'export const get = async () => (await import("./cloudChanges.ts")).CLOUD_CHANGES;\n',
+	);
+	const bundle = await rolldown({
+		input: path.join(dir, "index.ts"),
+		plugins: [dataFiles("gen")],
+	});
+	const { output } = await bundle.generate({ format: "es" });
+	const json = output.find((o) => o.type === "asset")!;
+	expect(JSON.parse(String(json.source)).CLOUD_CHANGES).toHaveLength(2);
+	expect(output.filter((o) => o.type === "chunk")).toHaveLength(1);
+});
+
 test("one name for the same data, and nothing but data", () => {
 	expect(dataFile("a", { A: [1] })).toEqual(dataFile("a", { A: [1] }));
 	expect(dataFile("a", { A: [1] }).fileName).not.toBe(

@@ -1,8 +1,8 @@
 import { canvasHere, makeCanvas, type PicCanvas, pen2d } from "./canvases.ts";
-import type { Look } from "./figure.ts";
+import type { Look } from "./dress.ts";
 import type { KitArt } from "./kitArt.ts";
 import { loadMesh, meshReady } from "./meshBody.ts";
-import { glAsked, glTold } from "./sculptGl.ts";
+import { glAsked, glTold } from "./cardAsked.ts";
 import {
 	finishedOff,
 	makeScratch,

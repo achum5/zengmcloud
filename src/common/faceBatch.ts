@@ -1,5 +1,4 @@
 import { svgsIndex, type FaceConfig } from "facesjs";
-import { FACE_FROM_PHOTO_PROMPT } from "./faceFromPhotoPrompt.ts";
 import { parseFaceJson } from "./repairFaceJson.ts";
 import { completeFace, FACE_SLOTS, missingFaceParts } from "./faceSlots.ts";
 
@@ -50,6 +49,9 @@ sure about.`;
 };
 
 export const buildBatchPrompt = (
+	// The single-photo prompt (FACE_FROM_PHOTO_PROMPT: loaded where it is
+	// needed, see useFacePrompt).
+	single: string,
 	entries: BatchEntry[],
 	source: "sheet" | "files",
 	// How the contact sheets are laid out. With it, each roster line also gives
@@ -141,7 +143,7 @@ batch format above.
 
 ---
 
-${FACE_FROM_PHOTO_PROMPT}
+${single}
 
 ---
 

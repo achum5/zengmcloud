@@ -1,3 +1,4 @@
+import { apart } from "../apart.ts";
 import { detailNow, detailTop } from "../detail.ts";
 import { butFor } from "../nearRowPeople.ts";
 import { cardHow } from "../far/cardWire.ts";
@@ -54,13 +55,13 @@ import {
 	headKey,
 	headOf,
 	headWithDepth,
-	type Look,
 } from "../figure.ts";
+import type { Look } from "../dress.ts";
 import { boardAlt, type BoardMan, boardPicture } from "../jumbotron.ts";
 import { floorShade } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
-import { atTable, isOfficial } from "../crew.ts";
+import { atTable, isOfficial } from "../crewWho.ts";
 import { BENCH_SAT, BENCH_WATCHING } from "../benchLife.ts";
 import {
 	HOLDING,
@@ -96,10 +97,10 @@ import { warmupLook } from "../warmup.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { CARD_LOOK_MS, lookAfter } from "../resolution.ts";
 import { type Lamps, LIT_FACE } from "../lamps.ts";
-import { keyWay } from "../meshOcclude.ts";
+import { keyWay } from "../keyLight.ts";
 import { OWN_KIT } from "../ownKit.ts";
 import { BufRing } from "./bufRing.ts";
-import { glForced } from "../sculptGl.ts";
+import { glForced } from "../cardAsked.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
 import {
 	floorDraw,
@@ -1349,217 +1350,219 @@ export const prepGpu = (
 	// its own: their pictures are the frame's.)
 	let far: FarFrame | undefined;
 	const taken: ManReady[] = [];
-	if (sc.on.men) {
-		const players = f.moment.players;
-		const onFloor = new Set(players.map((p) => p.pid));
-		if (f.far && f.far.length > 0 && !side && !f.shot && !f.apart) {
-			sc.far ??= farOnto(gl);
-			far = sc.far.men.next(
-				f.far,
-				cam,
-				f.moment.t,
-				players.filter((st) => inSight(cam, st, f.bodyFor(st.pid), false))
-					.length,
-				MEN_MAX - players.length - (f.crew?.length ?? 0),
-				!!f.warm,
-			);
-		}
-		const all = [
-			...players.map((st) => {
-				const look = f.lookFor(st.pid);
-				return {
-					st,
-					body: f.bodyFor(st.pid),
-					look: f.moment.warm ? warmupLook(look, f.warmups[st.team]) : look,
-					table: false,
-					slow: false,
-					plays: true,
-				};
-			}),
-			...(f.venue && !f.venue.bench
-				? []
-				: (f.bench ?? benchStates(f, onFloor))
-			).map(({ st, warm }) => {
-				const look = f.lookFor(st.pid);
-				return {
-					st,
-					body: f.bodyFor(st.pid),
-					look: warm ? warmupLook(look, f.warmups[st.team]) : look,
-					table: false,
-					slow: true,
-					plays: true,
-				};
-			}),
-			...(f.crew ?? []).map((c) => ({
-				...c,
-				look: gearGl ? heldOff(c.look) : c.look,
-				table: atTable(c.st.pid),
-				slow: !isOfficial(c.st.pid),
-				plays: false,
-			})),
-			...(far?.near ?? []).map((man) => ({
-				st: man.st(),
-				body: man.body,
-				look: man.look,
-				table: false,
-				slow: false,
-				plays: false,
-			})),
-		];
-		for (const { look } of f.crewAll?.values() ?? []) {
-			const head = look.head?.deep;
-			if (head) {
-				deeps.add(head);
-			}
-		}
-		// (Under test - see bench.ts: every man every frame; or none of them
-		// once he is made ready.)
-		const every = cut === "every" ? 1 : SLOW_EVERY;
-		if (!side) {
-			sc.menCount = { made: 0, seen: 0, fresh: 0 };
-		}
-		// (Under black, its first frames - see Frame.warm: only so many made
-		// ready for the first time a frame, the rest the next - each one,
-		// the first time, much of the page's work on the frame; all of them
-		// at once, on a phone, a second or more of its thread.)
-		const menFrom = performance.now();
-		// (Shown by a thread of its own, all of them in the one: they are lettered
-		// by then - see courtFrames.ts allLettered -, and each frame more is all
-		// of the rest of a frame again, a second of a phone's black with a few of
-		// them in each.)
-		const menMost = sc.apart
-			? Infinity
-			: farOf(gl)
-				? WARM_MEN_FAR_MS
-				: WARM_MEN_MS;
-		// (Nothing of anybody in the floor of a room of its own.)
-		const carpet = !!f.venue?.room && !f.venue.court;
-		let fresh = 0;
-		let behind = 0;
-		for (const one of all) {
-			const deep = deepNow(one.look);
-			if (deep) {
-				deeps.add(deep);
-				// (What draws them asked for with the first of them.)
-				if (sc.on.deep === undefined && LOOK.head3d) {
-					sc.on.deep = headsOnto(gl) ?? null;
-				}
-			}
-			if (!inSight(cam, one.st, one.body, carpet)) {
-				continue;
-			}
-			sc.menCount.seen += 1;
-			if (f.warm && !ready.has(one.st.pid)) {
-				if (!stilled && fresh > 0 && performance.now() - menFrom > menMost) {
-					behind += 1;
-					continue;
-				}
-				fresh += 1;
-			}
-			const r = readied(
-				sc,
-				ready,
-				cam,
-				one,
-				cut === "held" ? Infinity : one.slow ? every : 1,
-				f.posed ? undefined : f.moment.t,
-				f.venue?.lamps,
-				f.posed ? undefined : f.way,
-			);
-			if (carpet && !posedInSight(cam, r)) {
-				continue;
-			}
-			// (On a stage, its floor under him - see scene.ts Venue.)
-			r.ground = f.title?.on
-				? stageGround(one.st.x, one.st.y)
-				: (f.venue?.ground?.(one.st.x, one.st.y) ?? 0);
-			// (A player worked up by his game so far: see skin.ts.)
-			r.heat = one.plays ? heatNow(f.tl, one.st.pid, f.moment.t) : 0;
-			// (His face now, and his head tipped after his eyes: see
-			// faceLife.ts.)
-			if (f.posed) {
-				delete r.face;
-			} else if (deep && r.headR > 0) {
-				r.face = faceFrame(
-					r.face,
-					deep,
-					f.tl,
-					one.st,
+	apart(() => {
+		if (sc.on.men) {
+			const players = f.moment.players;
+			const onFloor = new Set(players.map((p) => p.pid));
+			if (f.far && f.far.length > 0 && !side && !f.shot && !f.apart) {
+				sc.far ??= farOnto(gl);
+				far = sc.far.men.next(
+					f.far,
+					cam,
 					f.moment.t,
-					r.heat,
-					r.b.q,
-					f.moment.ball,
-					players,
-					r.here,
-					r.head,
-					!f.way ||
-						r.headR > FACE_NEAR_PX ||
-						(sc.frame + Math.abs(one.st.pid)) % FACE_EVERY === 0,
+					players.filter((st) => inSight(cam, st, f.bodyFor(st.pid), false))
+						.length,
+					MEN_MAX - players.length - (f.crew?.length ?? 0),
+					!!f.warm,
 				);
 			}
-			men.push(r);
-			if ("extra" in one && one.extra) {
-				extras.add(r);
-			}
-			// (In a room of its own - see Venue.room - nothing of him in its
-			// floor but the shade he stands or sits in: carpet. Unless the
-			// court is laid in it - Venue.court.)
-			if (!one.table) {
-				pooled.add(r);
-				// (Nor one in close, where he stands under the foot of the
-				// picture: his reflection and his shadows further down yet.)
-				if (
-					!matte &&
-					!SAT_ANIMS.has(one.st.anim) &&
-					projectTo(f.cam, one.st.x, one.st.y, r.ground, AT0).y < f.cam.viewH
-				) {
-					shines.add(r);
+			const all = [
+				...players.map((st) => {
+					const look = f.lookFor(st.pid);
+					return {
+						st,
+						body: f.bodyFor(st.pid),
+						look: f.moment.warm ? warmupLook(look, f.warmups[st.team]) : look,
+						table: false,
+						slow: false,
+						plays: true,
+					};
+				}),
+				...(f.venue && !f.venue.bench
+					? []
+					: (f.bench ?? benchStates(f, onFloor))
+				).map(({ st, warm }) => {
+					const look = f.lookFor(st.pid);
+					return {
+						st,
+						body: f.bodyFor(st.pid),
+						look: warm ? warmupLook(look, f.warmups[st.team]) : look,
+						table: false,
+						slow: true,
+						plays: true,
+					};
+				}),
+				...(f.crew ?? []).map((c) => ({
+					...c,
+					look: gearGl ? heldOff(c.look) : c.look,
+					table: atTable(c.st.pid),
+					slow: !isOfficial(c.st.pid),
+					plays: false,
+				})),
+				...(far?.near ?? []).map((man) => ({
+					st: man.st(),
+					body: man.body,
+					look: man.look,
+					table: false,
+					slow: false,
+					plays: false,
+				})),
+			];
+			for (const { look } of f.crewAll?.values() ?? []) {
+				const head = look.head?.deep;
+				if (head) {
+					deeps.add(head);
 				}
 			}
-		}
-		// (Those out of sight forgotten.)
-		for (const [pid, k] of ready) {
-			if (k.seen !== sc.frame) {
-				ready.delete(pid);
+			// (Under test - see bench.ts: every man every frame; or none of them
+			// once he is made ready.)
+			const every = cut === "every" ? 1 : SLOW_EVERY;
+			if (!side) {
+				sc.menCount = { made: 0, seen: 0, fresh: 0 };
 			}
-		}
-		if (!side) {
-			sc.behind = behind;
-		}
-		men.sort((a, b) => a.depth - b.depth);
-		men.length = Math.min(men.length, MEN_MAX);
-		for (const [i, { st, body, look, cam: at, kept }] of (far?.takes ?? [])
-			.slice(0, MEN_MAX - men.length)
-			.entries()) {
-			const deep = deepNow(look);
-			if (deep) {
-				deeps.add(deep);
-				if (sc.on.deep === undefined && LOOK.head3d) {
-					sc.on.deep = headsOnto(gl) ?? null;
+			// (Under black, its first frames - see Frame.warm: only so many made
+			// ready for the first time a frame, the rest the next - each one,
+			// the first time, much of the page's work on the frame; all of them
+			// at once, on a phone, a second or more of its thread.)
+			const menFrom = performance.now();
+			// (Shown by a thread of its own, all of them in the one: they are lettered
+			// by then - see courtFrames.ts allLettered -, and each frame more is all
+			// of the rest of a frame again, a second of a phone's black with a few of
+			// them in each.)
+			const menMost = sc.apart
+				? Infinity
+				: farOf(gl)
+					? WARM_MEN_FAR_MS
+					: WARM_MEN_MS;
+			// (Nothing of anybody in the floor of a room of its own.)
+			const carpet = !!f.venue?.room && !f.venue.court;
+			let fresh = 0;
+			let behind = 0;
+			for (const one of all) {
+				const deep = deepNow(one.look);
+				if (deep) {
+					deeps.add(deep);
+					// (What draws them asked for with the first of them.)
+					if (sc.on.deep === undefined && LOOK.head3d) {
+						sc.on.deep = headsOnto(gl) ?? null;
+					}
+				}
+				if (!inSight(cam, one.st, one.body, carpet)) {
+					continue;
+				}
+				sc.menCount.seen += 1;
+				if (f.warm && !ready.has(one.st.pid)) {
+					if (!stilled && fresh > 0 && performance.now() - menFrom > menMost) {
+						behind += 1;
+						continue;
+					}
+					fresh += 1;
+				}
+				const r = readied(
+					sc,
+					ready,
+					cam,
+					one,
+					cut === "held" ? Infinity : one.slow ? every : 1,
+					f.posed ? undefined : f.moment.t,
+					f.venue?.lamps,
+					f.posed ? undefined : f.way,
+				);
+				if (carpet && !posedInSight(cam, r)) {
+					continue;
+				}
+				// (On a stage, its floor under him - see scene.ts Venue.)
+				r.ground = f.title?.on
+					? stageGround(one.st.x, one.st.y)
+					: (f.venue?.ground?.(one.st.x, one.st.y) ?? 0);
+				// (A player worked up by his game so far: see skin.ts.)
+				r.heat = one.plays ? heatNow(f.tl, one.st.pid, f.moment.t) : 0;
+				// (His face now, and his head tipped after his eyes: see
+				// faceLife.ts.)
+				if (f.posed) {
+					delete r.face;
+				} else if (deep && r.headR > 0) {
+					r.face = faceFrame(
+						r.face,
+						deep,
+						f.tl,
+						one.st,
+						f.moment.t,
+						r.heat,
+						r.b.q,
+						f.moment.ball,
+						players,
+						r.here,
+						r.head,
+						!f.way ||
+							r.headR > FACE_NEAR_PX ||
+							(sc.frame + Math.abs(one.st.pid)) % FACE_EVERY === 0,
+					);
+				}
+				men.push(r);
+				if ("extra" in one && one.extra) {
+					extras.add(r);
+				}
+				// (In a room of its own - see Venue.room - nothing of him in its
+				// floor but the shade he stands or sits in: carpet. Unless the
+				// court is laid in it - Venue.court.)
+				if (!one.table) {
+					pooled.add(r);
+					// (Nor one in close, where he stands under the foot of the
+					// picture: his reflection and his shadows further down yet.)
+					if (
+						!matte &&
+						!SAT_ANIMS.has(one.st.anim) &&
+						projectTo(f.cam, one.st.x, one.st.y, r.ground, AT0).y < f.cam.viewH
+					) {
+						shines.add(r);
+					}
 				}
 			}
-			// (Made ready in the place of whoever was before him, nothing of that
-			// one's kept: not how big he was, his cloth, his face.)
-			const into = sc.farReady[i];
-			if (into) {
-				into.own = -1;
-				into.lod = -1;
-				into.castLod = -1;
-				delete into.cloth;
-				delete into.face;
+			// (Those out of sight forgotten.)
+			for (const [pid, k] of ready) {
+				if (k.seen !== sc.frame) {
+					ready.delete(pid);
+				}
 			}
-			const r = readyMan(at, st, body, look, into, undefined, f.venue?.lamps);
-			sc.farReady[i] = r;
-			lodAt(r, kept.k * body.H);
-			r.shift = [0, 0];
-			r.castA = 0;
-			r.heat = 0;
-			r.ground = f.venue?.ground?.(st.x, st.y) ?? 0;
-			placed(r, st);
-			sc.menCount.made += 1;
-			taken.push(r);
+			if (!side) {
+				sc.behind = behind;
+			}
+			men.sort((a, b) => a.depth - b.depth);
+			men.length = Math.min(men.length, MEN_MAX);
+			for (const [i, { st, body, look, cam: at, kept }] of (far?.takes ?? [])
+				.slice(0, MEN_MAX - men.length)
+				.entries()) {
+				const deep = deepNow(look);
+				if (deep) {
+					deeps.add(deep);
+					if (sc.on.deep === undefined && LOOK.head3d) {
+						sc.on.deep = headsOnto(gl) ?? null;
+					}
+				}
+				// (Made ready in the place of whoever was before him, nothing of that
+				// one's kept: not how big he was, his cloth, his face.)
+				const into = sc.farReady[i];
+				if (into) {
+					into.own = -1;
+					into.lod = -1;
+					into.castLod = -1;
+					delete into.cloth;
+					delete into.face;
+				}
+				const r = readyMan(at, st, body, look, into, undefined, f.venue?.lamps);
+				sc.farReady[i] = r;
+				lodAt(r, kept.k * body.H);
+				r.shift = [0, 0];
+				r.castA = 0;
+				r.heat = 0;
+				r.ground = f.venue?.ground?.(st.x, st.y) ?? 0;
+				placed(r, st);
+				sc.menCount.made += 1;
+				taken.push(r);
+			}
 		}
-	}
+	});
 	// Where each piece of the gear is: each camera in its man's hands (those
 	// drawn), and what each photographer keeps on the floor behind him in
 	// the arena.
@@ -2306,235 +2309,257 @@ export const prepGpu = (
 				f.moment.t,
 			);
 		// (A room still coming: waited for under black.)
-		if (f.venue?.room && !roomed && cut !== "bowl") {
-			wants("room");
-		}
-		if (!bowl && !roomed) {
-			gl.viewport(0, 0, W, H);
-			gl.clearColor(0.027, 0.024, 0.039, 1);
-			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-			// (The building round the court alone, as one picture: see still.ts.)
-			if (still) {
-				stillDraw(still.of, m, still.look, nearIn(cam, still.of.shape.y1));
-				lap("bowl");
+		apart(() => {
+			if (f.venue?.room && !roomed && cut !== "bowl") {
+				wants("room");
 			}
-		}
-
-		gl.disable(gl.BLEND);
-		gl.disable(gl.CULL_FACE);
-		gl.enable(gl.DEPTH_TEST);
-		gl.depthMask(true);
-
-		// Somewhere else on the floor (draft night): its stands and its own
-		// floor, as the page lays them down (see venueOn) - no court.
-		if (f.venue && !alone) {
-			if (penBack > 0 && sc.on.penGl) {
-				penDraw(gl, sc.on.penGl, pen, cam, W, H, 0, penBack, true);
-			}
-		} else {
-			// The floor round the court and the court: over the bowl's own floor,
-			// whatever it is (as the page's drawing lays them over it) - but
-			// behind the floor seats past its ends, if the bowl has them, and
-			// whoever sits in them (see bowl.py FLOOR SEATS), tested against
-			// the bowl only (each layer of it on the last).
-			const endsBack = bowlEndsBack(
-				bowl ? f.arena.bowl!.data : undefined,
-				FLOOR_EDGE.x0,
-			);
-			// From a seat in the stands, behind all that is between it and the
-			// floor: the rows down in front, their heads, a rail, a deck over it.
-			const behind = endsBack || among;
-			gl.depthFunc(behind ? gl.LEQUAL : gl.ALWAYS);
-			gl.depthMask(!behind);
-			if (among) {
-				gl.clearStencil(0);
-				gl.clear(gl.STENCIL_BUFFER_BIT);
-				gl.enable(gl.STENCIL_TEST);
-				gl.stencilFunc(gl.ALWAYS, 1, 0xff);
-				gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-			}
-			// (Tested, it is still over the bowl's own floor where that lies
-			// level with it - a gym's, Cameron Indoor's, its wood out to the
-			// walls under the court too - nudged that little nearer.)
-			if (behind) {
-				gl.enable(gl.POLYGON_OFFSET_FILL);
-				gl.polygonOffset(-2, -8);
-			}
-			gl.useProgram(sc.on.flat.p);
-			gl.uniformMatrix4fv(sc.on.flat.u("uM"), false, m);
-			gl.uniform1i(sc.on.flat.u("uPic"), 0);
-			gl.bindVertexArray(sc.on.flatVao);
-			// (Each side of it the color along that side of the court - see
-			// floorAround.ts. In the bowl, its corners rounded as its stands
-			// are.)
-			const corner = floorCorner(
-				bowl ? f.arena.bowl!.data : undefined,
-				FLOOR_EDGE.x0,
-			);
-			// The light on it, baked in Blender (see props.py bake_floor): the
-			// court lights' pools, the shade of what stands on it, the dark in
-			// under it - in the bowl, whose floor it is, with all that stands
-			// on it there to stand in its shade (dark in under each). Or, till
-			// it is in or elsewhere, darker toward the foot of the stands, the
-			// floor running on in under them. And the lights over it in its
-			// polish, its boards (see floorLit.ts) - all in the one pass that
-			// lays it down.
-			const lit =
-				!!bowl && (!!built || stilled) && !!table && !!seats && !!things;
-			const lightIn = lit && floorLightOn(sc.on);
-			if (lit && !lightIn) {
-				wants("floor light");
-			}
-			const { u } = sc.on.flat;
-			const court = f.arena.court;
-			gl.uniform1i(u("uLight"), FLOOR_LIGHT_UNIT);
-			if (lightIn) {
-				gl.activeTexture(gl.TEXTURE0 + FLOOR_LIGHT_UNIT);
-				gl.bindTexture(gl.TEXTURE_2D, sc.on.light);
-				// (The men's own picture on that unit no more: see menUnknown.)
-				if (menAt) {
-					menUnknown(menAt.g, true);
+			if (!bowl && !roomed) {
+				gl.viewport(0, 0, W, H);
+				gl.clearColor(0.027, 0.024, 0.039, 1);
+				gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+				// (The building round the court alone, as one picture: see still.ts.)
+				if (still) {
+					stillDraw(still.of, m, still.look, nearIn(cam, still.of.shape.y1));
+					lap("bowl");
 				}
 			}
-			gl.uniform1f(
-				u("uLit"),
-				lightIn ? (f.arena.bowl?.data.down.floor ?? 1) : 0,
-			);
-			gl.uniform1f(u("uBare"), f.arena.bowl?.hung ? 1 : 0);
-			gl.uniform3f(u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
-			gl.uniform1f(u("uSheen"), FLOOR_SHEEN);
-			gl.uniform1f(u("uBoards"), 0);
-			const around = f.arena.around;
-			// (Not under the court's picture: a little in from its edge.)
-			const hole = court && {
-				x0: court.x + 0.5,
-				y0: court.y + 0.5,
-				x1: court.x + court.w - 0.5,
-				y1: court.y + court.h - 0.5,
-			};
-			if (around) {
-				floorPic(sc, "around", around.canvas);
-				floorFan(sc, corner, hole);
+
+			gl.disable(gl.BLEND);
+			gl.disable(gl.CULL_FACE);
+			gl.enable(gl.DEPTH_TEST);
+			gl.depthMask(true);
+
+			// Somewhere else on the floor (draft night): its stands and its own
+			// floor, as the page lays them down (see venueOn) - no court.
+			if (f.venue && !alone) {
+				if (penBack > 0 && sc.on.penGl) {
+					penDraw(gl, sc.on.penGl, pen, cam, W, H, 0, penBack, true);
+				}
 			} else {
-				const [r, g, b] = css(f.apron ?? f.padColor);
-				floorFan(sc, corner, hole, [r, g, b]);
-			}
-			if (court) {
-				courtPic(sc, court.canvas);
-				gl.uniform1f(u("uBoards"), court.boards ?? 0);
-				flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
-			}
-			gl.uniform1f(u("uSheen"), 0);
-			const shade = lightIn ? undefined : floorShade(FLOOR_EDGE, corner);
-			if (shade) {
-				gl.enable(gl.BLEND);
-				gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-				floorPic(sc, "shade", shade.canvas);
-				floorFan(sc, corner, undefined);
-				gl.disable(gl.BLEND);
-			}
-			gl.disable(gl.POLYGON_OFFSET_FILL);
-			// (Where the floor is what he sees, it is behind all that is on it,
-			// as for any camera - and only there: the rest of the building
-			// stays in front of what is behind it.)
-			if (among) {
-				gl.stencilFunc(gl.EQUAL, 1, 0xff);
-				gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO);
-				gl.colorMask(false, false, false, false);
-				gl.depthFunc(gl.ALWAYS);
-				gl.depthMask(true);
-				gl.depthRange(1, 1);
-				floorFan(sc, corner, hole, [0, 0, 0]);
+				// The floor round the court and the court: over the bowl's own floor,
+				// whatever it is (as the page's drawing lays them over it) - but
+				// behind the floor seats past its ends, if the bowl has them, and
+				// whoever sits in them (see bowl.py FLOOR SEATS), tested against
+				// the bowl only (each layer of it on the last).
+				const endsBack = bowlEndsBack(
+					bowl ? f.arena.bowl!.data : undefined,
+					FLOOR_EDGE.x0,
+				);
+				// From a seat in the stands, behind all that is between it and the
+				// floor: the rows down in front, their heads, a rail, a deck over it.
+				const behind = endsBack || among;
+				gl.depthFunc(behind ? gl.LEQUAL : gl.ALWAYS);
+				gl.depthMask(!behind);
+				if (among) {
+					gl.clearStencil(0);
+					gl.clear(gl.STENCIL_BUFFER_BIT);
+					gl.enable(gl.STENCIL_TEST);
+					gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+					gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+				}
+				// (Tested, it is still over the bowl's own floor where that lies
+				// level with it - a gym's, Cameron Indoor's, its wood out to the
+				// walls under the court too - nudged that little nearer.)
+				if (behind) {
+					gl.enable(gl.POLYGON_OFFSET_FILL);
+					gl.polygonOffset(-2, -8);
+				}
+				gl.useProgram(sc.on.flat.p);
+				gl.uniformMatrix4fv(sc.on.flat.u("uM"), false, m);
+				gl.uniform1i(sc.on.flat.u("uPic"), 0);
+				gl.bindVertexArray(sc.on.flatVao);
+				// (Each side of it the color along that side of the court - see
+				// floorAround.ts. In the bowl, its corners rounded as its stands
+				// are.)
+				const corner = floorCorner(
+					bowl ? f.arena.bowl!.data : undefined,
+					FLOOR_EDGE.x0,
+				);
+				// The light on it, baked in Blender (see props.py bake_floor): the
+				// court lights' pools, the shade of what stands on it, the dark in
+				// under it - in the bowl, whose floor it is, with all that stands
+				// on it there to stand in its shade (dark in under each). Or, till
+				// it is in or elsewhere, darker toward the foot of the stands, the
+				// floor running on in under them. And the lights over it in its
+				// polish, its boards (see floorLit.ts) - all in the one pass that
+				// lays it down.
+				const lit =
+					!!bowl && (!!built || stilled) && !!table && !!seats && !!things;
+				const lightIn = lit && floorLightOn(sc.on);
+				if (lit && !lightIn) {
+					wants("floor light");
+				}
+				const { u } = sc.on.flat;
+				const court = f.arena.court;
+				gl.uniform1i(u("uLight"), FLOOR_LIGHT_UNIT);
+				if (lightIn) {
+					gl.activeTexture(gl.TEXTURE0 + FLOOR_LIGHT_UNIT);
+					gl.bindTexture(gl.TEXTURE_2D, sc.on.light);
+					// (The men's own picture on that unit no more: see menUnknown.)
+					if (menAt) {
+						menUnknown(menAt.g, true);
+					}
+				}
+				gl.uniform1f(
+					u("uLit"),
+					lightIn ? (f.arena.bowl?.data.down.floor ?? 1) : 0,
+				);
+				gl.uniform1f(u("uBare"), f.arena.bowl?.hung ? 1 : 0);
+				gl.uniform3f(u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
+				gl.uniform1f(u("uSheen"), FLOOR_SHEEN);
+				gl.uniform1f(u("uBoards"), 0);
+				const around = f.arena.around;
+				// (Not under the court's picture: a little in from its edge.)
+				const hole = court && {
+					x0: court.x + 0.5,
+					y0: court.y + 0.5,
+					x1: court.x + court.w - 0.5,
+					y1: court.y + court.h - 0.5,
+				};
+				if (around) {
+					floorPic(sc, "around", around.canvas);
+					floorFan(sc, corner, hole);
+				} else {
+					const [r, g, b] = css(f.apron ?? f.padColor);
+					floorFan(sc, corner, hole, [r, g, b]);
+				}
 				if (court) {
+					courtPic(sc, court.canvas);
+					gl.uniform1f(u("uBoards"), court.boards ?? 0);
 					flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
 				}
-				gl.depthRange(0, 1);
-				gl.colorMask(true, true, true, true);
-				gl.disable(gl.STENCIL_TEST);
-			}
-		}
-		gl.depthFunc(gl.LEQUAL);
-		gl.depthMask(true);
-		// (All of that behind everything on it, as the page lays it down first:
-		// what is in front of what is only among the men, the baskets and the
-		// table they stand in front of - not, say, the floor in front of the
-		// basket's stand, nearer than its rim, hiding the foot of it. Not a
-		// room's: its seats are in front of the men in them.)
-		if (!roomed && !among) {
-			gl.clear(gl.DEPTH_BUFFER_BIT);
-		}
-		lap("bowl");
-		// Round it: the table, the seats on the floor, the benches, the boards'
-		// shine (as the page's drawing has them - see scene.ts dressFloor); the
-		// court's lines; the lights' glints in the floor.
-		if (fl && !f.venue) {
-			// (The table built in Blender first, so the people at it and
-			// behind it go behind what of it is in front of them.)
-			const tabled = !!(table && tableLook);
-			const seated = !!(seats && seatsLook);
-			// (First, the front rows of the stands the camera is up in: in
-			// front of all of it.)
-			const stands = f.arena.bowl;
-			const rows =
-				bowl && look && stands && !nearShown(cam, stands.data)
-					? nearRowsInView(cam, stands.data)
-					: 0;
-			if (rows > 0) {
-				nearRowsOn(gl, cam, stands!.data, look!, m, rows, W);
-			}
-			propsDrawn(
-				gl,
-				[
-					...(table && tableLook ? [[table, tableLook] as const] : []),
-					...(seats && seatsLook ? [[seats, seatsLook] as const] : []),
-					...(things && thingsLook ? [[things, thingsLook] as const] : []),
-				],
-				m,
-				false,
-				propsView,
-			);
-			if (people) {
-				const here = everybody(
-					seated && f.arena.courtside
-						? cam.seat
-							? butFor(f.arena.courtside.fans, cam.seat)
-							: f.arena.courtside.fans
-						: undefined,
-					tabled ? tablePeopleOf(f) : undefined,
-					rows > 0 ? stands!.front : round?.people,
-				);
-				peopleDraw(gl, people, here, m, courtsideNow(f), {
-					...propsView,
-					light: stands?.data.down.seats ?? 1,
-					sat: among,
-					rows: round ? round.people.length : rows,
-					taken:
-						rows > 0 || round
-							? takenAt(stands!.crowd, shareAt(stands!.crowd, look!.full))
-							: 0,
-					lit: rows > 0 ? rowsLight(stands!.data.rows, rows).rows : round?.lit,
-				});
-				if (sc.on.men) {
-					menUnknown(sc.on.men, true);
+				gl.uniform1f(u("uSheen"), 0);
+				const shade = lightIn ? undefined : floorShade(FLOOR_EDGE, corner);
+				if (shade) {
+					gl.enable(gl.BLEND);
+					gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+					floorPic(sc, "shade", shade.canvas);
+					floorFan(sc, corner, undefined);
+					gl.disable(gl.BLEND);
+				}
+				gl.disable(gl.POLYGON_OFFSET_FILL);
+				// (Where the floor is what he sees, it is behind all that is on it,
+				// as for any camera - and only there: the rest of the building
+				// stays in front of what is behind it.)
+				if (among) {
+					gl.stencilFunc(gl.EQUAL, 1, 0xff);
+					gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO);
+					gl.colorMask(false, false, false, false);
+					gl.depthFunc(gl.ALWAYS);
+					gl.depthMask(true);
+					gl.depthRange(1, 1);
+					floorFan(sc, corner, hole, [0, 0, 0]);
+					if (court) {
+						flatQuad(
+							sc,
+							court.x,
+							court.y,
+							court.x + court.w,
+							court.y + court.h,
+						);
+					}
+					gl.depthRange(0, 1);
+					gl.colorMask(true, true, true, true);
+					gl.disable(gl.STENCIL_TEST);
 				}
 			}
-			if (tabled || seated) {
-				lap("props");
+			gl.depthFunc(gl.LEQUAL);
+			gl.depthMask(true);
+			// (All of that behind everything on it, as the page lays it down first:
+			// what is in front of what is only among the men, the baskets and the
+			// table they stand in front of - not, say, the floor in front of the
+			// basket's stand, nearer than its rim, hiding the foot of it. Not a
+			// room's: its seats are in front of the men in them.)
+			if (!roomed && !among) {
+				gl.clear(gl.DEPTH_BUFFER_BIT);
 			}
-			const painter = floorPainter(gl, fl, cam);
-			// (The people in the seats, where they are not to be the ones made
-			// in Blender: under black, painted there and then.)
-			dressFloor(
-				f,
-				painter,
-				low,
-				() => {},
-				tabled,
-				seated,
-				seatsLook ? "never" : f.warm ? "now" : "soon",
-			);
-			floorDraw(gl, fl, m, tabled || seated);
-			if (f.lineInk.all) {
+			lap("bowl");
+			// Round it: the table, the seats on the floor, the benches, the boards'
+			// shine (as the page's drawing has them - see scene.ts dressFloor); the
+			// court's lines; the lights' glints in the floor.
+			if (fl && !f.venue) {
+				// (The table built in Blender first, so the people at it and
+				// behind it go behind what of it is in front of them.)
+				const tabled = !!(table && tableLook);
+				const seated = !!(seats && seatsLook);
+				// (First, the front rows of the stands the camera is up in: in
+				// front of all of it.)
+				const stands = f.arena.bowl;
+				const rows =
+					bowl && look && stands && !nearShown(cam, stands.data)
+						? nearRowsInView(cam, stands.data)
+						: 0;
+				if (rows > 0) {
+					nearRowsOn(gl, cam, stands!.data, look!, m, rows, W);
+				}
+				propsDrawn(
+					gl,
+					[
+						...(table && tableLook ? [[table, tableLook] as const] : []),
+						...(seats && seatsLook ? [[seats, seatsLook] as const] : []),
+						...(things && thingsLook ? [[things, thingsLook] as const] : []),
+					],
+					m,
+					false,
+					propsView,
+				);
+				if (people) {
+					const here = everybody(
+						seated && f.arena.courtside
+							? cam.seat
+								? butFor(f.arena.courtside.fans, cam.seat)
+								: f.arena.courtside.fans
+							: undefined,
+						tabled ? tablePeopleOf(f) : undefined,
+						rows > 0 ? stands!.front : round?.people,
+					);
+					peopleDraw(gl, people, here, m, courtsideNow(f), {
+						...propsView,
+						light: stands?.data.down.seats ?? 1,
+						sat: among,
+						rows: round ? round.people.length : rows,
+						taken:
+							rows > 0 || round
+								? takenAt(stands!.crowd, shareAt(stands!.crowd, look!.full))
+								: 0,
+						lit:
+							rows > 0 ? rowsLight(stands!.data.rows, rows).rows : round?.lit,
+					});
+					if (sc.on.men) {
+						menUnknown(sc.on.men, true);
+					}
+				}
+				if (tabled || seated) {
+					lap("props");
+				}
+				const painter = floorPainter(gl, fl, cam);
+				// (The people in the seats, where they are not to be the ones made
+				// in Blender: under black, painted there and then.)
+				dressFloor(
+					f,
+					painter,
+					low,
+					() => {},
+					tabled,
+					seated,
+					seatsLook ? "never" : f.warm ? "now" : "soon",
+				);
+				floorDraw(gl, fl, m, tabled || seated);
+				if (f.lineInk.all) {
+					linesDraw(
+						gl,
+						fl,
+						m,
+						propsView,
+						f.lineInk,
+						f.collegeLines,
+						true,
+						f.arena.court?.mid,
+					);
+				}
+			} else if (fl && (roomed || alone) && f.venue?.court && f.lineInk.all) {
+				// (A room with the court in it, or the court alone - see Venue.court:
+				// its lines.)
 				linesDraw(
 					gl,
 					fl,
@@ -2542,266 +2567,253 @@ export const prepGpu = (
 					propsView,
 					f.lineInk,
 					f.collegeLines,
-					true,
+					false,
 					f.arena.court?.mid,
 				);
 			}
-		} else if (fl && (roomed || alone) && f.venue?.court && f.lineInk.all) {
-			// (A room with the court in it, or the court alone - see Venue.court:
-			// its lines.)
-			linesDraw(
-				gl,
-				fl,
-				m,
-				propsView,
-				f.lineInk,
-				f.collegeLines,
-				false,
-				f.arena.court?.mid,
-			);
-		}
-		// (The house lights down over all of that, and the stage: see
-		// titleSet.ts. The confetti lies in the light round it.)
-		if (titled) {
-			titleStageDraw(gl, titled, m, cam.pos, f.titleParts);
-			if (sc.on.men) {
-				menUnknown(sc.on.men, true);
-			}
-		}
-		// The confetti lying on it (see confetti.ts).
-		if (papered && floorNear(cam) && !f.titleParts) {
-			for (const c of paper) {
-				confettiDraw(gl, m, c, "floor", paperView);
-			}
-		}
-		lap("floor");
-		// The board over center court (see scoreboard.ts), solid: after the
-		// floor (laid down flat over all else), before the men (who go in
-		// front of it from under it).
-		if (board && boardSeen) {
-			boardDraw(gl, board, m, cam);
-			if (sc.on.men) {
-				menUnknown(sc.on.men, true);
-			}
-			lap("board");
-		}
-		if (clocks && boardInSight(m, clocks)) {
-			boardDraw(gl, clocks, m, cam);
-			if (sc.on.men) {
-				menUnknown(sc.on.men, true);
-			}
-			lap("clocks");
-		}
-		// The baskets built in Blender (see props.ts), solid: over the men's
-		// reflections and shadows on the floor, which run on in under them; in
-		// front of the men behind them, behind the men in front.
-		let propped = false;
-		const drawBuilt = () => {
-			if (propped) {
-				return;
-			}
-			propped = true;
-			let drew = false;
-			// (What stands on the floor in front of the building's picture: over the
-			// shadows on the floor, behind whoever is in front of it.)
-			if (still) {
-				stillFront(still.of, m, still.look, cam.pos);
-				drew = true;
-			}
-			// (All of a room but its floor - see Venue.court - first: the
-			// baskets stand in it.)
-			if (roomed && f.venue?.roomOver) {
-				f.venue.roomOver(gl, cam, W, H);
-				drew = true;
-			}
-			if (built && builtLook) {
-				propsDraw(gl, built, m, builtLook, false, propsView);
-				drew = true;
-			}
-			if (drew) {
+			// (The house lights down over all of that, and the stage: see
+			// titleSet.ts. The confetti lies in the light round it.)
+			if (titled) {
+				titleStageDraw(gl, titled, m, cam.pos, f.titleParts);
 				if (sc.on.men) {
 					menUnknown(sc.on.men, true);
 				}
-				lap("props");
 			}
-		};
-
-		if (menAt) {
-			const { g, rows, soft, glossy } = menAt;
-			// (The bowl and the floor have had the card's texture units.)
-			menUnknown(g, true);
-			const pool = () => {
-				if (fl) {
-					pools(
-						sc,
-						fl,
-						f,
-						men.filter((man) => pooled.has(man)),
-						m,
-					);
+			// The confetti lying on it (see confetti.ts).
+			if (papered && floorNear(cam) && !f.titleParts) {
+				for (const c of paper) {
+					confettiDraw(gl, m, c, "floor", paperView);
 				}
-				lap("under", "pools");
-				menUnknown(g, false);
+			}
+			lap("floor");
+			// The board over center court (see scoreboard.ts), solid: after the
+			// floor (laid down flat over all else), before the men (who go in
+			// front of it from under it).
+			if (board && boardSeen) {
+				boardDraw(gl, board, m, cam);
+				if (sc.on.men) {
+					menUnknown(sc.on.men, true);
+				}
+				lap("board");
+			}
+			if (clocks && boardInSight(m, clocks)) {
+				boardDraw(gl, clocks, m, cam);
+				if (sc.on.men) {
+					menUnknown(sc.on.men, true);
+				}
+				lap("clocks");
+			}
+			// The baskets built in Blender (see props.ts), solid: over the men's
+			// reflections and shadows on the floor, which run on in under them; in
+			// front of the men behind them, behind the men in front.
+			let propped = false;
+			const drawBuilt = () => {
+				if (propped) {
+					return;
+				}
+				propped = true;
+				let drew = false;
+				// (What stands on the floor in front of the building's picture: over the
+				// shadows on the floor, behind whoever is in front of it.)
+				if (still) {
+					stillFront(still.of, m, still.look, cam.pos);
+					drew = true;
+				}
+				// (All of a room but its floor - see Venue.court - first: the
+				// baskets stand in it.)
+				if (roomed && f.venue?.roomOver) {
+					f.venue.roomOver(gl, cam, W, H);
+					drew = true;
+				}
+				if (built && builtLook) {
+					propsDraw(gl, built, m, builtLook, false, propsView);
+					drew = true;
+				}
+				if (drew) {
+					if (sc.on.men) {
+						menUnknown(sc.on.men, true);
+					}
+					lap("props");
+				}
 			};
-			if (glossy) {
-				// (The pools, then the sheet over them - drawn ahead.)
-				pool();
-			} else {
-				// (Sharp, on the picture itself - or the shadows soft on the
-				// sheet still, the reflections not: the picture put away for it.)
-				const once = onceOf();
-				gl.clearStencil(0);
-				gl.clear(gl.STENCIL_BUFFER_BIT);
-				// (Not over the heads in front, if he is sat among them.)
-				if (!matte && !plain && !among && !open) {
-					shineOn(g, false, once);
-				}
-				lap("under", "shine");
-				pool();
-				gl.enable(gl.BLEND);
-				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-				gl.depthMask(false);
-				if (cut === "casts") {
-					// (Under test, none.)
-				} else if (soft) {
-					gl.depthMask(true);
-					gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
-					gl.viewport(0, 0, soft.w, soft.h);
-					gl.clearColor(0, 0, 0, 0);
-					gl.clearDepth(1);
-					// (Cleared only where the depth may be written.)
-					gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-					gl.depthFunc(gl.NOTEQUAL);
-					if (!f.venue?.room || open) {
-						drawCasts(gl, g, rows);
+
+			if (menAt) {
+				const { g, rows, soft, glossy } = menAt;
+				// (The bowl and the floor have had the card's texture units.)
+				menUnknown(g, true);
+				const pool = () => {
+					if (fl) {
+						pools(
+							sc,
+							fl,
+							f,
+							men.filter((man) => pooled.has(man)),
+							m,
+						);
 					}
-					gl.depthMask(false);
-					gl.depthFunc(gl.LEQUAL);
-					gl.bindFramebuffer(gl.FRAMEBUFFER, sc.target ?? null);
-					gl.viewport(0, 0, W, H);
+					lap("under", "pools");
+					menUnknown(g, false);
+				};
+				if (glossy) {
+					// (The pools, then the sheet over them - drawn ahead.)
+					pool();
 				} else {
-					gl.enable(gl.STENCIL_TEST);
-					for (const man of men) {
-						if (man.castA <= 0) {
-							continue;
+					// (Sharp, on the picture itself - or the shadows soft on the
+					// sheet still, the reflections not: the picture put away for it.)
+					const once = onceOf();
+					gl.clearStencil(0);
+					gl.clear(gl.STENCIL_BUFFER_BIT);
+					// (Not over the heads in front, if he is sat among them.)
+					if (!matte && !plain && !among && !open) {
+						shineOn(g, false, once);
+					}
+					lap("under", "shine");
+					pool();
+					gl.enable(gl.BLEND);
+					gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+					gl.depthMask(false);
+					if (cut === "casts") {
+						// (Under test, none.)
+					} else if (soft) {
+						gl.depthMask(true);
+						gl.bindFramebuffer(gl.FRAMEBUFFER, soft.fb);
+						gl.viewport(0, 0, soft.w, soft.h);
+						gl.clearColor(0, 0, 0, 0);
+						gl.clearDepth(1);
+						// (Cleared only where the depth may be written.)
+						gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+						gl.depthFunc(gl.NOTEQUAL);
+						if (!f.venue?.room || open) {
+							drawCasts(gl, g, rows);
 						}
-						for (const k of [0, 1]) {
-							once();
-							drawCast(gl, g, man, k);
+						gl.depthMask(false);
+						gl.depthFunc(gl.LEQUAL);
+						gl.bindFramebuffer(gl.FRAMEBUFFER, sc.target ?? null);
+						gl.viewport(0, 0, W, H);
+					} else {
+						gl.enable(gl.STENCIL_TEST);
+						for (const man of men) {
+							if (man.castA <= 0) {
+								continue;
+							}
+							for (const k of [0, 1]) {
+								once();
+								drawCast(gl, g, man, k);
+							}
+						}
+						gl.disable(gl.STENCIL_TEST);
+					}
+				}
+				if (soft) {
+					gl.disable(gl.CULL_FACE);
+					gl.disable(gl.STENCIL_TEST);
+					gl.enable(gl.BLEND);
+					gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+					gl.depthMask(false);
+					// (As far off as the floor it is on: under whoever is sat in
+					// front of it. Not in a room, whose floor can be a stage.)
+					const sheet = f.venue ? undefined : onFloor(m);
+					gl.depthFunc(sheet ? gl.LEQUAL : gl.ALWAYS);
+					gl.enable(gl.POLYGON_OFFSET_FILL);
+					gl.polygonOffset(-2, -8);
+					gl.useProgram(sc.on.soften.p);
+					gl.uniformMatrix4fv(sc.on.soften.u("uM"), false, WHOLE);
+					gl.uniform1i(sc.on.soften.u("uPic"), 0);
+					gl.bindVertexArray(sc.on.flatVao);
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, soft.tex);
+					gl.bindBuffer(gl.ARRAY_BUFFER, sc.on.flatBuf);
+					gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet ?? WHOLE_QUAD);
+					gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+					gl.disable(gl.POLYGON_OFFSET_FILL);
+					gl.depthFunc(gl.LEQUAL);
+					menUnknown(g, false);
+				}
+				gl.disable(gl.BLEND);
+				gl.depthMask(true);
+				lap("under", "casts");
+				drawBuilt();
+				// The photographers' gear (see gear.ts): in front of the men behind
+				// it, behind the men in front.
+				if (gearGl && gearOnes.length > 0) {
+					const h = Math.hypot(cam.fwd.x, cam.fwd.y) || 1;
+					gearDraw(
+						gl,
+						gearGl,
+						m,
+						gearOnes,
+						[-cam.fwd.x / h, -cam.fwd.y / h, 0],
+						[cam.right.x, cam.right.y, cam.right.z],
+						f.venue?.tint ?? WHITE,
+						cam.pos,
+						f.venue?.lamps,
+					);
+					menUnknown(g, true);
+					lap("gear");
+				}
+				// Each man's dark edge round him, then him.
+				gl.enable(gl.CULL_FACE);
+				gl.cullFace(EDGE_CULL);
+				if (cut !== "edges" && LOOK.edge) {
+					drawEdges(gl, g, rows, W, H);
+				}
+				gl.cullFace(BODY_CULL);
+				menTint(gl, g, f.venue?.tint ?? WHITE);
+				menPaint(gl, g, 0, 0, cut === "plain");
+				if (cut !== "bodies") {
+					drawMen(
+						gl,
+						g,
+						men,
+						cut === "pictures" ? cut : undefined,
+						cut === "asMade",
+					);
+					// (Twice, under a test of the card: what drawing them costs
+					// but for their pixels - the card paints each pixel once, for
+					// the last of them drawn there.)
+					if (cut === "twice") {
+						gl.enable(gl.CULL_FACE);
+						gl.cullFace(BODY_CULL);
+						drawMen(gl, g, men);
+					}
+				}
+				lap("bodies");
+				gl.disable(gl.CULL_FACE);
+				// Their heads with depth, those that have one (see heads3d.ts).
+				if (LOOK.head3d && cut !== "heads") {
+					const heads = headsOf(men);
+					if (heads.length > 0) {
+						if (sc.on.deep) {
+							drawHeads(sc.on.deep, g, heads, m);
+							lap("bodies", "heads");
 						}
 					}
-					gl.disable(gl.STENCIL_TEST);
 				}
-			}
-			if (soft) {
-				gl.disable(gl.CULL_FACE);
-				gl.disable(gl.STENCIL_TEST);
+				// The trophy, in the hands of whoever has it (see trophyHold.ts):
+				// their fingers over it.
+				if (titled?.at && (!f.titleParts || f.titleParts.trophy)) {
+					trophyDraw(gl, titled, m, cam.pos);
+					menUnknown(g, true);
+				}
+				// Their hands, over them (blended in at their soft edges).
 				gl.enable(gl.BLEND);
 				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-				gl.depthMask(false);
-				// (As far off as the floor it is on: under whoever is sat in
-				// front of it. Not in a room, whose floor can be a stage.)
-				const sheet = f.venue ? undefined : onFloor(m);
-				gl.depthFunc(sheet ? gl.LEQUAL : gl.ALWAYS);
-				gl.enable(gl.POLYGON_OFFSET_FILL);
-				gl.polygonOffset(-2, -8);
-				gl.useProgram(sc.on.soften.p);
-				gl.uniformMatrix4fv(sc.on.soften.u("uM"), false, WHOLE);
-				gl.uniform1i(sc.on.soften.u("uPic"), 0);
-				gl.bindVertexArray(sc.on.flatVao);
-				gl.activeTexture(gl.TEXTURE0);
-				gl.bindTexture(gl.TEXTURE_2D, soft.tex);
-				gl.bindBuffer(gl.ARRAY_BUFFER, sc.on.flatBuf);
-				gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet ?? WHOLE_QUAD);
-				gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
-				gl.disable(gl.POLYGON_OFFSET_FILL);
-				gl.depthFunc(gl.LEQUAL);
+				if (cut !== "hands") {
+					drawAllHands(gl, g, men, W, H);
+				}
+				gl.disable(gl.BLEND);
+				lap("bodies", "hands");
+				if (far && sc.far) {
+					farDraw(gl, sc.far, m, cam);
+					menUnknown(g, true);
+					lap("bodies", "far");
+				}
+				// (Unbound, so nothing after can touch it.)
+				gl.bindVertexArray(null);
 				menUnknown(g, false);
 			}
-			gl.disable(gl.BLEND);
-			gl.depthMask(true);
-			lap("under", "casts");
 			drawBuilt();
-			// The photographers' gear (see gear.ts): in front of the men behind
-			// it, behind the men in front.
-			if (gearGl && gearOnes.length > 0) {
-				const h = Math.hypot(cam.fwd.x, cam.fwd.y) || 1;
-				gearDraw(
-					gl,
-					gearGl,
-					m,
-					gearOnes,
-					[-cam.fwd.x / h, -cam.fwd.y / h, 0],
-					[cam.right.x, cam.right.y, cam.right.z],
-					f.venue?.tint ?? WHITE,
-					cam.pos,
-					f.venue?.lamps,
-				);
-				menUnknown(g, true);
-				lap("gear");
-			}
-			// Each man's dark edge round him, then him.
-			gl.enable(gl.CULL_FACE);
-			gl.cullFace(EDGE_CULL);
-			if (cut !== "edges" && LOOK.edge) {
-				drawEdges(gl, g, rows, W, H);
-			}
-			gl.cullFace(BODY_CULL);
-			menTint(gl, g, f.venue?.tint ?? WHITE);
-			menPaint(gl, g, 0, 0, cut === "plain");
-			if (cut !== "bodies") {
-				drawMen(
-					gl,
-					g,
-					men,
-					cut === "pictures" ? cut : undefined,
-					cut === "asMade",
-				);
-				// (Twice, under a test of the card: what drawing them costs
-				// but for their pixels - the card paints each pixel once, for
-				// the last of them drawn there.)
-				if (cut === "twice") {
-					gl.enable(gl.CULL_FACE);
-					gl.cullFace(BODY_CULL);
-					drawMen(gl, g, men);
-				}
-			}
-			lap("bodies");
-			gl.disable(gl.CULL_FACE);
-			// Their heads with depth, those that have one (see heads3d.ts).
-			if (LOOK.head3d && cut !== "heads") {
-				const heads = headsOf(men);
-				if (heads.length > 0) {
-					if (sc.on.deep) {
-						drawHeads(sc.on.deep, g, heads, m);
-						lap("bodies", "heads");
-					}
-				}
-			}
-			// The trophy, in the hands of whoever has it (see trophyHold.ts):
-			// their fingers over it.
-			if (titled?.at && (!f.titleParts || f.titleParts.trophy)) {
-				trophyDraw(gl, titled, m, cam.pos);
-				menUnknown(g, true);
-			}
-			// Their hands, over them (blended in at their soft edges).
-			gl.enable(gl.BLEND);
-			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-			if (cut !== "hands") {
-				drawAllHands(gl, g, men, W, H);
-			}
-			gl.disable(gl.BLEND);
-			lap("bodies", "hands");
-			if (far && sc.far) {
-				farDraw(gl, sc.far, m, cam);
-				menUnknown(g, true);
-				lap("bodies", "far");
-			}
-			// (Unbound, so nothing after can touch it.)
-			gl.bindVertexArray(null);
-			menUnknown(g, false);
-		}
-		drawBuilt();
+		});
 		// The nets (see net.ts), over whoever is behind them - their thinnest
 		// cords see-through - behind whoever is in front.
 		if (nets && built && builtLook) {

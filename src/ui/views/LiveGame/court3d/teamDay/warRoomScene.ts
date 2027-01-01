@@ -7,9 +7,9 @@ import {
 } from "../canvases.ts";
 import type { TeamDay } from "../../../../../common/teamDay.ts";
 import { makeCourtRng } from "../../courtRng.ts";
-import { dress, faceFor, type CrewMember } from "../crew.ts";
+import { dress, faceFor, type CrewMember } from "../crewWho.ts";
 import type { Beat } from "../draftStage.ts";
-import { lightness, shade } from "../figure.ts";
+import { lightness, shade } from "../colors.ts";
 import type { AnimName } from "../poses.ts";
 import type { PicSlot, Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";
 import {

@@ -4,7 +4,7 @@ import {
 } from "../../../../common/realBanners.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { PicPen, PicSource } from "./canvases.ts";
-import { shade } from "./figure.ts";
+import { shade } from "./colors.ts";
 import {
 	lettersWith,
 	type PictureFont,

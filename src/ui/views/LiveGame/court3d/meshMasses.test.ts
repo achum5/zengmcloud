@@ -5,7 +5,7 @@
 import { test } from "vitest";
 import { makeCamera, MAIN_RIG } from "./camera.ts";
 import type { PlayerState } from "./evaluate.ts";
-import { kitsFor, type Look } from "./figure.ts";
+import { kitsFor, type Look } from "./dress.ts";
 import { ANIMS, bodyOf, poseAt } from "./poses.ts";
 import { build } from "./sculpt.ts";
 

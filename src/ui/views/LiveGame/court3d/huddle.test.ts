@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { BENCH_SAT } from "./benchLife.ts";
-import { crewAt, crewFor } from "./crew.ts";
+import { crewAt } from "./crew.ts";
+import { crewFor } from "./crewWho.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { huddleCoach } from "./geometry.ts";
 import { compile } from "./testGame.ts";

@@ -6,7 +6,8 @@ import {
 	type PicCanvas,
 	type PicPen,
 } from "../canvases.ts";
-import { lightness, shade, type Look } from "../figure.ts";
+import { lightness, shade } from "../colors.ts";
+import type { Look } from "../dress.ts";
 import type { AnimName } from "../poses.ts";
 import { pressFitOf, pressLook } from "../pressDress.ts";
 import type { PicSlot, Room, RoomLook, RoomStyle } from "./room.ts";

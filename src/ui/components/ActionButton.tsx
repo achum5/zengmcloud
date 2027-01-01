@@ -1,10 +1,5 @@
 import clsx from "clsx";
-import {
-	type ButtonHTMLAttributes,
-	type MouseEvent,
-	type ReactNode,
-	type Ref,
-} from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 
 export const ProcessingSpinner = ({
 	text = "Processing",

@@ -10,7 +10,6 @@ import type { Act, BallSeg, Move, Track } from "../director.ts";
 import {
 	carryThrough,
 	inTime,
-	spotAt,
 	throughBoards,
 	throughContests,
 	throughDrives,
@@ -20,6 +19,7 @@ import {
 	throughReaches,
 	throughStands,
 } from "./through.ts";
+import { spotAt } from "./spotAt.ts";
 
 // Dips, gathers and landing brakes cover the integral of a linear change in pace.
 // Check staging and the evaluator's motion curve against that same path.

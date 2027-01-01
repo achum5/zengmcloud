@@ -4,10 +4,8 @@ import {
 	compileStaged,
 	type CourtTimeline,
 } from "../../../ui/views/LiveGame/court3d/director.ts";
-import {
-	evalPlayer,
-	fastAt,
-} from "../../../ui/views/LiveGame/court3d/evaluate.ts";
+import { evalPlayer } from "../../../ui/views/LiveGame/court3d/evaluate.ts";
+import { fastAt } from "../../../ui/views/LiveGame/court3d/pictureSpeed.ts";
 import { COURT_H, rimX } from "../../../ui/views/LiveGame/court3d/geometry.ts";
 import { netsForTests } from "../../../ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../../ui/views/LiveGame/court3d/learned/load.ts";

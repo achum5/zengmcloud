@@ -1,4 +1,4 @@
-import { type Edition, type Kit, kitsFor, type TeamDress } from "./figure.ts";
+import { type Edition, type Kit, kitsFor, type TeamDress } from "./dress.ts";
 import { dressKit, type KitArt, kitArtsFor } from "./kitArt.ts";
 
 // A TEAM'S UNIFORM AS ITS GAMES HAVE IT, for everything of it shown outside

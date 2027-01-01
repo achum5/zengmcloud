@@ -5,7 +5,7 @@
 // nose drawn a little longer than a man's, not as long as drawn); his skin,
 // his brows and his beard on it as drawn, real eyeballs in it, his lips his
 // own. In place of his drawing blown up into a head (see headGeo.ts field),
-// where `HEAD_SCULPT` has it.
+// where gpu/look.ts `sculpt` has it.
 import {
 	beardRound,
 	HEAD_POINT,
@@ -23,11 +23,6 @@ import {
 	paintBrows,
 	softened,
 } from "./headGeo.ts";
-
-// The heads with depth sculpted (off, his drawing blown up - see headGeo.ts
-// field). Only with them on at all (gpu/look.ts `head3d`, off till the
-// owner has seen these).
-export const HEAD_SCULPT = { on: true };
 
 // THE BAKED HEAD (see tools/heads/sculpt.py): its points (dm: across - his
 // left +, up, forward); its meshes, fine to plain, each its triangles (the

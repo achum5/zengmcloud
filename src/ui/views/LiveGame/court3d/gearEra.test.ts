@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import type { Hurt } from "../../../../common/hurtGear.ts";
 import type { PlayerGear } from "../../../../common/playerGear.ts";
-import { gearFor, kitsFor } from "./figure.ts";
+import { gearFor, kitsFor } from "./dress.ts";
 import {
 	GEAR_NOW,
 	SOCK_TOP,

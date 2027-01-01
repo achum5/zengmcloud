@@ -2,7 +2,7 @@ import type { FaceConfig } from "facesjs";
 import { useEffect, useState } from "react";
 import { toWorker } from "../../../util/toWorker.ts";
 import { useLocal } from "../../../util/local.ts";
-import type { TeamDress } from "./figure.ts";
+import type { TeamDress } from "./dress.ts";
 import GearPreview from "./GearPreview.tsx";
 
 // A UNIFORM ON A MAN, turning slowly: a team's home or away uniform - drawn

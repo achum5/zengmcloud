@@ -1,7 +1,7 @@
 import { idb } from "../db/index.ts";
 import logEvent from "./logEvent.ts";
 import type { Conditions } from "../../common/types.ts";
-import { CLOUD_CHANGES, unseenChanges } from "../../common/cloudChanges.ts";
+import { unseenChanges } from "../../common/unseenChanges.ts";
 
 // No more than this many at once.
 const MAX_NUM_TO_SHOW = 4;
@@ -9,7 +9,15 @@ const MAX_NUM_TO_SHOW = 4;
 // What's changed in this game since he last loaded it (see cloudChanges.ts),
 // shown once - the way BBGM's own changes are (see checkChanges).
 export const checkCloudChanges = async (conditions: Conditions) => {
-	const newest = CLOUD_CHANGES[0]?.n;
+	let all;
+	try {
+		// (Fetched as data: see cloudChanges.ts.)
+		all = (await import("../../common/cloudChanges.ts")).CLOUD_CHANGES;
+	} catch {
+		// (Not to be had just now: told the next time the game is loaded.)
+		return;
+	}
+	const newest = all[0]?.n;
 	if (newest === undefined) {
 		return;
 	}
@@ -20,7 +28,7 @@ export const checkCloudChanges = async (conditions: Conditions) => {
 	// often: there's no last visit for anything to have changed since.)
 	const isNew =
 		last === undefined && (await idb.meta.getAll("leagues")).length === 0;
-	const changes = isNew ? [] : unseenChanges(last);
+	const changes = isNew ? [] : unseenChanges(all, last);
 	if (changes.length > 0) {
 		let text = "";
 		for (const change of changes.slice(0, MAX_NUM_TO_SHOW)) {

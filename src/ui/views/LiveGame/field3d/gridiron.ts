@@ -3,7 +3,7 @@ import {
 	type OffHead,
 	type PlayerState,
 } from "../court3d/evaluate.ts";
-import type { Look } from "../court3d/figure.ts";
+import type { Look } from "../court3d/dress.ts";
 import {
 	bodyOf,
 	type FootAt,

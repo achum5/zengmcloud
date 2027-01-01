@@ -3,7 +3,7 @@ import { BENCH_SAT, type BenchPose, underEase } from "./benchLife.ts";
 import type { Blend } from "./evaluate.ts";
 import { type Pt, standSpot } from "./geometry.ts";
 import { ANIMS, type AnimName } from "./poses.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // WHAT EVERYTHING ABOUT A MAN ON HIS BENCH SHARES (see scene.ts benchStates,
 // benchRing.ts, slaps.ts).

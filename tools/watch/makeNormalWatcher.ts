@@ -1,5 +1,5 @@
 import { watch } from "chokidar";
-import { type Spinners } from "./spinners.ts";
+import type { Spinners } from "./spinners.ts";
 import type { Update } from "./cli.ts";
 import type { Sport } from "../lib/getSport.ts";
 

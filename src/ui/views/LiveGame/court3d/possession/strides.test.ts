@@ -3,11 +3,11 @@ import { compileCourt } from "../director.ts";
 import {
 	bodyPoint,
 	evalPlayer,
-	fastAt,
 	poseOf,
 	stepInchesOf,
 	withBody,
 } from "../evaluate.ts";
+import { fastAt } from "../pictureSpeed.ts";
 import { bodyOf, skeleton } from "../poses.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 import { stepsPerSecond } from "./gait.ts";

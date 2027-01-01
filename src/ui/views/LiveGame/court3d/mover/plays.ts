@@ -1,6 +1,6 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf } from "../poses.ts";
-import { hash01 } from "../stepper.ts";
+import { hash01 } from "../hash01.ts";
 import { CAUGHT, FAKED, THROWN } from "./handsFilm.ts";
 
 // THE BALL INTO HIS HANDS, AND OUT OF THEM: when a man who moves by himself catches a

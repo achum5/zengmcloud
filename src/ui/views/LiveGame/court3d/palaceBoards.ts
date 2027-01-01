@@ -1,6 +1,6 @@
 import { nameOf, paintMark, periodOf, plain, sidesOf } from "./archBoards.ts";
-import { type ArenaAd } from "./arenaAds.ts";
-import { type PicCanvas, type PicPen } from "./canvases.ts";
+import type { ArenaAd } from "./arenaAds.ts";
+import type { PicCanvas, PicPen } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
 import { dotStep, drawDots } from "./dotLetters.ts";
 import {

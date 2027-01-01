@@ -23,6 +23,7 @@ import {
 	type Numbers,
 	OWN,
 } from "./cardWire.ts";
+import { doneWith } from "./doneWith.ts";
 import { isFar } from "./farOf.ts";
 import { mostWords, viewsOf } from "./follow.ts";
 import { followedBy } from "./quickFollow.ts";
@@ -100,8 +101,8 @@ const WHAT_IS_BOUND: Record<number, number> = {
 // still be written in again: numbers.)
 const ROOM = 1 << 16;
 const ROOM_MOST = 1 << 18;
-// WHAT A FRAME'S WORDS GO OUT IN: in Safari kept, one for every so many (`BOX`),
-// and written over by the next frame that fits - sent as they are, for whoever
+// WHAT A FRAME'S WORDS GO OUT IN: in Safari kept, a few of them (`BOXES`), each
+// so many long (`BOX`), and written over by the next frame that fits - sent as they are, for whoever
 // hears them to have a copy of. New memory for each frame, 100 to 300 KB of it,
 // goes into what Safari counts till it next stops this thread to clear up, handed
 // over or not - and it was that had most of the long stops, through all of the
@@ -113,6 +114,7 @@ export const WORDS_GIVEN = /Chrome\//.test(
 	globalThis.navigator?.userAgent ?? "",
 );
 const BOX = 1 << 14;
+const BOXES = 4;
 // (What goes over with a frame as it is sent, not as a copy: what is long in it
 // - and its words only where they are its hearer's own. Kept ones handed over
 // would be gone from here, and the next frame with nothing to go out in.)
@@ -1004,14 +1006,33 @@ export const makeFarCard = (
 	Object.defineProperty(gl, "drawingBufferWidth", { get: () => width });
 	Object.defineProperty(gl, "drawingBufferHeight", { get: () => height });
 
-	const boxes = new Map<number, Int32Array<ArrayBuffer>>();
+	// (The ones kept, the last used at the end: no more than `BOXES` of them, the
+	// one longest without a frame let go of. One for every length there had been
+	// was 9 MB of them a couple of minutes into a game, the most of it lengths no
+	// frame had been for a minute: 2027-01-01.)
+	const boxes: Int32Array<ArrayBuffer>[] = [];
 	const boxed = (): ArrayBuffer => {
-		const size = Math.ceil(n / BOX);
-		let box = boxes.get(size);
-		if (!box) {
-			box = new Int32Array(size * BOX);
-			if (box.length <= ROOM_MOST) {
-				boxes.set(size, box);
+		const size = Math.ceil(n / BOX) * BOX;
+		// (The shortest it goes in, if not by much more than it needs: all of it
+		// is copied, whatever is in it.)
+		let at = -1;
+		for (const [i, { length }] of boxes.entries()) {
+			if (
+				length >= size &&
+				length <= size + BOX &&
+				(at < 0 || length < boxes[at]!.length)
+			) {
+				at = i;
+			}
+		}
+		const box = boxes[at] ?? new Int32Array(size);
+		if (at >= 0) {
+			boxes.splice(at, 1);
+		}
+		if (box.length <= ROOM_MOST) {
+			boxes.push(box);
+			if (boxes.length > BOXES) {
+				doneWith(boxes.shift());
 			}
 		}
 		box.set(I.subarray(0, n));

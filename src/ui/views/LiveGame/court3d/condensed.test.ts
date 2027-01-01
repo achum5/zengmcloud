@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { compile, fakeGame, gidOf } from "./testGame.ts";
 import { CONDENSED_KEYS, isCondensedKeys, planCondensed } from "./condensed.ts";
-import { fastAt } from "./evaluate.ts";
+import { fastAt } from "./pictureSpeed.ts";
 import { compileCourtPart } from "./director.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import type { KeySegment } from "./keyPlays.ts";

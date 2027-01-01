@@ -4,7 +4,7 @@ import { floorSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { type AnimName, contestWith } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
-import { hash01 } from "./stepper.ts";
+import { hash01 } from "./hash01.ts";
 
 // A HAND UP ON THE WAY OUT. A man running out at one who has just caught it
 // where he can shoot it gets a hand up at him as he gets there, whether he
