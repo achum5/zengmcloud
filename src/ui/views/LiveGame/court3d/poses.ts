@@ -18767,9 +18767,10 @@ const movedSkeleton = (
 	const held = m.tip
 		? overFeet(b, { ...q, pitch: m.tip[0], roll: m.tip[1] }, stood)
 		: stood;
+	// (His hands on a man come once, on all of him: see `skeleton`.)
 	const own =
 		m.w < 1 || m.arms || m.arm
-			? skeleton(b, { ...q, moved: undefined })
+			? skeleton(b, { ...q, moved: undefined, holdOn: undefined })
 			: undefined;
 	let sk = m.arms ? armsOnto(own!, held) : held;
 	// (An arm saying something - on his man, pointing, calling for it - his

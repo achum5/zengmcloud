@@ -1889,7 +1889,14 @@ const REACHES_MS = 140;
 const REACHES = 0.7;
 const FOLLOWS = 24;
 const FOLLOWS_MS = (Math.PI * 1000) / FOLLOWS;
-export type HandsBy = { pid: number; by: Pt3; at: number; leaves: boolean };
+// (`near`: how near that is, 1 as he has it, 0 out of its way.)
+export type HandsBy = {
+	pid: number;
+	by: Pt3;
+	at: number;
+	leaves: boolean;
+	near: number;
+};
 export const handsBy = (
 	tl: CourtTimeline,
 	t: number,
@@ -1926,8 +1933,12 @@ export const handsBy = (
 				u * u * (u - 1) * T * Math.min(1, REACHES / (far || 1)) * his,
 			);
 		}
-		if (p.x !== 0 || p.y !== 0 || p.z !== 0) {
-			out.push({ pid, by: p, at: leaves ? s.t1 : s.t0, leaves });
+		const at1 = leaves ? s.t1 : s.t0;
+		const near = smooth01(
+			1 - (leaves ? (t - at1) / FOLLOWS_MS : (at1 - t) / REACHES_MS),
+		);
+		if (near > 0) {
+			out.push({ pid, by: p, at: at1, leaves, near });
 		}
 	};
 	if (seg.kind === "hold") {

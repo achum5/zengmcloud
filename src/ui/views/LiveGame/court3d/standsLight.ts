@@ -49,6 +49,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (Off a still of the 1995 playoffs.)
 	marketSquare: [0.15, 0.045],
 	mcnichols: [0.15, 0.05],
+	hemisfair: [0.15, 0.05],
+	hemisfair79: [0.15, 0.05],
 	charlotteColiseum: [0.14, 0.045],
 	summit: [0.15, 0.05],
 	// (As the Summit's: its stills are of the floor.)
@@ -392,6 +394,8 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	memorialColiseum90: [0.1, 1.02],
 	marketSquare: [0.1, 1.02],
 	mcnichols: [0.1, 1.02],
+	hemisfair: [0.1, 1.02],
+	hemisfair79: [0.1, 1.02],
 	charlotteColiseum: [0.1, 1.02],
 	summit: [0.1, 1.02],
 	mecca: [0.1, 1.02],

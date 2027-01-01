@@ -24593,6 +24593,382 @@ ARENAS["mcnichols"] = {
 }
 
 
+# HEMISFAIR ARENA, San Antonio (1968, torn down 1995): the Spurs' home from their first
+# season in the ABA to the spring of 1993. Measured (2026-12-31) off its seating plan, drawn
+# to scale, a film of the empty hall of 1995, one shot from its upper level in April 1993 and
+# the broadcasts of January 1993, their cameras solved from the court's lines
+# (arenas/hemisfair/measure): the plan within two feet or so, the heights within three.
+#   A round hall, 290 feet across, 38 columns in its wall, a low dome on as many trusses.
+# The stands on the floor are an oval in it: rows pulled out along the sides, ten rows
+# of red seats over those, a walk all round behind them, past it blue ones on back to the
+# wall - 26 rows at the sides' middle, six at the ends', where the round wall cuts them off.
+#   In the summer of 1978 the whole roof was jacked up 33 feet, an upper level built under
+# it: 14 rows all round between the columns, before those five more round the ends, signs
+# along their front.
+#   All of it in feet from the middle of the floor.
+_HEM_ARC = (49.6, 145.4, 170.4, 16.77)  # the ends' arcs' middle along the court, the sides' across it, their radii at D 0
+_HEM_SB = 9.0
+_HEM_WALL = 145.0  # the columns; the wall runs straight from one to the next
+_HEM_N = 38
+_HEM_BAY = 360.0 / _HEM_N
+_HEM_Q = ("fl", "fr", "nl", "nr")
+_HEM_RED = {"front": 29.6, "rows": 10, "rd": 2.28, "z0": 13.0, "rise": (1.03, 0.0)}
+_HEM_WALK = 22.8
+_HEM_BACK = (61.4, 63.5)  # the blue rows' front, along the sides and round the ends
+_HEM_BLUE = {"rd": 2.25, "z0": 25.5, "rise": (0.86, 0.0)}
+_HEM_RING = {"front": 109.0, "rows": 14, "rd": 2.5, "z0": 55.0, "rise": (1.8, 0.0)}
+_HEM_END = {"front": 96.2, "rows": 5, "rd": 2.35, "z0": 42.6, "rise": (0.95, 0.0)}
+_HEM_DROP = 33.0  # how much lower the roof was
+_HEM_STEP = 5.5 * _HEM_BAY  # where the ends' own rows stop, degrees from the long axis
+
+
+def _hem_xy(a, D):
+    # A point of the lower stands' plan, for a quarter: the way out from the floor in
+    # degrees from a side's middle, feet past the sideline.
+    ox, oy, s, e = _HEM_ARC
+    t = math.radians(a)
+    if t <= math.atan2(ox, oy):
+        return (s + D) * math.sin(t), (s + D) * math.cos(t) - oy
+    return ox + (e + D) * math.sin(t), (e + D) * math.cos(t)
+
+
+def _hem_at(q, a, D, z):
+    x, y = _hem_xy(a, D)
+    return (47.0 + (x if q[1] == "r" else -x), 25.0 + (y if q[0] == "n" else -y), z)
+
+
+def _hem_round(t, r):
+    # A point so many degrees from the long axis, as far out as a column of a ring r out
+    # is at the columns.
+    return r * math.cos(math.radians(t)), r * math.sin(math.radians(t))
+
+
+def _hem_p(t, r):
+    return ("P", *(round(v, 3) for v in _hem_round(t, r)))
+
+
+_HEM_COS = math.cos(math.radians(_HEM_BAY / 2))
+# The ring's own line: straight from column to column. Its D: how far out it is there, from
+# the middle of the floor to a bay's.
+_HEM_ROUND = {"D": 109.0, "at": [_hem_round(90.0 - i * _HEM_BAY, 109.0 / _HEM_COS) for i in range(10)] + [(109.0, 0.0)]}
+_HEM_POSTS = [_HEM_BAY * (i + 0.5) for i in range(10)]
+
+
+def _hem_wall_d(a):
+    lo, hi = 0.0, 200.0
+    for _ in range(40):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if math.hypot(*_hem_xy(a, m)) < _HEM_WALL * _HEM_COS else (lo, m)
+    return lo
+
+
+def _hem_short(front, a0, a1):
+    # The blue rows there are before the wall, from a0 to a1: the most, where fewer.
+    rows = [int((_hem_wall_d(a0 + (a1 - a0) * i / 400) - front - 0.4) / _HEM_BLUE["rd"]) for i in range(401)]
+    out = []
+    for n in sorted({*rows} - {max(rows)}):
+        i = 0
+        while i < 401:
+            if rows[i] > n:
+                i += 1
+                continue
+            j = i
+            while j < 401 and rows[j] <= n:
+                j += 1
+            a, b = (a0 + (a1 - a0) * min(v, 400) / 400 for v in (i, j))
+            # (Across the middle in one piece.)
+            out.append((("side", A(b)) if a == 0.0 else ("end", A(a)) if b == 90.0 else ("corner", A(a), A(b)), n))
+            i = j
+    return max(rows), out
+
+
+_HEM_SIDE_A = (4.0, 8.25, 12.5)  # the blue rows' aisles along the sides
+_HEM_SIDE_EDGE = [(66.7, 76.9), (74.9, 97.7), (88.8, 115.5), (95.0, 123.5)]
+_HEM_END_EDGE = [(82.5, 71.6), (106.6, 99.0), (118.0, 112.0)]
+_HEM_BOX = (16.9, 24.5)  # the white walls between those, at the walk
+
+
+def _hem_decks(up):
+    seats = {"mats": ("tread", "riser", "slab"), "seatW": 1.64, "handrails": False, "aisleW": 3.6, "pad": 0.3}
+    red, out = _HEM_RED, []
+    for s in ("far", "near"):
+        # Pulled out on the floor along the side: a row nowhere closer to the court than the
+        # benches and the table need.
+        n, rd, f = 9, (red["front"] - _HEM_SB) / 9, _HEM_SB
+        keep = 37.0 if s == "far" else 33.8
+        gone = []
+        for r in range(n):
+            R = _HEM_ARC[2] + f + r * rd
+            x = math.sqrt(max(0.0, R * R - (keep + _HEM_ARC[1]) ** 2)) if R > keep + _HEM_ARC[1] else 0.0
+            if x < 57.0:
+                gone.append((r, x))
+        first = max([r for r, x in gone if x < 6.0], default=-1) + 1
+        # (From where one row stops out to the corner: a row less.)
+        late = [(("from", *v), r + 1 - first) for r, x in gone if r >= first for v in ((("fr", S(x), "fr", A(18.5)), ("fl", A(18.5), "fl", S(x))) if s == "far" else (("nr", A(18.5), "nr", S(x)), ("nl", S(x), "nl", A(18.5))))]
+        out.append({
+            "span": ("side", A(18.4), s), "front": f + first * rd, "rows": n - first, "rd": rd, "z0": 1.0 + first * 1.28, "rise": (1.28, 0.0), "kind": "third", **seats, "mats": ("slab", "black", "slab"),
+            "late": late, "wall": "black", "foot": 0.0, "lip": 0.0, "on": red["z0"], "ends": [(0.0, "black", 0.0)],
+            "aisles": [A(3.1), A(8.9), A(14.8)],
+        })
+    low = {**red, "kind": "lower", **seats, "wall": "plaster", "foot": 11.6, "lip": 0.3, "rail": 2.6, "on": _HEM_WALK}
+    out += [
+        # The red rows: on round the left end as far as its corners' ways in.
+        {
+            "span": ("from", "nr", A(17.6), "fr", A(17.6)), **low, "foot": 11.6, "ends": [(0.0, "plaster", 1.4)], "gaps": [("from", "nl", A(58.0), "fl", A(58.0))],
+            # (A camera's place, let into them at the middle of each side.)
+            "late": [(("at", S(0.0, 36.0), 10.7), 5)], "jut": ("plaster", 0.3),
+            "aisles": [A(3.1), A(8.9), {"at": A(14.9), "only": ("fr", "nr")}, {"at": A(14.6), "only": ("fl", "nl")}, {"at": A(25.0), "only": ("fl", "nl")}, {"at": A(40.0), "only": ("fl", "nl")}],
+        },
+        *({"span": ("corner", A(38.5), E(9.5), q), **low, "edge": [(29.6, A(40.4), E(9.5, 29.6)), (52.4, A(36.8), E(9.5, 52.4))], "ends": [(0.0, "plaster", 1.4)], "aisles": [A(58.0)]} for q in ("fr", "nr")),
+        {"span": ("end", E(8.6, 40.0), "left"), **low, "ends": [(0.0, "plaster", 1.4)], "aisles": []},
+    ]
+    # The blue rows behind the walk.
+    f0, f1 = _HEM_BACK
+    back = {**_HEM_BLUE, **seats, "kind": "upper", "wall": "plaster", "foot": _HEM_WALK - 0.2, "lip": 1.0, "rail": 1.8, "on": _HEM_WALK}
+    most, less = _hem_short(f0, 0.0, 21.0)
+    out.append({
+        "span": ("side", A(16.7)), "front": f0, "rows": most, **back, "edge": {"lines": [_HEM_SIDE_EDGE, _HEM_SIDE_EDGE]}, "ends": [(0.0, "plaster", 2.6)],
+        "short": less,
+        # (The writers' and the cameras' place, its wall behind.)
+        "late": [(("at", S(0.0, 68.0), 15.7), 6)], "jut": ("brick", 0.0),
+        "aisles": [A(a) for a in _HEM_SIDE_A],
+    })
+    most, less = _hem_short(f1, 24.0, 90.0)
+    out.append({
+        "span": ("end", A(24.5)), "front": f1, "rows": most, **back, "edge": {"lines": [_HEM_END_EDGE, _HEM_END_EDGE]}, "ends": [(0.0, "plaster", 2.6)],
+        "short": less,
+        "aisles": [A(a) for a in (38.0, 50.0, 62.0, 74.0)],
+        # (The door at the end's middle, its white frame.)
+        "ways": [{"at": [A(90.0)], "stairs": (), "side": 0, "accent": "plaster", "outMat": "plaster", "endMat": "black", "signMat": "plaster", "exit": False, "w": 15.0, "rows": (0, 4), "foot": _HEM_WALK, "door": 6.6, "sign": 1.9, "lip": 1.2, "h0": 3.0, "h1": 1.6, "deep": 4.5}],
+    })
+    if up:
+        ring = {"plan": _HEM_ROUND, **seats, "seatW": 1.66}
+        out.append({
+            "span": ("ring",), **_HEM_RING, **ring, "kind": "fourth", "wall": "plaster", "foot": 46.9, "lip": 0.8, "rail": 2.0,
+            "aisles": [_hem_p(t, 109.0) for t in _HEM_POSTS],
+        })
+        out.append({
+            "span": ("end", _hem_p(_HEM_STEP, _HEM_END["front"])), **_HEM_END, **ring, "kind": "fifth", "wall": "plaster", "foot": 41.4, "lip": 0.6, "rail": 2.0, "ends": [(0.0, "plaster", 2.0)],
+            "aisles": [_hem_p(t, _HEM_END["front"]) for t in _HEM_POSTS[:5]],
+        })
+    return out
+
+
+def _hem_strips(up):
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": 16.0, **kw})  # noqa: E731
+    at = lambda mat, pts, span=("ring",), **kw: put(mat, pts, span, plan=_HEM_ROUND, **kw)  # noqa: E731
+    f0, f1 = _HEM_BACK
+    back = _HEM_RED["front"] + _HEM_RED["rows"] * _HEM_RED["rd"]
+    f, z = _HEM_RED["front"], _HEM_RED["z0"]
+    # The dark under the red rows' front, and under those round the ends.
+    for span in (("from", "nl", A(18.2), "nl", A(58.0)), ("from", "fl", A(58.0), "fl", A(18.2)), ("corner", A(39.8), E(9.5, f), "fr", "nr"), ("end", E(8.6, 40.0), "left")):
+        put("black", [(f + 0.05, 11.6), (f + 5.0, 11.6), (f + 5.0, 0.0)], span)
+    # The walk behind them all round.
+    put("slab", [(back, _HEM_WALK), (f0 + 0.2, _HEM_WALK)], ("side", A(18.84)))
+    put("slab", [(back, _HEM_WALK), (f1 + 0.2, _HEM_WALK)], ("end", A(18.84)))
+    put("plaster", [(back + 0.02, 21.6), (back + 0.02, _HEM_WALK)])
+    # The cameras' places, their floor and sides.
+    put("slab", [(f, 13.02), (f + 11.6, 13.02)], ("at", S(0.0, 36.0), 10.7))
+    # Ways in off the floor under it: a white front along the walk, a rail on it (the rows
+    # behind look over it), dark under that.
+    for span in (("from", "fr", A(17.8), "fr", A(37.6)), ("from", "nr", A(37.6), "nr", A(17.8))):
+        put("plaster", [(f + 11.0, 9.6), (f + 11.0, 23.3), (f + 11.5, 23.3), (f + 11.5, _HEM_WALK)], span, rail=2.2, ends="plaster", endPts=[(f + 11.0, 9.6), (f + 11.0, 23.3), (back, 23.3), (back, 9.6)])
+        put("slab", [(f + 11.5, _HEM_WALK), (back, _HEM_WALK)], span)
+        put("tunnelWall", [(f + 11.0, 9.6), (back + 5.0, 9.6), (back + 5.0, 0.0)], span)
+    for span in (("from", "nl", A(58.2), "nl", E(8.8, back)), ("from", "fl", E(8.8, back), "fl", A(58.2)), ("end", E(9.5, back), "right")):
+        put("plaster", [(back, 9.6), (back, 23.3), (back + 0.5, 23.3), (back + 0.5, _HEM_WALK)], span, rail=2.2)
+        put("tunnelWall", [(back, 9.6), (back + 8.0, 9.6), (back + 8.0, 0.0)], span)
+    # Between the sides' blue rows and the ends': white walls round stairs to the doors.
+    a0, a1 = _HEM_BOX
+    q = ("corner", A(a0 + 0.2), A(a1 - 0.4))
+    put("plaster", [(f1, _HEM_WALK), (f1, 27.0), (f1 + 0.5, 27.0)], ("corner", A(a0 + 0.2), A(a0 + 2.6)), ends="plaster")
+    put("plaster", [(f1, _HEM_WALK), (f1, 27.0), (f1 + 0.5, 27.0)], ("corner", A(a1 - 2.9), A(a1 - 0.4)), ends="plaster")
+    put("slab", [(f1, _HEM_WALK), (f1 + 12.0, _HEM_WALK)], q)
+    put("plaster", [(f1 + 12.0, _HEM_WALK), (f1 + 12.0, 34.0), (f1 + 12.6, 34.0)], q)
+    put("slab", [(f1 + 12.6, 33.0), (f1 + 30.0, 33.0)], q)
+    wall = _HEM_WALL * _HEM_COS
+    h = 0.0 if up else _HEM_DROP
+    # The round wall behind the blue rows.
+    if up:
+        at("tunnelWall", [(wall, _HEM_WALK), (wall, 72.0)])
+        # Under the upper level: its floor's edge, its slanting underside.
+        side, end = ("side", _hem_p(_HEM_STEP, 107.0)), ("end", _hem_p(_HEM_STEP, 96.0))
+        at("plaster", [(106.2, 44.4), (106.0, 44.4), (106.0, 47.4), (106.3, 47.4), (106.3, 46.9), (107.2, 46.9)], side, rail=2.0)
+        at("tunnelWall", [(wall, 72.0), (118.0, 52.0), (106.2, 44.4)], side)
+        # (The white wall up to the upper rows leans back from the walk before it.)
+        at("plaster", [(107.2, 46.9), (108.95, 55.8)])
+        at("plaster", [(109.0, 41.0), (96.0, 41.0), (96.0, 43.2)], end)
+        at("tunnelWall", [(wall, 72.0), (118.0, 52.0), (109.0, 41.0)], end)
+    else:
+        at("tunnelWall", [(wall, _HEM_WALK), (wall, 51.5)])
+    # The top of the wall: a strip between the columns, over it the drum the dome sits on.
+    z = 78.4 if up else 45.4
+    for mat, span in (("boxFront", ("end", _hem_p(_HEM_STEP, 144.0), "left")), ("gold", ("end", _hem_p(_HEM_STEP, 144.0), "right")), ("leather", ("side", _hem_p(_HEM_STEP, 144.0)))) if up else ():
+        at(mat, [(wall - 0.05, z), (wall - 0.05, 84.5)], span)
+    at("cream", [(wall - 0.05, 84.5 - h), (wall - 0.6, 84.5 - h), (wall - 0.6, 104.0 - h)])
+    return out
+
+
+def _hem_panels(up):
+    out = []
+    h = 0.0 if up else _HEM_DROP
+    R = _HEM_WALL * _HEM_COS
+
+    def flat(mat, t, r, w, z0, z1, k=0.0):
+        # An upright piece in the wall's plane: its middle (degrees, feet out), w wide.
+        c, s = math.cos(math.radians(t)), math.sin(math.radians(t))
+        x, y = 47.0 + r * c - k * s, 25.0 + r * s + k * c
+        out.append({"mat": mat, "pts": [(x - s * u, y + c * u, v) for u, v in ((-w / 2, z0), (w / 2, z0), (w / 2, z1), (-w / 2, z1))], "out": (-c, -s, 0)})
+
+    # The lamps on the drum: two to a bay, every sixth left out.
+    for i in range(2 * _HEM_N):
+        if i % 6 == 3:
+            continue
+        b, side = divmod(i, 2)
+        flat("glowWhite", b * _HEM_BAY, R - 0.75, 1.5, 89.0 - h, 95.0 - h, (side - 0.5) * 12.0)
+    # The columns in the wall.
+    for i in range(_HEM_N):
+        t = (i + 0.5) * _HEM_BAY
+        flat("plaster", t, R - 1.2, 1.8, 30.0, (84.5 if up else 51.6))
+    if up:
+        # The stairs up to each aisle along the upper rows' white front: what shows of them
+        # is their dark rail, slanting up it, a tube of light under half of it.
+        e = 107.2 * math.tan(math.radians(_HEM_BAY / 2))
+        for i in range(_HEM_N):
+            a = math.radians(i * _HEM_BAY)
+            s = 1 if math.sin(2 * a) >= 0 else -1  # (each side's and end's way: down toward its middle)
+            c, n = math.cos(a), math.sin(a)
+
+            def p(k, z, f=0.0, c=c, n=n, s=s):
+                r = 107.2 + 1.75 * (z - 46.9) / 9.4 - 0.12 - f
+                return (47.0 + r * c - s * k * n, 25.0 + r * n + s * k * c, z)
+
+            for mat, k0, k1, w, f in (("tunnelWall", e - 11.0, e - 1.6, 0.9, 0.0), ("glowWhite", e - 9.0, e - 5.5, 0.35, 0.1)):
+                z = lambda k: 47.2 + (k - e + 11.0) * 0.9  # noqa: E731
+                out.append({"mat": mat, "pts": [p(k0, z(k0), f), p(k1, z(k1), f), p(k1, z(k1) + w, f), p(k0, z(k0) + w, f)], "out": (-c, -n, 0.2)})
+    # The blue rows' aisles lie sunk between white walls for their first rows; steps up to
+    # them from the walk.
+    f0, f1 = _HEM_BACK
+    u = _HEM_BLUE
+    for sy in (-1, 1):
+        for sx in (-1, 1):
+            for o in (1, -1):
+                x = sx * (10.55 - 0.1 * o)
+                out.append({"mat": "plaster", "pts": [(47.0 + x, 25.0 + sy * 54.3, 13.0), (47.0 + x, 25.0 + sy * 65.6, 13.0), (47.0 + x, 25.0 + sy * 65.6, 19.0), (47.0 + x, 25.0 + sy * 54.3, 14.2)], "out": (-sx * o, 0, 0)})
+    for f, angles, k in ((f0, _HEM_SIDE_A, 10), (f1, (38.0, 50.0, 62.0, 74.0), 4)):
+        for q in _HEM_Q:
+            sx, sy = (1 if q[1] == "r" else -1), (1 if q[0] == "n" else -1)
+            for a in angles:
+                t = math.radians(a)
+                ox, oy = sx * math.sin(t), sy * math.cos(t)  # the way out from the floor there
+                at = lambda side, D, z, a=a, q=q, ox=ox, oy=oy: (lambda b: (b[0] - oy * side, b[1] + ox * side, z))(_hem_at(q, a, D, 0.0))  # noqa: E731
+                for g in (-1, 1):
+                    for o in (1, -1):
+                        w = g * (1.9 + 0.12 * o)
+                        D0, D1, z1 = f, f + k * u["rd"], u["z0"] + k * u["rise"][0]
+                        out.append({"mat": "plaster", "pts": [at(w, D0, _HEM_WALK), at(w, D1, z1 - 1.0), at(w, D1, z1 + 0.6), at(w, D0, u["z0"] + 1.9)], "out": (-oy * g * o, ox * g * o, 0)})
+                    out.append({"mat": "plaster", "pts": [at(g * 1.78, f, u["z0"] + 1.9), at(g * 2.02, f, u["z0"] + 1.9), at(g * 2.02, f + k * u["rd"], u["z0"] + k * u["rise"][0] + 0.6), at(g * 1.78, f + k * u["rd"], u["z0"] + k * u["rise"][0] + 0.6)], "out": (0, 0, 1)})
+                for i in range(4):
+                    z0, z1 = (_HEM_WALK + 2.7 * v / 4 for v in (i, i + 1))
+                    D0, D1 = f - 2.8 + 0.7 * i, f - 2.1 + 0.7 * i + (0.02 if i == 3 else 0.0)
+                    out.append({"mat": "concreteL", "pts": [at(-1.78, D0, z0), at(1.78, D0, z0), at(1.78, D0, z1), at(-1.78, D0, z1)], "out": (-ox, -oy, 0)})
+                    out.append({"mat": "slab", "pts": [at(-1.78, D0, z1), at(1.78, D0, z1), at(1.78, D1, z1), at(-1.78, D1, z1)], "out": (0, 0, 1)})
+    return out
+
+
+def _hem_columns(up):
+    if not up:
+        return []
+    # What holds up the ends' rows: round posts down through the blue ones.
+    return [{"at": [_hem_p(t * _HEM_BAY, 123.0) for t in (0.5, 2.0, 3.5)], "D": 123.0, "z": (24.0, 56.0), "r": 0.85, "mat": "plaster", "n": 8, "plan": _HEM_ROUND}]
+
+
+def _hem_blocks():
+    row = {"kind": "third", "seatW": 1.64, "stepMat": "slab", "mats": ("slab", "black"), "foot": 0.0, "aisleW": 3.2}
+    dark = {**row, "kind": "dark", "pitch": 2.7, "z0": 0.0, "rise": 0.0}
+    out = [
+        # Behind the right basket: three pale sections on steps, two rows of chairs before them.
+        {**row, "at": (47.0 + 63.5, 25.0), "face": 180.0, "w": 47.5, "rows": 9, "pitch": 2.8, "z0": 3.2, "rise": 1.1, "aisles": (-8.0, 8.0)},
+        # Behind the left one: a fan of low steps.
+        {**row, "at": (47.0 - 64.0, 25.0), "face": 0.0, "w": 36.0, "ends": [(2.7 * r, -(8.0 + 1.2 * r), 8.0 + 1.2 * r) for r in range(10)], "rows": 9, "pitch": 2.7, "z0": 0.8, "rise": 0.8, "aisles": (0.0,)},
+        *({**row, "at": (47.0 - 70.5, 25.0 + s * 20.5), "face": s * -42.0, "w": 17.0, "rows": 6, "pitch": 2.7, "z0": 0.8, "rise": 0.8, "aisles": ()} for s in (-1, 1)),
+        *({**dark, "at": (47.0 + s * 57.3, 25.0), "face": 180.0 if s > 0 else 0.0, "w": 40.0, "rows": 2, "aisles": ()} for s in (-1, 1)),
+    ]
+    # (The dark chairs in the cameras' places.)
+    out += [{**dark, "at": (47.0, 25.0 + s * 57.5), "face": s * -90.0, "w": 17.0, "rows": 3, "z0": 13.1, "foot": 13.0, "aisles": ()} for s in (-1, 1)]
+    return out
+
+
+def _hem(up):
+    h = 0.0 if up else _HEM_DROP
+    return {
+        "OVAL": {"side": _HEM_ARC[2] + _HEM_SB, "end": _HEM_ARC[3] + _HEM_SB, "pieces": (8, 22)},
+        "SIDE_BACK": _HEM_SB,
+        "END_BACK": _HEM_ARC[0] + _HEM_ARC[3] + _HEM_SB - 47.0,
+        "SEAT_W": 1.64,
+        "WALL": "plain",
+        "SEAT": "#7c2226",
+        "SEAT_UPPER": "#454f68",
+        "SEAT_THIRD": "#b5a983",
+        "SEAT_FOURTH": "#94927a",
+        "SEAT_FIFTH": "#b98650",
+        "SEAT_DARK": "#26282d",
+        "TRIM": "#d8d3c6",
+        "PLASTER": "#c9c7c0",
+        "CREAM": "#8d8b86",
+        "GOLD": "#39406a",
+        "LEATHER": "#4a3a52",
+        "BOX_FRONT": "#8a2620",
+        "BRICK": "#9c5a62",
+        "TUNNEL_WALL": "#3a3734",
+        "TREAD": "#77746e",
+        "RISER": "#5b5854",
+        "SLAB": "#7d7a73",
+        "STEPS": "#a5a299",
+        "STEEL": "#4a4845",
+        "CEIL": "#a39d90",
+        "HOUSE": 0.14,
+        "GLOW_WHITE": 7.0,
+        "ROOF": "saddle",
+        "ROOF_Z": 136.0 - h,
+        "CATWALK_Z": 110.0 - h,
+        "SADDLE": {
+            "dome": {
+                "n": _HEM_N, "turn": _HEM_BAY / 2,
+                "deck": [(0.0, 136.0 - h), (45.0, 132.5 - h), (85.0, 124.5 - h), (118.0, 114.0 - h), (_HEM_WALL, 103.9 - h)],
+                "foot": [(16.0, 128.0 - h), (62.0, 123.0 - h), (104.0, 112.0 - h), (_HEM_WALL - 1.0, 103.0 - h)],
+                "rings": (16.0, 62.0, 104.0), "hoops": (39.0, 83.0, 124.0), "chord": 0.8, "web": 0.5,
+                "floods": (101.0, 111.0 - h, 84, [(25.0, 155.0), (205.0, 335.0)]),
+                "dots": [(62.0, 64), (88.0, 24)], "dotSpokes": [(8, 20.0, 56.0, 8, 4.0)],
+            },
+            "court": 1.0,
+        },
+        "SPEAKERS": [],
+        "FLOOR_RING": "slab",
+        "FLOOR_OUT": 60.0,
+        "BANNERS_BACK": 102.0,
+        "BANNERS_FAR": 110.0,
+        "DECKS": {
+            "at": {"ribbon": 71.0, "ribbons": [(38.0, 41.0), (38.0, 41.0)], "upper": (84.0, 55.0), "top": (119.0, 84.0 - h)},
+            "bends": True,
+            "aisleW": 3.6,
+            "stepLights": False,
+            "railMat": "alum",
+            "decks": _hem_decks(up),
+            "strips": _hem_strips(up),
+            "panels": _hem_panels(up),
+            "columns": _hem_columns(up),
+            "blocks": _hem_blocks(),
+        },
+    }
+
+
+# (Under its first roof, to the spring of 1978.)
+ARENAS["hemisfair"] = _hem(False)
+ARENAS["hemisfair79"] = _hem(True)
+
+
 # THE CAPITAL CENTRE, Landover (December 1973; USAir Arena and US Airways Arena at the
 # end): the Bullets' home from their first season by Washington to the fall of 1997.
 # Measured (2026-12-31) off its seating chart, drawn to scale, a photo of the empty hall,
