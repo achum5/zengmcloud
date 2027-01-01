@@ -184,7 +184,7 @@ const newClaimId = () =>
 
 const request = (
 	slice: Pick<OwnSlice, "id" | "day" | "gids" | "leaseMs">,
-	more?: Pick<SimDayRequest, "goneRuns" | "hasResult">,
+	more?: Pick<SimDayRequest, "goneRuns" | "hasResult" | "renewal">,
 ): SimDayRequest => ({
 	id: slice.id,
 	stageKey: stageKey(),
@@ -207,7 +207,10 @@ const release = ({ id, day }: Pick<OwnSlice, "id" | "day">) => {
 const renew = (slice: OwnSlice, transport: SyncTransport): Promise<unknown> => {
 	const now = Date.now();
 	slice.renewing ??= transport.claimSimDay!(
-		request(slice, { hasResult: slice.state === "queued" || undefined }),
+		request(slice, {
+			hasResult: slice.state === "queued" || undefined,
+			renewal: true,
+		}),
 	)
 		.then(
 			(answer) => {
@@ -303,10 +306,14 @@ export const claimSimDayFence = async (
 						return;
 					}
 					// (Asked for again since, it took the game from this run's newer
-					// claim, which has it back first.)
+					// claim, which has it back first. One on a later day, too.)
 					await Promise.all(
 						own
-							.filter((other) => other.gids.some((gid) => gids.includes(gid)))
+							.filter(
+								(other) =>
+									other.day > day ||
+									other.gids.some((gid) => gids.includes(gid)),
+							)
 							.map((other) => renew(other, transport)),
 					);
 					release(slice);
@@ -354,7 +361,7 @@ export const claimSimDayFence = async (
 
 	own = own.flatMap((other) => {
 		// The day before of a multi-day sim is superseded by this one: it needs
-		// no completing, its high-water mark passed.
+		// no completing, the last day's makes it history.
 		if (!singleGame && !other.single && other.day !== day) {
 			return [];
 		}

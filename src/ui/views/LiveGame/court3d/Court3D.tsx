@@ -2248,6 +2248,8 @@ const useBuiltFirst = (
 				() => far,
 				whole,
 				seen.current && seen.current.gid === gid ? seen.current.of : undefined,
+				// (Nothing to hold its doors over it on the league's clock.)
+				!whole && !join,
 			).then((how) => {
 				if (ac.signal.aborted) {
 					return;
