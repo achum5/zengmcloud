@@ -1094,39 +1094,39 @@ describe("a man moving by himself", () => {
 
 	test("made over the next moments, no finish of his further on is looked at yet", () => {
 		const { tl } = compile("rim", 24);
+		const from = tl.end * 0.3;
+		const looked = new Set<number>();
+		let far = 0;
 		setNet(stood({ handles: true, passes: true, leaps: true, finishes: true }));
 		try {
-			let far = 0;
-			let seen = 0;
 			for (const [pid, plays] of playsOf(tl, true)) {
-				const [first, ...rest] = plays.filter((p) => p.kind === "finish");
-				const later = rest.filter((p) => p.t > first!.t + 20000);
-				const looked = new Set<number>();
-				for (const { act, t } of later) {
-					const { rim } = act!;
+				for (const { kind, act, t } of plays) {
+					if (kind !== "finish" || t < from + 20000) {
+						continue;
+					}
+					far += 1;
 					// (Read as his hands at it are worked out - see men.ts finishAt.)
+					const { rim } = act!;
 					Object.defineProperty(act, "rim", {
 						get: () => {
-							looked.add(t);
+							if (new Error("who").stack!.includes("finishAt")) {
+								looked.add(t);
+							}
 							return rim;
 						},
 					});
 				}
-				far += later.length;
-				for (let q = first ? first.t - 2500 : 0; first && q <= first.t;) {
-					for (const bit of selvesAhead(tl, [pid], q, false)) {
+				for (let t = from; t < from + 6000; t += 50) {
+					for (const bit of selvesAhead(tl, [pid], t, false)) {
 						bit();
 					}
-					q += 50;
 				}
-				seen += looked.size;
 			}
-			assert.isAbove(far, 20);
-			// (One or two are, in passing, for when he is busy: see men.ts busyIn.)
-			assert.isBelow(seen / far, 0.1);
 		} finally {
 			setNet(undefined);
 		}
+		assert.isAbove(far, 2);
+		assert.deepStrictEqual([...looked], []);
 	});
 
 	test("up in the air for it: a lob in his hands on his way to the rim is his own, and a ball tipped back up", () => {
