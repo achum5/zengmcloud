@@ -709,7 +709,7 @@ export const cutAhead = (
 	const on = roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid);
 	return [
 		// (Those who move by themselves there, before anybody asks after them.)
-		...selvesAhead(tl, on, t, true),
+		...fromCut(() => selvesAhead(tl, on, t, true)),
 		// (Its own step's, and the next one's.)
 		...stepsOver(tl, on, t, t + over, bodyFor),
 		// (Those who work it: see officials.ts.)
@@ -2147,6 +2147,7 @@ type Greet = {
 	pid: number;
 	team: Side;
 	t: number;
+	// The way he faces as he gets there.
 	yaw: number;
 	// How long he takes turning round to the first (ms).
 	turn: number;
@@ -2249,8 +2250,11 @@ export const greetsFor = (
 			continue;
 		}
 		// The one he is facing more nearly first - round to him at the pace
-		// he turns, the slap once he is.
-		const round = (g: Greeter) => Math.abs(turnTo(sd.yaw, g.face, 1) - sd.yaw);
+		// he turns, the slap once he is. (From the way he is drawn facing as he
+		// gets there, not the way he was sent in: a big turn in a small one's
+		// time spun him round.)
+		const cameIn = evalPlayer(tl, sd.pid, sd.t - 1).yaw;
+		const round = (g: Greeter) => Math.abs(turnTo(cameIn, g.face, 1) - cameIn);
 		greeters.sort((a, b) => round(a) - round(b));
 		const turn = Math.max(
 			GREET_TURN * 0.6,
@@ -2271,7 +2275,7 @@ export const greetsFor = (
 			pid: sd.pid,
 			team,
 			t: sd.t,
-			yaw: sd.yaw,
+			yaw: cameIn,
 			turn,
 			seat,
 			greeters,
@@ -2365,17 +2369,15 @@ const greetState = (
 				Math.max(0, Math.floor((t - g.greeters[0]!.slap) / GREET_SLAP)),
 			);
 			const gr = g.greeters[k]!;
-			// (From the way he faced as he got there.)
-			const cameIn = () => evalPlayer(tl, pid, g.t - 1).yaw;
 			// (Turned to the next as his hand comes down from the last.)
 			const next = g.greeters[k + 1];
 			const after = gr.slap + GREET_SLAP - GREET_TURN;
 			const yaw = next
 				? t < after
-					? turnTo(k === 0 ? cameIn() : gr.face, gr.face, (t - g.t) / g.turn)
+					? turnTo(k === 0 ? g.yaw : gr.face, gr.face, (t - g.t) / g.turn)
 					: turnTo(gr.face, next.face, (t - after) / GREET_TURN)
 				: k === 0
-					? turnTo(cameIn(), gr.face, (t - g.t) / g.turn)
+					? turnTo(g.yaw, gr.face, (t - g.t) / g.turn)
 					: gr.face;
 			const arrive = 1 - (t - g.t) / 250;
 			const was = arrive > 0 ? evalPlayer(tl, pid, g.t - 1) : undefined;
@@ -3462,6 +3464,15 @@ export const hoopFxOf = (
 		t,
 	};
 };
+// Whether the ball, nobody's, is at the bottom of a bounce: higher a moment
+// before and a moment after.
+const HIT_MS = 15;
+const hitsFloor = ({ tl, moment: { t, ball }, bodyFor }: Frame): boolean =>
+	inOnePicture(() =>
+		[t + HIT_MS, t - HIT_MS].every(
+			(at) => ballDrawn(tl, at, bodyFor).z > ball.z + 0.02,
+		),
+	);
 // (`built`: the baskets built in Blender drawn by the card - see
 // gpu/props.ts - the rims, nets and clocks' faces left to these; `netted`:
 // the rims and nets too - see gpu/net.ts - the ball at a rim drawn as any
@@ -3586,16 +3597,17 @@ export const hoopsAndBalls = (
 					// - squashed as it hits: down there and going up again, not
 					// rolling along it or lying on it.)
 					const low = Math.max(0, 1 - (b.z - BALL_R) / BALL_HIT_Z);
+					// (Run through too fast for anybody to be made out, it is always
+					// bouncing, for show - see lapse.ts. Asked there of the game itself,
+					// far on from where anything of it is worked out, it was everybody
+					// round it from nothing: up to 1.4 s of a phone's thread between
+					// two key plays.)
 					const squash =
 						low <= 0
 							? 0
-							: b.holder !== undefined
+							: b.holder !== undefined || f.moment.lapse
 								? low
-								: b === f.moment.ball &&
-									  !f.moment.warm &&
-									  ballDrawn(f.tl, f.moment.t - 15, f.bodyFor).z >
-											b.z + 0.02 &&
-									  ballDrawn(f.tl, f.moment.t + 15, f.bodyFor).z > b.z + 0.02
+								: b === f.moment.ball && !f.moment.warm && hitsFloor(f)
 									? low
 									: 0;
 					drawBall(

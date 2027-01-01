@@ -3,6 +3,7 @@ import { ballDrawn, type BallDrawn } from "./ballTrue.ts";
 import { crewAt, crewFor } from "./crew.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
+	bounceTimes,
 	armsDrawn,
 	BALL_R,
 	ballIndexAt,
@@ -300,3 +301,41 @@ test("in an official's hands till a clip's first man has it", () => {
 		assert.isTrue(Number.isFinite(p.x + p.y + p.z), `at ${t - till}`);
 	}
 });
+
+// (A pass on its way a moment after his last bounce: the ball has no time to come
+// up to his hands for it, and was still down by the floor.)
+test("thrown straight off his dribble, it goes from where it is", () => {
+	let thrown = 0;
+	let jumped = 0;
+	const { tl } = compile("straight off", 60);
+	for (const [i, s] of tl.ball.entries()) {
+		const had = tl.ball[i - 1];
+		const was = tl.ball[i - 2];
+		if (
+			s.kind !== "fly" ||
+			!("pid" in s.from) ||
+			had?.kind !== "hold" ||
+			had.style !== "hold" ||
+			had.pid !== s.from.pid ||
+			was?.kind !== "hold" ||
+			was.style === "hold" ||
+			s.t0 - had.t0 < 90
+		) {
+			continue;
+		}
+		// (Taken up as it is down at the floor, and gone.)
+		const { floor } = bounceTimes(tl, i - 2, had.t0 - 0.6)!;
+		if (floor < was.t0 + 300 || floor > had.t0) {
+			continue;
+		}
+		thrown += 1;
+		s.t1 -= s.t0 - floor - 60;
+		s.t0 = floor + 60;
+		had.t0 = floor - 20;
+		const a = ballDrawn(tl, s.t0 - 8, () => body);
+		const b = ballDrawn(tl, s.t0 + 8, () => body);
+		jumped += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) > 1.2 ? 1 : 0;
+	}
+	assert.isAbove(thrown, 40);
+	assert.isBelow(jumped / thrown, 0.08);
+}, 120_000);

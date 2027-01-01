@@ -1,5 +1,6 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
+import { clipFrom, clipTill } from "../withinShot.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, STAYS, toLength } from "./body.ts";
@@ -359,6 +360,24 @@ const finishLeap = (
 		Math.max(2, up / s + 16.1 * s),
 	);
 	return { t: off + (v / 32.2) * 1000, high: (v * v) / 64.4 };
+};
+// (Whether the top of his leap there can be from `t0` till `t1`, whatever his hands
+// do: see finishLeap and leapOf.)
+const RISES_MOST = (Math.sqrt(64.4 * SLAM_MOST) / 32.2) * 1000;
+const leapsIn = (
+	game: Game,
+	{ act, kind, up }: Play,
+	t0: number,
+	t1: number,
+): boolean => {
+	if (!act) {
+		return false;
+	}
+	if (kind === "finish" && up !== "tip") {
+		const air = game.air?.(act);
+		return !!air && air[0] < t1 && Math.max(air[1], air[0] + RISES_MOST) >= t0;
+	}
+	return act.t0 < t1 && act.t1 >= t0;
 };
 const topOf = (a: Act): number =>
 	a.t0 + ((a.jump![0] + a.jump![1]) / 2) * (a.t1 - a.t0);
@@ -903,7 +922,17 @@ const busyIn = (
 	kept.set(piece, out);
 	return out;
 };
+// FROM CUT TO CUT. Just after one he may be anywhere (see the timeline's cuts: a
+// highlight begins on one), so nothing of a stretch is from the other side of it: told
+// he was at the far end of the floor a moment ago, he flew on off the court. (At the
+// very moment of it he is still where he was.)
+const PAST_CUT = 1;
+const shotOf = (tl: CourtTimeline, t: number): Span => [
+	clipFrom(tl.cuts, t) + PAST_CUT,
+	clipTill(tl.cuts, t),
+];
 // From when to when, round `t`, or not at all: no further than a few seconds.
+// (Nor over a cut: see shotOf.)
 const freeAt = (
 	game: Game,
 	tl: CourtTimeline,
@@ -911,8 +940,9 @@ const freeAt = (
 	t: number,
 ): Span | undefined => {
 	const p = Math.floor(t / PIECE_MS);
-	let from = (p - 1) * PIECE_MS;
-	let till = (p + 2) * PIECE_MS;
+	const shot = shotOf(tl, t);
+	let from = Math.max((p - 1) * PIECE_MS, shot[0]);
+	let till = Math.min((p + 2) * PIECE_MS, shot[1]);
 	for (let k = p - 1; k <= p + 1; k++) {
 		for (const [a, b] of busyIn(game, tl, tr, k)) {
 			if (b <= t) {
@@ -1055,10 +1085,17 @@ const chainAt = (
 	tl: CourtTimeline,
 	pid: number,
 	t: number,
-): Chain | undefined =>
-	menIn(tl)
-		.get(pid)
-		?.find((c) => t >= c.st.t0 && t < endOf(c));
+): Chain | undefined => {
+	const his = menIn(tl).get(pid);
+	if (his) {
+		for (let i = 0; i < his.length; i++) {
+			const c = his[i]!;
+			if (t >= c.st.t0 && t < endOf(c)) {
+				return c;
+			}
+		}
+	}
+};
 
 // The game's man at a frame of his, as the network knows men.
 const FRAME = new Float64Array(N3);
@@ -1111,16 +1148,15 @@ const toesTurned = (
 	const ux = y * az - z * ay;
 	const uy = z * ax - x * az;
 	const uz = x * ay - y * ax;
-	const to = (l: number, u: number, at: number) => {
+	for (let k = 0; k < (foot === undefined ? 1 : 2); k++) {
+		const l = k === 0 ? (foot ?? long) : HEEL[0];
+		const u = k === 0 ? 0 : HEEL[1];
+		const at = k === 0 ? b : 42 + s * 3;
 		const p = l * TOES_COS - u * sin;
 		const q = l * sin + u * TOES_COS;
 		X[at] = X[a]! + x * p + ux * q;
 		X[at + 1] = X[a + 1]! + y * p + uy * q;
 		X[at + 2] = X[a + 2]! + z * p + uz * q;
-	};
-	to(foot ?? long, 0, b);
-	if (foot !== undefined) {
-		to(HEEL[0], HEEL[1], 42 + s * 3);
 	}
 };
 const TOES_LOW = 0.3;
@@ -1440,6 +1476,14 @@ const begun = (
 			}
 		}
 		for (const p of playsIn(game, c.tl)?.get(c.tr.pid) ?? []) {
+			// (Not a leap of his that can't be one of these: where his hands are at
+			// it is looked up in the game's own man, and he, far on from where
+			// anybody is worked out yet, from everybody round him. All of a part's
+			// at once, the first time each man was made, stopped the picture for one
+			// to three seconds just after the tip in Safari.)
+			if (!leapsIn(game, p, t0, t1)) {
+				continue;
+			}
 			if (p.kind === "finish" && p.up !== "tip") {
 				add(
 					finishLeap(game, p.act!, by, {
@@ -2115,6 +2159,7 @@ const wanted = (
 		if (!on) {
 			continue;
 		}
+		const shot = shotOf(tl, q);
 		const was = list.reduce(
 			(m, c) => (endOf(c) <= q ? Math.max(m, endOf(c)) : m),
 			-Infinity,
@@ -2124,12 +2169,15 @@ const wanted = (
 			t + soon,
 			// (Nothing is seen of it yet over so many frames: see shareAt.)
 			was - (handles(game) ? OVER_FROM[1] * FRAME_MS : 0),
+			shot[0],
 		);
 		const next = list.reduce(
 			(m, c) => (c.st.t0 > q ? Math.min(m, c.st.t0) : m),
 			Infinity,
 		);
-		const frames = framesIn(Math.min(on[1] + PAST * FRAME_MS, next) - t0);
+		const frames = framesIn(
+			Math.min(on[1] + PAST * FRAME_MS, next, shot[1]) - t0,
+		);
 		if (frames >= 2 * PAST + LEAST && on[1] - Math.max(t0, on[0]) >= SHORT) {
 			if (list.length >= KEPT || (list[0] && endOf(list[0]) < t - KEPT_MS)) {
 				const old = list.reduce((m, c) => (endOf(c) < endOf(m) ? c : m));

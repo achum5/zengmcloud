@@ -252,6 +252,7 @@ export type CourtGame = {
 	// The game as staged and as it looks, and who is dressed.
 	live: CourtLive;
 	roster: RosterPlayer[];
+	starters: GameOf["starters"];
 	stake: readonly [number, number];
 	// The pregame show on, its lead-in's own time, the men it is in close
 	// on, and the picture up out of black yet; the lead-in's headshots to
@@ -408,6 +409,8 @@ export const makeCourtGame = ({
 	let showWanted = false;
 	let showPlan: ShowPlan | undefined;
 	let showOver = false;
+	// (The game it was last planned for, or not.)
+	let plannedFor: number | undefined;
 	let planned = 0;
 	// (Staged far enough to show, as of the last turn: the show's time when
 	// it was - see showScene.)
@@ -478,6 +481,7 @@ export const makeCourtGame = ({
 			clock: undefined,
 		},
 		roster: [],
+		starters: [[], []],
 		stake: [0, 0],
 		showOn: false,
 		leadInAt: Infinity,
@@ -544,6 +548,7 @@ export const makeCourtGame = ({
 			}
 			game = m;
 			g.roster = m.roster;
+			g.starters = m.starters;
 			g.stake = m.stake;
 			dirty = true;
 		},
@@ -559,6 +564,8 @@ export const makeCourtGame = ({
 			cursorSaid = m;
 		},
 		skipShow: () => {
+			// (Before it was so much as planned: there is none, then.)
+			showWanted &&= plannedFor === showGid;
 			showOver = true;
 			dirty = true;
 		},
@@ -916,6 +923,7 @@ export const makeCourtGame = ({
 		) {
 			showPlan = undefined;
 			showOver = false;
+			plannedFor = gid;
 			planned += 1;
 			g.headsPlan = undefined;
 			dirty = true;

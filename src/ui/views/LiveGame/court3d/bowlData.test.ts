@@ -434,7 +434,12 @@ describe("the real buildings", () => {
 			["PHI", "Philadelphia", 1983, "spectrum83"],
 			["PHI", "Philadelphia", 1982, "spectrum73"],
 			["PHI", "Philadelphia", 1970, "spectrum68"],
-			["CHQ", "Charlotte", 1995, "charlotte"],
+			["CHQ", "Charlotte", 2026, "charlotte"],
+			["CHA", "Charlotte", 2006, "charlotte"],
+			["CHA", "Charlotte", 2005, "charlotteColiseum"],
+			["CHH", "Charlotte", 2002, "charlotteColiseum"],
+			["CHQ", "Charlotte", 1995, "charlotteColiseum"],
+			["CHH", "Charlotte", 1989, "charlotteColiseum"],
 			// (The same team in another town: not the new town's.)
 			["PHV", "Philadelphia", 1950, DEFAULT_ARENA],
 			["SDC", "San Diego", 1980, DEFAULT_ARENA],
@@ -459,6 +464,12 @@ describe("the real buildings", () => {
 			["PHO", "Phoenix", 1981, "sunsColiseum"],
 			["PHO", "Phoenix", 1969, "sunsColiseum"],
 			["SAS", "San Antonio", 2026, "sanantonio"],
+			["SAS", "San Antonio", 1993, "hemisfair87"],
+			["SAS", "San Antonio", 1987, "hemisfair87"],
+			["SAS", "San Antonio", 1986, "hemisfair79"],
+			["SAS", "San Antonio", 1979, "hemisfair79"],
+			["SAS", "San Antonio", 1978, "hemisfair"],
+			["SAS", "San Antonio", 1974, "hemisfair"],
 			["SA", "San Antonio", 1990, "sanantonio"],
 			["TOR", "Toronto", 2026, "toronto"],
 			["TOR", "Toronto", 1997, "toronto"],
@@ -590,8 +601,9 @@ describe("the real buildings", () => {
 			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${key}-light.webp`));
 			const bowl = await load(`bowl-${key}.bin`);
 			assert.isDefined(bowl.lm);
-			// (The Bucks' first, the smallest, held 10,938.)
-			assert.isAbove(bowl.seats, 9900);
+			// (The Bucks' first held 10,938, the Spurs' under its first roof 10,146, with
+			// its floor full of chairs for it.)
+			assert.isAbove(bowl.seats, key === "hemisfair" ? 7800 : 9900);
 			// (The Forum's hangs from its rim, lowest over the floor: under where its
 			// last rows sit. So does Oakland's.)
 			assert.isAbove(

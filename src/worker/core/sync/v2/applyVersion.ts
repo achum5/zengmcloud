@@ -581,12 +581,19 @@ export const openRun = async (
 });
 
 // One of this device's own changes, found in the room: it doesn't wait any more,
-// so the versions after it land over it like any other.
-export const landedInRoom = (run: VersionRun, entryId: string) => {
+// so the versions after it land over it like any other. (`left`: of one too big
+// for one version, what still waits.)
+export const landedInRoom = (
+	run: VersionRun,
+	entryId: string,
+	left?: PendingEntry,
+) => {
 	if (run.rebase) {
 		run.rebase = {
 			...run.rebase,
-			entries: run.rebase.entries.filter((entry) => entry.id !== entryId),
+			entries: run.rebase.entries.flatMap((entry) =>
+				entry.id === entryId ? (left ? [left] : []) : [entry],
+			),
 		};
 	}
 	for (const entry of run.rewritten) {

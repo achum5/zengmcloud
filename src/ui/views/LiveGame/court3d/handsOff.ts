@@ -513,26 +513,29 @@ export const armOff = (
 		y = S.y * ws + my * wm + ey * we + ty * wt;
 		z = S.z * ws + mz * wm + ez * we + tz * wt;
 	};
+	// (How much of it his elbow and his hand each carry.)
+	let wm = 0;
+	let we = 0;
+	let share = 0;
+	const push = (dx: number, dy: number, far: number) => {
+		const w = far / share;
+		mx += dx * w * wm;
+		my += dy * w * wm;
+		ex += dx * w * we * free;
+		ey += dy * w * we * free;
+	};
 	let moved = false;
 	let mine: ReturnType<typeof offOwn> | undefined;
 	for (let go = 0; go < GOES; go++) {
 		let any = false;
 		for (let i = 0; i < ALONG.length; i++) {
 			const [k, out] = ALONG[i]!;
-			// (How much of it his elbow and his hand each carry.)
-			const wm = k < 1 ? k : k < 2 ? 2 - k : 0;
-			const we = k <= 1 ? 0 : k < 2 ? k - 1 : 1;
-			const share = wm * wm + we * we * free;
+			wm = k < 1 ? k : k < 2 ? 2 - k : 0;
+			we = k <= 1 ? 0 : k < 2 ? k - 1 : 1;
+			share = wm * wm + we * we * free;
 			if (share < 1e-6) {
 				continue;
 			}
-			const push = (dx: number, dy: number, far: number) => {
-				const w = far / share;
-				mx += dx * w * wm;
-				my += dy * w * wm;
-				ex += dx * w * we * free;
-				ey += dy * w * we * free;
-			};
 			// (Not into himself, either, further than it was.)
 			if (mine && k >= 1) {
 				at(k, wm, we);
@@ -543,7 +546,8 @@ export const armOff = (
 					push(dx, dy, levelOut(own, x, y, z, dx, dy, was));
 				}
 			}
-			for (const T of by) {
+			for (let b = 0; b < by.length; b++) {
+				const T = by[b]!;
 				at(k, wm, we);
 				if (outFrom(T, x, y, z) >= out) {
 					continue;
@@ -1924,20 +1928,17 @@ const legsOffBodies = (
 	for (const [p, two] of legs) {
 		const c = Math.cos(p.yaw);
 		const s = Math.sin(p.yaw);
-		for (const [k, { by }] of two.entries()) {
-			const v = [
-				by[0] * c + by[1] * s,
-				by[0] * s - by[1] * c,
-				by[2] * c + by[3] * s,
-				by[2] * s - by[3] * c,
-			].map((x) => Math.round(x / LEGS_OFF_STEP)) as [
-				number,
-				number,
-				number,
-				number,
-			];
-			if (v.some((x) => x !== 0)) {
-				p.legsOff = { ...p.legsOff, [k === 0 ? "R" : "L"]: v };
+		for (let k = 0; k < 2; k++) {
+			const { by } = two[k]!;
+			const v0 = Math.round((by[0] * c + by[1] * s) / LEGS_OFF_STEP);
+			const v1 = Math.round((by[0] * s - by[1] * c) / LEGS_OFF_STEP);
+			const v2 = Math.round((by[2] * c + by[3] * s) / LEGS_OFF_STEP);
+			const v3 = Math.round((by[2] * s - by[3] * c) / LEGS_OFF_STEP);
+			if (v0 !== 0 || v1 !== 0 || v2 !== 0 || v3 !== 0) {
+				p.legsOff = {
+					...p.legsOff,
+					[k === 0 ? "R" : "L"]: [v0, v1, v2, v3],
+				};
 			}
 		}
 	}

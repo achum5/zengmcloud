@@ -18767,9 +18767,10 @@ const movedSkeleton = (
 	const held = m.tip
 		? overFeet(b, { ...q, pitch: m.tip[0], roll: m.tip[1] }, stood)
 		: stood;
+	// (His hands on a man come once, on all of him: see `skeleton`.)
 	const own =
 		m.w < 1 || m.arms || m.arm
-			? skeleton(b, { ...q, moved: undefined })
+			? skeleton(b, { ...q, moved: undefined, holdOn: undefined })
 			: undefined;
 	let sk = m.arms ? armsOnto(own!, held) : held;
 	// (An arm saying something - on his man, pointing, calling for it - his
@@ -19280,7 +19281,9 @@ const footLaid = (
 	footLies(b, e, tip, l.mid, floor, step);
 	const { more, toes, sole } = LIES;
 	if (more === 0 && toes === 0) {
-		return sole === 0 ? l : { ...l, sole };
+		return sole === 0
+			? l
+			: { root: l.root, mid: l.mid, end: e, tip, toes: l.toes, sole };
 	}
 	// (The way his foot goes, and up square to it: as the floor has up - or,
 	// his foot straight up on end, his shin.)
@@ -19733,24 +19736,29 @@ const onFloorSat = (b: Body, l: Limb, floor: number): Limb => {
 		...(tip ? { tip: v3(tip.f, tip.s, tip.u + rise) } : {}),
 	};
 };
+const legWithin = (
+	b: Body,
+	l0: Limb,
+	floor: number,
+	step: FootAt | undefined,
+): Limb => {
+	const l = onFloorSat(b, l0, floor);
+	return l.tip
+		? footLaid(
+				b,
+				// (Bent only as far as an ankle goes, his toes may be in through
+				// the floor again: the floor has the last of it.)
+				offSole(b, ankleWithin(b, offSole(b, l, floor), floor, step), floor),
+				floor,
+				step,
+			)
+		: l;
+};
 const withinJoints = (b: Body, q: Posed, sk: Skeleton): Skeleton => {
 	// (How high the floor is, in his own frame.)
 	const floor = -(q.up ?? 0);
-	const leg = (l0: Limb, step: FootAt | undefined) => {
-		const l = onFloorSat(b, l0, floor);
-		return l.tip
-			? footLaid(
-					b,
-					// (Bent only as far as an ankle goes, his toes may be in through
-					// the floor again: the floor has the last of it.)
-					offSole(b, ankleWithin(b, offSole(b, l, floor), floor, step), floor),
-					floor,
-					step,
-				)
-			: l;
-	};
-	const legR = leg(sk.legR, q.feetAt?.[0]);
-	const legL = leg(sk.legL, q.feetAt?.[1]);
+	const legR = legWithin(b, sk.legR, floor, q.feetAt?.[0]);
+	const legL = legWithin(b, sk.legL, floor, q.feetAt?.[1]);
 	const armR = wristWithin(sk.armR);
 	const armL = wristWithin(sk.armL);
 	return legR === sk.legR &&

@@ -24,6 +24,8 @@ class Builder {
 	};
 	static laid = new Map<number, ReturnType<typeof Builder.stage>>();
 	static of = 0;
+	// (What comes after a part, its strides, held till then.)
+	static stridesFrom: Promise<void> | undefined;
 	onmessage?: (event: { data: unknown }) => void;
 	onerror?: unknown;
 	did: string[] = [];
@@ -61,7 +63,12 @@ class Builder {
 			}
 			const send = ({ tl, after }: ReturnType<typeof Builder.stage>) => {
 				this.say({ id, timeline: tl, later: true });
-				this.say({ id, after });
+				const strides = () => this.say({ id, after });
+				if (Builder.stridesFrom) {
+					void Builder.stridesFrom.then(strides);
+				} else {
+					strides();
+				}
 			};
 			if (laid) {
 				this.did.push("played");
@@ -128,6 +135,7 @@ describe("3D: a phone's builders, no picture up yet", () => {
 		Builder.all = [];
 		Builder.most = 0;
 		Builder.laid.clear();
+		Builder.stridesFrom = undefined;
 		vi.stubGlobal("Worker", Builder);
 		vi.stubGlobal("localStorage", {
 			getItem: (k: string) => kept.get(k) ?? null,
@@ -183,6 +191,49 @@ describe("3D: a phone's builders, no picture up yet", () => {
 		await build(await page(), 1);
 		assert.strictEqual(Builder.most, 2);
 		assert.deepEqual(kinds(), [["laid"], ["played"]]);
+	}, 60_000);
+
+	test("its picture begun meanwhile: there as its first part is in, the game itself once that part's strides are", async () => {
+		const { stageFirst, stageCourt } = await page();
+		let strides!: () => void;
+		Builder.stridesFrom = new Promise((resolve) => {
+			strides = resolve;
+		});
+		const mine = { ...input, gid: 7 };
+		const first = (stridesAfter: boolean) =>
+			stageFirst(
+				mine,
+				0,
+				() => {},
+				new AbortController().signal,
+				() => 0,
+				false,
+				undefined,
+				stridesAfter,
+			);
+		// (Waiting for them, as on the league's clock.)
+		let both = false;
+		const with1 = first(false).then((how) => {
+			both = true;
+			return how;
+		});
+		assert.strictEqual(await first(true), "staged");
+		let got = false;
+		const game = stageCourt(mine).then((tl) => {
+			got = true;
+			return tl;
+		});
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		assert.isFalse(got);
+		assert.isFalse(both);
+		// (The builder at them not put down for the court's own start.)
+		assert.strictEqual(Builder.all.filter((one) => one.down).length, 0);
+		strides();
+		const tl = await game;
+		assert.strictEqual(await with1, "staged");
+		assert.strictEqual(tl.upTo, parts[0]!.to + 1);
+		assert.isTrue(tl.keptSteps!.length > 0);
+		assert.strictEqual(Builder.all.filter((one) => one.down).length, 0);
 	}, 60_000);
 
 	test("no room beside a picture: one at a time, a fresh one for each kind of the work", async () => {

@@ -621,6 +621,19 @@ const SUMMIT = {
 	},
 	jumbotron: { style: "halo", board: "ring" },
 } as const;
+// The Charlotte Coliseum: teal ones all through.
+const CHARLOTTE_COLISEUM = {
+	stands: {
+		seat: "#16786f",
+		seatShell: "#16786f",
+		seatDark: "#16786f",
+		seatUpper: "#16786f",
+		trim: "#16786f",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
 // McNichols Arena: orange ones, gold ones behind them, dark ones upstairs; burgundy for
 // the orange by its last years, along the top of the table's side too.
 const MCNICHOLS = {
@@ -652,6 +665,23 @@ const MCNICHOLS96 = {
 		seatFourth: "#2a2b31",
 		seatFifth: "#6a0a26",
 	},
+} as const;
+// HemisFair Arena, San Antonio: dark red ones round the floor, dull blue ones behind
+// them, pale ones along the top; orange at the ends once it had its upper level.
+const HEMISFAIR = {
+	stands: {
+		seat: "#7c2226",
+		seatShell: "#7c2226",
+		seatDark: "#26282d",
+		seatThird: "#b5a983",
+		seatUpper: "#454f68",
+		seatFourth: "#94927a",
+		seatFifth: "#ff7c10",
+		trim: "#8a8371",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
 } as const;
 const COMPAQ = {
 	...SUMMIT,
@@ -892,6 +922,12 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"PHX|Phoenix|sunsColiseum": SUNS_COLISEUM,
 	"PHX|Phoenix|sunsColiseum82": SUNS_COLISEUM,
 	"PHX|Phoenix|phoenixColiseum": SUNS_COLISEUM,
+	"SAS|San Antonio|hemisfair": HEMISFAIR,
+	"SAS|San Antonio|hemisfair79": HEMISFAIR,
+	"SAS|San Antonio|hemisfair87": HEMISFAIR,
+	"CHA|Charlotte|charlotteColiseum": CHARLOTTE_COLISEUM,
+	"CHQ|Charlotte|charlotteColiseum": CHARLOTTE_COLISEUM,
+	"CHH|Charlotte|charlotteColiseum": CHARLOTTE_COLISEUM,
 	"DEN|Denver|mcnichols": MCNICHOLS,
 	"DNN|Denver|mcnichols": MCNICHOLS,
 	"DEN|Denver|mcnichols87": MCNICHOLS87,

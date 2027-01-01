@@ -346,7 +346,8 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 // matrix (column by column) is `m`.
 export const boxInSight = (m: Float32Array, box: Float32Array) => {
 	for (let r = 0; r < 3; r++) {
-		for (const sign of [1, -1]) {
+		// (No list of the two: asked a thousand and more times a frame.)
+		for (let sign = 1; sign > -2; sign -= 2) {
 			const a = m[3]! + sign * m[r]!;
 			const b = m[7]! + sign * m[4 + r]!;
 			const c = m[11]! + sign * m[8 + r]!;

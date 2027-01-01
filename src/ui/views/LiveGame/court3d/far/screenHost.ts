@@ -104,6 +104,9 @@ export const noScreenThread = () => {
 	}
 };
 
+// (Whether it is that shows them, or the page.)
+export const screenApart = () => can;
+
 export type Showing = { stop: () => void };
 // ITS CARD UP BEFORE THERE IS A CANVAS TO SHOW IT ON (see courtHost.ts A COURT
 // ON ITS WAY), on a line to the court's thread of their own: this end's thread,
@@ -112,7 +115,7 @@ export type Showing = { stop: () => void };
 export type ScreenComing = { w: Worker; frames: MessagePort };
 export const screenComing = (
 	forced: boolean,
-	broke: () => void,
+	broke: (why: string) => void,
 ): ScreenComing | undefined => {
 	if (!can || !copies()) {
 		return undefined;
@@ -121,11 +124,11 @@ export const screenComing = (
 	spare = undefined;
 	w.onerror = (e) => {
 		e.preventDefault?.();
-		broke();
+		broke(`its frames' thread: ${e.message || "an error"}`);
 	};
 	w.onmessage = (e: MessageEvent<FromShows>) => {
 		if (e.data.t === "broke") {
-			broke();
+			broke(`its frames' thread: ${e.data.why}`);
 		}
 	};
 	const { port1, port2 } = new MessageChannel();

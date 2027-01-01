@@ -596,7 +596,8 @@ const handleCallInTurn = async (
 							text: held
 								? `The league is simming, so this will go to the room as soon as the sim finishes.`
 								: `This change is saved and queued for the cloud — it will upload automatically when the connection recovers.`,
-							persistent: true,
+							// (Persistent is red, and stays till it's closed.)
+							persistent: !held,
 						},
 						conditions,
 					);

@@ -20,6 +20,7 @@ import {
 	PART_LIMIT,
 	PIECE_LIMITS,
 	queuePieces,
+	settingsLast,
 	wireText,
 	type PayloadPart,
 	type PieceLimits,
@@ -743,6 +744,8 @@ export class SyncEngineV2 {
 	// frozen at whatever it last saw. Nothing here is allowed to be permanent.
 	private subscribeAuthority() {
 		this.authorityUnsubscribe?.();
+		// (What was heard over the connection before this one is out of date.)
+		this.authorityLoaded = false;
 		this.authorityUnsubscribe = this.transport.subscribeAuthority?.(
 			(authority) => {
 				this.authorityListenerHealthy = true;
@@ -1060,9 +1063,6 @@ export class SyncEngineV2 {
 			} catch (error) {
 				syncDebugLog("v2:hard-restart-failed", { error: String(error) });
 			}
-			// hardRestart re-establishes the transport's own listeners, but the
-			// engine's two are held here and were bound to the dead client.
-			this.subscribeAuthority();
 		};
 		if (escalate && hardRestart) {
 			await restart(this.wedgeRemedyCount);
@@ -1100,6 +1100,9 @@ export class SyncEngineV2 {
 			}
 		}
 		this.readsResumeAt = Date.now() + NETWORK_CYCLE_SETTLE_MS;
+		// hardRestart re-establishes the transport's own listeners, but the
+		// engine's two are held here and were bound to the dead client.
+		this.subscribeAuthority();
 		this.subscribeState();
 		// Let the rebuilt connection settle before reading through it - but do
 		// NOT block on the wait. This runs inside the failing pass's catch, and
@@ -2996,9 +2999,9 @@ export class SyncEngineV2 {
 									entry.sent?.version === version &&
 									entry.sent.at === delta.at
 								) {
-									await this.landedEntry(entry);
+									const left = await this.landedEntry(entry);
 									if (run) {
-										landedInRoom(run, entry.id);
+										landedInRoom(run, entry.id, left);
 									}
 								}
 							}
@@ -3602,12 +3605,24 @@ export class SyncEngineV2 {
 	}
 
 	// One of ours, found in the room: off the queue, and what it announces
-	// goes out now.
-	private async landedEntry(entry: Omit<ChangesetEntry, "seq">) {
+	// goes out now. If only its first part was sent, what is left of it is
+	// given back, and waits on in its place.
+	private async landedEntry(
+		entry: Omit<ChangesetEntry, "seq">,
+	): Promise<Omit<ChangesetEntry, "seq"> | undefined> {
+		const part = entry.sent?.part;
 		syncDebugLog("v2:sent-entry-landed", {
 			action: entry.action,
 			version: entry.sent?.version,
+			part,
 		});
+		if (part !== undefined) {
+			await this.shortenPending(
+				entry,
+				settingsLast(entry.changeset.changes).slice(part),
+			);
+			return entry;
+		}
 		await this.removePending(entry.id);
 		const notifications = await this.takeNotifications(entry.id);
 		for (const notification of notifications ?? []) {
@@ -4164,6 +4179,16 @@ export class SyncEngineV2 {
 		if (!(await this.earlierRunsAreSettled())) {
 			return false;
 		}
+		// Just connected, or connected again, this device doesn't know yet whether
+		// the league is being simmed. (1-1: a player released on a phone without a
+		// connection went up the moment it was back, and the month a league mate
+		// was in the middle of simming, which had played him, was taken back.)
+		const listening =
+			this.authorityUnsubscribe !== undefined ||
+			this.authorityRestartTimer !== undefined;
+		if (listening && !(await this.waitForAuthoritySnapshot())) {
+			return false;
+		}
 		// A follower does not publish into the middle of a sim (see
 		// publishGuards.ts). The change is already made locally and durably
 		// queued; the drain is kicked every few seconds, so it goes up as soon as
@@ -4389,20 +4414,25 @@ export class SyncEngineV2 {
 			if (applied < this.roomVersion) {
 				// A try whose answer was lost, landed after all.
 				if (await this.sentEntryLanded(entry, applied)) {
-					if (hold && entry.sent!.version === applied + 1) {
-						hold.accepted = entry.sent!.version;
-						this.appliedMirror = Math.max(
-							this.appliedMirror,
-							entry.sent!.version,
-						);
-						await this.landedEntry(entry);
-						void this.settleStepHold();
-						return true;
+					const { version } = entry.sent!;
+					const inTurn = version === applied + 1;
+					if (hold && inTurn) {
+						hold.accepted = version;
+						this.appliedMirror = Math.max(this.appliedMirror, version);
 					}
-					await this.landedEntry(entry);
-					if (hold) {
+					const left = await this.landedEntry(entry);
+					if (hold && !inTurn) {
 						// (The rest of the step after another version can't stand.)
 						await this.doomStepHold(hold, "landed-out-of-turn");
+						return true;
+					}
+					if (left) {
+						partsUp += 1;
+						attempt = 0;
+						continue;
+					}
+					if (hold) {
+						void this.settleStepHold();
 					}
 					return true;
 				}
@@ -4455,14 +4485,20 @@ export class SyncEngineV2 {
 			const part = await this.partOf(entry);
 			const serialized = part.serialized;
 			// ONE stamp for the payload and the pointer, from this device: how
-			// this version is told to be this entry (sentEntryLanded).
-			const at = roomNow();
+			// this version is told to be this entry (sentEntryLanded). A try at
+			// this very version whose answer never came may be there already, or
+			// still get there first: this one goes with the same stamp, so that
+			// whichever does is known. (1-1: a month of games, 20 s on its way
+			// over a slow line, given up and there after all. With a stamp of its
+			// own the next try lost to it as if to somebody else's, and the month
+			// was taken back here with the rest of it still to go up.)
+			const at = entry.sent?.version === target ? entry.sent.at : roomNow();
 			const packMs = Date.now() - packStartedAt;
-			// (Only a try that carries all of it is on record: the room having
-			// the first part of one cut in parts isn't the room having the rest.)
-			if (part.rest.length === 0) {
-				await this.stampSent(entry, { version: target, at });
-			}
+			await this.stampSent(entry, {
+				version: target,
+				at,
+				...(part.rest.length > 0 ? { part: part.changes.length } : {}),
+			});
 			const commit = {
 				version: target,
 				authorId: this.transport.clientId,
@@ -4519,6 +4555,20 @@ export class SyncEngineV2 {
 					this.roomState = head;
 					this.roomVersion = head!.version;
 				}
+				attempt += 1;
+				reread = !known;
+				// It may have lost to a try of its own, which is known from the
+				// top - asked for before anything is given up over it.
+				if (!known && (hold || (isAdvance && partsUp === 0))) {
+					const state = await this.askHead(this.publishTimeoutMs);
+					if (state) {
+						this.roomState = state;
+						this.roomVersion = Math.max(this.roomVersion, state.version);
+					}
+				}
+				if (await this.sentEntryLanded(entry, applied)) {
+					continue;
+				}
 				if (hold) {
 					await this.doomStepHold(hold, "lost-race");
 					return false;
@@ -4531,8 +4581,6 @@ export class SyncEngineV2 {
 					return false;
 				}
 				// Their version applies first, then this edit goes on top.
-				attempt += 1;
-				reread = !known;
 				continue;
 			}
 

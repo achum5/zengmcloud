@@ -16,6 +16,96 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2539,
+		date: "2026-12-31",
+		text: "In online leagues, a phone that comes back online no longer spoils a sim that is under way. A change made without a connection, like releasing a player, could go up in the middle of a league mate's week or month, and the whole sim was taken back. Now it waits until the sim is done.",
+	},
+	{
+		n: 2538,
+		date: "2026-12-31",
+		text: "Key Plays in 3D run smoother on phones. Between two plays, and while the next one was being made ready, the picture could stop for up to a second or so; now it keeps going. The plays look the same, and results don't change.",
+	},
+	{
+		n: 2537,
+		date: "2026-12-31",
+		text: "In 3D, shooters push up off the floor into their jump shots. On most of them the player used to pop up a few inches in an instant as his feet left the floor. Results don't change.",
+	},
+	{
+		n: 2536,
+		date: "2026-12-31",
+		text: "In online leagues, a week or month simmed on a slow connection no longer loses part of its results. When an upload took too long to be confirmed, your device could take its own results for somebody else's and never send the rest: the games were there, but records, stats and finances didn't match them.",
+	},
+	{
+		n: 2535,
+		date: "2026-12-31",
+		text: "In 3D, a player's hands go to the ball as it comes to them, on a catch or up off his dribble, instead of jumping to it at the last instant. And a hand on an opponent no longer jerks as the player starts to move. Results don't change.",
+	},
+	{
+		n: 2534,
+		date: "2026-12-31",
+		text: "The Spurs' old home is in 3D: HemisFair Arena, where they played from 1973 to 1993. Up to 1978 it is the small round hall with the low roof, and after that the one with the roof jacked up and a whole upper level built in under it. The scoreboards change with the years too, up to the big one with the video screens, and the row of lit signs along both ends.",
+	},
+	{
+		n: 2533,
+		date: "2026-12-31",
+		text: "In online leagues, something typed and not saved, like a budget, no longer holds the league up on your device. When the league moved on to the next phase, the game asked if you want to leave the page, and until you answered, your device got no updates and everything else you did waited. Now the page just stays, and the league goes on.",
+	},
+	{
+		n: 2532,
+		date: "2026-12-31",
+		text: "In 3D, players brushing past the man with the ball lean off him instead of putting their heads and shoulders through his. And a pass straight off the dribble now leaves from his hands; the ball used to jump up off the floor to them. Results don't change.",
+	},
+	{
+		n: 2531,
+		date: "2026-12-31",
+		text: "The Hornets' first home is in 3D: the Charlotte Coliseum on Tyvola Road, where they played from 1988 to 2002, with its 23,000 teal seats all the way round, the white cloth roof over the steel, the eight-sided scoreboard and the signs of the time. The Bobcats' first season, 2004-05, is played there too.",
+	},
+	{
+		n: 2530,
+		date: "2026-12-31",
+		text: "3D games on phones run smoother right after the tip-off. The picture could stop for a second or two there, because every layup and dunk a player makes in that whole part of the game was worked out in one go the first time he moved; now each one is worked out when it is coming up. Everyone moves the same as before, and results don't change.",
+	},
+	{
+		n: 2529,
+		date: "2026-12-31",
+		text: "3D games on iPhones are up about a second sooner again. A mix-up between two of tonight's updates had the picture thrown away and started over while your game was being built. A single highlight's picture gets ready while its play is built now too.",
+	},
+	{
+		n: 2528,
+		date: "2026-12-31",
+		text: "In online leagues, closing or reloading the game in the middle of simming a week, a month or a playoff round no longer leaves the league unable to sim. It said the league had already played past that day, to everybody, for good.",
+	},
+	{
+		n: 2527,
+		date: "2026-12-31",
+		text: "In online leagues, the note that a change goes up as soon as the sim finishes is a plain one now and goes away by itself. It was red and stayed until you closed it, as if something had gone wrong.",
+	},
+	{
+		n: 2526,
+		date: "2026-12-31",
+		text: "3D games on phones are up almost a second sooner again when you skip the opening. The picture now gets ready while the players' steps are still being worked out, instead of after.",
+	},
+	{
+		n: 2525,
+		date: "2026-12-31",
+		text: "In 3D, a missed shot bounces off the rim the way it should. On about one in four shots off the rim, the ball used to skip to the other side of the hoop for a split second as it touched the iron. Results don't change.",
+	},
+	{
+		n: 2524,
+		date: "2026-12-31",
+		text: "3D games are lighter still while you watch, phones above all. Each frame leaves about half as much throwaway memory behind, so the phone stops less to clear it, and finding what has moved since the last frame takes half the time. They look the same, and results don't change.",
+	},
+	{
+		n: 2523,
+		date: "2026-12-31",
+		text: "3D highlights start clean now. Right after the cut into a clip, some players used to slide across the floor, even off the court, before the play got going; now everyone is where he should be from the first moment. This goes for single highlights, player reels and recaps.",
+	},
+	{
+		n: 2522,
+		date: "2026-12-31",
+		text: "3D games come up sooner still on phones. The picture now gets ready while the opening's doors are still shutting, so the arena is up right as they are due to open. Skip the opening, and the game is up over a second sooner than before.",
+	},
+	{
 		n: 2521,
 		date: "2026-12-31",
 		text: "Butler's arena is in 3D: Hinkle Fieldhouse in Indianapolis as it is this season, with the ten steel arches and the pale ceiling between them, the tall windows at each end, the balconies over the baskets with their long lit boards, and the big scoreboard with the name on top, all at their real sizes. Other schools with arenas its size can play in one like it too.",

@@ -1,6 +1,8 @@
 import { runBeat } from "../util/runBeat.ts";
 import { stepBeat } from "../util/stepBeat.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
+import { router } from "../router/index.ts";
+import { viewManager } from "../util/viewManager.tsx";
 import type { GlancePictureAsk } from "../../common/glancePictures.ts";
 import { loadLogWorkerLine } from "../util/loadLog.ts";
 import { noteLeagueRefresh } from "../util/leagueRefresh.ts";
@@ -66,8 +68,19 @@ async function realtimeUpdate2(
 	raw?: Record<string, unknown>,
 ) {
 	noteLeagueRefresh(updateEvents);
-	await realtimeUpdate(updateEvents, url, raw);
+	const updated = realtimeUpdate(updateEvents, url, raw);
+	if (viewManager.isAskingToLeave()) {
+		// The worker doesn't wait for the user's answer. The rest of a sim would, and everything that comes in from an online league.
+		void updated;
+		return;
+	}
+	await updated;
 }
+
+// An online league moved on to another phase, and somebody else did that: to the page of that phase, unless something on this one isn't saved.
+const followPhase = async (updateEvents: UpdateEvents, url: string) => {
+	await realtimeUpdate2(updateEvents, router.shouldBlock ? undefined : url);
+};
 
 // The game this device is watching, opened on its page.
 const openWatchedGame = async (url: string, raw: Record<string, unknown>) => {
@@ -242,6 +255,7 @@ const api = {
 	crossTabEmit,
 	deleteGames,
 	drawGlancePictures,
+	followPhase,
 	getRememberedGraphParams,
 	initAds,
 	initGold,

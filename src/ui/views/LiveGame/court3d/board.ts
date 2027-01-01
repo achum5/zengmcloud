@@ -35,14 +35,13 @@ import {
 	missStyleOf,
 	type MissStyle,
 	playShot,
-	SAMPLE_MS,
 	type ShotKind,
 	type ShotPlay,
 	type ShotWant,
 	picked,
 	shotTries,
 	touchHeard,
-	turnsOf,
+	ballInPlay,
 } from "./physics.ts";
 import {
 	type BackUp,
@@ -1244,7 +1243,6 @@ export const boardOnBall = (
 		return;
 	}
 	const f = pick.found;
-	const n = f.play.pts.length / 3;
 	const oldA = s2.t0;
 	const oldOut = s2.t1;
 	const e = { ...f.play.end.p };
@@ -1266,16 +1264,11 @@ export const boardOnBall = (
 		at.hold - at.shot,
 		{ ...s1, t1: pick.A, to: { ...f.p } },
 		{
-			...s2,
-			t0: pick.A,
-			t1: pick.A + (n - 1) * SAMPLE_MS,
-			pts: f.play.pts,
+			...ballInPlay(f.play, pick.A),
 			v0: f.v,
 			roll0: (spinPerS * f.handoff) / 1000,
 			spin: spinPerS,
 			way: Math.atan2(f.p.y - at.from.y, f.p.x - at.from.x),
-			turns: turnsOf(f.play.ws),
-			w1: f.play.end.w,
 		},
 		...off,
 	);

@@ -234,7 +234,7 @@ import {
 	SAMPLE_MS,
 	shotFlightMs,
 	touchHeard,
-	shotTurns,
+	ballInPlay,
 	type FoundShot,
 	type MissStyle,
 	type ShotKind,
@@ -23097,17 +23097,11 @@ class Director {
 		this.fly(release, t0, { pid: shooter }, found.p);
 		const spin = -Math.PI * 2 * BACKSPIN;
 		this.pushBall({
-			kind: "path",
-			t0,
-			t1: t0 + (found.play.pts.length / 3 - 1) * SAMPLE_MS,
-			pts: found.play.pts,
-			impacts: found.play.impacts,
+			...ballInPlay(found.play, t0),
 			v0: found.v,
 			roll0: (spin * found.handoff) / 1000,
 			spin,
 			way: Math.atan2(found.p.y - from.y, found.p.x - from.x),
-			...shotTurns(found.play),
-			w1: found.play.end.w,
 		});
 		this.holder = undefined;
 		this.ballAt = { ...found.play.end.p };
@@ -28429,13 +28423,7 @@ class Director {
 				this.dropThrough(play.t0, play.found.play, settle, swing);
 			} else if (slam?.made) {
 				this.pushBall({
-					kind: "path",
-					t0,
-					t1: t0 + (slam.pts.length / 3 - 1) * SAMPLE_MS,
-					pts: slam.pts,
-					impacts: slam.impacts,
-					...shotTurns(slam),
-					w1: slam.end.w,
+					...ballInPlay(slam, t0),
 					v0: slamV,
 					roll0: 0,
 					spin: 0,

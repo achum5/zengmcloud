@@ -2546,6 +2546,10 @@ export const menMadeAhead = (): boolean => {
 	const m = meshData();
 	return !!m && bases.has(m);
 };
+// (In, and not made ahead yet, but on his way: all of him at once on the card
+// now, if he was asked for there.)
+export const menOnTheWay = (): boolean =>
+	!!meshData() && !menMadeAhead() && !menAheadFailed();
 
 // (His programs being made on each card: see menOnto.)
 const making = new WeakMap<
@@ -3735,7 +3739,10 @@ export const menRows = (
 		const { body, raised, cast } = man;
 		const own = o + B * BONE * 4;
 		g.rows.set(man.here, own);
-		g.rows.set([body.H, raised[0], raised[1], man.castA], own + 4);
+		g.rows[own + 4] = body.H;
+		g.rows[own + 5] = raised[0];
+		g.rows[own + 6] = raised[1];
+		g.rows[own + 7] = man.castA;
 		g.rows.set(cast, own + 8);
 		g.rows[own + 12] = man.ground;
 		g.rows[own + 13] = man.shade;
@@ -3750,7 +3757,8 @@ export const menRows = (
 		if (man.cloth) {
 			g.rows.set(man.cloth.on, o + CLOTH_AT * 4);
 		}
-		for (const [j, at] of FLAT_OF.entries()) {
+		for (let j = 0; j < FLAT_OF.length; j++) {
+			const at = FLAT_OF[j]!;
 			for (let c = 0; c < 3; c++) {
 				g.rows[o + (FLAT_AT + j) * 4 + c] =
 					(man.params[at + c]! / 255) * FLAT_LIT * g.tint[c]!;
@@ -3830,11 +3838,10 @@ const ownRowPut = (
 	caps: boolean,
 ) => {
 	const base = k * g.ownStep;
-	for (const [name, from, n] of [
-		["uMe", own, OWN],
-		["uCaps", own + OWN * 4, caps ? CAPSULES * 2 : 0],
-	] as const) {
-		const o = g.ownAt[name];
+	for (let i = 0; i < (caps ? 2 : 1); i++) {
+		const from = i === 0 ? own : own + OWN * 4;
+		const n = i === 0 ? OWN : CAPSULES * 2;
+		const o = g.ownAt[i === 0 ? "uMe" : "uCaps"];
 		if (!o) {
 			continue;
 		}

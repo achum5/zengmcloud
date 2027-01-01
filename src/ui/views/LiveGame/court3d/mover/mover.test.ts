@@ -2,6 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { assert, describe, test } from "vitest";
 import {
+	armsDrawn,
+	ballsAtStep,
+	bodyPoint,
 	dribblesWith,
 	evalBall,
 	evalPlayer,
@@ -11,11 +14,15 @@ import {
 	poseOf,
 	selvesAhead,
 	shownAt,
+	stepOf,
 	toBody,
 } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
 import { bodyOf, poseAt, skeleton } from "../poses.ts";
-import { compile } from "../testGame.ts";
+import { momentAt } from "../scene.ts";
+import { compile, fakeGame, gidOf } from "../testGame.ts";
+import { compileCourt } from "../director.ts";
+import { filterPlayerHighlights } from "../../../../util/filterPlayerHighlights.ts";
 import {
 	armsRound,
 	comesDown,
@@ -1090,6 +1097,43 @@ describe("a man moving by himself", () => {
 		assert.isAbove(his / all, 0.6);
 	});
 
+	test("made over the next moments, no finish of his further on is looked at yet", () => {
+		const { tl } = compile("rim", 24);
+		const from = tl.end * 0.3;
+		const looked = new Set<number>();
+		let far = 0;
+		setNet(stood({ handles: true, passes: true, leaps: true, finishes: true }));
+		try {
+			for (const [pid, plays] of playsOf(tl, true)) {
+				for (const { kind, act, t } of plays) {
+					if (kind !== "finish" || t < from + 20000) {
+						continue;
+					}
+					far += 1;
+					// (Read as his hands at it are worked out - see men.ts finishAt.)
+					const { rim } = act!;
+					Object.defineProperty(act, "rim", {
+						get: () => {
+							if (new Error("who").stack!.includes("finishAt")) {
+								looked.add(t);
+							}
+							return rim;
+						},
+					});
+				}
+				for (let t = from; t < from + 6000; t += 50) {
+					for (const bit of selvesAhead(tl, [pid], t, false)) {
+						bit();
+					}
+				}
+			}
+		} finally {
+			setNet(undefined);
+		}
+		assert.isAbove(far, 2);
+		assert.deepStrictEqual([...looked], []);
+	});
+
 	test("up in the air for it: a lob in his hands on his way to the rim is his own, and a ball tipped back up", () => {
 		const hold = (pid: number, t0: number) => ({
 			kind: "hold",
@@ -1438,6 +1482,267 @@ describe("a man moving by himself", () => {
 		setNet(stood());
 		try {
 			assert.isAbove(watch(), 200);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (A highlight begins on a cut, and a reel goes from one to the next.)
+	test("cut to, he is himself from there on: nothing of where he was before it", () => {
+		const { events, players } = fakeGame("hl1", 120);
+		const tl = compileCourt({
+			events: filterPlayerHighlights(events, 1),
+			players,
+			gid: 1,
+		});
+		assert.isAbove(tl.clips!.length, 1);
+		setNet(stood());
+		try {
+			let self = 0;
+			for (const c of tl.clips!) {
+				let was = new Map<number, { x: number; y: number }>();
+				let cut = true;
+				for (let t = c - 700; t < c + 1500; t += 1000 / 30) {
+					// (Over the cut he may be anywhere: a new picture.)
+					const first = was.size === 0 || (cut && t > c + 5);
+					if (first && t > c + 5) {
+						cut = false;
+						was = new Map();
+					}
+					const on = [...tl.tracks.keys()].filter((p) => shownAt(tl, p, t));
+					for (const bit of selvesAhead(tl, on, t, first)) {
+						bit();
+					}
+					inOnePicture(() => {
+						for (const pid of on) {
+							const st = evalPlayer(tl, pid, t);
+							const a = was.get(pid);
+							was.set(pid, { x: st.x, y: st.y });
+							if (!st.moved) {
+								continue;
+							}
+							self += 1;
+							if (a) {
+								assert.isBelow(
+									Math.hypot(st.x - a.x, st.y - a.y),
+									1.5,
+									`${pid}, ${Math.round(t - c)} ms from the cut`,
+								);
+							}
+						}
+					});
+				}
+			}
+			assert.isAbove(self, 200);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (On his dribble he moves by himself too: his head where the network has it, not
+	// where the game's own man would, down over the ball.)
+	test("a man on his dribble is leant off as he is seen", () => {
+		const { tl } = compile("mover", 24);
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf();
+		try {
+			let n = 0;
+			let last = -Infinity;
+			for (const [i, seg] of tl.ball.entries()) {
+				const h = stepOf(seg.t0 + 700);
+				// (Each looked at as if cut to: nobody there asked after before.)
+				if (
+					seg.kind !== "hold" ||
+					seg.style === "hold" ||
+					seg.pid < 0 ||
+					(tl.ball[i + 1]?.t0 ?? tl.end) < h + 200 ||
+					h - last < 3000
+				) {
+					continue;
+				}
+				last = h;
+				for (const bit of selvesAhead(tl, [seg.pid], h - 300, true)) {
+					bit();
+				}
+				const st = inOnePicture(() => evalPlayer(tl, seg.pid, h));
+				if (!st.moved || st.moved.w < 1 || st.apart) {
+					continue;
+				}
+				n += 1;
+				const head = bodyPoint(st, skeleton(body, poseOf(st)).head);
+				const balls = ballsAtStep(tl, tl.tracks.get(seg.pid)!, h);
+				const at = balls.length - 4;
+				assert.isBelow(
+					Math.hypot(balls[at]! - head.x, balls[at + 1]! - head.y),
+					0.1,
+					`${seg.pid} at ${h}`,
+				);
+			}
+			assert.isAbove(n, 10);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (Out of moving by himself as he goes up: the game's own man under him pushes off
+	// all the while, not first as the last of him is that one's.)
+	test("he goes up out of moving by himself, not lifted in a frame", () => {
+		// (Rated, each has steps of his own to push off.)
+		const { events, players } = fakeGame("a", 24);
+		const ratings = { hgt: 50, spd: 60, jmp: 60, stre: 50, diq: 50, oiq: 50 };
+		const tl = compileCourt({
+			events,
+			players: players.map((p) => ({ ...p, ratings })),
+			gid: gidOf("a"),
+			step: true,
+			possession: true,
+			learned: true,
+		});
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf();
+		const F = 1000 / 60;
+		try {
+			const jumps: number[] = [];
+			for (const [pid, tr] of tl.tracks) {
+				for (const { jump, t0, t1 } of tr.acts) {
+					const up = jump && t0 + jump[0] * (t1 - t0);
+					if (up === undefined || pid < 0) {
+						continue;
+					}
+					for (const bit of selvesAhead(tl, [pid], up - 400, true)) {
+						bit();
+					}
+					const at = [];
+					for (let t = up - 320; t < up + 240; t += F) {
+						const st = inOnePicture(() => evalPlayer(tl, pid, t));
+						const { z } = bodyPoint(st, skeleton(body, poseOf(st)).pelvis);
+						at.push({ w: st.moved?.w ?? 0, z });
+					}
+					const last = at.findLastIndex(({ w }) => w > 0);
+					if (at[0]!.w < 0.9 || last < 2 || last > at.length - 3) {
+						continue;
+					}
+					for (const k of [last, last + 1]) {
+						jumps.push(Math.abs(at[k + 1]!.z - 2 * at[k]!.z + at[k - 1]!.z));
+					}
+				}
+			}
+			assert.isAbove(jumps.length, 5);
+			assert.isBelow(Math.max(...jumps), 0.1);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (The ball comes to where a real man's hands would be about then, not to his: they
+	// go the rest of the way to it, a moment before it gets there.)
+	test("his hands are not put on the ball in a frame as it comes to him", () => {
+		const { tl } = compile("mover", 24);
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf();
+		const F = 1000 / 60;
+		try {
+			const jumps: number[] = [];
+			let last = -Infinity;
+			for (const seg of tl.ball) {
+				const { t0 } = seg;
+				if (seg.kind !== "hold" || seg.pid < 0 || t0 - last < 1000) {
+					continue;
+				}
+				last = t0;
+				for (const bit of selvesAhead(tl, [seg.pid], t0 - 300, true)) {
+					bit();
+				}
+				const hands = [-3, -2, -1, 0, 1, 2].map((k) => {
+					const st = momentAt(
+						tl,
+						t0 + (k + 0.5) * F,
+						[{ pid: seg.pid }],
+						() => body,
+					).players.find((p) => p.pid === seg.pid);
+					if (!st?.moved || st.moved.w < 0.99) {
+						return undefined;
+					}
+					// (Where they are off his hips, the floor's way round.)
+					const sk = armsDrawn(st, body);
+					const hips = bodyPoint(st, sk.pelvis);
+					return [sk.armR.end, sk.armL.end].map((v) => {
+						const p = bodyPoint(st, v);
+						return [p.x - hips.x, p.y - hips.y, p.z - hips.z] as const;
+					});
+				});
+				if (hands.includes(undefined)) {
+					continue;
+				}
+				for (const h of [0, 1] as const) {
+					const at = hands.map((x) => x![h]!);
+					jumps.push(
+						Math.max(
+							...at.slice(2).map((c, i) => {
+								const [a, b] = [at[i]!, at[i + 1]!];
+								return Math.hypot(
+									c[0] - 2 * b[0] + a[0],
+									c[1] - 2 * b[1] + a[1],
+									c[2] - 2 * b[2] + a[2],
+								);
+							}),
+						),
+					);
+				}
+			}
+			jumps.sort((a, b) => a - b);
+			assert.isAbove(jumps.length, 80);
+			assert.isBelow(jumps[Math.floor(jumps.length * 0.95)]!, 0.35);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (Half on him just as he starts to be himself, as half on him as he was: put on the
+	// game's own arm and then on the two mixed, it was three quarters.)
+	test("a hand on a man stays as it is as he starts to move by himself", () => {
+		const { tl } = compile("mover", 24);
+		setNet(stood());
+		const body = bodyOf();
+		try {
+			const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
+			const himselfAt = (t: number) => {
+				for (const bit of selvesAhead(tl, pids, t, true)) {
+					bit();
+				}
+				return inOnePicture(() =>
+					pids
+						.map((pid) => evalPlayer(tl, pid, t))
+						.find((p) => p.moved?.w === 1 && p.dribble === undefined),
+				);
+			};
+			let st: ReturnType<typeof himselfAt>;
+			for (let i = 3; !st; i++) {
+				st = himselfAt(tl.ball[i]!.t0);
+			}
+			const { moved, ...him } = st;
+			const hand = (w: number) => {
+				const q = poseOf({
+					...him,
+					...(w > 0 ? { moved: { ...moved!, w } } : {}),
+					hold: {
+						lean: 0,
+						knee: 0,
+						nod: 0,
+						R: {
+							at: { f: 1.6, s: 0.3, u: 4.3 },
+							fingers: { f: 0, s: 0, u: 1 },
+							palm: { f: 1, s: 0, u: 0 },
+							elbow: { f: 0, s: -0.6, u: -0.8 },
+							w: 0.5,
+						},
+					},
+				});
+				return skeleton(body, q).armR.end;
+			};
+			const a = hand(0);
+			const b = hand(0.01);
+			assert.isBelow(Math.hypot(a.f - b.f, a.s - b.s, a.u - b.u), 0.1);
 		} finally {
 			setNet(undefined);
 		}

@@ -76,6 +76,7 @@ import { meshReady } from "./meshBody.ts";
 import { crowdFacesComing } from "./crowdFaces.ts";
 import { pictureHeldOnHeads } from "./faces.ts";
 import {
+	cardAhead,
 	dropGpu,
 	gameShown,
 	gameSized,
@@ -332,8 +333,15 @@ const MEN_SLICE_MS = 40;
 // on top of everything else it sends the card - Alex's friend's iPhone 15,
 // 2026-12-10, the page closed by the phone there, short of memory.)
 const MEN_WAIT_MOST_MS = 6000;
-// (And on the game itself, on a thread of the court's own, from as it began.)
+// (And on the game itself, on a thread of the court's own, from as it began -
+// longer while the lead-in is over it, its doors not opened before the game is
+// in: a phone's comes a second behind its court - see stageCourt.ts ITS PICTURE
+// BEGUN MEANWHILE.)
 const GAME_COMES_MS = 700;
+const GAME_COMES_COVERED_MS = 6000;
+// (What stands on the card whatever the game, the next step of it so long after
+// the one before - see cardSoon.)
+const CARD_SOON_MS = 50;
 // A court up, with no frame drawn on it this long (ms): told the log, with
 // what holds it back - each time it has been this long again.
 const NO_FRAME_SAY_MS = 5000;
@@ -1078,8 +1086,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				on: Map<string, number>;
 		  }
 		| undefined = gpu ? { onTime: 0, on: new Map() } : undefined;
-	// (The lead-in before the arena still moving over them - see tick.)
-	const frontMoving = () => heard.controls.cover === "moving";
+	// (The lead-in before the arena still moving over them, and held up by them:
+	// the page shows them itself - see tick.)
+	const frontMoving = () => {
+		const { cover } = heard.controls;
+		return (
+			(cover === "moving" || cover === "shutting") && !f.ahead?.screen.apart
+		);
+	};
 	// (Their heads' pictures first meanwhile: see faces.ts.)
 	const headsLet = pictureHeldOnHeads(() => !!warming && !frontMoving());
 	// (The men made ahead in the page's spare moments, just after each
@@ -1366,7 +1380,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		);
 		// (Those who move by themselves, a second or two ahead: see mover/men.ts.)
 		ask(
-			selvesAhead(tl, men, t),
+			cold ? fromCut(() => selvesAhead(tl, men, t)) : selvesAhead(tl, men, t),
 			Math.ceil(ROOM_STEP / perFrame),
 			() => stepFor === wanted,
 		);
@@ -1502,6 +1516,20 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			: [];
 	const letterTurns = betweenFrames();
 	let lettersAt = -Infinity;
+	// (Both teams' starters', a man a turn, while the game itself is still on
+	// its way: theirs are wanted first whatever comes of it.)
+	let startersAsked = false;
+	const startersLettered = () => {
+		if (startersAsked) {
+			return;
+		}
+		startersAsked = true;
+		for (const pid of game.starters.flat()) {
+			if (lk.looks.has(pid)) {
+				letterTurns(letterOf(pid));
+			}
+		}
+	};
 	const lettersSoon = (tl: CourtTimeline, t: number) => {
 		const now = performance.now();
 		// (Not with the frames only just in time as it is.)
@@ -1753,6 +1781,26 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	};
 	let aheadOther = 0;
 
+	// What stands on the card whatever the game (see gpu/scene.ts cardAhead), made
+	// while there is nothing to draw on it yet: a step at a time, the card at each
+	// meanwhile - not all at once in the first frame, its game in by then.
+	let cardSoonAt = -Infinity;
+	let cardSoonDone = false;
+	const cardSoon = (now: number) => {
+		if (
+			cardSoonDone ||
+			!gpu ||
+			!warming ||
+			!gpuRef.current ||
+			frontMoving() ||
+			now - cardSoonAt < CARD_SOON_MS
+		) {
+			return;
+		}
+		cardSoonAt = now;
+		cardSoonDone = cardAhead(gpuRef.current);
+	};
+
 	// Each frame drawn with the baskets as they are at the moment shown:
 	// switched in the second half (see geometry.ts).
 	const tick = (now: number, draw: boolean, still: boolean, early = false) => {
@@ -1786,6 +1834,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		showWhole(p.whole);
 		// (Nothing till the players' body is here - see mesh.)
 		if (lk.meshWait) {
+			cardSoon(now);
 			heldBack(now, "the players' body still loading");
 			return;
 		}
@@ -2167,7 +2216,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						!p.timeline &&
 						!p.preview &&
 						!p.authored &&
-						now - begunAt < GAME_COMES_MS));
+						now - begunAt <
+							(pc.cover ? GAME_COMES_COVERED_MS : GAME_COMES_MS)));
+			if (toCome) {
+				cardSoon(now);
+				startersLettered();
+			}
 			if (moving || toCome || (menDue && !menWaited)) {
 				const going = menAhead(menIdle, menUntil.signal);
 				if (!menAsked) {

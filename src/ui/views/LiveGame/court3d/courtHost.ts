@@ -3,6 +3,7 @@ import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
 import {
 	noScreenThread,
 	openScreen,
+	screenApart,
 	screenComing,
 	type ScreenComing,
 	screenNotComing,
@@ -309,8 +310,9 @@ export const courtComing = (): (() => void) => {
 			}
 			const w = spare ?? spawn();
 			spare = undefined;
-			const broke = () => {
+			const broke = (why: string) => {
 				if (coming === c) {
+					logLine(`a court on its way given up: ${why}`);
 					notComing();
 				}
 			};
@@ -319,12 +321,12 @@ export const courtComing = (): (() => void) => {
 			coming = c;
 			w.onmessage = (e: MessageEvent<FromThread>) => {
 				if (e.data.t === "broke") {
-					broke();
+					broke(e.data.why);
 				}
 			};
 			w.onerror = (e) => {
 				e.preventDefault?.();
-				broke();
+				broke(e.message || "an error");
 			};
 			w.postMessage(
 				{
@@ -599,14 +601,14 @@ export const openCourtThread = ({
 				// (Its card up already: the court goes on with it now, not once
 				// this page has heard of it.)
 				if (!frames) {
-					send({ t: "ahead", card: undefined, place });
+					send({ t: "ahead", card: undefined, place, apart: true });
 				}
 				showing = openScreen(gpuCanvas, {
 					frames: frames?.port1 ?? ready!.shows!,
 					forced: glForced(),
 					here: (card) => {
 						if (frames) {
-							send({ t: "ahead", card, place });
+							send({ t: "ahead", card, place, apart: screenApart() });
 						}
 					},
 					hear: (said) => {

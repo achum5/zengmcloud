@@ -900,6 +900,34 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 			);
 			// (Marking a game done alone is anyone's to do.)
 			await setDoc(simDay, { completedGids: [1, 2] }, { merge: true });
+			// (A sim of several days that came to nothing: begun again by its own
+			// device, from the day it began on.)
+			for (const day of [6, 7]) {
+				assert.isTrue(
+					(
+						await tA2.claimSimDay({
+							id: `slice${day}`,
+							stageKey: "2026-1",
+							day,
+							gids: [day * 10],
+							leaseMs: 90_000,
+							run: "runA",
+						})
+					).granted,
+				);
+			}
+			assert.deepEqual(
+				await tA2.claimSimDay({
+					id: "again",
+					stageKey: "2026-1",
+					day: 5,
+					gids: [3],
+					leaseMs: 90_000,
+					run: "runB",
+					goneRuns: ["runA"],
+				}),
+				{ granted: true },
+			);
 			// Stray paths the game never uses.
 			assert.isTrue(
 				await refused(setDoc(doc(s, "leagues", code, "other", "x"), { a: 1 })),
