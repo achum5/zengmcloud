@@ -1954,13 +1954,12 @@ const SHOULDER_SHARE = 0.2;
 // toward his left) - what is left of the way his hand goes is his wrist's
 // bend. (Of the turn from the one to the other, the part round it.)
 const turnOf = (fore: F3, foreRest: F3, hand: F3, handRest: F3): number => {
-	const P = [hand.a, hand.f, hand.s];
-	const Q = [handRest.a, handRest.f, handRest.s];
 	let along = 0;
 	let same = 1;
 	for (let i = 0; i < 3; i++) {
-		const p = P[i]!;
-		const o = carryOn(Q[i]!, foreRest, fore);
+		const p = i === 0 ? hand.a : i === 1 ? hand.f : hand.s;
+		const q = i === 0 ? handRest.a : i === 1 ? handRest.f : handRest.s;
+		const o = carryOn(q, foreRest, fore);
 		same += o[0]! * p.f + o[1]! * p.s + o[2]! * p.u;
 		along +=
 			fore.a.f * (o[1]! * p.u - o[2]! * p.s) +
@@ -2195,8 +2194,9 @@ const HIP_BUILD = 0.8;
 // square to his shin; and all of it pulled in, his elbow folded, his toes
 // pointed.
 const SWELLS = { arm: [0.97, 1.05], calf: [0.99, 1.03] } as const;
+const ALL_OF_IT = [0, 1] as const;
 const swell = ([loose, pulled]: readonly [number, number], x: number) =>
-	loose + (pulled - loose) * smoothStep([0, 1], x);
+	loose + (pulled - loose) * smoothStep(ALL_OF_IT, x);
 // HIS NECK, UNDER HIS HEAD AND WITH IT: the pieces that hold the skin of it,
 // from his shoulders up to the round of his skull, as his neck's own bones
 // have them (see neck.ts) - the rest of him as he was (see gpu/men.ts
