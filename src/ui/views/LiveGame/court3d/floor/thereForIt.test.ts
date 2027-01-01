@@ -100,6 +100,26 @@ describe("3D: there for it", () => {
 		assert.isAbove(played(true), 10);
 	});
 
+	test("up for a miss with little time to get there, no faster than he can run", () => {
+		const tr = man({ x: 70, y: 25 });
+		const from = { x: 69, y: 25, z: 9 };
+		const tl = game(tr, [
+			{ kind: "path", t0: 3000, t1: 4960, pts: [0, 69, 25, 9] },
+			{ kind: "fly", t0: 4960, t1: 5000, from, to: { pid: 1 } },
+			{ kind: "hold", t0: 5000, pid: 1, style: "hold" },
+		] as unknown as BallSeg[]);
+		const picks = pickUpsOf(tl);
+		left(tr);
+		const was = gap(runSpotOf(tr, 5000), from);
+		// (The floor's own till .8 s before he has it.)
+		thereToPickUp(tl, picks, Infinity, 4200);
+		assert.isBelow(gap(runSpotOf(tr, 5000), from), was - 3);
+		for (let t = 1000; t < 7500; t += 50) {
+			const v = gap(runSpotOf(tr, t), runSpotOf(tr, t + 50)) / 0.05;
+			assert.isBelow(v, 26, `${t}`);
+		}
+	});
+
 	test("knocked out of bounds far from him, it lies there till he can be at it", () => {
 		const bend: Act = { t0: 4700, t1: 5200, anim: "pickup" };
 		const tr = man({ x: 70, y: 25 }, [bend]);
