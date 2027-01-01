@@ -10,8 +10,8 @@ import {
 	compileCourtPart,
 	type CourtInput,
 } from "../../src/ui/views/LiveGame/court3d/director.ts";
+import { netsForTests } from "../../src/ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../src/ui/views/LiveGame/court3d/learned/load.ts";
-import { parseNets } from "../../src/ui/views/LiveGame/court3d/learned/nets.ts";
 import {
 	mergeCourt,
 	partsOf,
@@ -20,16 +20,8 @@ import {
 
 test.skipIf(!process.env.SOUND_GAME)(
 	"a game staged for its sound",
-	() => {
-		const bin = readFileSync("public/img/possessions/engine.bin");
-		setNets(
-			parseNets(
-				bin.buffer.slice(
-					bin.byteOffset,
-					bin.byteOffset + bin.byteLength,
-				) as ArrayBuffer,
-			),
-		);
+	async () => {
+		setNets(await netsForTests());
 		const raw = JSON.parse(readFileSync(process.env.SOUND_GAME!, "utf8"));
 		const input: CourtInput = {
 			events: withShotsAt(raw.events),

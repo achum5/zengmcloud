@@ -47,3 +47,24 @@ This is a model fit. Real end placement and spacing remain provisional.
 Keep saved team titles for overlapping years, custom banners and neutral
 games independent. These historical decorations do not change league
 records. No shell or lighting change needed.
+
+## Hardwood calibration
+
+The [UK design](https://ukathletics.com/news/2023/11/07/new-rupp-arena-court-design-to-be-installed-later-this-season/)
+shows a 1200 × 640 pixel playing rectangle from (164,109) to (1364,749)
+in the 1529 × 860 reference. Scale to 94 × 50 ft. The lane emblems
+center at about (344,432) and (1186,432), with 35 px radii (2.74 ft).
+The wing graphics start near (539,634) and (866,167), each 116 px
+wide (9.1 ft). The baseline words span approximately 352 px (27.5 ft).
+The center graphic occupies about 352 × 289 px (27.6 × 22.6 ft).
+This supersedes the earlier 22 × 20 ft estimate. The fallback paths
+share a local frame with the scoreboard but scale separately on wood.
+
+[Installation coverage](https://www.aseaofblue.com/2024/10/1/24258907/kentucky-basketball-new-rupp-arena-court)
+and the [January 2025 Florida gallery](https://ukathletics.com/news/2025/01/04/kentucky-florida-mens-basketball-photo-gallery-5/)
+show the diagonal marks, blue paint and center stain. These predate the
+target season. The March 2026 box score confirms the venue only.
+Unable to extract the 2026 highlight frames. The state border, stain
+density, conference emblem and lettering are approximations. Tiny apron
+marks are omitted. Uploaded courts remain authoritative. The existing
+v4 bowl, board, seats and lightmap are unchanged.

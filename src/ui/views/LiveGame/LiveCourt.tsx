@@ -1,3 +1,4 @@
+import { RuppFloor } from "./court3d/RuppFloor.tsx";
 import { ruppPaths } from "./court3d/ruppMark.ts";
 import { novaPath, novaEdges } from "./court3d/phillyMark.ts";
 import { gardenMark, gardenLetters } from "./court3d/gardenCourt.ts";
@@ -2285,7 +2286,7 @@ const LiveCourt = ({
 			<g
 				transform={`translate(${left ? -RAIL_W / 2 : COURT_W + RAIL_W / 2} 25) rotate(${turn})`}
 			>
-				{written(label, 3.2 * CAPITAL, barnLettering ? 21 : COURT_H - 6, homeText)}
+				{written(label, 3.2 * CAPITAL, barnLettering ? 21 : rupp ? 27.5 : COURT_H - 6, homeText)}
 			</g>
 		);
 	};
@@ -2696,6 +2697,7 @@ const LiveCourt = ({
 					</g>
 				) : null}
 				{fiserv ? <FiservFloor real={marquette} team={home?.name ?? ""} word={home?.region ?? ""} center={marquette && !centerLogoURL && !floorTrophy} /> : null}
+				{rupp ? <RuppFloor /> : null}
 				{barnFloor ? <BarnFloor apron={APRON} /> : null}
 				{centerCircle ? (
 					<circle cx={COURT_W / 2} cy={25} r={6} fill={centerCircle} />
@@ -2780,7 +2782,7 @@ const LiveCourt = ({
 								}))}
 					/>
 				) : rupp && !floorTrophy && !floorImageURL ? (
-					<g transform="translate(47 25)" stroke="#fff" strokeWidth={0.4} fill="#0033a0">
+					<g transform="translate(47 25) scale(1.23 1.1)" stroke="#fff" strokeWidth={0.4} fill="#0033a0">
 						{ruppPaths.map(d => <path key={d} d={d} />)}
 					</g>
 				) : nova && !floorTrophy && !floorImageURL ? (

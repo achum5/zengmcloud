@@ -620,6 +620,51 @@ describe("a man moving by himself", () => {
 		assert.closeTo(z(20, 12), z(17, 12), 0.02);
 	});
 
+	test("speeding up he comes up as he pushes, his leg all but straight; at one pace he does not", () => {
+		const n = 40;
+		const pushed = (hard: boolean) => {
+			const X = new Float64Array(n * N3);
+			const down = new Uint8Array(n * 2);
+			// (Sunk half a foot; his left foot down from under him till he is well
+			// past it. At 5 ft/s as he leaves it, either from there all along or from 2.)
+			let x = 0;
+			const went: number[] = [];
+			for (let i = 0; i < n; i++) {
+				went.push(x);
+				x += (hard ? 5 - Math.max(0, 20 - i) * 0.6 : 5) / 15;
+			}
+			for (let i = 0; i < n; i++) {
+				X.set(at(went[i]!, 0), i * N3);
+				for (let p = 0; p < N3 / 3; p++) {
+					if (p < 10 || p > 15) {
+						X[i * N3 + p * 3 + 2] = X[i * N3 + p * 3 + 2]! - 0.5;
+					}
+				}
+				const is = i >= 15 && i < 21;
+				down[i * 2 + 1] = is ? 1 : 0;
+				if (is) {
+					for (const p of [10, 12, 14]) {
+						X[i * N3 + p * 3] = X[i * N3 + p * 3]! + went[20]! - went[i]! - 1.2;
+					}
+				}
+			}
+			const was = X.slice();
+			feetHeld(X, down, n, 8);
+			const q = (Q: Float64Array, i: number, p: number, c: number) =>
+				Q[i * N3 + p * 3 + c]!;
+			const long = Math.hypot(
+				...[0, 1, 2].map((c) => q(X, 20, 6, c) - q(X, 20, 10, c)),
+			);
+			return [long / LEG, q(X, 20, 6, 2) - q(was, 20, 6, 2)] as const;
+		};
+		const [leg, up] = pushed(true);
+		const [own, level] = pushed(false);
+		assert.isAbove(leg, own + 0.05);
+		assert.isAbove(leg, 0.93);
+		assert.closeTo(up, 0.15, 0.1);
+		assert.closeTo(level, 0, 0.01);
+	});
+
 	describe("steps as quick as real men's", () => {
 		// (Stood at frame 10, his left foot is down again `far` ahead at frame `lands`.)
 		const n = 40;
@@ -934,6 +979,65 @@ describe("a man moving by himself", () => {
 		// (Free of it, back to its own way.)
 		assert.isAbove(x(X, 25, 11), x(X, 23, 11));
 		assert.strictEqual(x(X, 29, 11), x(own, 29, 11));
+	});
+
+	test("turning round on a foot he stands on, it turns on its ball with him", () => {
+		const n = 30;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2).fill(1);
+		const man = at(0, 0);
+		for (let i = 0; i < n; i++) {
+			// (A third of the way round in a second, his feet left as they were.)
+			const by = Math.max(0, i - 8) * 0.14;
+			const [cos, sin] = [Math.cos(by), Math.sin(by)];
+			for (let p = 0; p < N3; p += 3) {
+				const feet = p >= 30 && p < 48;
+				const [x, y] = [man[p]!, man[p + 1]!];
+				X[i * N3 + p] = feet ? x : x * cos - y * sin;
+				X[i * N3 + p + 1] = feet ? y : x * sin + y * cos;
+				X[i * N3 + p + 2] = man[p + 2]!;
+			}
+		}
+		feetHeld(X, down, n, 8, n);
+		const c = (t: number, p: number, k: number) => X[t * N3 + p * 3 + k]!;
+		for (let t = 9; t < n; t++) {
+			for (const [toe, heel] of [
+				[12, 14],
+				[13, 15],
+			] as const) {
+				const points = Math.atan2(
+					c(t, toe, 1) - c(t, heel, 1),
+					c(t, toe, 0) - c(t, heel, 0),
+				);
+				const off = points - facingOf(X, t * N3);
+				assert.isBelow(
+					Math.abs(Math.atan2(Math.sin(off), Math.cos(off))),
+					0.9,
+					`${t}`,
+				);
+				// (The ball of it where it was.)
+				assert.closeTo(c(t, toe, 0), man[toe * 3]!, 0.1);
+				assert.closeTo(c(t, toe, 1), man[toe * 3 + 1]!, 0.1);
+			}
+		}
+	});
+
+	test("gone further from the foot he turns on than his leg reaches, he has stepped", () => {
+		const n = 30;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2).fill(1);
+		for (let i = 0; i < n; i++) {
+			X.set(at(Math.max(0, i - 8) * 0.2, 0), i * N3);
+		}
+		pivotHeld(X, down, n, 8, n, () => true, 0);
+		const gap = (t: number) => {
+			const c = (p: number, k: number) => X[t * N3 + p * 3 + k]!;
+			return Math.hypot(c(7, 0) - c(11, 0), c(7, 1) - c(11, 1));
+		};
+		assert.closeTo(X[11 * N3 + 33]!, X[8 * N3 + 33]!, 1e-9);
+		for (let t = 8; t < n; t++) {
+			assert.isBelow(gap(t), 2.2, `${t}`);
+		}
 	});
 
 	test("the man with the ball too, taught to be, at a run as well: his own hand on it, but behind his back", () => {

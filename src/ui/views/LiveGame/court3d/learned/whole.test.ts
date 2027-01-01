@@ -1,24 +1,22 @@
 // The whole possession at once, on real held-out starts (as engine.test.ts).
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import type { LearnedResult, LearnedStart } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
 import { cameBy, openWhole, playWhole, type Whole } from "./whole.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
-// (The file comes with the switch: until the new plays are on, it isn't there.)
-const FILE = "public/img/possessions/whole.bin";
+const DIR = "public/img/possessions/";
 const fs = await importNode("node:fs");
+const read = (name: string): ArrayBuffer => {
+	const buf: Uint8Array = fs.readFileSync(DIR + name);
+	return buf.buffer.slice(
+		buf.byteOffset,
+		buf.byteOffset + buf.byteLength,
+	) as ArrayBuffer;
+};
 let W: Whole;
-beforeAll(() => {
-	if (fs.existsSync(FILE)) {
-		const buf: Uint8Array = fs.readFileSync(FILE);
-		W = openWhole(
-			buf.buffer.slice(
-				buf.byteOffset,
-				buf.byteOffset + buf.byteLength,
-			) as ArrayBuffer,
-		);
-	}
+beforeAll(async () => {
+	W = await openWhole(read("whole.bin"));
 });
 
 const cases = fx as unknown as {
@@ -26,7 +24,7 @@ const cases = fx as unknown as {
 	result: LearnedResult;
 }[];
 
-describe.skipIf(!fs.existsSync(FILE))("the whole possession", () => {
+describe("the whole possession", () => {
 	test("goes on from where they are to the sim's shot, at human paces", () => {
 		let ended = 0;
 		let fast = 0;
@@ -86,6 +84,19 @@ describe.skipIf(!fs.existsSync(FILE))("the whole possession", () => {
 			playWhole(W, start, result, seed).frames.map((f) => [...f.xy]);
 		expect(at(3)).toEqual(at(3));
 		expect(at(3)).not.toEqual(at(4));
+	});
+	// (One of them on an old iPhone, the other on a new: the same game on both.)
+	test("plays the same, to the bit, in a browser without four sums at once", async () => {
+		const old = vi.spyOn(WebAssembly, "validate").mockReturnValue(false);
+		const plain = vi.fn(async () => read("whole-plain.wasm"));
+		const P = await openWhole(read("whole.bin"), plain);
+		old.mockRestore();
+		expect(plain).toHaveBeenCalledOnce();
+		for (const { start, result } of cases.slice(0, 4)) {
+			expect(playWhole(P, start, result, 7)).toEqual(
+				playWhole(W, start, result, 7),
+			);
+		}
 	});
 	test("how they came by the ball", () => {
 		const by = (...types: string[]) =>

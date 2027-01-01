@@ -9,8 +9,8 @@ import {
 	fastAt,
 } from "../../../ui/views/LiveGame/court3d/evaluate.ts";
 import { COURT_H, rimX } from "../../../ui/views/LiveGame/court3d/geometry.ts";
+import { netsForTests } from "../../../ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../../ui/views/LiveGame/court3d/learned/load.ts";
-import { parseNets } from "../../../ui/views/LiveGame/court3d/learned/nets.ts";
 import { partsOf } from "../../../ui/views/LiveGame/court3d/parts.ts";
 import { simRealGame } from "./realGameForTests.ts";
 
@@ -94,18 +94,7 @@ describe("3D court, a real game", () => {
 	// a handful, and which plays it had.
 	describe("as every device plays it", () => {
 		beforeAll(async () => {
-			const fs = await import(/* @vite-ignore */ "node:fs" as string);
-			const buf: Uint8Array = fs.readFileSync(
-				"public/img/possessions/engine.bin",
-			);
-			setNets(
-				parseNets(
-					buf.buffer.slice(
-						buf.byteOffset,
-						buf.byteOffset + buf.byteLength,
-					) as ArrayBuffer,
-				),
-			);
+			setNets(await netsForTests());
 		});
 		afterAll(() => {
 			setNets(undefined);

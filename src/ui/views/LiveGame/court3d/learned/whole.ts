@@ -13,6 +13,7 @@ import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
 import { rngOf } from "./engine.ts";
 import type { Settings } from "./nets.ts";
 import { passAirMs } from "./passAir.ts";
+import { clearCounts, keepOnFloor } from "../rules.ts";
 
 const A = 10;
 // (How the net is told of a trip, and of a man.)
@@ -110,11 +111,19 @@ export const isWhole = (engine: object): engine is Whole => "passes" in engine;
 // are measured by), then the three of them: those two, then the weights, each
 // begun on a 16th byte.
 const MOST_FRAMES = 140;
-export const openWhole = (file: ArrayBuffer): Whole => {
+// (A browser without four sums at once - Safari before 16.4 - has the same
+// program doing them one at a time: `plain`, to the same bits, only slower.)
+export const openWhole = async (
+	file: ArrayBuffer,
+	plain?: () => Promise<ArrayBuffer>,
+): Promise<Whole> => {
 	const [program, passes, said] = new Uint32Array(file, 0, 3);
-	const e = new WebAssembly.Instance(
-		new WebAssembly.Module(new Uint8Array(file, 16, program!)),
-	).exports as unknown as Exports;
+	let code = new Uint8Array(file, 16, program!);
+	if (plain && !WebAssembly.validate(code)) {
+		code = new Uint8Array(await plain());
+	}
+	const { instance } = await WebAssembly.instantiate(code);
+	const e = instance.exports as unknown as Exports;
 	const next = 16 + Math.ceil(program! / 16) * 16;
 	const settings = JSON.parse(
 		new TextDecoder().decode(new Uint8Array(file, next, said!)),
@@ -234,6 +243,9 @@ export type WholePlay = {
 	caughtLate: boolean;
 	// (Off the man the game has passing it to him - or off nobody's pass.)
 	passed: boolean;
+	// How fast the fastest of them has to go, ft/s over three tenths: told to be
+	// somewhere too far off by then, he goes there all the same (`pin`).
+	fastest: number;
 };
 
 // (Feet: farther off than this is all the same; and what a place up or down
@@ -243,6 +255,8 @@ const LIKE_HIM = 8;
 // (A catch this much too late for the shot he has begun by then, tenths, is
 // thrown him that much sooner.)
 const SOONER = 6;
+// (In his hands at least this long, tenths, before he passes it on.)
+const HELD = 2;
 // (He is brought to him over this many tenths, no more than this much each.)
 const NEARER = 40;
 const NEARER_FT = 0.25;
@@ -524,7 +538,8 @@ export const playWhole = (
 		caught.a = by;
 	}
 	// (Between two men, the ball is in the air a while: as long as it takes to
-	// get there, out of the first one's time with it.)
+	// get there, out of the first one's time with it - but for the two tenths
+	// anybody has it in his hands as he passes it on.)
 	for (let k = 1; k < spans.length; k++) {
 		const p = spans[k - 1]!;
 		const q = spans[k]!;
@@ -535,9 +550,13 @@ export const playWhole = (
 			a[2 * od[p.m]! + 1]! - b[2 * od[q.m]! + 1]!,
 		);
 		const least = Math.max(2, Math.round(passAirMs("straight", ft, 0.5) / 100));
-		if (q.a - p.b < least) {
-			p.b = Math.max(p.a, q.a - least);
-		}
+		// (The first of them maybe has had it a while.)
+		const had = k > 1 ? 0 : (start.held ?? HELD);
+		const held = Math.max(
+			p.a,
+			Math.min(p.a + Math.max(0, Math.ceil(HELD - had)), q.b - least),
+		);
+		p.b = Math.max(held, Math.min(p.b, q.a - least));
 		if (q.a - p.b < least) {
 			q.a = Math.min(q.b, p.b + least);
 		}
@@ -563,10 +582,23 @@ export const playWhole = (
 				up = [low, j];
 			}
 		}
+		// (The pass he throws away at the end: picked up by when his arms go up
+		// with it. A shot has its own gather.)
+		const puts = s === caught && result.made === undefined ? by : Infinity;
 		for (let k = s.a; k <= s.b; k++) {
 			const fr = frames[k]!;
 			fr.holder = od[s.m]!;
-			fr.dribbles = k - s.a >= up[0] && k - s.a < up[1];
+			fr.dribbles = k - s.a >= up[0] && k - s.a < up[1] && k < puts;
+		}
+	}
+	// (What a referee would blow for is not a man's to do: rules.ts.)
+	const way = frames.map((fr) => fr.xy);
+	const off = start.men.map((m) => m.off);
+	const has = (k: number) => frames[k]!.holder;
+	keepOnFloor(way, off, has);
+	clearCounts(way, off, has, start.lane ?? []);
+	for (const fr of frames) {
+		if (fr.holder >= 0) {
 			fr.ball = [
 				fr.xy[2 * fr.holder]!,
 				fr.xy[2 * fr.holder + 1]!,
@@ -589,6 +621,19 @@ export const playWhole = (
 		}
 	}
 
+	let fastest = 0;
+	for (let k = 3; k <= n; k++) {
+		const now = frames[k]!.xy;
+		const then = frames[k - 3]!.xy;
+		for (let i = 0; i < A; i++) {
+			const ft = Math.hypot(
+				now[2 * i]! - then[2 * i]!,
+				now[2 * i + 1]! - then[2 * i + 1]!,
+			);
+			fastest = Math.max(fastest, ft / 0.3);
+		}
+	}
+
 	// Whom each has: the five's men the nearest to them in all, and nobody's
 	// changed for a moment's sake.
 	whomEach(frames, O, D, best);
@@ -600,6 +645,7 @@ export const playWhole = (
 		caughtLate:
 			spans.length > 1 && result.catchBy !== undefined && caught.a > by,
 		passed: ast === undefined || (before !== undefined && before.m === ast),
+		fastest,
 	};
 };
 

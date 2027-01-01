@@ -114,9 +114,62 @@ export const legTo = (X: Float64Array, at: number, s: 0 | 1): void => {
 // THE FOOT HE TURNS ON: stood with the ball in both hands he may step with the one
 // foot, not with both. From the first frame he is so (`on`), the foot that is down -
 // of two, the one that would go the least - stays there till he no longer is; then
-// over so many frames goes back to its own way. `was`: which one it was as the frames
-// before `past` ended, or -1. Which it is as the last of them ends.
+// over so many frames goes back to its own way. Gone further from it than his leg
+// reaches, up on its toes, he has stepped: it lets go. `was`: which one it was as the
+// frames before `past` ended, or -1. Which it is as the last of them ends.
 const FREED = 4;
+// A FOOT HE TURNS ROUND ON TURNS WITH HIM, on the ball of it, once his body is so far
+// round from it: a hip goes no further, and his knee would bend backwards. (Radians;
+// and how much quicker than he turns it may, a frame.)
+const ROUND_ON = 0.75;
+const ROUND_EASE = 0.05;
+const wrapped = (x: number): number => Math.atan2(Math.sin(x), Math.cos(x));
+const footAt = (
+	X: Float64Array,
+	t: number,
+	pts: readonly number[],
+): Float64Array => {
+	const is = new Float64Array(9);
+	for (const [i, p] of pts.entries()) {
+		for (let c = 0; c < 3; c++) {
+			is[i * 3 + c] = X[t * N3 + p * 3 + c]!;
+		}
+	}
+	return is;
+};
+const turnedBy = (Q: Float64Array, f: number, by: number): void => {
+	const [cos, sin] = [Math.cos(by), Math.sin(by)];
+	for (const i of [f, f + 6]) {
+		const x = Q[i]! - Q[f + 3]!;
+		const y = Q[i + 1]! - Q[f + 4]!;
+		Q[i] = Q[f + 3]! + x * cos - y * sin;
+		Q[i + 1] = Q[f + 4]! + x * sin + y * cos;
+	}
+};
+// (By how much it did, facing that way, `most` at the most.)
+const turnedOn = (is: Float64Array, faces: number, most: number): number => {
+	const off = wrapped(Math.atan2(is[4]! - is[7]!, is[3]! - is[6]!) - faces);
+	const by = Math.min(most, Math.abs(off) - ROUND_ON);
+	if (by <= 0) {
+		return 0;
+	}
+	const goes = off > 0 ? -by : by;
+	turnedBy(is, 0, goes);
+	return goes;
+};
+const reaches = (is: Float64Array, X: Float64Array, h: number): boolean => {
+	const full = (THIGH + SHIN) * 0.985;
+	TOES.set(is);
+	upOnToes(TOES, 0, X, h, full * full, 1);
+	return (
+		Math.sqrt(
+			(X[h]! - TOES[0]!) ** 2 +
+				(X[h + 1]! - TOES[1]!) ** 2 +
+				(X[h + 2]! - TOES[2]!) ** 2,
+		) <=
+		full + STRETCH
+	);
+};
 export const pivotHeld = (
 	X: Float64Array,
 	down: Uint8Array,
@@ -140,6 +193,7 @@ export const pivotHeld = (
 			continue;
 		}
 		let end = t;
+		let steps = false;
 		while (end + 1 < last && on(end + 1)) {
 			end++;
 		}
@@ -162,20 +216,32 @@ export const pivotHeld = (
 				continue;
 			}
 		}
-		const pts = SIDES[foot]!.slice(2);
-		const by = pts.map((p) =>
-			[0, 1, 2].map(
-				(c) => X[(t - 1) * N3 + p * 3 + c]! - X[end * N3 + p * 3 + c]!,
-			),
-		);
+		const [hip, , ...pts] = SIDES[foot]!;
+		// (As his foot is, and how his body would have it, a frame.)
+		const is = footAt(X, t - 1, pts);
+		const stood = is.slice();
+		let own = footAt(X, t, pts);
+		let face = facingOf(X, (t - 1) * N3);
 		for (let k = t; k <= end; k++) {
+			const faces = facingOf(X, k * N3);
+			turnedOn(is, faces, Math.abs(wrapped(faces - face)) + ROUND_EASE);
+			face = faces;
+			if (!reaches(is, X, k * N3 + hip * 3)) {
+				end = k - 1;
+				steps = true;
+				break;
+			}
+			own = footAt(X, k, pts);
 			down[k * 2 + foot] = 1;
-			for (const p of pts) {
+			for (const [i, p] of pts.entries()) {
 				for (let c = 0; c < 3; c++) {
-					X[k * N3 + p * 3 + c] = X[(t - 1) * N3 + p * 3 + c]!;
+					X[k * N3 + p * 3 + c] = stood[i * 3 + c]!;
 				}
 			}
 		}
+		const by = pts.map((_, i) =>
+			[0, 1, 2].map((c) => stood[i * 3 + c]! - own[i * 3 + c]!),
+		);
 		for (let k = end + 1; k < Math.min(last, end + 1 + FREED); k++) {
 			const u = (k - end) / (FREED + 1);
 			const w = 1 - u * u * (3 - 2 * u);
@@ -186,7 +252,10 @@ export const pivotHeld = (
 				}
 			}
 		}
-		t = end;
+		if (steps) {
+			foot = -1;
+		}
+		t = Math.max(t, end);
 	}
 	return last > past && on(last - 1) ? foot : -1;
 };
@@ -1218,12 +1287,90 @@ const shinsClear = (
 		t = end;
 	}
 };
+// HE COMES UP AS HE PUSHES. Who speeds up drives himself on with the leg behind him, and it
+// is all but straight as it leaves the floor (film and markers: 153 to 167 degrees, his hips
+// at .80 to .89 of a leg): not sure of just when, a network leaves it short by an inch. His
+// hips come up by that, no more than so far (feet) and no higher than men who go (of a
+// leg), from how hard he speeds up (ft/s2, and all of it from there).
+const DRIVES = [2, 5] as const;
+const DRIVEN = 0.985;
+const RISES = 0.2;
+const RISEN = 0.89;
+const ANKLE_UP = 0.325;
+// (Over its reach: how far the hip at `h` is above where a leg of that length, squared, lets it be.)
+const over = (
+	X: Float64Array,
+	h: number,
+	Q: Float64Array,
+	f: number,
+	full: number,
+) => {
+	const x = X[h]! - Q[f]!;
+	const y = X[h + 1]! - Q[f + 1]!;
+	return (
+		X[h + 2]! - Q[f + 2]! - Math.sqrt(Math.max(full - x * x - y * y, 0.01))
+	);
+};
+const comesUp = (
+	X: Float64Array,
+	goes: Float64Array[],
+	bears: Float64Array,
+	n: number,
+	past: number,
+	last: number,
+	hz: number,
+): Float64Array => {
+	const rises = new Float64Array(n);
+	const hips = (t: number, c: number) =>
+		X[t * N3 + 18 + c]! + X[t * N3 + 21 + c]!;
+	const pace = (a: number, b: number) =>
+		(Math.sqrt(
+			(hips(b, 0) - hips(a, 0)) ** 2 + (hips(b, 1) - hips(a, 1)) ** 2,
+		) *
+			hz) /
+		2 /
+		(b - a);
+	for (const [s, [hip]] of SIDES.entries()) {
+		const Q = goes[s]!;
+		for (let t = past; t < last - 1; t++) {
+			if (
+				bears[t * 2 + s]! < 1 ||
+				bears[t * 2 + 2 + s]! === 1 ||
+				t < 4 ||
+				t > n - 3
+			) {
+				continue;
+			}
+			const gains = ((pace(t, t + 2) - pace(t - 4, t - 2)) * hz) / 4;
+			const hard = Math.min(1, (gains - DRIVES[0]) / (DRIVES[1] - DRIVES[0]));
+			const h = t * N3 + hip * 3;
+			const x = hips(t + 1, 0) - hips(t - 1, 0);
+			const y = hips(t + 1, 1) - hips(t - 1, 1);
+			const behind =
+				((X[h]! - Q[t * 9]!) * x + (X[h + 1]! - Q[t * 9 + 1]!) * y) /
+				Math.max(1e-6, Math.sqrt(x * x + y * y));
+			if (hard <= 0 || behind < PAST_IT * LEG) {
+				continue;
+			}
+			const short = -over(X, h, Q, t * 9, (DRIVEN * LEG) ** 2);
+			const by =
+				Math.min(RISES, short, RISEN * LEG + ANKLE_UP - hips(t, 2) / 2) *
+				hard *
+				Math.min(1, (t - past + 1) / 4);
+			for (let q = t - 1; q <= t + 1; q++) {
+				rises[q] = Math.max(rises[q]!, by);
+			}
+		}
+	}
+	return rises;
+};
 export const feetHeld = (
 	X: Float64Array,
 	down: Uint8Array,
 	n: number,
 	past: number,
 	last = n,
+	hz = 15,
 ): void => {
 	// (The network's man is a hand shorter in the leg than the one drawn: his bones as
 	// long as they are, his feet are as high over the floor as he had them.)
@@ -1313,6 +1460,20 @@ export const feetHeld = (
 				for (let t = Math.max(past, a, b - ROLLS + 1); t <= b; t++) {
 					slope = Math.max(slope, slopeOf(P, t * 9));
 					rolled(Q, t * 9, slope);
+				}
+			}
+			// (He turns on it: see ROUND_ON. As he comes down on it, so it lands.)
+			const turns = fix.slice();
+			let round = 0;
+			let face = facingOf(X, Math.max(0, past - 1, a - 1) * N3);
+			for (let t = Math.max(past, a); t <= Math.min(b, last - 1); t++) {
+				const faces = facingOf(X, t * N3);
+				const most = Math.abs(wrapped(faces - face)) + ROUND_EASE;
+				face = faces;
+				const by = turnedOn(turns, faces, t === a ? Math.PI : most);
+				round += by;
+				if (round !== 0) {
+					turnedBy(Q, t * 9, round);
 				}
 			}
 		};
@@ -1443,13 +1604,27 @@ export const feetHeld = (
 	const most = need.map((v, t) =>
 		Math.max(v, need[t - 1] ?? 0, need[t + 1] ?? 0),
 	);
+	const rises = comesUp(X, goes, bears, n, past, last, hz);
 	const NEAR = [0.399, 0.242, 0.054, 0.0044];
 	for (let t = past; t < last; t++) {
 		let d = 0;
+		let up = 0;
 		for (let g = -3; g <= 3; g++) {
-			d += NEAR[Math.abs(g)]! * most[Math.max(0, Math.min(n - 1, t + g))]!;
+			const q = Math.max(0, Math.min(n - 1, t + g));
+			d += NEAR[Math.abs(g)]! * most[q]!;
+			up += NEAR[Math.abs(g)]! * rises[q]!;
 		}
 		d = Math.min(0.35, d);
+		// (No higher than the legs he stands on reach.)
+		for (const [s, [hip]] of SIDES.entries()) {
+			if (up > 0 && bears[t * 2 + s]! > 0) {
+				up = Math.min(
+					up,
+					Math.max(0, d - over(X, t * N3 + hip * 3, goes[s]!, t * 9, full)),
+				);
+			}
+		}
+		d -= up;
 		for (let p = 0; p < POINTS; p++) {
 			if (p < 10 || p > 15) {
 				X[t * N3 + p * 3 + 2] = X[t * N3 + p * 3 + 2]! - d;

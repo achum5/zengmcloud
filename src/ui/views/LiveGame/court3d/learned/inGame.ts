@@ -417,6 +417,7 @@ const wordsOf = (
 // (Steps counted as noCarry.ts counts them; slower than STOOD_PACE ft/s, he
 // has stopped.)
 const EASE_BACK = 5;
+const BACK_MOST = 60;
 const EASE_TOP = 18;
 const PULL_UP = 25;
 const PUSH_OFF = 40;
@@ -461,6 +462,50 @@ const gatheredBy = (
 		}
 	}
 	return undefined;
+};
+
+// HE GOES ON, SO HE BOUNCES IT. The net that lays the whole possession says how
+// likely he is on his dribble at each moment, and the tenth he picks it up is a
+// guess out of that. Past his gather and still going, he has not picked it up
+// yet: his dribble goes on till what is left of his way with it is his gather, or
+// he is as good as standing (GOES_ON ft). Caught on the run and never bounced, it
+// is down SOON tenths after. (Not so, he was stood where his steps were up while
+// his way went on without him, and ran after it at 32 ft/s as he let it go.)
+const GOES_ON = 3;
+const SOON = 2;
+const bounceOn = (
+	frames: LearnedFrame[],
+	inchesFor: (m: number) => number | undefined,
+): void => {
+	const way = frames.map((fr) => fr.xy);
+	for (let c = 0, e = 0; c < frames.length; c = e + 1) {
+		const m = frames[c]!.holder;
+		for (e = c; frames[e + 1]?.holder === m;) {
+			e++;
+		}
+		if (m < 0) {
+			continue;
+		}
+		let last = e;
+		while (last >= c && !frames[last]!.dribbles) {
+			last--;
+		}
+		const from = last < c ? c + SOON : last + 1;
+		const goesOn = (k: number): boolean => {
+			const g = gatheredBy(way, m, k, e, inchesFor(m));
+			return (
+				g !== undefined &&
+				Math.hypot(
+					way[e]![2 * m]! - way[g]![2 * m]!,
+					way[e]![2 * m + 1]! - way[g]![2 * m + 1]!,
+				) > GOES_ON
+			);
+		};
+		for (let k = from; k < e && goesOn(k); k++) {
+			frames[k]!.dribbles = true;
+			frames[k]!.ball[2] = 2.5;
+		}
+	}
 };
 
 // How he pulls up, along the way he came: from which tenth, where he is at
@@ -681,7 +726,13 @@ const plantHolds = (
 			const b = u * (1 - u) * (1 - u) * (back + 1);
 			return [ox * a + wx * b, oy * a + wy * b];
 		};
-		while (r + back < n && !easy(m, r - 1, r + back, left)) {
+		// (As long as that takes: the shot up before he is back on it, he is still
+		// on his way - but for the man who takes it, there by then.)
+		const mostBack = shoots && m === shooter ? n - r : BACK_MOST;
+		while (
+			back < mostBack &&
+			!easy(m, r - 1, Math.min(n - 1, r + back), left)
+		) {
 			back++;
 		}
 		for (let k = r; k < n && k < r + back; k++) {
@@ -803,6 +854,8 @@ const ballWas = (
 };
 // (Tries at the whole of it, another draw each.)
 const WHOLE_TRIES = 4;
+// (Nobody runs faster, ft/s: a play somebody would have to is not played.)
+const TOP_RUN = 30;
 
 // The window's start put on the tenth before the shot, so the engine's
 // frames fall on it.
@@ -994,6 +1047,17 @@ export const learnedFrames = (
 						a.t1 > win.release &&
 						win.release - a.t0 <= SHOT_LEAD,
 				);
+	// (Or the pass he throws away: in his hands by when his arms go up with it.)
+	const throws = win.lose
+		? tl.tracks
+				.get(win.shooter)
+				?.acts.find(
+					(a) =>
+						a.t0 < win.release &&
+						a.t1 > win.release &&
+						a.anim.startsWith("pass"),
+				)
+		: undefined;
 	// (The man in on it - who blocks it, fouls him, pokes it loose.)
 	const onPid = win.cut?.on ?? win.lose?.on?.pid;
 	const on = onPid === undefined ? undefined : idx.get(onPid);
@@ -1058,6 +1122,7 @@ export const learnedFrames = (
 		spot: toE(win.at),
 		...holds,
 		...(shot ? { catchBy: (win.release - catchedBy(shot)) / 1000 } : {}),
+		...(throws ? { catchBy: (win.release - throws.t0) / 1000 } : {}),
 	};
 	let got: LearnedFrame[] | undefined;
 	let gotOut: { m: number; run: number } | undefined;
@@ -1087,7 +1152,13 @@ export const learnedFrames = (
 			hisAt ? { ...result, onAt: hisAt } : result,
 			seed * 7 + (hisAt ? 0 : k),
 		);
-		if (g.endHolder === shooter && g.passed && !g.caughtLate && near(g)) {
+		if (
+			g.endHolder === shooter &&
+			g.passed &&
+			!g.caughtLate &&
+			g.fastest <= TOP_RUN &&
+			near(g)
+		) {
 			got = g.frames;
 		} else if (onTo !== shooter) {
 			const { xy } = g.frames.at(-1)!;
@@ -1126,6 +1197,9 @@ export const learnedFrames = (
 	const back = (x: number, y: number): [number, number] =>
 		sgn < 0 ? [COURT_W - x, COURT_H - y] : [x, y];
 	const inchesFor = (m: number) => tl.gaits?.get(pids[m]!)?.inches;
+	if (W) {
+		bounceOn(got, inchesFor);
+	}
 	const words = wordsOf(
 		got,
 		men.map((m) => m.off),

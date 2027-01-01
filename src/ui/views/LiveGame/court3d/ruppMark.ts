@@ -1,9 +1,11 @@
 import { makeCanvas, pen2d, type PicCanvas } from "./canvases.ts";
 
+// Interlock in a 22 by 20 local frame shared by hardwood and board.
+// The last segment carries the K upright over the foot of the U.
 export const ruppPaths = [
-	"M-11-10H-3V-8H-5V0H2V-8H0V-10H8V-8H6V1L4 3H-7L-9 1V-8H-11Z",
-	"M-6-3H2V-1H0V2L5-1H4V-3H11V-1H10L4 3L10 8H11V10H4V8H5L0 4V8H2V10H-6V8H-4V-1H-6Z",
-	"M-5 0H1V3H-5",
+	"M-5.7-2.7H10.6V0H8.8L5.8 3.2L9.1 6.7H10.6V9.5H1.9V6.7H4.1L2.1 4.8H-0.7V6.7H0.6V9.5H-5.7V6.7H-4.4V0H-5.7Z",
+	"M-10.6-9.5H-4.2V-6.7H-5.4V1.7H0V-6.7H-1V-9.5H5.5V-6.7H4.3V1L2.4 3H-7.4L-9.5 1V-6.7H-10.6Z",
+	"M-4.4 4V0H-5.7V-2.7H-1V4",
 ];
 
 let crest: PicCanvas | undefined;

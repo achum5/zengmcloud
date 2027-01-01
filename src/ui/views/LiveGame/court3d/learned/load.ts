@@ -9,10 +9,11 @@ import { isWhole, openWhole, type Whole } from "./whole.ts";
 
 export const ENGINE_URL = "/img/possessions/engine.bin?v=1";
 
-// THE WHOLE POSSESSION AT ONCE (whole.ts), in the engine's place: off till its
-// plays beat the engine's own.
-export const WHOLE_ON: boolean = false;
+// THE WHOLE POSSESSION AT ONCE (whole.ts), in the engine's place since its plays
+// beat the engine's own (2027-01-01). Off, the engine's are back.
+export const WHOLE_ON: boolean = true;
 export const WHOLE_URL = "/img/possessions/whole.bin?v=1";
+const PLAIN_URL = "/img/possessions/whole-plain.wasm?v=1";
 // (Either of them, whichever plays: never both held.)
 export type Engine = Nets | Whole;
 
@@ -21,6 +22,13 @@ let loaded: Engine | undefined;
 // (A dropped connection, a server that stumbled: tried again a moment later,
 // and again - the warm-ups up meanwhile.)
 const RETRY_MS = [1000, 3000];
+const fetched = async (url: string) => {
+	const r = await fetch(url);
+	if (!r.ok) {
+		throw new Error(`possession engine: ${r.status}`);
+	}
+	return r.arrayBuffer();
+};
 const fetchNets = async (): Promise<Engine> => {
 	let last: unknown;
 	for (let k = 0; k <= RETRY_MS.length; k++) {
@@ -28,12 +36,9 @@ const fetchNets = async (): Promise<Engine> => {
 			await new Promise((resolve) => setTimeout(resolve, RETRY_MS[k - 1]));
 		}
 		try {
-			const r = await fetch(WHOLE_ON ? WHOLE_URL : ENGINE_URL);
-			if (!r.ok) {
-				throw new Error(`possession engine: ${r.status}`);
-			}
-			const file = await r.arrayBuffer();
-			const got = WHOLE_ON ? openWhole(file) : parseNets(file);
+			const got = WHOLE_ON
+				? await openWhole(await fetched(WHOLE_URL), () => fetched(PLAIN_URL))
+				: parseNets(await fetched(ENGINE_URL));
 			// (Counted while it is held: see held.ts.)
 			holdSize(
 				"data",

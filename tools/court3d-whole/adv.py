@@ -56,7 +56,7 @@ if __name__=='__main__':
     threading.Thread(target=feed,args=(int(time.time()),),daemon=True).start(); rs=np.random.default_rng()
     def prep(b): un=(~b['known']&~b['pad'])[:,:,None,None].float(); z0=innov(b['x'],un,b); w=un[:,:,0,0].view(len(un),-1,PATCH).amax(2)[:,:,None]; return un,z0,b['x']-integ(z0),w
     def lev(B,s): lo=ts[s+1]; a=torch.where(torch.rand(B)<.6,torch.full((B,),.02),torch.rand(B)*.3); return torch.where(torch.rand(B)<LOW,a,lo+torch.rand(B)*.35) if lo>0 else a      # each pass as real as the noise that goes back on it lets one see
-    marks(D,np.random.default_rng(3)); SU=Sums(KS,E("BE",.95)); SU.J=True; RG=E('RG',1.5); so2=np.zeros(2*KS); FRL=E('FRL',.6); FS=[Fisher(D,np.random.default_rng(4)),Fisher(D,np.random.default_rng(5),seed=12,see=team)]; EV_=int(E('EVJ',4)); ld=nj=torch.zeros(()); sep=.5; pen=False; gM=0.; dn=torch.zeros(()); gA=.05; fq=0; gK=0.; fd={}; ft=[[],[]]
+    marks(D,np.random.default_rng(3)); SU=Sums(KS,E("BE",.95)); SU.J=True; RG=E('RG',1.5); so2=np.zeros(2*KS); FRL=E('FRL',.6); PS=[.25,.3,.3,.15] if KS==4 else [1/KS]*KS; FS=[Fisher(D,np.random.default_rng(4)),Fisher(D,np.random.default_rng(5),seed=12,see=team)]; EV_=int(E('EVJ',4)); ld=nj=torch.zeros(()); sep=.5; pen=False; gM=0.; dn=torch.zeros(()); gA=.05; fq=0; gK=0.; fd={}; ft=[[],[]]
     def cut(x,b,un):               # up to the shot, or up to some moment before it
         M=x.shape[1]; n=un[:,:,0,0].sum(1); e=torch.full((len(x),),M-1)
         return (e,0) if rs.random()<.6 else (M-1-(torch.rand(len(x))*(n-12).clamp(min=0)*.8).long()-5,1)
@@ -74,7 +74,7 @@ if __name__=='__main__':
             oj.zero_grad(); (ld+LAM*PE*gp).backward(); nj=torch.nn.utils.clip_grad_norm_(J.parameters(),5.); [g.update(lr=LD*wu) for g in oj.param_groups]; oj.step()
             with torch.no_grad(): mr,mf=[(u*w).sum((1,2))/w.sum((1,2))/10 for u in(r,f)]; cl=t<.05; sep=(mr[cl][:,None]>mf[cl][None]).float().mean().item() if cl.any() else .5
         # the net
-        b=q.get(); un,z0,base,w=prep(b); B=len(un); s=int(rs.integers(KS)) if full else int(rs.integers(1,KS)); fr_=s>0 and rs.random()<FRL; zf,hf,off=roll(net,b,un,base,ts,s,True,z0 if fr_ else None); N=w.sum()*10; zd,hd=zf.detach().requires_grad_(),hf.detach().requires_grad_(); gJ=torch.zeros_like(zd); hd.grad=torch.zeros_like(hd); lg=torch.zeros(())
+        b=q.get(); un,z0,base,w=prep(b); B=len(un); s=int(rs.integers(KS)) if full else int(rs.choice(KS,p=PS)); fr_=s>0 and rs.random()<FRL; zf,hf,off=roll(net,b,un,base,ts,s,True,z0 if fr_ else None); N=w.sum()*10; zd,hd=zf.detach().requires_grad_(),hf.detach().requires_grad_(); gJ=torch.zeros_like(zd); hd.grad=torch.zeros_like(hd); lg=torch.zeros(())
         if full:
             t=lev(B,s); ez,eh=torch.randn(z0.shape),torch.randn(z0.shape)
             for p in J.parameters(): p.requires_grad_(False)
@@ -84,14 +84,14 @@ if __name__=='__main__':
             gA=.9*gA+.1*gJ.norm().item()
         c=c4=0.; gS=gB=gT=torch.zeros(())
         if full or step%2:             # (the sums pull as hard as the judge, no harder)
-            hd2=hf.detach().requires_grad_(); sk=s+KS*fr_; ls,o_=SU(sk,base+integ(zd),torch.where(un>0,hard(hd2,base+integ(zd),b),b['ball']),b,un); o_=torch.stack(o_).numpy(); so[sk]=.9*so[sk]+.1*o_[0] if so[sk].any() else o_[0]; gS,gB=torch.autograd.grad(ls[0],[zd,hd2],retain_graph=True); gT,=torch.autograd.grad(ls[1],[zd]); so2[sk]=.9*so2[sk]+.1*o_[1] if so2[sk] else o_[1]; c4=min(RG*gA/max(gT.norm().item(),1e-9),MW*2)*min(1.,(float(o_[1])/E('OREF',.01))**.5); gM=gS.norm().item(); c=min(RM*gA/max(gM,1e-9),MW)*min(1.,(float(o_[0])/E('OREF',.01))**.5)
+            hd2=hf.detach().requires_grad_(); sk=s+KS*fr_; ls,o_=SU(sk,base+integ(zd),torch.where(un>0,hard(hd2,base+integ(zd),b),b['ball']),b,un); o_=torch.stack(o_).numpy(); so[sk]=.9*so[sk]+.1*o_[0] if so[sk].any() else o_[0]; gS,gB=torch.autograd.grad(ls[0],[zd,hd2],retain_graph=True); gT,=torch.autograd.grad(ls[1],[zd]); so2[sk]=.9*so2[sk]+.1*o_[1] if so2[sk] else o_[1]; c4=min(RG*gA/max(gT.norm().item(),1e-9),MW*2)*min(1.,(float(o_[1])/(E('OREF',.01) if not fr_ else E('OREFR',.0015)))**.5); gM=gS.norm().item(); c=min(RM*gA/max(gM,1e-9),MW)*min(1.,(float(o_[0])/(E('OREF',.01) if not fr_ else E('OREFR',.0015)))**.5)
         gF=gG=torch.zeros(()); c3=0.
         if s>=1 and b['x'].shape[1]>=16:
             hd3=hf.detach().requires_grad_(); xx=base+integ(zd); e,q_=cut(xx,b,un); ky=(s+KS*fr_,q_); fk=FI.phi(FI.see(xx,torch.where(un>0,hard(hd3,xx,b),b['ball']),b,e))
             with torch.no_grad(): fr=FI.phi(FI.see(b['x'],b['ball'],b,e))
             wl=FI.line(ky) if ky in FI.S else None
             if wl is not None:
-                sc=((fk.detach()@wl)[:,None]>(fr@wl)[None]).float().mean().item(); fd[(fq,)+ky]=.95*fd.get((fq,)+ky,sc)+.05*sc; gF,gG=torch.autograd.grad((fk@wl).mean(),[zd,hd3]); gK=gF.norm().item(); c3=min(RF*gA/max(gK,1e-9),MF)*min(1.,FI.S[ky]['d']/E('DREF',4.))
+                sc=((fk.detach()@wl)[:,None]>(fr@wl)[None]).float().mean().item(); fd[(fq,)+ky]=.95*fd.get((fq,)+ky,sc)+.05*sc; gF,gG=torch.autograd.grad((fk@wl).mean(),[zd,hd3]); gK=gF.norm().item(); c3=min(RF*gA/max(gK,1e-9),MF)*min(1.,FI.S[ky]['d']/(E('DREF',4.) if not fr_ else E('DREFR',1.2)))
             FI.add(ky,fr,fk.detach())
         le=((off/3)**2).sum(1).clamp(max=9).mean(); lb=((hf[:,-1,:,:1]-b['ball'][:,-1,:,:1])**2).mean(); lo=ENDW*(le+3*lb)+.01*((hf.abs()-1).clamp(min=.3)-.3).square().mean(); dn=torch.zeros(())
         if DN and step%4==1: a=float(ts[int(rs.integers(KS))]); dn,_=loss(net,b,torch.full((B,),a)); dn=dn*4*a*a; lo=lo+4*DN*dn

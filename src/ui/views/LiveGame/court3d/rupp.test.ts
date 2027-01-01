@@ -110,3 +110,16 @@ test("Rupp honors fit the far batten without repeating simulated title years", a
 		if (i) expect(h.x - hung[i - 1]!.x).toBeGreaterThan(rect.w);
 	}
 });
+
+test("Rupp hardwood uses the published playing rectangle and opposite lane marks", async () => {
+	const { createElement } = await import("react");
+	const { renderToStaticMarkup } = await import("react-dom/server");
+	const { RuppFloor } = await import("./RuppFloor.tsx");
+	const svg = renderToStaticMarkup(createElement(RuppFloor));
+	expect(svg).toContain('width="94" height="50" viewBox="164 109 1200 640"');
+	expect(svg.match(/<circle /g)).toHaveLength(2);
+	expect(svg).toContain("rotate(180 765 432)");
+	expect(svg.match(/Central Bank Center/g)).toHaveLength(2);
+	expect(svg).toContain("translate(866 167)");
+	expect(svg).toContain("translate(539 634)");
+});

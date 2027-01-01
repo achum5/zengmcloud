@@ -1,3 +1,3 @@
 #!/bin/bash
-# whole.c as WebAssembly (pip install ziglang); ball.h as a library for the teaching (ball.so)
-cd "$(dirname "$0")" && python3 -m ziglang cc -target wasm32-freestanding -msimd128 -mbulk-memory -O3 -ffreestanding -fno-exceptions -nostdlib -Wl,--no-entry -Wl,--export-memory -Wl,-z,stack-size=65536 -o whole.wasm whole.c && ls -la whole.wasm
+# whole.c as WebAssembly (pip install ziglang), for browsers with four sums at once and without; ball.h as a library for the teaching (ball.so)
+cd "$(dirname "$0")" && python3 -m ziglang cc -target wasm32-freestanding -msimd128 -mbulk-memory -O3 -ffreestanding -fno-exceptions -nostdlib -Wl,--no-entry -Wl,--export-memory -Wl,-z,stack-size=65536 -o whole.wasm whole.c && python3 -m ziglang cc -target wasm32-freestanding -mcpu=mvp+bulk_memory+nontrapping_fptoint+sign_ext+mutable_globals -DPLAIN -O3 -ffreestanding -fno-exceptions -nostdlib -Wl,--no-entry -Wl,--export-memory -Wl,-z,stack-size=65536 -o whole-plain.wasm whole.c && ls -la whole.wasm whole-plain.wasm
