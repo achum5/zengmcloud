@@ -310,8 +310,9 @@ export const courtComing = (): (() => void) => {
 			}
 			const w = spare ?? spawn();
 			spare = undefined;
-			const broke = () => {
+			const broke = (why: string) => {
 				if (coming === c) {
+					logLine(`a court on its way given up: ${why}`);
 					notComing();
 				}
 			};
@@ -320,12 +321,12 @@ export const courtComing = (): (() => void) => {
 			coming = c;
 			w.onmessage = (e: MessageEvent<FromThread>) => {
 				if (e.data.t === "broke") {
-					broke();
+					broke(e.data.why);
 				}
 			};
 			w.onerror = (e) => {
 				e.preventDefault?.();
-				broke();
+				broke(e.message || "an error");
 			};
 			w.postMessage(
 				{

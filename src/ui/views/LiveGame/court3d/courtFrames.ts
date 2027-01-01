@@ -76,6 +76,7 @@ import { meshReady } from "./meshBody.ts";
 import { crowdFacesComing } from "./crowdFaces.ts";
 import { pictureHeldOnHeads } from "./faces.ts";
 import {
+	cardAhead,
 	dropGpu,
 	gameShown,
 	gameSized,
@@ -338,6 +339,9 @@ const MEN_WAIT_MOST_MS = 6000;
 // BEGUN MEANWHILE.)
 const GAME_COMES_MS = 700;
 const GAME_COMES_COVERED_MS = 6000;
+// (What stands on the card whatever the game, the next step of it so long after
+// the one before - see cardSoon.)
+const CARD_SOON_MS = 50;
 // A court up, with no frame drawn on it this long (ms): told the log, with
 // what holds it back - each time it has been this long again.
 const NO_FRAME_SAY_MS = 5000;
@@ -1777,6 +1781,26 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	};
 	let aheadOther = 0;
 
+	// What stands on the card whatever the game (see gpu/scene.ts cardAhead), made
+	// while there is nothing to draw on it yet: a step at a time, the card at each
+	// meanwhile - not all at once in the first frame, its game in by then.
+	let cardSoonAt = -Infinity;
+	let cardSoonDone = false;
+	const cardSoon = (now: number) => {
+		if (
+			cardSoonDone ||
+			!gpu ||
+			!warming ||
+			!gpuRef.current ||
+			frontMoving() ||
+			now - cardSoonAt < CARD_SOON_MS
+		) {
+			return;
+		}
+		cardSoonAt = now;
+		cardSoonDone = cardAhead(gpuRef.current);
+	};
+
 	// Each frame drawn with the baskets as they are at the moment shown:
 	// switched in the second half (see geometry.ts).
 	const tick = (now: number, draw: boolean, still: boolean, early = false) => {
@@ -1810,6 +1834,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		showWhole(p.whole);
 		// (Nothing till the players' body is here - see mesh.)
 		if (lk.meshWait) {
+			cardSoon(now);
 			heldBack(now, "the players' body still loading");
 			return;
 		}
@@ -2194,6 +2219,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						now - begunAt <
 							(pc.cover ? GAME_COMES_COVERED_MS : GAME_COMES_MS)));
 			if (toCome) {
+				cardSoon(now);
 				startersLettered();
 			}
 			if (moving || toCome || (menDue && !menWaited)) {
