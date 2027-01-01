@@ -20,7 +20,7 @@ import {
 import type { Staged } from "../parts.ts";
 import { bodyOf, poseAt, skeleton } from "../poses.ts";
 import { momentAt } from "../scene.ts";
-import { compile, fakeGame } from "../testGame.ts";
+import { compile, fakeGame, gidOf } from "../testGame.ts";
 import { compileCourt } from "../director.ts";
 import { filterPlayerHighlights } from "../../../../util/filterPlayerHighlights.ts";
 import {
@@ -1579,6 +1579,56 @@ describe("a man moving by himself", () => {
 				);
 			}
 			assert.isAbove(n, 10);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (Out of moving by himself as he goes up: the game's own man under him pushes off
+	// all the while, not first as the last of him is that one's.)
+	test("he goes up out of moving by himself, not lifted in a frame", () => {
+		// (Rated, each has steps of his own to push off.)
+		const { events, players } = fakeGame("a", 24);
+		const ratings = { hgt: 50, spd: 60, jmp: 60, stre: 50, diq: 50, oiq: 50 };
+		const tl = compileCourt({
+			events,
+			players: players.map((p) => ({ ...p, ratings })),
+			gid: gidOf("a"),
+			step: true,
+			possession: true,
+			learned: true,
+		});
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf();
+		const F = 1000 / 60;
+		try {
+			const jumps: number[] = [];
+			for (const [pid, tr] of tl.tracks) {
+				for (const { jump, t0, t1 } of tr.acts) {
+					const up = jump && t0 + jump[0] * (t1 - t0);
+					if (up === undefined || pid < 0) {
+						continue;
+					}
+					for (const bit of selvesAhead(tl, [pid], up - 400, true)) {
+						bit();
+					}
+					const at = [];
+					for (let t = up - 320; t < up + 240; t += F) {
+						const st = inOnePicture(() => evalPlayer(tl, pid, t));
+						const { z } = bodyPoint(st, skeleton(body, poseOf(st)).pelvis);
+						at.push({ w: st.moved?.w ?? 0, z });
+					}
+					const last = at.findLastIndex(({ w }) => w > 0);
+					if (at[0]!.w < 0.9 || last < 2 || last > at.length - 3) {
+						continue;
+					}
+					for (const k of [last, last + 1]) {
+						jumps.push(Math.abs(at[k + 1]!.z - 2 * at[k]!.z + at[k - 1]!.z));
+					}
+				}
+			}
+			assert.isAbove(jumps.length, 5);
+			assert.isBelow(Math.max(...jumps), 0.1);
 		} finally {
 			setNet(undefined);
 		}

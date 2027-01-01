@@ -709,7 +709,7 @@ export const cutAhead = (
 	const on = roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid);
 	return [
 		// (Those who move by themselves there, before anybody asks after them.)
-		...selvesAhead(tl, on, t, true),
+		...fromCut(() => selvesAhead(tl, on, t, true)),
 		// (Its own step's, and the next one's.)
 		...stepsOver(tl, on, t, t + over, bodyFor),
 		// (Those who work it: see officials.ts.)
@@ -3464,6 +3464,15 @@ export const hoopFxOf = (
 		t,
 	};
 };
+// Whether the ball, nobody's, is at the bottom of a bounce: higher a moment
+// before and a moment after.
+const HIT_MS = 15;
+const hitsFloor = ({ tl, moment: { t, ball }, bodyFor }: Frame): boolean =>
+	inOnePicture(() =>
+		[t + HIT_MS, t - HIT_MS].every(
+			(at) => ballDrawn(tl, at, bodyFor).z > ball.z + 0.02,
+		),
+	);
 // (`built`: the baskets built in Blender drawn by the card - see
 // gpu/props.ts - the rims, nets and clocks' faces left to these; `netted`:
 // the rims and nets too - see gpu/net.ts - the ball at a rim drawn as any
@@ -3588,16 +3597,17 @@ export const hoopsAndBalls = (
 					// - squashed as it hits: down there and going up again, not
 					// rolling along it or lying on it.)
 					const low = Math.max(0, 1 - (b.z - BALL_R) / BALL_HIT_Z);
+					// (Run through too fast for anybody to be made out, it is always
+					// bouncing, for show - see lapse.ts. Asked there of the game itself,
+					// far on from where anything of it is worked out, it was everybody
+					// round it from nothing: up to 1.4 s of a phone's thread between
+					// two key plays.)
 					const squash =
 						low <= 0
 							? 0
-							: b.holder !== undefined
+							: b.holder !== undefined || f.moment.lapse
 								? low
-								: b === f.moment.ball &&
-									  !f.moment.warm &&
-									  ballDrawn(f.tl, f.moment.t - 15, f.bodyFor).z >
-											b.z + 0.02 &&
-									  ballDrawn(f.tl, f.moment.t + 15, f.bodyFor).z > b.z + 0.02
+								: b === f.moment.ball && !f.moment.warm && hitsFloor(f)
 									? low
 									: 0;
 					drawBall(
