@@ -100,8 +100,9 @@ export type ChangesetEntry = {
 	// version it went for and the stamp it went with. A try whose answer was
 	// lost may have landed; the room's version carrying this exact stamp from
 	// this device is this entry, and it is never published a second time.
-	// This device's queue only.
-	sent?: { version: number; at: number };
+	// `part`: of one too big for one version, how many of its records went, its
+	// settings last (v2/payloadParts.ts). This device's queue only.
+	sent?: { version: number; at: number; part?: number };
 	// A move of players or picks, or a sim: every record it wrote as it was
 	// before it (null: not there), by "store:id" - what it was made from, kept
 	// up to date as versions land under it. If the room gives one of them to
