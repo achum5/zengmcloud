@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2568,
+		date: "2027-01-01",
+		text: "Players in 3D games no longer jump for a rebound they have no chance at. Only a player who can really get a hand to the ball goes up for it, about as often as in the NBA, and a ball knocked loose off somebody's fingertips now really comes off his hand.",
+	},
+	{
 		n: 2567,
 		date: "2027-01-01",
 		text: "There's a new league setting, Game Sim Engine. Every league is on Realistic: the fast breaks and putbacks you already have, and now Smart Late Game is part of it, so teams hold for the last shot, go two for one, foul late when they have to, and go to their best player in close games. Original BBGM plays games exactly the way Basketball GM does. College games are always realistic.",
