@@ -31049,7 +31049,7 @@ def _charlotte_coliseum():
     decks = [
         # Five rows over the floor's wall, all round but at the gap.
         {
-            "span": round_(40.0), **low, **seats, "kind": "lower", "edge": [(D, cut(D)) for D in (35.0, 38.0, 42.0, 46.0, 50.0)], "wall": "plaster", "foot": 0.0, "lip": 0.5, "ends": [(0.0, "plaster", 0.0)],
+            "span": round_(40.0), **low, **seats, "kind": "lower", "edge": [(D, cut(D)) for D in (35.0, 38.0, 42.0, 46.0, 50.0)], "wall": "plaster", "foot": 0.0, "lip": 0.5, "ends": [(0.0, "plaster", 0.0)], "on": _CCO_WALK[2],
             "aisles": aisles[:8],
             "ways": [
                 {**way, **pale, "at": [ramp], "only": ("fr", "nr"), "w": 14.0, "rows": (0, 5), "foot": 0.0, "door": 9.5, "deep": 12.0, "h0": 3.0, "h1": 2.4},
@@ -31062,7 +31062,7 @@ def _charlotte_coliseum():
         },
         {
             "span": ("ring",), **up, **seats, "kind": "upper", "wall": None, "aisles": [A(a) for a in tops],
-            "ways": [{**way, "at": [A(a) for a in mids[0::2]], "w": 8.0, "rows": (0, 5), "foot": 46.6, "door": 7.4, "deep": 9.0, "accent": "concreteL", "outMat": "concreteL", "wayMat": "gold", "signMat": "gold", "endMat": "gold", "wash": ((1.0, 0.72, 0.3), 700.0)}],
+            "ways": [{**way, "at": [A(a) for a in mids[0::2]], "w": 8.0, "rows": (0, 5), "foot": 46.6, "door": 7.4, "deep": 9.0, "accent": "concreteL", "outMat": "concreteL", "wayMat": "gold", "signMat": "gold", "endMat": "gold", "wash": ((1.0, 0.72, 0.3), 3000.0)}],
         },
     ]
 
@@ -31089,6 +31089,7 @@ def _charlotte_coliseum():
     z = up["z0"] + (up["rows"] - 1) * up["rise"][0]
     put("slab", [(last, z), (_CCO_WALL, z)])
     put("cream", [(_CCO_WALL, z), (_CCO_WALL, _CCO_TOP)])
+    put("tunnelWall", [(_CCO_WALL, _CCO_TOP), (_CCO_WALL, 119.5)])
     for k, a in enumerate(mids):
         w = 14.0 if k % 2 else 3.7
         zs = (84.0, 92.0) if k % 2 else (85.0, 92.0)
@@ -31162,6 +31163,19 @@ def _charlotte_coliseum():
         for a, b, out in (((-1.8, rz - 2.0), (-1.8, rz + 2.0), (-c[0], -c[1], 0)), ((1.8, rz - 2.0), (1.8, rz + 2.0), (*c, 0)), ((-1.8, rz - 2.0), (1.8, rz - 2.0), (0, 0, -1)), ((-1.8, rz + 2.0), (1.8, rz + 2.0), (0, 0, 1))):
             panels.append({"mat": "black", "pts": [e(g0, *a), e(g1, *a), e(g1, *b), e(g0, *b)], "out": out})
 
+    # The trucks' gap: its two side walls, up to the rows they cut off.
+    for k in (-1, 1):
+        for e, out in ((0.0, -k), (0.12, k)):
+            # (In three pieces: each with no corner turned in.)
+            for xa, za, xb, zb in ((118.0, 8.8, 143.0, 13.6), (143.0, 13.6, 148.5, 15.4), (148.5, 15.4, 176.0, 25.0)):
+                panels.append({"mat": "plaster", "pts": [(47.0 + x, 25.0 + k * (gate + e), z) for x, z in ((xa, 0.0), (xb, 0.0), (xb, zb), (xa, za))], "out": (0, out, 0)})
+        # (Closed along the top and in front: nobody looks in between them.)
+        edge = [(118.0, 0.0), (118.0, 8.8), (143.0, 13.6), (148.5, 15.4), (176.0, 25.0)]
+        for (xa, za), (xb, zb) in zip(edge, edge[1:]):
+            y0, y1 = 25.0 + k * gate, 25.0 + k * (gate + 0.12)
+            panels.append({"mat": "plaster", "pts": [(47.0 + xa, y0, za), (47.0 + xb, y0, zb), (47.0 + xb, y1, zb), (47.0 + xa, y1, za)], "out": (-1, 0, 0) if xa == xb else (0, 0, 1)})
+        # (And the wall under the first rows behind the walk, on to the folded-out ones.)
+        panels.append({"mat": "concreteL", "pts": [(47.0 + 151.0, 25.0 + k * y, z) for y, z in ((25.0, 9.0), (39.0, 9.0), (39.0, 17.4), (25.0, 17.4))], "out": (-1, 0, 0)})
     boxes = []
     box = lambda mat, x, y, z, a, b, c: boxes.append({"mat": mat, "x": (47.0 + x - a, 47.0 + x + a), "y": (25.0 + y - b, 25.0 + y + b), "z": (z - c, z + c)})  # noqa: E731
     # The white horns, in bunches round the board.

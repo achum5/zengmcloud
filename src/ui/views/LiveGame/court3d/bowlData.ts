@@ -711,7 +711,7 @@ const CHARLOTTE_COLISEUM = {
 	steel: "#a38f66",
 	ceiling: "#2a2724",
 };
-const CHARLOTTE_COLISEUM_FLOOR = { side: 8, end: 8, color: "#7b756a" };
+const CHARLOTTE_COLISEUM_FLOOR = { side: 8, end: 8, color: "#706a5f" };
 const MCNICHOLS = {
 	cream: "#c9c1ab",
 	plaster: "#a29b8c",
