@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2559,
+		date: "2027-01-01",
+		text: "The ball in 3D games no longer shoots across the court after a miss or a rebound. Whoever tips one in is now at the rim for it, a rebounder brings the ball down before he dribbles it, a player who just caught a pass has time to put it on the floor, and a ball knocked loose goes only as fast as a hand can knock it.",
+	},
+	{
 		n: 2558,
 		date: "2027-01-01",
 		text: "Players in 3D games who are up against each other now step round each other's legs instead of through them, and players who run past each other leave the room real NBA players do. Battles for position are as close as before.",

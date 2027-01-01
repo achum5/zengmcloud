@@ -420,6 +420,7 @@ import { byFilm } from "./film/load.ts";
 import { type Aim, aimsOf } from "./aims.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
+import { firstBounce } from "./firstBounce.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { meetsTheBall } from "./blocks.ts";
 import { runsHimDown } from "./chaseDown.ts";
@@ -45805,6 +45806,7 @@ const bodiesOf = (
 			meetAtJoins(tl);
 			tl.joins = undefined;
 			noCarry(tl, from);
+			firstBounce(tl, from);
 			// (Staged: each spot where one of a man's runs meets the next held
 			// once.)
 			sharedJoins(tl);

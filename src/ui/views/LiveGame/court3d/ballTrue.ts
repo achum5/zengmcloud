@@ -1040,7 +1040,11 @@ const bounceBy = (
 		return so.spots[i];
 	};
 	// (Just before, as his hands have it last: see ownAt.)
-	const a = spot(0, off - INSIDE);
+	const has = spot(0, off - INSIDE);
+	const a = {
+		...has,
+		z: Math.min(has.z, downInTime((floor - off) / 1000)),
+	};
 	const b = spot(1, Math.min(floor, times.over));
 	const c = spot(2, on);
 	const T1 = (floor - off) / 1000;
@@ -1110,6 +1114,32 @@ const onBounce = ({ legs, times }: Bounce, t: number): Going =>
 // comes into them, and as it leaves them. (None: that is where the game begins, or as
 // far as it is worked out yet - or another man's hands take it straight from his.)
 type Turn = { t: number; at: Going };
+// DOWN IN TIME TO BOUNCE IT. His hands have the ball low enough, soon enough, to put it
+// on the floor when it is down: pushed down and let go of about his hip, no harder than
+// a man bounces it, and brought down to there first from wherever he had it - a rebound
+// over his head, a pass caught up by his face. (How high it can be at the most, so long
+// before the floor, s. Kept up there till his dribble began, it went from over his head
+// to the floor in a tenth of a second, 90 ft/s: staged games, 2027-01-01.)
+const DOWN_FAST = 24;
+const LOWERS = 11;
+const PUSHED = [0.12, 0.26] as const;
+const LET_GO_HIGH =
+	BALL_R + DOWN_FAST * PUSHED[0] - 0.5 * GRAVITY * PUSHED[0] ** 2;
+const LET_GO_FAST = DOWN_FAST - GRAVITY * PUSHED[0];
+const downInTime = (s: number): number => {
+	if (s < PUSHED[0]) {
+		const x = Math.max(0, s);
+		return BALL_R + DOWN_FAST * x - 0.5 * GRAVITY * x * x;
+	}
+	const long = PUSHED[1] - PUSHED[0];
+	const x = Math.min(long, s - PUSHED[0]);
+	return (
+		LET_GO_HIGH +
+		LET_GO_FAST * x -
+		((LET_GO_FAST - LOWERS) * x * x) / (2 * long) +
+		LOWERS * Math.max(0, s - PUSHED[1])
+	);
+};
 // (Him as he is then, kept a while: see clearedBy.)
 type Own = { p: Pt3; st?: PlayerState };
 type Spell = {
@@ -1118,6 +1148,8 @@ type Spell = {
 	t1: number;
 	came?: () => Turn | undefined;
 	goes?: () => Turn | undefined;
+	// (Put down on the floor next, when it is there.)
+	floor?: number;
 	// Where his move has it, a step at a time (see STEP), as it is asked for.
 	step: number;
 	own: Map<number, Own>;
@@ -1155,7 +1187,7 @@ const goesNext = (
 	pid: number,
 	t: number,
 	bodyFor: BodyFor,
-): { t: number; turn?: Spell["goes"] } => {
+): { t: number; turn?: Spell["goes"]; floor?: number } => {
 	const { ball } = tl;
 	let at = t;
 	let j = i;
@@ -1167,6 +1199,7 @@ const goesNext = (
 			if (from < b.off && b.off < b.on) {
 				return {
 					t: b.off,
+					floor: b.floor,
 					turn: () => ({
 						t: b.off,
 						at: onLeg(bounceBy(tl, b, bodyFor).legs[0], b.off),
@@ -1338,6 +1371,7 @@ const spellAt = (
 		t1: goes.t,
 		came: came.turn,
 		goes: goes.turn,
+		floor: goes.floor,
 		step: long / Math.max(1, Math.round(long / STEP)),
 		own: new Map(),
 		clear: new Map(),
@@ -1362,7 +1396,7 @@ const heldOrFree = (
 	if (seg.kind === "hold") {
 		({ pid } = seg);
 		const b = bounceAt(tl, i, t);
-		if (b && t > b.off && t < b.on) {
+		if (b && b.off < b.on && t >= b.off && t < b.on) {
 			return onBounce(bounceBy(tl, b, bodyFor), t);
 		}
 	} else {
@@ -1420,6 +1454,9 @@ const ownAt = (
 	const st = evalPlayer(tl, s.pid, t);
 	if (!st.holding && st.dribble === undefined) {
 		outOfHim(withBody(st, bodyFor(s.pid)), bodyFor(s.pid), p);
+	}
+	if (s.floor !== undefined) {
+		p.z = Math.min(p.z, downInTime((s.floor - t) / 1000));
 	}
 	// (He catches it and throws it himself, arms and all, as those real men do: see
 	// mover/men.ts passesHimself.)

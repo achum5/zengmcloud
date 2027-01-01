@@ -229,6 +229,43 @@ describe("the ball goes as a ball goes", () => {
 	});
 
 	// (A straight arm goes round with it: only stopped, the ball went on ahead of it.)
+	// (Up over his head off a rebound till his dribble began, it was on the floor a
+	// tenth of a second later: 90 ft/s.)
+	test("put down on the floor out of his hands no harder than a man bounces it", () => {
+		const bad: string[] = [];
+		let n = 0;
+		for (const [i, s1] of tl.ball.entries()) {
+			const was = tl.ball[i - 1];
+			if (
+				s1.kind !== "hold" ||
+				s1.style === "hold" ||
+				was?.kind !== "hold" ||
+				was.style !== "hold" ||
+				was.pid !== s1.pid ||
+				fastAtIn(tl.fast, s1.t0) > 1.05
+			) {
+				continue;
+			}
+			const { floor } = bounceTimes(tl, i, s1.t0 + 1)!;
+			n += 1;
+			for (
+				let t = Math.max(was.t0 + 60, floor - 300);
+				t < floor - 10;
+				t += 10
+			) {
+				const a = ballDrawn(tl, t, () => body);
+				const b = ballDrawn(tl, t + 10, () => body);
+				const v = (a.z - b.z) / 0.01;
+				if (v > 32) {
+					bad.push(`${v.toFixed(0)} ft/s at ${(t / 1000).toFixed(2)} s`);
+					break;
+				}
+			}
+		}
+		assert.isAbove(n, 10);
+		assert.deepStrictEqual(bad, []);
+	}, 240_000);
+
 	test("in the hand of whoever throws it down, all the way to the ring", () => {
 		const off: string[] = [];
 		let looks = 0;
