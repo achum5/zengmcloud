@@ -52,6 +52,9 @@ type Head = {
 	finishes?: true;
 	// (Told whom he is up against: he sets his own screens, gets by one, boxes out.)
 	meets?: true;
+	// (Told at his second look which foot he has made his mind up is next: see
+	// footfalls.ts.)
+	feet?: true;
 	// (Told whose arms he has with nothing in his hands: those men's, after the parts.)
 	arms?: ArmsHead;
 };
@@ -87,6 +90,7 @@ export type Net = {
 	leaps: boolean;
 	finishes: boolean;
 	meets: boolean;
+	feet: boolean;
 	arms?: Book;
 	// How many numbers a moment he is told.
 	told: number;
@@ -175,6 +179,7 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		asMen: head.asMen === true,
 		leaps: head.leaps === true,
 		finishes: head.finishes === true,
+		feet: head.feet === true,
 		meets: head.meets === true,
 		...(arms ? { arms } : {}),
 		told,

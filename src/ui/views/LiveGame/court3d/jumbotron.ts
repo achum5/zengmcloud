@@ -1953,6 +1953,7 @@ export const boardPicture = (
 		return old;
 	}
 	switch (name) {
+		case "mackeyVideo":
 		case "mainLong":
 		case "mainEnd":
 		case "inner":
@@ -2669,6 +2670,7 @@ export const boardPicture = (
 			};
 		case "door":
 		case "doorWide":
+		case "mackeyRibbon":
 		case "lower":
 		case "top":
 			// The long faces sample the main feed directly in boardDraw.

@@ -42,6 +42,8 @@ test("Mackey reserved banks and seat cameras use the shipped geometry", async ()
 	expect((board.regions.barLong!.ft[0] + 0.24) * 4).toBeCloseTo(109, 2);
 	expect(board.regions.barLong!.ft[1]).toBe(3);
 	expect(board.regions.mackeyName).toBeDefined();
+	expect(board.regions.mackeyVideo!.ft).toEqual([20, 11]);
+	expect(board.regions.mackeyRibbon!.ft).toEqual([47, 3]);
 	expect(read("board-mackey-light.png").byteLength).toBeGreaterThan(0);
 	const groups = houseSections(
 		bowl,

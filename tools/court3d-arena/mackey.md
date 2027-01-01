@@ -95,3 +95,21 @@ graphics and underside are simplified. Rebuild from repository root with
 confirms average attendance of 14,876 through 2025–26. The 499 extra
 modeled positions cannot be assigned to specific rows from that total.
 Do not remove seats arbitrarily or alter other college3 schools.
+
+### Upper displays, board v2
+
+[Daktronics installation specification](https://www.daktronics.com/news/Purdue-University-Upgrading-Fan-Experience-At-Mackey-Arena)
+gives four 20 × 11 ft corner pictures and four 47 × 3 ft fascia strips.
+[Purdue's game production photographs](https://stories.purdue.edu/the-making-of-mackey-magic/)
+show lit strips at the top of the stands and the larger displays under
+the dome. These predate 2025–26. The [Indiana game gallery](https://www.idsnews.com/article/2026/02/indiana-purdue-basketball-hoosier-boilermakers-iu)
+is a floor-level check only. The February 17 NBC video remains unverified.
+
+The college3 mesh's diagonal trim starts at about radius 162 ft and
+height 60 ft, above the dome edge. Fit separate cabinets just inside
+the roof in the Purdue board asset. Retain the four diagonal bearings
+from bowl.py. Radius 140 ft, corner center height 60.5 ft, strip height
+to center 57 ft and paired offsets 12 degrees from each sideline normal
+are model estimates. Each strip follows 12 chords with continuous UVs.
+The game uses the main graphics and strip rotation. Actual sponsor
+schedules and video feeds are unverified. The shared bowl is unchanged.

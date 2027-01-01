@@ -3,7 +3,7 @@
 Needs the project's teaching files (small.py, f2.py) in the folder it is run
 from. What comes out is what mover/net.ts reads: see README.md. The flags say
 what it has learned besides: guards, reaches, handles, passes, asMen, leaps,
-finishes, meets. arms=FILE: told whose arms a man has, and those (what
+finishes, meets, feet. arms=FILE: told whose arms a man has, and those (what
 threads/body-physics/arms/armbook.py writes: see mover/arms.ts).
 """
 

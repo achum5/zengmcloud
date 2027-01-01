@@ -1175,13 +1175,16 @@ export const clearOf = (
 const HIGH_OF = 0.95;
 const LANDS_IN = 0.22;
 const LEAVES_IN = 0.5;
+// (And of what one at a run does, a man at a walk does as much: a step of a foot goes an
+// inch up half way, one of two and a half an inch and a half. Any less and it is dragged.)
+const WALKS = 0.6;
 const soleHigh = (
 	gone: number,
 	left: number,
 	pace: number,
 	ahead: number,
 ): number => {
-	const goes = Math.max(0, Math.min(1, (pace - 2) / 6.5));
+	const goes = WALKS + (1 - WALKS) * Math.max(0, Math.min(1, (pace - 2) / 6.5));
 	const fast = Math.max(0, Math.min(pace, 17) - 8.5) * 0.065 * ahead;
 	return (
 		HIGH_OF *

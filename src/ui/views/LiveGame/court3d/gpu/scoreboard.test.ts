@@ -42,6 +42,8 @@ const NAMES = new Set([
 	"lower",
 	"name",
 	"mackeyName",
+	"mackeyVideo",
+	"mackeyRibbon",
 	"nameEnd",
 	"belly",
 	// (The logo too, beside a screen: Denver's corner boards.)
@@ -813,6 +815,19 @@ describe("a building's own boards", () => {
 			);
 			assert.isAbove(wide, 95);
 			assert.isBelow(wide, 102);
+		}
+	});
+
+	test("Mackey has four readable corner screens and four full-length ribbons", async () => {
+		const areas = readings(await load("mackey"));
+		for (const [name, area] of [
+			["mackeyVideo", 20 * 11],
+			["mackeyRibbon", 47 * 3],
+		] as const) {
+			const face = areas.get(name)!;
+			assert.strictEqual(face.backwards, 0);
+			// Allow for the mesh's position quantization and chord lengths.
+			assert.closeTo(face.right, 4 * area, 1);
 		}
 	});
 

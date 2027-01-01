@@ -903,6 +903,38 @@ def build_mackey():
         for sy in (-1, 1):
             speaker(CX + sx * 16, CY + sy * 16, rim + 6, boxes=6)
 
+    # Daktronics corner displays. Stay inside the college3 rib dome
+    # rather than placing the picture above its spring line at the wall.
+    video = region("mackeyVideo", 20, 11, "main")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            o = (sx / math.sqrt(2), sy / math.sqrt(2))
+            center = out_at(o, -140, 0, 60.5)
+            oriented_box(center, (*o, 0), (-o[1], o[0], 0), (0, 0, 1),
+                         0.6, 10.5, 6, ("cabinet", "cabinet"))
+            picture(video, o, (-139.4, 10, 55), (-139.4, 10, 66))
+
+    # Two strips across each upper sideline. Preserve the manufacturer's
+    # length along the arc and sample a single continuous picture per strip.
+    strip = region("mackeyRibbon", 47, 3, "lower")
+    radius = 140
+    segments = 12
+    step = 47 / (segments * radius)
+    half = radius * math.sin(step / 2)
+    depth = radius * math.cos(step / 2)
+    for side in (-1, 1):
+        for end in (-1, 1):
+            mid = side * math.pi / 2 + end * math.radians(12)
+            for i in range(segments):
+                angle = mid + (i + 0.5 - segments / 2) * step
+                o = (math.cos(angle), math.sin(angle))
+                center = out_at(o, -depth - 0.3, 0, 57)
+                oriented_box(center, (*o, 0), (-o[1], o[0], 0), (0, 0, 1),
+                             0.3, half, 1.65, ("cabinet", "cabinet"))
+                u, v = i / segments, (i + 1) / segments
+                picture(strip, o, (-depth, half, 55.5), (-depth, half, 58.5),
+                        uvs=[(u, 1), (v, 1), (v, 0), (u, 0)])
+
 
 def build_cube():
     W, D, C, zs, z0, z1, z2, z3, boxes = CUBES[STYLE]
