@@ -10421,9 +10421,11 @@ def build_mcnichols():
     return None, s0
 
 
-# HemisFair Arena's, San Antonio (STYLE=hemisfairEnds, hemisfairLamps, hemisfairVideo).
-# A small lit score between two signs at either end, seen in slides of 1978, here alone
-# under the first roof; by the 1980s four faces of lamps over the middle, leaning in to
+# HemisFair Arena's, San Antonio (STYLE=hemisfairPair, hemisfairLamps, hemisfairVideo).
+# Under the first roof two small ones side by side, one a team, over the last rows of
+# either side, right of the middle (film of the 1970s: the far side's; what is on them
+# can't be read). Then a small lit score between two signs at either end, seen in slides
+# of 1978; by the 1980s four faces of lamps over the middle, leaning in to
 # their foot, a bank's sign over them (one photo); from 1986 the eight-sided one, a color
 # screen in each long face between two columns of numbers, a sign up each corner (films
 # of January and April 1993 and of the empty hall of 1995), and boards all along both
@@ -10441,8 +10443,8 @@ HEMISFAIR = {
     "up": 118.0,
     # Along the ends' fronts: how far out, half how wide one is, foot, head.
     "front": (95.7, 6.9, 36.7, 40.9),
-    # (Alone, before the wall.)
-    "wall": (143.4, 9.0, 40.2, 46.2),
+    # (The pair: how far out, from the middle to the first, how wide one is, foot, head.)
+    "pair": (142.4, 11.0, 6.6, 50.6, 56.4),
     # From left to right.
     "along": ("hemSignA", "hemDots", "hemSignB", "hemDots", "hemSignC", "hemScore", "hemSignD", "hemDots", "hemSignE", "hemDots", "hemSignF"),
 }
@@ -10465,7 +10467,13 @@ def build_hemisfair():
         region(reg, u1 - u0, z1 - z0, "name", px=20)
         SIDES.append((face([q(u0, z0, 0.05), q(u1, z0, 0.05), q(u1, z1, 0.05), q(u0, z1, 0.05)], "screen", (-c, -n, 0), uvs=WHOLE), reg))
 
-    R, w, z0, z1 = V["wall" if STYLE == "hemisfairEnds" else "front"]
+    if STYLE == "hemisfairPair":
+        R, u, w, z0, z1 = V["pair"]
+        for a0 in (90.0, 270.0):
+            for reg, k in (("hemHome", 0), ("hemAway", 1)):
+                before(a0, R, reg, u + k * (w + 1.9), u + w + k * (w + 1.9), z0, z1)
+        return None, z0
+    R, w, z0, z1 = V["front"]
     for a0 in (0.0, 180.0):
         if STYLE == "hemisfairVideo":
             for i, reg in enumerate(V["along"]):
@@ -10474,8 +10482,6 @@ def build_hemisfair():
             k = w * 0.46
             for reg, u0, u1 in (("hemEndA", -w, -k - 0.15), ("hemEndScore", -k, k), ("hemEndB", k + 0.15, w)):
                 before(a0, R, reg, u0, u1, z0, z1)
-    if STYLE == "hemisfairEnds":
-        return None, z0
     if STYLE == "hemisfairLamps":
         (f, y0), (a, y1), (b, y2), (t, y3) = V["four"]
         ring = lambda d, z: [(CX + x * d, CY + y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # noqa: E731
@@ -11044,9 +11050,9 @@ def build_telscreen():
     return None, f0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "facet": build_facet, "hollow": build_hollow, "cameo": build_cameo, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, **dict.fromkeys(("hemisfairEnds", "hemisfairLamps", "hemisfairVideo"), build_hemisfair), "mcnicholsLamps": build_mcnichols, "mcnicholsVideo": build_mcnichols, "mcnicholsPost": build_mcnichols, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), **dict.fromkeys(("omniCube", "omniEight", "omniDrapes"), build_omni), "telscreen": build_telscreen}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "facet": build_facet, "hollow": build_hollow, "cameo": build_cameo, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, **dict.fromkeys(("hemisfairPair", "hemisfairLamps", "hemisfairVideo"), build_hemisfair), "mcnicholsLamps": build_mcnichols, "mcnicholsVideo": build_mcnichols, "mcnicholsPost": build_mcnichols, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), **dict.fromkeys(("omniCube", "omniEight", "omniDrapes"), build_omni), "telscreen": build_telscreen}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"telscreen": 1024, "clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024, "mcnicholsLamps": 1024, "mcnicholsVideo": 1024, "mcnicholsPost": 1024, "hemisfairEnds": 512, "hemisfairLamps": 1024, "hemisfairVideo": 1024, "sunsPlain": 512, "sunsCube": 1024, "sunsEnds": 1024, "omniCube": 1024, "omniEight": 1024, "omniDrapes": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"telscreen": 1024, "clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024, "mcnicholsLamps": 1024, "mcnicholsVideo": 1024, "mcnicholsPost": 1024, "hemisfairPair": 512, "hemisfairLamps": 1024, "hemisfairVideo": 1024, "sunsPlain": 512, "sunsCube": 1024, "sunsEnds": 1024, "omniCube": 1024, "omniEight": 1024, "omniDrapes": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -11213,9 +11219,10 @@ if STYLE.startswith("mcnichols"):
     for sy in (-1, 1):
         add_spot("rows", (CX, 25, 58), (CX, 25 + sy * 113, 34), 50000, 90, 0.8)
 if STYLE.startswith("hemisfair"):
-    # (The ends' boards: what the floor and the rows give.)
-    for sx in (-1, 1):
-        add_spot("rows", (CX + sx * 30, 25, 58), (CX + sx * 110, 25, 40), 60000, 100, 0.8)
+    # (Those out over the rows: what the floor and the rows give.)
+    for s in (-1, 1):
+        k = (0, s) if STYLE == "hemisfairPair" else (s, 0)
+        add_spot("rows", (CX + k[0] * 30, CY + k[1] * 30, 58), (CX + k[0] * 110, CY + k[1] * 110, 40), 60000, 100, 0.8)
 if STYLE.startswith("mecca"):
     # (Those over the ends and in the corners: what the floor and the rows give.)
     for sx in (-1, 1):

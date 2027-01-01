@@ -334,6 +334,8 @@ const NAMES = new Set([
 	"hemLamps",
 	"hemLampsTop",
 	"hemLampsFoot",
+	"hemHome",
+	"hemAway",
 	"hemEndA",
 	"hemEndScore",
 	"hemEndB",

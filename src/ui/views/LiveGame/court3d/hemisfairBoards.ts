@@ -10,8 +10,9 @@ import {
 } from "./jumbotron.ts";
 import { type Clock, clockFace, lit, onFace, paintClock } from "./keyBoards.ts";
 
-// HEMISFAIR ARENA'S BOARDS, in San Antonio: a small lit score between two signs at
-// either end; four faces of lamps over the middle by the 1980s; then eight sides, a
+// HEMISFAIR ARENA'S BOARDS, in San Antonio: two small ones side by side over the last
+// rows of either side, one a team; a small lit score between two signs at either end and
+// four faces of lamps over the middle by the 1980s; then eight sides, a
 // color screen in each long one between two columns of numbers, and boards all along
 // both ends' fronts. (Built in tools/court3d-arena/scoreboard.py: build_hemisfair.)
 //   Its team's signs, in order: `overs` the one along the top, then the one up the eight
@@ -99,7 +100,7 @@ const LAMPS_HALF = 12.45;
 const LAMPS_CLOCK: Clock = {
 	half: LAMPS_HALF,
 	x: 0,
-	z: 8.4,
+	z: 8.0,
 	w: 6.2,
 	h: 2.0,
 	color: AMBER,
@@ -116,8 +117,8 @@ const paintLamps = (
 	ctx.fillRect(0, 0, w, h);
 	for (const [n, [k, name]] of sidesOf(teams).entries()) {
 		const s = n ? 1 : -1;
-		word(name, 7.9 * s, 9.55, 0.8, 7, PLATE);
-		digits(live?.score?.[k], "888", 7.9 * s, 7.9, 2.0, AMBER);
+		word(name, 7.9 * s, 8.95, 0.8, 7, PLATE);
+		digits(live?.score?.[k], "888", 7.9 * s, 7.35, 2.0, AMBER);
 		word("FOULS", 7.6 * s, 2.45, 0.62, 4, PLATE);
 		digits(live?.fouls?.[k], "88", 7.6 * s, 1.15, 1.5, RED);
 	}
@@ -125,7 +126,7 @@ const paintLamps = (
 	digits(periodOf(live), "8", 0, 1.15, 1.5, RED);
 	const line = nameOf(teams.host ?? teams.home, "WELCOME");
 	const step = dotStep(line, 17 * ft, (2.1 * ft) / 7);
-	const [x, y] = at(0, 4.75);
+	const [x, y] = at(0, 4.55);
 	drawDots(ctx, line, x, y - 3.5 * step, step, AMBER);
 	paintClock(LAMPS_CLOCK, live)(ctx, w, h);
 };
@@ -183,6 +184,33 @@ const lamps = (name: string, text: string): BoardPic => ({
 		drawDots(ctx, text, w / 2, h / 2 - 3.5 * step, step, AMBER);
 	},
 });
+
+// A team's own (its film: pale, something dark in the middle).
+const PAIR: Clock = { half: 3.3, x: 0, z: 1.1, w: 2.9, h: 1.0, color: AMBER };
+const pairOf = (
+	name: string,
+	n: 0 | 1,
+	teams: JumboTeams,
+	live: JumboLive | undefined,
+): BoardPic => {
+	const [k, team] = sidesOf(teams)[n];
+	return clockFace(
+		name,
+		PAIR,
+		live,
+		(ctx, w, h) => {
+			const { at, ft, digits, word } = onFace(ctx, w, h, PAIR.half);
+			ctx.fillStyle = BARE;
+			ctx.fillRect(0, 0, w, h);
+			ctx.fillStyle = BLACK;
+			ctx.fillRect(...at(-2.75, 4.45), 5.5 * ft, 4.1 * ft);
+			word(team, 0, 5.1, 0.8, 5.6, BLACK);
+			digits(live?.score?.[k], "888", 0, 3.0, 2.1, RED);
+			paintClock(PAIR, live)(ctx, w, h);
+		},
+		team,
+	);
+};
 
 // Up a corner, a letter under another (the films': three, on red).
 const upright = (name: string, text: string, bg: string, fg: string) => ({
@@ -265,6 +293,10 @@ export const hemisfairBoardPicture = (
 		}
 		case "hemDots":
 			return lamps(name, nameOf(teams.host ?? teams.home, "WELCOME"));
+		case "hemHome":
+			return pairOf(name, 0, teams, live);
+		case "hemAway":
+			return pairOf(name, 1, teams, live);
 		case "hemEndA":
 			return lit(name, along[0], BARE);
 		case "hemEndB":

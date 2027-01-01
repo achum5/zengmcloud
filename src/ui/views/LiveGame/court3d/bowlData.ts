@@ -1903,8 +1903,8 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// small score along both long sides' fronts, a cage of loudspeakers over the
 	// middle (seen from 1990 on); then its seats all navy, its steps' edges yellow,
 	// other signs, a ring of lights over the middle.
-	// HemisFair Arena, San Antonio (1973 to the spring of 1993): under its first roof, a
-	// small score at either end; with the roof raised and the upper level under it, in
+	// HemisFair Arena, San Antonio (1973 to the spring of 1993): under its first roof, two
+	// small scores over each side's last rows; with the roof raised and the upper level under it, in
 	// the summer of 1978; then the eight-sided board, and boards along both ends.
 	hemisfair: {
 		v: 1,
@@ -1913,7 +1913,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		homes: spursFrom(1974, 1978),
 		colors: HEMISFAIR,
 		floor: HEMISFAIR_FLOOR,
-		board: "hemisfairEnds",
+		board: "hemisfairPair",
 	},
 	hemisfair79: {
 		v: 1,

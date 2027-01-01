@@ -24744,11 +24744,11 @@ def _hem_decks(up):
     if up:
         ring = {"plan": _HEM_ROUND, **seats, "seatW": 1.66}
         out.append({
-            "span": ("ring",), **_HEM_RING, **ring, "kind": "fourth", "wall": "plaster", "foot": 46.9, "lip": 1.3, "rail": 1.6,
+            "span": ("ring",), **_HEM_RING, **ring, "kind": "fourth", "wall": "plaster", "foot": 46.9, "lip": 0.8, "rail": 2.0,
             "aisles": [_hem_p(t, 109.0) for t in _HEM_POSTS],
         })
         out.append({
-            "span": ("end", _hem_p(_HEM_STEP, _HEM_END["front"])), **_HEM_END, **ring, "kind": "fifth", "wall": "plaster", "foot": 41.4, "lip": 1.2, "rail": 1.6, "ends": [(0.0, "plaster", 2.0)],
+            "span": ("end", _hem_p(_HEM_STEP, _HEM_END["front"])), **_HEM_END, **ring, "kind": "fifth", "wall": "plaster", "foot": 41.4, "lip": 0.6, "rail": 2.0, "ends": [(0.0, "plaster", 2.0)],
             "aisles": [_hem_p(t, _HEM_END["front"]) for t in _HEM_POSTS[:5]],
         })
     return out
@@ -24770,13 +24770,14 @@ def _hem_strips(up):
     put("plaster", [(back + 0.02, 21.6), (back + 0.02, _HEM_WALK)])
     # The cameras' places, their floor and sides.
     put("slab", [(f, 13.02), (f + 11.6, 13.02)], ("at", S(0.0, 36.0), 10.7))
-    # Ways in off the floor under it: a white front along the walk, dark under that.
+    # Ways in off the floor under it: a white front along the walk, a rail on it (the rows
+    # behind look over it), dark under that.
     for span in (("from", "fr", A(17.8), "fr", A(37.6)), ("from", "nr", A(37.6), "nr", A(17.8))):
-        put("plaster", [(f + 11.0, 9.6), (f + 11.0, 25.6), (f + 11.5, 25.6), (f + 11.5, _HEM_WALK)], span, ends="plaster", endPts=[(f + 11.0, 9.6), (f + 11.0, 25.6), (back, 25.6), (back, 9.6)])
+        put("plaster", [(f + 11.0, 9.6), (f + 11.0, 23.3), (f + 11.5, 23.3), (f + 11.5, _HEM_WALK)], span, rail=2.2, ends="plaster", endPts=[(f + 11.0, 9.6), (f + 11.0, 23.3), (back, 23.3), (back, 9.6)])
         put("slab", [(f + 11.5, _HEM_WALK), (back, _HEM_WALK)], span)
         put("tunnelWall", [(f + 11.0, 9.6), (back + 5.0, 9.6), (back + 5.0, 0.0)], span)
     for span in (("from", "nl", A(58.2), "nl", E(8.8, back)), ("from", "fl", E(8.8, back), "fl", A(58.2)), ("end", E(9.5, back), "right")):
-        put("plaster", [(back, 9.6), (back, 25.6), (back + 0.5, 25.6), (back + 0.5, _HEM_WALK)], span)
+        put("plaster", [(back, 9.6), (back, 23.3), (back + 0.5, 23.3), (back + 0.5, _HEM_WALK)], span, rail=2.2)
         put("tunnelWall", [(back, 9.6), (back + 8.0, 9.6), (back + 8.0, 0.0)], span)
     # Between the sides' blue rows and the ends': white walls round stairs to the doors.
     a0, a1 = _HEM_BOX
@@ -24796,8 +24797,8 @@ def _hem_strips(up):
         at("plaster", [(106.2, 44.4), (106.0, 44.4), (106.0, 47.4), (106.3, 47.4), (106.3, 46.9), (107.2, 46.9)], side, rail=2.0)
         at("tunnelWall", [(wall, 72.0), (118.0, 52.0), (106.2, 44.4)], side)
         # (The white wall up to the upper rows leans back from the walk before it.)
-        at("plaster", [(107.2, 46.9), (108.95, 56.3)])
-        at("plaster", [(109.0, 41.0), (96.0, 41.0), (96.0, 43.8)], end)
+        at("plaster", [(107.2, 46.9), (108.95, 55.8)])
+        at("plaster", [(109.0, 41.0), (96.0, 41.0), (96.0, 43.2)], end)
         at("tunnelWall", [(wall, 72.0), (118.0, 52.0), (109.0, 41.0)], end)
     else:
         at("tunnelWall", [(wall, _HEM_WALK), (wall, 51.5)])

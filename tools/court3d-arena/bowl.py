@@ -897,8 +897,8 @@ HUNG = SPEC.get("HUNG") if SPEC.get("ROOF") == "hung" else None
 # degrees on from the long axis; `deck`, `foot`: as ROOF_WHEEL's; `chord`, `web`, how thick
 # their bars; `rings`: so far out, bars from one to the next along their feet; `floods`:
 # (feet out, how high, how many round it, [(from, to), ...] degrees where there are some),
-# each tipped at the court; `dots`: [(feet out, how many), ...] small bare lamps under
-# the trusses; `dotSpokes`: [(how many spokes, from, to, how many along one, how wide a
+# each tipped at the court; `dots`: [(feet out, how many), ...] small bare lamps hung
+# under the trusses; `dotSpokes`: [(how many spokes, from, to, how many along one, how wide a
 # pair), ...] more of them in pairs along lines out from the middle.)
 SADDLE = SPEC.get("SADDLE") if SPEC.get("ROOF") == "saddle" else None
 
@@ -4429,8 +4429,8 @@ def dome_saddle(T, CL, W, spots):
     for r, k in T.get("dots", ()):
         for i in range(k):
             a = 2 * math.pi * (i + 0.5) / k
-            x, y, z = CX + r * math.cos(a), CY + r * math.sin(a), zs["foot"](r) - 0.6
-            face("fixture", [(x + 0.45 * u, y + 0.45 * v, z) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+            x, y, z = CX + r * math.cos(a), CY + r * math.sin(a), zs["foot"](r) - 2.5
+            face("glowWhite", [(x + 0.45 * u, y + 0.45 * v, z) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
     # (And in pairs along so many of its spokes.)
     for count, r0, r1, k, apart in T.get("dotSpokes", ()):
         for i in range(count):
@@ -4439,8 +4439,8 @@ def dome_saddle(T, CL, W, spots):
             for j in range(k):
                 r = r0 + (r1 - r0) * j / (k - 1)
                 for w in (-apart / 2, apart / 2):
-                    x, y, z = CX + r * c - w * t, CY + r * t + w * c, zs["foot"](r) - 0.6
-                    face("fixture", [(x + 0.45 * u, y + 0.45 * v, z) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+                    x, y, z = CX + r * c - w * t, CY + r * t + w * c, zs["foot"](r) - 2.5
+                    face("glowWhite", [(x + 0.45 * u, y + 0.45 * v, z) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
 
 
 def build_saddle():
