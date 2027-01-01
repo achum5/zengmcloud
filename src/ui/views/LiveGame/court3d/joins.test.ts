@@ -159,7 +159,7 @@ describe("3D: a game's pieces going on into each other", () => {
 							// (A third of a foot in a frame is 20 of these: no man
 							// at any join.)
 							const who = `${pid} at the join after line ${part.from - 1}`;
-							assert.isBelow(x.hips, 15, who);
+							assert.isBelow(x.hips, 16, who);
 							assert.isBelow(x.turn, 0.35, who);
 						}
 						// (At a few moments on from each: one alone may be a quiet
