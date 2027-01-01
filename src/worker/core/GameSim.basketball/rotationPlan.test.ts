@@ -4,7 +4,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { player, team } from "../index.ts";
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { createRandomPlayers } from "../league/create/createRandomPlayers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
@@ -90,7 +90,7 @@ const playGames = (rotation: TeamRotation | undefined, games: number) => {
 		const teams = helpers.deepCopy(sides) as any;
 		teams[0].rotation = rotation;
 		teams[1].rotation = mirror;
-		const result: any = new GameSim({
+		const result: any = createGameSim({
 			gid: i,
 			day: 1,
 			teams,
@@ -348,7 +348,7 @@ describe("a rotation plan in the sim", () => {
 		};
 		const injured = teams[0].player.find((p: any) => p.id === tenthMan);
 		injured.injured = true;
-		const result: any = new GameSim({
+		const result: any = createGameSim({
 			gid: 0,
 			day: 1,
 			teams,

@@ -39,7 +39,7 @@
 import { test } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { g, helpers } from "../../util/index.ts";
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "./loadTeams.ts";
 import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../../common/constants.ts";
 import { COMPOSITE_WEIGHTS } from "../../../common/constants.basketball.ts";
@@ -155,7 +155,7 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 				let sum = 0;
 				let sumSq = 0;
 				for (let k = 0; k < K; k++) {
-					const result: any = new GameSim({
+					const result: any = createGameSim({
 						gid: gid++,
 						day: 1,
 						teams: helpers.deepCopy([sides[i], sides[j]]) as any,

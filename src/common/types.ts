@@ -1635,10 +1635,10 @@ export type GameAttributesLeague = {
 	// the coach. Off by default; nothing changes for a league that never turns
 	// it on.
 	rotationPlans: boolean;
-	// Teams play the end of a period by the score and the clock: last shots, two
-	// for ones, fouling, threes when behind, the best man in close games
-	// (GameSim.basketball/situation.ts). Off by default, BBGM's own late game.
-	smartLateGame: boolean;
+	// What games are played on: BBGM's own sim, or the one over it in which teams
+	// decide like the NBA's (GameSim.basketball/realistic.ts). College games are
+	// always on the realistic one.
+	gameSimEngine: "realistic" | "original";
 	elamASG: boolean;
 	elamMinutes: number;
 	elamOvertime: boolean;

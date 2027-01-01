@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2565,
+		date: "2027-01-01",
+		text: "There's a new league setting, Game Sim Engine. Every league is on Realistic: the fast breaks and putbacks you already have, and now Smart Late Game is part of it, so teams hold for the last shot, go two for one, foul late when they have to, and go to their best player in close games. Original BBGM plays games exactly the way Basketball GM does. College games are always realistic.",
+	},
+	{
 		n: 2564,
 		date: "2027-01-01",
 		text: "Missed free throws in 3D games come off the rim for real. Some fell straight down through the rim, and a few even dropped through the hoop as if they had gone in.",

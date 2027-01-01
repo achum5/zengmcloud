@@ -3,7 +3,7 @@ import { PHASE } from "../../common/constants.ts";
 import { makeSeededRandom } from "../../common/random.ts";
 import type { Player } from "../../common/types.ts";
 import { processTeam } from "../../worker/core/game/loadTeams.ts";
-import GameSim from "../../worker/core/GameSim.ts";
+import { createGameSim } from "../../worker/core/GameSim.ts";
 import { idb } from "../../worker/db/index.ts";
 import { g, helpers } from "../../worker/util/index.ts";
 import { loadLeagueFile } from "../smart/loadLeague.ts";
@@ -147,7 +147,7 @@ test.skipIf(!env.PH_LEAGUE)(
 		}
 		let gid = 0;
 		const play = (t0: SimTeam, t1: SimTeam) =>
-			new GameSim({
+			createGameSim({
 				gid: gid++,
 				day: 1,
 				teams: [t0, t1] as any,

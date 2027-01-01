@@ -2,7 +2,7 @@ import { assert, test } from "vitest";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { player } from "../index.ts";
-import GameSim from "./index.ts";
+import GameSim from "./realistic.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../../common/constants.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";

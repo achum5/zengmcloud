@@ -4,7 +4,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { player, team } from "../index.ts";
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { createRandomPlayers } from "../league/create/createRandomPlayers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
@@ -87,7 +87,7 @@ beforeAll(async () => {
 		return processTeam(t!, teamSeason!, ps);
 	};
 	const sides = [await load(0), await load(1)];
-	result = new GameSim({
+	result = createGameSim({
 		gid: 1,
 		day: 1,
 		teams: helpers.deepCopy(sides) as any,
