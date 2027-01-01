@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2531,
+		date: "2026-12-31",
+		text: "In online leagues, something typed and not saved, like a budget, no longer holds the league up on your device. When the league moved on to the next phase, the game asked if you want to leave the page, and until you answered, your device got no updates and everything else you did waited. Now the page just stays, and the league goes on.",
+	},
+	{
 		n: 2530,
 		date: "2026-12-31",
 		text: "3D games on phones run smoother right after the tip-off. The picture could stop for a second or two there, because every layup and dunk a player makes in that whole part of the game was worked out in one go the first time he moved; now each one is worked out when it is coming up. Everyone moves the same as before, and results don't change.",
