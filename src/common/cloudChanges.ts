@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2548,
+		date: "2027-01-01",
+		text: "3D: players keep a foot on the floor about as often as real players do, where they still floated along with both feet in the air for a moment. Their legs pass through each other far less when they slide, and elbows no longer fold tighter than a real arm can.",
+	},
+	{
 		n: 2547,
 		date: "2026-12-31",
 		text: "3D: players push off harder when they take off from a standstill, with the back foot well behind them like real players. Runners now take real steps where they used to float over the floor for a moment, and their legs swing past each other instead of through each other.",

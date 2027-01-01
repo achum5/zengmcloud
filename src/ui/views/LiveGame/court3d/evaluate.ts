@@ -14861,6 +14861,11 @@ const GAME: Game = {
 			leg: b.thigh + b.shin,
 		};
 	},
+	feet: (tl, pid, t) => {
+		const tr = tl.tracks.get(pid);
+		const his = tr && feetAt(tl, tr, t);
+		return his && [his.feet[0].down, his.feet[1].down];
+	},
 	apart: (tl, tr, t) => {
 		const me = spotAt(tr, t);
 		const s = nearestTo(tl, tr, t);
