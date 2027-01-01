@@ -252,7 +252,7 @@ const HIS_SHIFTS: [number, number] = [0.8, 3.6];
 const HIS_STOPS = 0.3;
 // Room each leaves the next, and a man of theirs the man with it (feet).
 const ROOM = 4.4;
-const HIS_ROOM = 11;
+const HIS_ROOM = 14;
 // How quickly a man comes to the pace he wants (s) - no harder than this
 // (ft/s, a second).
 const COMES_TO = 0.6;
