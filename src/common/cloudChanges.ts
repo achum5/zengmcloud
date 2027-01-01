@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2542,
+		date: "2026-12-31",
+		text: "In 3D, players bend down for a loose ball in their own time, starting on their last steps to it. They used to drop to the floor faster than anybody could fall, about 70 times a game. Results don't change.",
+	},
+	{
 		n: 2541,
 		date: "2026-12-31",
 		text: "In 3D, two players who bump into each other just as the play stops straighten up at their own pace; both used to snap upright in an instant. Results don't change.",
