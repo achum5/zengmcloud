@@ -697,6 +697,21 @@ const SUMMIT = {
 	steel: "#494c50",
 	ceiling: "#2a2c2f",
 };
+const CHARLOTTE_COLISEUM = {
+	cream: "#c9bfae",
+	plaster: "#b0a896",
+	panel: "#e4e2da",
+	gold: "#d8b04a",
+	trim: "#16786f",
+	tread: "#6b675f",
+	riser: "#504d48",
+	slab: "#8f8778",
+	concreteL: "#9a917e",
+	tunnelWall: "#1a1a1c",
+	steel: "#a38f66",
+	ceiling: "#2a2724",
+};
+const CHARLOTTE_COLISEUM_FLOOR = { side: 8, end: 8, color: "#706a5f" };
 const MCNICHOLS = {
 	cream: "#c9c1ab",
 	plaster: "#a29b8c",
@@ -1933,6 +1948,24 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		colors: HEMISFAIR,
 		floor: HEMISFAIR_FLOOR,
 		board: "hemisfairVideo",
+	},
+	// The Charlotte Coliseum on Tyvola Road (1988): the Hornets' to 2002, the Bobcats'
+	// first season's.
+	charlotteColiseum: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: [
+			{ abbrev: "CHH", region: "Charlotte", from: 1989, to: 2002 },
+			{ abbrev: "CHQ", region: "Charlotte", from: 1989, to: 2002 },
+			{ abbrev: "CHA", region: "Charlotte", from: 1989, to: 2002 },
+			{ abbrev: "CHA", region: "Charlotte", from: 2005, to: 2005 },
+			{ abbrev: "CHQ", region: "Charlotte", from: 2005, to: 2005 },
+			{ abbrev: "CHH", region: "Charlotte", from: 2005, to: 2005 },
+		],
+		colors: CHARLOTTE_COLISEUM,
+		floor: CHARLOTTE_COLISEUM_FLOOR,
+		board: "charlotteEight",
 	},
 	// McNichols Arena, Denver (1975 to the spring of 1999): lamps in the middle of its
 	// boards, from 1986 on a color screen, then the Post's under them and new seats.

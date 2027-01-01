@@ -47,6 +47,7 @@ describe("3D: the home team's bench", () => {
 			"arco",
 			"arco89",
 			"arco92",
+			"charlotteColiseum",
 			"chicago",
 			"compaq99",
 			"forum",

@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { assert, describe, test } from "vitest";
 import {
+	ballsAtStep,
+	bodyPoint,
 	dribblesWith,
 	evalBall,
 	evalPlayer,
@@ -11,6 +13,7 @@ import {
 	poseOf,
 	selvesAhead,
 	shownAt,
+	stepOf,
 	toBody,
 } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
@@ -1092,6 +1095,43 @@ describe("a man moving by himself", () => {
 		assert.isAbove(his / all, 0.6);
 	});
 
+	test("made over the next moments, no finish of his further on is looked at yet", () => {
+		const { tl } = compile("rim", 24);
+		const from = tl.end * 0.3;
+		const looked = new Set<number>();
+		let far = 0;
+		setNet(stood({ handles: true, passes: true, leaps: true, finishes: true }));
+		try {
+			for (const [pid, plays] of playsOf(tl, true)) {
+				for (const { kind, act, t } of plays) {
+					if (kind !== "finish" || t < from + 20000) {
+						continue;
+					}
+					far += 1;
+					// (Read as his hands at it are worked out - see men.ts finishAt.)
+					const { rim } = act!;
+					Object.defineProperty(act, "rim", {
+						get: () => {
+							if (new Error("who").stack!.includes("finishAt")) {
+								looked.add(t);
+							}
+							return rim;
+						},
+					});
+				}
+				for (let t = from; t < from + 6000; t += 50) {
+					for (const bit of selvesAhead(tl, [pid], t, false)) {
+						bit();
+					}
+				}
+			}
+		} finally {
+			setNet(undefined);
+		}
+		assert.isAbove(far, 2);
+		assert.deepStrictEqual([...looked], []);
+	});
+
 	test("up in the air for it: a lob in his hands on his way to the rim is his own, and a ball tipped back up", () => {
 		const hold = (pid: number, t0: number) => ({
 			kind: "hold",
@@ -1492,6 +1532,51 @@ describe("a man moving by himself", () => {
 				}
 			}
 			assert.isAbove(self, 200);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (On his dribble he moves by himself too: his head where the network has it, not
+	// where the game's own man would, down over the ball.)
+	test("a man on his dribble is leant off as he is seen", () => {
+		const { tl } = compile("mover", 24);
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf();
+		try {
+			let n = 0;
+			let last = -Infinity;
+			for (const [i, seg] of tl.ball.entries()) {
+				const h = stepOf(seg.t0 + 700);
+				// (Each looked at as if cut to: nobody there asked after before.)
+				if (
+					seg.kind !== "hold" ||
+					seg.style === "hold" ||
+					seg.pid < 0 ||
+					(tl.ball[i + 1]?.t0 ?? tl.end) < h + 200 ||
+					h - last < 3000
+				) {
+					continue;
+				}
+				last = h;
+				for (const bit of selvesAhead(tl, [seg.pid], h - 300, true)) {
+					bit();
+				}
+				const st = inOnePicture(() => evalPlayer(tl, seg.pid, h));
+				if (!st.moved || st.moved.w < 1 || st.apart) {
+					continue;
+				}
+				n += 1;
+				const head = bodyPoint(st, skeleton(body, poseOf(st)).head);
+				const balls = ballsAtStep(tl, tl.tracks.get(seg.pid)!, h);
+				const at = balls.length - 4;
+				assert.isBelow(
+					Math.hypot(balls[at]! - head.x, balls[at + 1]! - head.y),
+					0.1,
+					`${seg.pid} at ${h}`,
+				);
+			}
+			assert.isAbove(n, 10);
 		} finally {
 			setNet(undefined);
 		}

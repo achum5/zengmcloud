@@ -1099,6 +1099,19 @@ const runApplyRepairs = async ({
 	}
 };
 
+// What landed is shown before more is, or a burst of it would be a burst of
+// half-drawn screens. But the league goes on without the screen: a page that
+// takes longer than this to draw, or never does, held up every update after it
+// (and everything tapped, which waits for those) till the app was reloaded.
+const SCREEN_WAIT_MS = 5000;
+const onScreen = (drawn: Promise<unknown>) => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const timer = setTimeout(resolve, SCREEN_WAIT_MS);
+	return Promise.race([drawn, promise]).finally(() => {
+		clearTimeout(timer);
+	});
+};
+
 // Everything a RECEIVING device must refresh after remote records landed, so
 // it behaves like the device that ran the action: season-scoped cache refill,
 // the in-memory `g` mirror, derived worker caches, phase text + Play menu +
@@ -1392,11 +1405,11 @@ export const refreshAfterApply = async ({
 		try {
 			// Passing the URL makes the UI navigate (like finalize's redirect);
 			// without it, realtimeUpdate just refreshes the current page in place.
-			if (redirectUrl !== undefined) {
-				await toUI("realtimeUpdate", [updateEvents, redirectUrl]);
-			} else {
-				await toUI("realtimeUpdate", [updateEvents]);
-			}
+			await onScreen(
+				redirectUrl !== undefined
+					? toUI("followPhase", [updateEvents, redirectUrl])
+					: toUI("realtimeUpdate", [updateEvents]),
+			);
 		} catch (error) {
 			console.error("Failed to push UI refresh after sync", error);
 		}

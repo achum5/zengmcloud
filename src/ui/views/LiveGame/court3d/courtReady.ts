@@ -1,7 +1,7 @@
 import { allReadBack, type PicCanvas } from "./canvases.ts";
 import { makeScreen, type Screen } from "./far/aheadOfScreen.ts";
 import type { CardHere } from "./far/cardWire.ts";
-import { type FarCard, makeFarCard } from "./far/farCard.ts";
+import { type FarCard, handedOf, makeFarCard } from "./far/farCard.ts";
 import type { FromScreen, ToScreen } from "./far/screenWire.ts";
 import { loadFilm } from "./film/load.ts";
 import { filmHere } from "./film/setting.ts";
@@ -58,13 +58,7 @@ const cardComing = (frames: MessagePort): Coming => {
 		}
 		if (up.card.any()) {
 			const f = up.card.take();
-			const over: ArrayBuffer[] = [f.words];
-			for (const x of f.big) {
-				if (ArrayBuffer.isView(x)) {
-					over.push(x.buffer as ArrayBuffer);
-				}
-			}
-			frames.postMessage({ t: "early", f } satisfies ToScreen, over);
+			frames.postMessage({ t: "early", f } satisfies ToScreen, handedOf(f));
 		}
 	};
 	const go = () => {

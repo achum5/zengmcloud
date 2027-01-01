@@ -16,6 +16,41 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2533,
+		date: "2026-12-31",
+		text: "In online leagues, something typed and not saved, like a budget, no longer holds the league up on your device. When the league moved on to the next phase, the game asked if you want to leave the page, and until you answered, your device got no updates and everything else you did waited. Now the page just stays, and the league goes on.",
+	},
+	{
+		n: 2532,
+		date: "2026-12-31",
+		text: "In 3D, players brushing past the man with the ball lean off him instead of putting their heads and shoulders through his. And a pass straight off the dribble now leaves from his hands; the ball used to jump up off the floor to them. Results don't change.",
+	},
+	{
+		n: 2531,
+		date: "2026-12-31",
+		text: "The Hornets' first home is in 3D: the Charlotte Coliseum on Tyvola Road, where they played from 1988 to 2002, with its 23,000 teal seats all the way round, the white cloth roof over the steel, the eight-sided scoreboard and the signs of the time. The Bobcats' first season, 2004-05, is played there too.",
+	},
+	{
+		n: 2530,
+		date: "2026-12-31",
+		text: "3D games on phones run smoother right after the tip-off. The picture could stop for a second or two there, because every layup and dunk a player makes in that whole part of the game was worked out in one go the first time he moved; now each one is worked out when it is coming up. Everyone moves the same as before, and results don't change.",
+	},
+	{
+		n: 2529,
+		date: "2026-12-31",
+		text: "3D games on iPhones are up about a second sooner again. A mix-up between two of tonight's updates had the picture thrown away and started over while your game was being built. A single highlight's picture gets ready while its play is built now too.",
+	},
+	{
+		n: 2528,
+		date: "2026-12-31",
+		text: "In online leagues, closing or reloading the game in the middle of simming a week, a month or a playoff round no longer leaves the league unable to sim. It said the league had already played past that day, to everybody, for good.",
+	},
+	{
+		n: 2527,
+		date: "2026-12-31",
+		text: "In online leagues, the note that a change goes up as soon as the sim finishes is a plain one now and goes away by itself. It was red and stayed until you closed it, as if something had gone wrong.",
+	},
+	{
 		n: 2526,
 		date: "2026-12-31",
 		text: "3D games on phones are up almost a second sooner again when you skip the opening. The picture now gets ready while the players' steps are still being worked out, instead of after.",
