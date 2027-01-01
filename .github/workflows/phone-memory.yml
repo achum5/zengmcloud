@@ -1,0 +1,82 @@
+# The phone 3D memory line, two builds turn about on the same machine, the same
+# league and the same game (dice fixed). Nothing deployed.
+name: Phone 3D memory
+
+on:
+  push:
+    branches: [claude/project-thread-1toy45]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-memory-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      SPORT: basketball
+      OLD: 43937d4
+      NEW: 34c644b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24.x"
+      - run: pnpm install
+      - run: |
+          mkdir -p /tmp/gate
+          lscpu | grep -i "model name" > /tmp/gate/cpu.txt
+          # (The same game each time: the league's dice start over whenever it is opened.)
+          make() {
+            git checkout -q -f $2
+            printf 'let a = 12345;\nMath.random = () => {\n\ta = (a + 0x6d2b79f5) | 0;\n\tlet t = Math.imul(a ^ (a >>> 15), 1 | a);\n\tt = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;\n\treturn ((t ^ (t >>> 14)) >>> 0) / 4294967296;\n};\n' > src/worker/sameDice.ts
+            sed -i '1i import "./sameDice.ts";' src/worker/index.ts
+            node --run build > /tmp/gate/build-$1.log 2>&1; mv build /tmp/b-$1
+          }
+          make old $OLD; make new $NEW; git checkout -q -f $NEW
+          pnpm exec playwright install --with-deps webkit > /dev/null 2>&1
+          D=/tmp/court3d-memory
+          up() { rm -rf build; cp -r /tmp/b-$1 build; node tools/preview.ts > /tmp/gate/preview.log 2>&1 & P=$!
+            for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done; }
+          down() { kill $P || true; sleep 2; }
+          up old; node tools/court3d-memory/budget.ts setup > /tmp/gate/setup.txt 2>&1; cp -r $D/base $D/base-old; down
+          # (The league opened once by the other build, till its own page is the one saved.)
+          cp -r $D/base $D/base-new; up new
+          cat > warm.ts <<'P'
+          import { webkit } from "playwright";
+          const c = await webkit.launchPersistentContext("/tmp/court3d-memory/base-new", { viewport: { width: 1280, height: 900 } });
+          const p = c.pages()[0] ?? (await c.newPage());
+          for (let i = 0; i < 3; i++) {
+            await p.goto("http://localhost:3000/", { waitUntil: "domcontentloaded" }).catch(() => {});
+            await new Promise((r) => setTimeout(r, 20000));
+          }
+          await c.close();
+          P
+          node warm.ts; down
+          one() {
+            up $1
+            node tools/court3d-memory/budget.ts run --game 200 --clips 0 --base $D/base-$1 --out /tmp/gate/$2-$1.json > /tmp/gate/$2-$1.txt 2>&1 || true
+            node tools/court3d-memory/budget.ts judge /tmp/gate/$2-$1.json > /tmp/gate/$2-$1-judge.txt 2>&1 || true
+            down
+          }
+          if [ $(( ${{ matrix.n }} % 2 )) = 1 ]; then A=old; B=new; else A=new; B=old; fi
+          one $A 1; one $B 2; one $B 3; one $A 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: turn-${{ matrix.n }}
+          path: /tmp/gate
