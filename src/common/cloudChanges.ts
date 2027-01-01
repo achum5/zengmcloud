@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2565,
+		date: "2027-01-01",
+		text: "The ball in 3D games no longer goes through players nearly as often. Passers see who is in the way and throw around or over them, and a loose or blocked ball comes off a body instead of going through it.",
+	},
+	{
 		n: 2564,
 		date: "2027-01-01",
 		text: "Missed free throws in 3D games come off the rim for real. Some fell straight down through the rim, and a few even dropped through the hoop as if they had gone in.",
