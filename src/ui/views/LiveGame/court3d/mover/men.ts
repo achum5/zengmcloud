@@ -361,6 +361,24 @@ const finishLeap = (
 	);
 	return { t: off + (v / 32.2) * 1000, high: (v * v) / 64.4 };
 };
+// (Whether the top of his leap there can be from `t0` till `t1`, whatever his hands
+// do: see finishLeap and leapOf.)
+const RISES_MOST = (Math.sqrt(64.4 * SLAM_MOST) / 32.2) * 1000;
+const leapsIn = (
+	game: Game,
+	{ act, kind, up }: Play,
+	t0: number,
+	t1: number,
+): boolean => {
+	if (!act) {
+		return false;
+	}
+	if (kind === "finish" && up !== "tip") {
+		const air = game.air?.(act);
+		return !!air && air[0] < t1 && Math.max(air[1], air[0] + RISES_MOST) >= t0;
+	}
+	return act.t0 < t1 && act.t1 >= t0;
+};
 const topOf = (a: Act): number =>
 	a.t0 + ((a.jump![0] + a.jump![1]) / 2) * (a.t1 - a.t0);
 const upBy = ({ t: top, high }: Leap, t: number): number =>
@@ -1458,6 +1476,14 @@ const begun = (
 			}
 		}
 		for (const p of playsIn(game, c.tl)?.get(c.tr.pid) ?? []) {
+			// (Not a leap of his that can't be one of these: where his hands are at
+			// it is looked up in the game's own man, and he, far on from where
+			// anybody is worked out yet, from everybody round him. All of a part's
+			// at once, the first time each man was made, stopped the picture for one
+			// to three seconds just after the tip in Safari.)
+			if (!leapsIn(game, p, t0, t1)) {
+				continue;
+			}
 			if (p.kind === "finish" && p.up !== "tip") {
 				add(
 					finishLeap(game, p.act!, by, {
