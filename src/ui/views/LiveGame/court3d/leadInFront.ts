@@ -106,6 +106,9 @@ export const TITLE_MS = 2100;
 // The doors: across, and all that comes in with them landed.
 export const SHUT_ACROSS = 420;
 export const SHUT_MS = 1350;
+// (All of that as good as still: what is made ready behind them can hold the
+// page up from here on.)
+const LANDED_MS = 1100;
 export const OPEN_MS = 650;
 // (Up at least so long, shut; and the arena up behind them so long before
 // they open - it comes up out of black.)
@@ -284,10 +287,16 @@ export const frontGraphic = (f: Front): LeadInGraphic | undefined =>
 // WHAT THE COURT BEHIND IT IS TO DO (see wall.ts Controls `cover`): nothing
 // that would hold the page's thread up while something moves on it; get
 // ready, under doors that are shut; on with it, from the moment they open.
-export type FrontCover = "moving" | "still";
+//
+// Shutting: still moving, but nothing between now and there being a court to
+// see - time it is got ready on threads of its own, where it has them (see
+// Court3D.tsx).
+export type FrontCover = "moving" | "shutting" | "still";
 export const coverOf = (f: Front): FrontCover | undefined =>
 	f.turn === "open" || f.turn === "gone"
 		? undefined
-		: f.doors && f.turn !== "shut"
+		: f.doors && (f.turn !== "shut" || (!f.own && f.at >= LANDED_MS))
 			? "still"
-			: "moving";
+			: f.turn === "shut"
+				? "shutting"
+				: "moving";

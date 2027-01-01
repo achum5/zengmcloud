@@ -1078,8 +1078,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				on: Map<string, number>;
 		  }
 		| undefined = gpu ? { onTime: 0, on: new Map() } : undefined;
-	// (The lead-in before the arena still moving over them - see tick.)
-	const frontMoving = () => heard.controls.cover === "moving";
+	// (The lead-in before the arena still moving over them, and held up by them:
+	// the page shows them itself - see tick.)
+	const frontMoving = () => {
+		const { cover } = heard.controls;
+		return (
+			(cover === "moving" || cover === "shutting") && !f.ahead?.screen.apart
+		);
+	};
 	// (Their heads' pictures first meanwhile: see faces.ts.)
 	const headsLet = pictureHeldOnHeads(() => !!warming && !frontMoving());
 	// (The men made ahead in the page's spare moments, just after each

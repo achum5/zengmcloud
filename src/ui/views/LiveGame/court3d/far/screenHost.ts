@@ -104,6 +104,9 @@ export const noScreenThread = () => {
 	}
 };
 
+// (Whether it is that shows them, or the page.)
+export const screenApart = () => can;
+
 export type Showing = { stop: () => void };
 // ITS CARD UP BEFORE THERE IS A CANVAS TO SHOW IT ON (see courtHost.ts A COURT
 // ON ITS WAY), on a line to the court's thread of their own: this end's thread,

@@ -80,8 +80,14 @@ export type ToThread =
 	  }
 	// Or worked out there ahead of the screen, the card elsewhere (see
 	// far/farCard.ts): the card as it is there - none, said here by who has
-	// it (see courtReady.ts).
-	| { t: "ahead"; card: CardHere | undefined; place: string }
+	// it (see courtReady.ts). (`apart`: shown by a thread of its own, not the
+	// page.)
+	| {
+			t: "ahead";
+			card: CardHere | undefined;
+			place: string;
+			apart: boolean;
+	  }
 	// What is up and held on the page beside it (see far/besides.ts).
 	| { t: "beside"; m: PageBeside }
 	// The nth drawing asked for, painted - its pixels -, or not.

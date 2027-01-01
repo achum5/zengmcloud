@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2522,
+		date: "2026-12-31",
+		text: "3D games come up sooner still on phones. The picture now gets ready while the opening's doors are still shutting, so the arena is up right as they are due to open. Skip the opening, and the game is up over a second sooner than before.",
+	},
+	{
 		n: 2521,
 		date: "2026-12-31",
 		text: "Butler's arena is in 3D: Hinkle Fieldhouse in Indianapolis as it is this season, with the ten steel arches and the pale ceiling between them, the tall windows at each end, the balconies over the baskets with their long lit boards, and the big scoreboard with the name on top, all at their real sizes. Other schools with arenas its size can play in one like it too.",
