@@ -12,7 +12,19 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { gunzipSync } from "node:zlib";
+import { COLLEGE_GID_MIN } from "../../src/common/collegeGid.ts";
 import { pickShotSpots, withShotsAt } from "../../src/common/shotSpots.ts";
+import {
+	CAM_HOLD,
+	operate,
+	type Operator,
+	project,
+} from "../../src/ui/views/LiveGame/court3d/camera.ts";
+import {
+	FOLLOW_RATES,
+	SPOT_STANDS,
+	standCamera,
+} from "../../src/ui/views/LiveGame/court3d/cameraView.ts";
 import {
 	buildClocks,
 	gameClockAt,
@@ -20,8 +32,10 @@ import {
 } from "../../src/ui/views/LiveGame/court3d/clock.ts";
 import { compileStaged } from "../../src/ui/views/LiveGame/court3d/director.ts";
 import {
+	arenaShotAt,
 	bodyPoint,
 	holdOf,
+	lastCut,
 	poseOf,
 	selvesAhead,
 	shownAt,
@@ -40,6 +54,7 @@ import {
 } from "../../src/ui/views/LiveGame/court3d/moves/finish.ts";
 import { setNet } from "../../src/ui/views/LiveGame/court3d/mover/men.ts";
 import { readNet } from "../../src/ui/views/LiveGame/court3d/mover/net.ts";
+import { officialsAt } from "../../src/ui/views/LiveGame/court3d/officials.ts";
 import { partsOf } from "../../src/ui/views/LiveGame/court3d/parts.ts";
 import {
 	fastAt,
@@ -53,6 +68,11 @@ import {
 import { refereed } from "../../src/ui/views/LiveGame/court3d/referee.ts";
 import { momentAt } from "../../src/ui/views/LiveGame/court3d/scene.ts";
 import { withSpots } from "../../src/ui/views/LiveGame/court3d/shotSpots.ts";
+import {
+	type TvOver,
+	tvPlayAt,
+	tvShot,
+} from "../../src/ui/views/LiveGame/court3d/tvCamera.ts";
 
 const HEAD = [
 	"t",
@@ -69,6 +89,18 @@ const HEAD = [
 	"piece",
 	// (The rim team 0 goes at.)
 	"rim0",
+	// (Where the ball is in the picture, the broadcast's camera on a computer's
+	// screen: shares of it, across and down. And how wide that shot is, feet.)
+	"u",
+	"v",
+	"wide",
+	// (The three officials.)
+	"r0x",
+	"r0y",
+	"r1x",
+	"r1y",
+	"r2x",
+	"r2y",
 ] as const;
 const MAN = [
 	"frame",
@@ -83,6 +115,10 @@ const MAN = [
 	"holding",
 	"downR",
 	"downL",
+	// (Where his hips are in the picture, and how much of its height he is.)
+	"u",
+	"v",
+	"tall",
 ] as const;
 const JOINTS = [
 	"pelvis",
@@ -120,7 +156,10 @@ const name = game!
 	.split("/")
 	.at(-1)!
 	.replace(/\.json$/, "");
-const gid = Number(/(\d+)$/.exec(name)?.[1] ?? 1);
+// (Seeds from 9000 on are college games: see simGames.test.ts.)
+const seed = Number(/(\d+)$/.exec(name)?.[1] ?? 1);
+const college = seed >= 9000;
+const gid = seed + (college ? COLLEGE_GID_MIN : 0);
 const raw = JSON.parse(readFileSync(game!, "utf8"));
 const keys = Object.keys(raw.players[0].ratings);
 pickShotSpots(raw.events, gid, {
@@ -173,7 +212,7 @@ const bodyFor = (pid: number) => {
 };
 const tracks: any[] = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 const roster = tracks.map((tr) => ({ pid: tr.pid as number }));
-const clocks = buildClocks(tl, events);
+const clocks = buildClocks(tl, events, college);
 const anims: string[] = [];
 const animNo = (a: string) => {
 	let i = anims.indexOf(a);
@@ -181,6 +220,37 @@ const animNo = (a: string) => {
 		i = anims.push(a) - 1;
 	}
 	return i;
+};
+
+// The broadcast's own camera, as courtFrames.ts has it at real speed: what it
+// asks for, and its operator's way there. (Not its dodge round the score bug.)
+const ASPECT = 16 / 9;
+const BUG = { x0: 0.27, x1: 0.73, y0: 0.88 };
+const TV = SPOT_STANDS.tv;
+const op = {} as Operator;
+let half: number | undefined;
+let over: TvOver | undefined;
+const filmed = (m: any, t: number, straight: boolean) => {
+	const play = tvPlayAt(
+		m,
+		tl,
+		undefined,
+		undefined,
+		straight ? undefined : over,
+	);
+	over = play.over;
+	const aim = tvShot(play, TV, 1, 1, ASPECT, BUG, straight ? undefined : half);
+	half = aim.half;
+	operate(
+		op,
+		aim,
+		undefined,
+		FRAME / 1000,
+		straight,
+		straight ? 0 : op.camW * CAM_HOLD,
+		FOLLOW_RATES.tv,
+	);
+	return standCamera(TV, op, 1, ASPECT * 100, 100);
 };
 
 const frames: number[] = [];
@@ -194,26 +264,8 @@ let run = 0;
 let ahead = -1;
 let piece = 0;
 let n = 0;
-for (let t = from; t < end; t += FRAME) {
-	const skipped = tl.skips?.some(([a, b]: number[]) => t >= a! && t < b!);
-	if (skipped || fastAt(tl, t) > 1.001) {
-		run += cut ? 0 : 1;
-		cut = true;
-		continue;
-	}
-	if (tl.cuts?.some((c: number) => c > t - FRAME && c <= t) && !cut) {
-		cut = true;
-		run += 1;
-	}
-	if (Math.floor(t / AHEAD) !== ahead) {
-		ahead = Math.floor(t / AHEAD);
-		const here = roster.map((r) => r.pid).filter((p) => shownAt(tl, p, t));
-		for (let z = 0; z < 4; z++) {
-			for (const bit of selvesAhead(tl, here, t, cut)) {
-				bit();
-			}
-		}
-	}
+// One frame, as it is drawn.
+const draw = (t: number) => {
 	let m;
 	try {
 		m = momentAt(tl, t, roster, bodyFor, undefined, cut);
@@ -223,8 +275,13 @@ for (let t = from; t < end; t += FRAME) {
 				`${t} ${error instanceof Error ? error.stack!.slice(0, 300) : String(error)}`,
 			);
 		}
-		continue;
+		return;
 	}
+	const cam = filmed(m, t, cut);
+	const on = (p: any) => {
+		const q = project(cam, p);
+		return [q.x / cam.viewW, q.y / cam.viewH] as const;
+	};
 	cut = false;
 	while (piece + 1 < tl.ball.length && tl.ball[piece + 1].t0 <= t) {
 		piece += 1;
@@ -241,7 +298,10 @@ for (let t = from; t < end; t += FRAME) {
 		B.z,
 		B.holder ?? -1,
 		piece,
-		withEndsAt(tl, t, () => rimX(0)),
+		rimX(0),
+		...on(B),
+		op.camW,
+		...officialsAt(tl, t).flatMap((p) => [p.x, p.y]),
 	);
 	for (const st of m.players as any[]) {
 		const body = bodyFor(st.pid);
@@ -262,6 +322,8 @@ for (let t = from; t < end; t += FRAME) {
 			st.holding ? 1 : 0,
 			st.feet ? (st.feet[0].down ? 1 : 0) : -1,
 			st.feet ? (st.feet[1].down ? 1 : 0) : -1,
+			...on({ x: st.x, y: st.y, z: 3.2 }),
+			on({ x: st.x, y: st.y, z: 0 })[1] - on({ x: st.x, y: st.y, z: 6.5 })[1],
 		);
 		for (const v of [
 			sk.pelvis,
@@ -289,6 +351,33 @@ for (let t = from; t < end; t += FRAME) {
 		}
 	}
 	n += 1;
+};
+for (let t = from; t < end; t += FRAME) {
+	// (A look round the building is a picture of its own.)
+	const look = arenaShotAt(tl, t);
+	const skipped =
+		tl.skips?.some(([a, b]: number[]) => t >= a! && t < b!) ||
+		(look !== undefined && look.kind !== "tip");
+	if (skipped || fastAt(tl, t) > 1.001) {
+		run += cut ? 0 : 1;
+		cut = true;
+		continue;
+	}
+	if (lastCut(tl, t) > t - FRAME && !cut) {
+		cut = true;
+		run += 1;
+	}
+	if (Math.floor(t / AHEAD) !== ahead) {
+		ahead = Math.floor(t / AHEAD);
+		const here = roster.map((r) => r.pid).filter((p) => shownAt(tl, p, t));
+		for (let z = 0; z < 4; z++) {
+			for (const bit of selvesAhead(tl, here, t, cut)) {
+				bit();
+			}
+		}
+	}
+	// (The sides change ends at half time: everything asks which way they go.)
+	withEndsAt(tl, t, () => draw(t));
 }
 // (Times run past what a float32 holds to the ms: kept from the part's start.)
 const nh = HEAD.length;
@@ -303,7 +392,7 @@ writeFileSync(`${out}.f32`, Buffer.from(all.buffer));
 let calls: unknown[] = [];
 if (env.BUGS_REFEREE !== "0") {
 	try {
-		calls = refereed(tl, events, tl.from);
+		calls = refereed(tl, events, tl.from, undefined, college);
 	} catch (error) {
 		errors.push(`referee ${String(error).slice(0, 300)}`);
 	}
@@ -338,6 +427,7 @@ writeFileSync(
 	`${out}.json`,
 	JSON.stringify({
 		game: name,
+		college,
 		part: k,
 		parts: parts.length,
 		from,
@@ -368,6 +458,7 @@ writeFileSync(
 		fast: tl.fast,
 		calm: tl.calm,
 		skips: tl.skips,
+		looks: tl.shots,
 		poss: tl.poss,
 		beats: tl.beats.map((b: any) => ({
 			pre: b.preStart,

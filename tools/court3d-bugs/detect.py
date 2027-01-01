@@ -129,13 +129,17 @@ def why_up(G, j):
 
 
 @bug("board_jump_far", "Jumps for a rebound he is nowhere near",
-     "Up off the floor for a board with the ball never nearer than 5 ft across the floor and 4 ft from his hands.", 4,
-     "upForIt.ts (who goes up), director.ts boards, mover/plays.ts kind board", "jumps")
+     "Up off the floor for a board, and from .2 s before till .2 s after neither hand within 2 ft of the ball (on film, 50 boards taken in the air: every man who goes up has a hand within 1.5 ft of it).", 4,
+     "boardJumps.ts (who goes up), director.ts boards, mover/plays.ts kind board", "jumps")
 def _(G):
     for j in jumps(G):
-        kind, near, hand = why_up(G, j)
-        if kind == "board" and near > 5 and hand > 4:
-            yield j["a"], [j["c"]], f"ball {near:.0f} ft off at the nearest, {hand:.0f} ft from his hands, feet {j['top']:.1f} ft up", near - 4
+        kind, near, _hand = why_up(G, j)
+        if kind != "board":
+            continue
+        a, b = max(0, j["a"] - 12), min(G.n, j["b"] + 12)
+        hand = float(np.nanmin(G.hand_ball[a:b, j["c"]]))
+        if hand > 2:
+            yield j["q"], [j["c"]], f"ball {hand:.1f} ft from his hands at the nearest, {near:.0f} ft off across the floor, feet {j['top']:.1f} ft up", hand / 2
 
 
 @bug("board_jump_late", "Jumps for a rebound somebody already has",
@@ -835,17 +839,20 @@ def _(G):
             yield g, [int(c)], f"{v[c]:.0f} ft/s, {x.get('call')}"
 
 
-@bug("clock_runs_wrong", "Game clock runs fast or slow", "Over a second of play the clock takes off under .75 or over 1.3 s.", 2, "clock.ts buildClocks; beats too near each other", "pace")
+@bug("clock_runs_wrong", "Game clock runs fast or slow", "Over a second of play the clock takes off under .75 or over 1.3 s - or creeps while a man dribbles or drives.", 2, "clock.ts buildClocks; beats too near each other", "pace")
 def _(G):
     w = 60
     d = np.zeros(G.n)
     d[w:] = G.clock[:-w] - G.clock[w:]
     same = np.zeros(G.n, bool)
     same[w:] = G.run[w:] == G.run[:-w]
+    # (Going at all the whole second long: a clock that stands is stopped.)
+    step = np.zeros(G.n, bool)
+    step[6:] = G.clock[:-6] - G.clock[6:] > 0.004
+    cs = np.cumsum(step)
     lv = np.zeros(G.n, bool)
-    cs = np.cumsum(G.live)
     lv[w:] = cs[w:] - cs[:-w] >= w
-    m = same & lv & ((d > 1.3) | (d < 0.75)) & (d < 5) & (d > 0.02)
+    m = same & lv & ((d > 1.3) | (d < 0.75)) & (d < 5)
     sev = np.abs(np.log(np.clip(d, 0.02, 5)))
     for a, e, q in spells(m, sev, 6, 60):
         yield q, [], f"{d[q]:.2f} s a second, for {(e - a) * DT + 1:.1f} s", sev[q]

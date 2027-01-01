@@ -6,6 +6,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { test } from "vitest";
+import { COLLEGE_RULES } from "../../src/worker/core/collegeLevel/rules.ts";
+import { COLLEGE_SIM_OPTIONS } from "../../src/worker/core/collegeLevel/simGame.ts";
 import { simRealGame } from "../../src/worker/core/GameSim.basketball/realGameForTests.ts";
 
 const { BUGS_SEEDS, BUGS_GAMES } = process.env;
@@ -17,7 +19,15 @@ test.skipIf(!BUGS_SEEDS || !BUGS_GAMES)(
 		for (const seed of BUGS_SEEDS!.split(",")) {
 			const file = `${BUGS_GAMES}/real_${seed}.json`;
 			if (!existsSync(file)) {
-				writeFileSync(file, JSON.stringify(await simRealGame(Number(seed))));
+				// (Seeds from 9000 on: a college game, its rules and lesser men.)
+				const college = Number(seed) >= 9000;
+				const game = await simRealGame(
+					Number(seed),
+					college
+						? { rules: COLLEGE_RULES, options: COLLEGE_SIM_OPTIONS, less: 20 }
+						: undefined,
+				);
+				writeFileSync(file, JSON.stringify(game));
 			}
 		}
 	},

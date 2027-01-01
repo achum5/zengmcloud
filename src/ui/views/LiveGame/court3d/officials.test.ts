@@ -106,6 +106,20 @@ describe("3D officials", () => {
 		assert.isBelow(through / frames, 0.0025);
 	}, 240_000);
 
+	test("he sees play coming: nobody is ever within a foot and a half of him", () => {
+		const tl = game("a");
+		for (let t = 5000; t < 400_000; t += 33) {
+			const men = [...tl.tracks.values()]
+				.filter((tr) => shownAt(tl, tr.pid, t))
+				.map((tr) => whereIs(tl, tr.pid, t));
+			for (const r of officialsAt(tl, t)) {
+				for (const p of men) {
+					assert.isAbove(Math.hypot(p.x - r.x, p.y - r.y), 1.5, `${t}`);
+				}
+			}
+		}
+	}, 120_000);
+
 	test("the three of them keep out of each other, and out of the photographers", () => {
 		const tl = game("a");
 		const photos = crewFor(gidOf("a"), undefined, undefined).filter(
