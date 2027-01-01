@@ -3,7 +3,16 @@ import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
 import { clipFrom, clipTill } from "../withinShot.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../stepper.ts";
-import { facingOf, LEG, legTo, N3, STAYS, toLength } from "./body.ts";
+import {
+	facingOf,
+	type Lands,
+	LEG,
+	legTo,
+	N3,
+	rising,
+	STAYS,
+	toLength,
+} from "./body.ts";
 import { type Arms, armsAt, newArms } from "./arms.ts";
 import { type Bounced, topAt, WRIST_OVER } from "./bounces.ts";
 import {
@@ -1249,6 +1258,22 @@ const toldAt = (game: Game, c: Chain, end: 0 | 1): readonly number[] => {
 // both hung over the floor all the way. Each stays as it stood till it leaves the floor,
 // and is there from when it comes down.)
 const STEP_UP = 0.25;
+// (When each that is down as he is the game's again came down: see body.ts Lands.)
+const LANDS_MOST = 4;
+const landsOf = (game: Game, { tl, tr, st }: Chain): Lands => {
+	const end = st.most - PAST;
+	const on = [0, 0] as [number, number];
+	for (const k of [0, 1] as const) {
+		while (
+			st.down[end * 2 + k] &&
+			on[k] < LANDS_MOST &&
+			game.feet?.(tl, tr.pid, st.t0 + (end - on[k] - 1) * FRAME_MS)?.[k]
+		) {
+			on[k]++;
+		}
+	}
+	return on;
+};
 const between = (game: Game, c: Chain, end: 0 | 1): void => {
 	const { st, told: at } = c;
 	const base = end ? st.most - PAST : 0;
@@ -1763,6 +1788,9 @@ const bit = (game: Game, c: Chain): void => {
 		} else if (i === PAST - 1) {
 			c.put = (end + 1) * TOLDS;
 			between(game, c, end);
+			if (end) {
+				st.lands = landsOf(game, c);
+			}
 		}
 		return;
 	}
@@ -2079,6 +2107,11 @@ export const selfAt = (
 		const then = i + 2 < st.n && !!st.down[(i + 2) * 2 + s];
 		const leg = LEGS[s]!;
 		const knee = leg[0] * 3;
+		const toe = leg[TOES_OF] * 3;
+		const far = Math.sqrt(
+			(st.X[d + toe]! - st.X[b + toe]!) ** 2 +
+				(st.X[d + toe + 1]! - st.X[b + toe + 1]!) ** 2,
+		);
 		// (His foot's points: his ankle's first, half of what it moves his knee's.)
 		for (let k = 1; k < leg.length; k++) {
 			// (Leaving it, only his toes stay that long: his heel, and his ankle over it, are
@@ -2094,9 +2127,16 @@ export const selfAt = (
 				const goes = st.X[d + q]! - st.X[b + q]!;
 				const came = st.X[b + q]! - st.X[a + q]!;
 				const next = st.X[e + q]! - st.X[d + q]!;
+				// (Down out of the air and up into it, not along the floor: see soleHigh.)
+				const on =
+					c < 2 || (from && to) || (from ? goes < 0 : goes > 0)
+						? at
+						: from
+							? rising(at, far, false)
+							: 1 - rising(1 - at, far, true);
 				const is =
 					st.X[b + q]! +
-					goes * at +
+					goes * on +
 					(from ? onFloor(was, came, !!to, goes) : (came + goes) / 2) * out +
 					(to ? onFloor(!!from, goes, then, next) : (goes + next) / 2) * into;
 				if (k === 1) {
