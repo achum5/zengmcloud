@@ -889,7 +889,12 @@ def build_mackey():
     rim = top + 3 + 2 * LIP
     screens_of(ring, bands, 3, "bar", repeat=4)
     level(ring, ring, top, rim, bands, repeat=4, top="deck")
-    crown = box_foot(24, 24, 4)
+    # Keep the nameplate flush with the LED ring from floor level.
+    # Fit both the straight faces and the four diagonal crest panels
+    # to the baked perimeter, so the ring cannot hide their lower edge.
+    radius = max(x - CX for x, y in ring)
+    bevel = 2 * radius - max(x - CX + y - CY for x, y in ring)
+    crown = box_foot(2 * radius, 2 * radius, bevel)
     signs = ["mackeyName", "crest"] * 4
     screens_of(crown, signs, 5 - 2 * LIP, "name")
     level(crown, crown, rim, rim + 5, signs, top="deck")

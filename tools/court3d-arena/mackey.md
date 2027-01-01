@@ -116,3 +116,14 @@ to center 57 ft and paired offsets 12 degrees from each sideline normal
 are model estimates. Each strip follows 12 chords with continuous UVs.
 The game uses the main graphics and strip rotation. Actual sponsor
 schedules and video feeds are unverified. The shared bowl is unchanged.
+
+### Crown sightline, board v3
+
+The [ESPN venue view](https://a.espncdn.com/i/venues/mens-college-basketball/day/399.jpg)
+shows both lines of the top sign and the flanking marks from the stands.
+This is undated stock photography, even where shown on a 2026 game page.
+The v2 model put each sign 11.883 ft from the board axis, behind the
+15 ft LED face. At the test eye (47, 87, 36) ft this hid the second line.
+Fit the crown to the ring's axial and diagonal extents in scoreboard.py.
+These are model measurements, not a survey. Retain the nominal 109 ft
+ring perimeter and the existing 5 ft estimated sign housing height.

@@ -818,6 +818,31 @@ describe("a building's own boards", () => {
 		}
 	});
 
+	test("Mackey crown lettering clears the score ring on all four sides", async () => {
+		const b = await load("mackey");
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		const support = (name: string, dx: number, dy: number) => {
+			const r = b.regions[name]!;
+			let far = -Infinity;
+			for (let k = 0; k < b.points; k++) {
+				if (b.mat[k * 4] !== screen) continue;
+				const u = (b.uv[k * 2]! / 65535) * b.atlas[0];
+				const v = (b.uv[k * 2 + 1]! / 65535) * b.atlas[1];
+				if (u < r.x || u > r.x + r.w || v < r.y || v > r.y + r.h) continue;
+				const x = b.pos[k * 4]! * b.unit - 47;
+				const y = b.pos[k * 4 + 1]! * b.unit - 25;
+				far = Math.max(far, x * dx + y * dy);
+			}
+			assert.isTrue(Number.isFinite(far));
+			return far;
+		};
+		for (const side of [-1, 1]) {
+			for (const [x, y] of [[side, 0], [0, side]] as const) {
+				assert.closeTo(support("mackeyName", x, y), support("barLong", x, y), b.unit);
+			}
+		}
+	});
+
 	test("Mackey has four readable corner screens and four full-length ribbons", async () => {
 		const areas = readings(await load("mackey"));
 		for (const [name, area] of [
