@@ -29,8 +29,8 @@ import {
 	kitsFor,
 	type Look,
 } from "../../../src/ui/views/LiveGame/court3d/figure.ts";
+import { netsForTests } from "../../../src/ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../../src/ui/views/LiveGame/court3d/learned/load.ts";
-import { parseNets } from "../../../src/ui/views/LiveGame/court3d/learned/nets.ts";
 import {
 	bodyOf,
 	MESH_BUILD,
@@ -141,7 +141,7 @@ type Moment = {
 
 test.skipIf(!process.env.BODY_WORST)(
 	"body scorecard pictures",
-	() => {
+	async () => {
 		vi.stubGlobal(
 			"ImageData",
 			class {
@@ -155,15 +155,7 @@ test.skipIf(!process.env.BODY_WORST)(
 				}
 			},
 		);
-		const buf = readFileSync("public/img/possessions/engine.bin");
-		setNets(
-			parseNets(
-				buf.buffer.slice(
-					buf.byteOffset,
-					buf.byteOffset + buf.byteLength,
-				) as ArrayBuffer,
-			),
-		);
+		setNets(await netsForTests());
 		const moments: Moment[] = JSON.parse(
 			readFileSync(process.env.BODY_WORST!, "utf8"),
 		);

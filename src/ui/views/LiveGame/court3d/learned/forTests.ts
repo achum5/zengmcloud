@@ -10,14 +10,6 @@ const importNode = (name: string) => import(/* @vite-ignore */ name);
 
 export const netsForTests = async (): Promise<Engine> => {
 	const { readFileSync } = await importNode("node:fs");
-	if ((globalThis as any).process?.env?.WT) {
-		const t = readFileSync(
-			(globalThis as any).process.env.WT === "1"
-				? "/tmp/whole_test.bin"
-				: (globalThis as any).process.env.WT,
-		);
-		return openWhole(t.buffer.slice(t.byteOffset, t.byteOffset + t.byteLength));
-	} // TEMPORARY
 	const b: Uint8Array = readFileSync(
 		`public/img/possessions/${WHOLE_ON ? "whole" : "engine"}.bin`,
 	);

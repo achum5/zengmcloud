@@ -22,8 +22,8 @@ import {
 } from "../../../src/ui/views/LiveGame/court3d/evaluate.ts";
 import { kitsFor } from "../../../src/ui/views/LiveGame/court3d/figure.ts";
 import { handsOffBodies } from "../../../src/ui/views/LiveGame/court3d/handsOff.ts";
+import { netsForTests } from "../../../src/ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../../src/ui/views/LiveGame/court3d/learned/load.ts";
-import { parseNets } from "../../../src/ui/views/LiveGame/court3d/learned/nets.ts";
 import {
 	loadMesh,
 	MESH_BONES,
@@ -74,15 +74,7 @@ test.skipIf(!GAMES)(
 				local: Array.from(m.local),
 			}),
 		);
-		const buf = readFileSync("public/img/possessions/engine.bin");
-		setNets(
-			parseNets(
-				buf.buffer.slice(
-					buf.byteOffset,
-					buf.byteOffset + buf.byteLength,
-				) as ArrayBuffer,
-			),
-		);
+		setNets(await netsForTests());
 		const body = bodyOf(79, 215, MESH_BUILD);
 		const bodyFor = () => body;
 		const kit = kitsFor(undefined, {

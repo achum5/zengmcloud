@@ -38,8 +38,8 @@ import {
 	handsKeptOff,
 	handsOffBodies,
 } from "../../../src/ui/views/LiveGame/court3d/handsOff.ts";
+import { netsForTests } from "../../../src/ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../../src/ui/views/LiveGame/court3d/learned/load.ts";
-import { parseNets } from "../../../src/ui/views/LiveGame/court3d/learned/nets.ts";
 import {
 	bodyOf,
 	MESH_BUILD,
@@ -84,20 +84,10 @@ const HEAD = 12;
 const MAN = 8;
 const SLOTS = 10;
 
-const nets = () => {
-	const buf = readFileSync("public/img/possessions/engine.bin");
-	return parseNets(
-		buf.buffer.slice(
-			buf.byteOffset,
-			buf.byteOffset + buf.byteLength,
-		) as ArrayBuffer,
-	);
-};
-
 test.skipIf(!process.env.SCAN_GAMES)(
 	"awkward-moment scan tape",
-	() => {
-		const engine = nets();
+	async () => {
+		const engine = await netsForTests();
 		// (SCAN_SET: engine settings to try, as JSON - see learned/nets.ts.)
 		Object.assign(engine.settings, JSON.parse(process.env.SCAN_SET ?? "{}"));
 		setNets(engine);

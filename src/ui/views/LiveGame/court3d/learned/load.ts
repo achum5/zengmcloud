@@ -9,9 +9,9 @@ import { isWhole, openWhole, type Whole } from "./whole.ts";
 
 export const ENGINE_URL = "/img/possessions/engine.bin?v=1";
 
-// THE WHOLE POSSESSION AT ONCE (whole.ts), in the engine's place: off till its
-// plays beat the engine's own.
-export const WHOLE_ON: boolean = false;
+// THE WHOLE POSSESSION AT ONCE (whole.ts), in the engine's place since its plays
+// beat the engine's own (2027-01-01). Off, the engine's are back.
+export const WHOLE_ON: boolean = true;
 export const WHOLE_URL = "/img/possessions/whole.bin?v=1";
 const PLAIN_URL = "/img/possessions/whole-plain.wasm?v=1";
 // (Either of them, whichever plays: never both held.)
