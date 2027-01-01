@@ -13,7 +13,27 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2569,
 		date: "2027-01-01",
-		text: "Trades can have three teams or more, up to five. On the Trade page, \"Add team\" puts another team in, and every player and pick says which team it goes to. Every CPU team in it has to like its own side, every league mate in it has to agree, and each team has to trade with at least two of the others, as in the NBA.",
+		text: 'Trades can have three teams or more, up to five. On the Trade page, "Add team" puts another team in, and every player and pick says which team it goes to. Every CPU team in it has to like its own side, every league mate in it has to agree, and each team has to trade with at least two of the others, as in the NBA.',
+	},
+	{
+		n: 2568,
+		date: "2027-01-01",
+		text: "The handshake line after 3D college games is walked for real. Players used to jump across the floor into their spot in line and slide along it. Now they walk over from where the game left them, go down the line shaking hands, and walk off. Players leaving the floor after any 3D game also no longer get stuck walking in place at its edge.",
+	},
+	{
+		n: 2567,
+		date: "2027-01-01",
+		text: "There's a new league setting, Game Sim Engine. Every league is on Realistic: the fast breaks and putbacks you already have, and now Smart Late Game is part of it, so teams hold for the last shot, go two for one, foul late when they have to, and go to their best player in close games. Original BBGM plays games exactly the way Basketball GM does. College games are always realistic.",
+	},
+	{
+		n: 2566,
+		date: "2027-01-01",
+		text: "Referees in 3D games see players coming and step out of the way. Players used to run right through them about 11 times a game. The TV camera also eases back out after the last free throw instead of swinging wide in an instant.",
+	},
+	{
+		n: 2565,
+		date: "2027-01-01",
+		text: "The ball in 3D games no longer goes through players nearly as often. Passers see who is in the way and throw around or over them, and a loose or blocked ball comes off a body instead of going through it.",
 	},
 	{
 		n: 2564,

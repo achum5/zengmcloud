@@ -129,13 +129,17 @@ def why_up(G, j):
 
 
 @bug("board_jump_far", "Jumps for a rebound he is nowhere near",
-     "Up off the floor for a board with the ball never nearer than 5 ft across the floor and 4 ft from his hands.", 4,
-     "upForIt.ts (who goes up), director.ts boards, mover/plays.ts kind board", "jumps")
+     "Up off the floor for a board, and from .2 s before till .2 s after neither hand within 2 ft of the ball (on film, 50 boards taken in the air: every man who goes up has a hand within 1.5 ft of it).", 4,
+     "boardJumps.ts (who goes up), director.ts boards, mover/plays.ts kind board", "jumps")
 def _(G):
     for j in jumps(G):
-        kind, near, hand = why_up(G, j)
-        if kind == "board" and near > 5 and hand > 4:
-            yield j["a"], [j["c"]], f"ball {near:.0f} ft off at the nearest, {hand:.0f} ft from his hands, feet {j['top']:.1f} ft up", near - 4
+        kind, near, _hand = why_up(G, j)
+        if kind != "board":
+            continue
+        a, b = max(0, j["a"] - 12), min(G.n, j["b"] + 12)
+        hand = float(np.nanmin(G.hand_ball[a:b, j["c"]]))
+        if hand > 2:
+            yield j["q"], [j["c"]], f"ball {hand:.1f} ft from his hands at the nearest, {near:.0f} ft off across the floor, feet {j['top']:.1f} ft up", hand / 2
 
 
 @bug("board_jump_late", "Jumps for a rebound somebody already has",

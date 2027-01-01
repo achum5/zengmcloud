@@ -26,15 +26,17 @@ describe("3D director", () => {
 				step: true,
 			});
 			const clocks = buildClocks(tl, events);
-			// (The end each team's shots go to, by when: where its shooters
-			// let them go.)
+			// (The end each team's shots go to, by when: where the ball comes
+			// down. Not where its shooter lets it go - a heave at the horn is
+			// from his own end.)
 			const shots: { t: number; team: number; x: number }[] = [];
-			for (const b of tl.beats) {
-				const pid = (events[b.i] as { pid?: unknown } | undefined)?.pid;
-				const tr = typeof pid === "number" ? tl.tracks.get(pid) : undefined;
-				const p = tr ? floorSpotOf(tr, b.actionStart) : undefined;
-				if (b.type.startsWith("fga") && tr && p) {
-					shots.push({ t: b.actionStart, team: tr.team, x: p.x });
+			for (const s of tl.ball) {
+				const tr =
+					s.kind === "fly" && "pid" in s.from
+						? tl.tracks.get(s.from.pid)
+						: undefined;
+				if (tr && s.kind === "fly" && "x" in s.to && s.to.z > 8) {
+					shots.push({ t: s.t0, team: tr.team, x: s.to.x });
 				}
 			}
 			const rimOf = (team: number, t: number) => {

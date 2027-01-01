@@ -1,10 +1,7 @@
 import { afterEach, assert, beforeEach, describe, test } from "vitest";
 import { getSituation } from "./situation.ts";
-import { simRealGame } from "./realGameForTests.ts";
-import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts";
 
-// THE END OF A PERIOD (league setting smartLateGame), next to what NBA teams do
-// (play-by-play, 2022-24).
+// THE END OF A PERIOD, next to what NBA teams do (play-by-play, 2022-24).
 
 const situation = getSituation({
 	shotClock: 24,
@@ -160,14 +157,4 @@ test("the best man in close games", () => {
 	assert.isAbove(situation.stars(20, 0), situation.stars(120, 0));
 	assert.isAbove(situation.stars(120, 0), 0.4);
 	assert.strictEqual(situation.stars(120, 12), 0);
-});
-
-test("off by default, and the game is another one with it on", async () => {
-	assert.strictEqual(defaultGameAttributes.smartLateGame, false);
-	const off = await simRealGame(3);
-	const on = await simRealGame(3, { smartLateGame: true });
-	assert.notDeepEqual(
-		on.result.team.map((t: any) => t.stat.ptsQtrs),
-		off.result.team.map((t: any) => t.stat.ptsQtrs),
-	);
 });

@@ -5,7 +5,8 @@ import {
 	PHASE,
 } from "../../common/constants.ts";
 import type { Conditions, Player, Team } from "../../common/types.ts";
-import { GameSim, team } from "../core/index.ts";
+import { createGameSim, team } from "../core/index.ts";
+import { COLLEGE_TUNING } from "../core/collegeLevel/simGame.ts";
 import { processTeam } from "../core/game/loadTeams.ts";
 import { gameSimToBoxScore } from "../core/game/writeGameStats.ts";
 import { idb } from "../db/index.ts";
@@ -127,7 +128,7 @@ export const simIntrasquadGame = async (
 		// game's player cache.
 		const gid = gidOutsideSchedule(isSchoolTid(t.tid));
 
-		const result = new GameSim({
+		const result = createGameSim({
 			gid,
 			day: -1,
 			teams: teamsProcessed,
@@ -138,6 +139,9 @@ export const simIntrasquadGame = async (
 			allStarGame: false,
 			baseInjuryRate: g.get("injuryRate"),
 			dh,
+			...(isSchoolTid(t.tid)
+				? { college: [COLLEGE_TUNING, COLLEGE_TUNING] }
+				: {}),
 		}).run();
 
 		const { gameStats: boxScore } = await gameSimToBoxScore(

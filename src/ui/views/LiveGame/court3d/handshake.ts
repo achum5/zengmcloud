@@ -1,5 +1,6 @@
 import type { Blend, PlayerState } from "./evaluate.ts";
 import { COURT_W, type Pt, type Side, other, benchEnd } from "./geometry.ts";
+import { runMs } from "./motion.ts";
 
 // THE HANDSHAKE LINE after a college game. The horn, the celebrating done,
 // both teams - every man dressed, off the bench too, then the coaches -
@@ -10,17 +11,18 @@ import { COURT_W, type Pt, type Side, other, benchEnd } from "./geometry.ts";
 // benches, to the locker room.
 //
 // Worked out once, when the director stages the end of the game (see its
-// gameOver): who is in each line and in what order, where each sets off
-// from and when, and when the heads of the two lines meet - put down with
-// the moment (CourtTimeline.line). Where a man is at any time after is
-// worked out from that alone (see lineAt), so every device draws the same
-// line, and nothing is kept a frame.
+// gameOver): who is in each line and in what order, where in it each stands
+// waiting, and when the heads of the two lines meet - put down with the
+// moment (CourtTimeline.line). The players walk it on their own runs, staged
+// by the director as every other walk of theirs is (see its handshakeLine),
+// so each goes into it from wherever the game really left him, on his own
+// feet. The coaches, who have no runs, are where lineAt has them.
 //
 // The left team (display team 0, its bench at the left) walks toward the
 // right on the table side; the right team the other way, a little further
 // out on the floor: so each holds out his right hand toward the other. Each
 // line forms up in front of its own bench, the men off the bench at the
-// back of it.
+// back of it, and stands there till the two set off past each other.
 
 // Each line's men this far apart (feet, one behind the next), walking at
 // this pace (feet a second) - so a hand comes past every S / (2 V) seconds.
@@ -32,7 +34,7 @@ export const LINE_PACE = 2.1;
 export const LINE_Y = 3.4;
 export const LINE_APART = 2.1;
 // Getting into his place in his line, he walks this quick (feet a second).
-const JOIN_PACE = 4.4;
+export const JOIN_PACE = 4.4;
 // Into his place this long (ms) before the first of theirs comes by - or
 // the heads of the lines meet later.
 const JOIN_LEAD = 700;
@@ -44,7 +46,7 @@ const MEET_SOONEST = 2600;
 // pace - and is gone (feet along the floor and across it: the corner, and
 // where he goes out, at the foot of the stands past the end of the bench).
 const LINE_ON = 600;
-const OFF_PACE = 3.6;
+export const OFF_PACE = 3.6;
 const OFF_CORNER: Pt = { x: 2, y: -1 };
 const OFF_OUT: Pt = { x: -11, y: -5.5 };
 // Walking, his steps go round this often (strides a second - a walk's: see
@@ -65,10 +67,14 @@ const ARM_AFTER = 250;
 export const ASSISTANTS = 3;
 export const STAFF_IN_LINE = 1 + ASSISTANTS;
 
+// The heads of the two lines wait this far short of the middle of the floor
+// (feet); the last man of each no nearer the end of the floor than this.
+const HEAD_BACK = 2.4;
+const TAIL_IN = 2.5;
+
 // One man in a line: his team, his place in it (0 the head), where he sets
 // off for it from and when.
 export type LineMan = {
-	pid: number;
 	team: Side;
 	k: number;
 	from: Pt;
@@ -80,14 +86,11 @@ export type HandshakeLine = {
 	// When the heads of the two lines meet at the middle of the floor.
 	meet: number;
 	// How many in each line, the staff at the back (STAFF_IN_LINE each) as
-	// well as the men listed.
+	// well as the players.
 	n: [number, number];
-	// The players, staged by the director (the staff are added by the
-	// picture - see crew.ts lineStaff).
-	men: LineMan[];
-	// Whose line ends early (the winners' top scorer, off for his interview
-	// - see the director's interviewStar), and when: through it.
-	until?: Record<number, number>;
+	// Where each place in each line waits (feet along the way it walks, from
+	// the middle of the floor): see standsOf.
+	stands: [number[], number[]];
 };
 
 const MID = COURT_W / 2;
@@ -105,45 +108,110 @@ export const wayOff = (team: Side): readonly [Pt, Pt] => [
 	offAt(other(team), OFF_OUT),
 ];
 
-// His place in his line at t (ms): where it has walked to by then.
-const spotAt = (meet: number, team: Side, k: number, t: number): Pt => ({
-	x: MID + dirOf(team) * ((LINE_PACE * (t - meet)) / 1000 - k * LINE_GAP),
+// So far along the way his line walks, on the floor.
+export const lineX = (team: Side, along: number): number =>
+	MID + dirOf(team) * along;
+const inFile = (team: Side, along: number): Pt => ({
+	x: lineX(team, along),
 	y: fileY(team),
 });
+// How far along his place in his line is at t (ms), the line walking.
+const alongAt = (meet: number, k: number, t: number): number =>
+	(LINE_PACE * (t - meet)) / 1000 - k * LINE_GAP;
+const spotAt = (meet: number, team: Side, k: number, t: number): Pt =>
+	inFile(team, alongAt(meet, k, t));
 // When he and the j-th of theirs come by each other (ms).
 const passAt = (meet: number, k: number, j: number): number =>
 	meet + (((k + j) * LINE_GAP) / (2 * LINE_PACE)) * 1000;
 
-// When, setting off from `from` at `set`, he gets to his place in his line
-// - walking to where it will be then, not where it is (ms).
-export const joinAt = (
-	meet: number,
+// WHERE EACH WAITS, the line forming up: straight over into it from where he
+// is, as near as the man ahead of him leaves room for - and far enough up
+// that all `n` of them, the coaches too, have room behind him.
+export const standsOf = (
 	team: Side,
-	k: number,
-	from: Pt,
-	set: number,
-): number => {
-	const Q = spotAt(meet, team, k, set);
-	const wx = Q.x - from.x;
-	const wy = Q.y - from.y;
-	const V = LINE_PACE;
-	const U = JOIN_PACE;
-	const a = V * V - U * U;
-	const b = 2 * V * dirOf(team) * wx;
-	const c = wx * wx + wy * wy;
-	const tau = (-b - Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a);
-	return set + Math.max(0, tau) * 1000;
+	men: readonly { from: Pt }[],
+	n: number,
+): number[] => {
+	const out: number[] = [];
+	for (let k = 0; k < n; k++) {
+		const room = TAIL_IN - MID + (n - 1 - k) * LINE_GAP;
+		const from = men[k]?.from;
+		const own = from ? dirOf(team) * (from.x - MID) : Infinity;
+		out.push(
+			Math.min(
+				k === 0 ? -HEAD_BACK : out[k - 1]! - LINE_GAP,
+				Math.max(own, room),
+			),
+		);
+	}
+	return out;
+};
+
+// How long a way takes him (ms), straight on round each corner of it and at
+// the line's pace at the end of it, or - `stop` - pulled up there.
+const wayMs = (way: readonly Pt[], stop: boolean): number => {
+	let ms = 0;
+	for (let i = 1; i < way.length; i++) {
+		const A = way[i - 1]!;
+		const B = way[i]!;
+		ms += runMs(
+			Math.hypot(B.x - A.x, B.y - A.y),
+			JOIN_PACE,
+			i === 1 ? 0 : JOIN_PACE,
+			1,
+			i < way.length - 1 ? JOIN_PACE : stop ? 0 : LINE_PACE,
+		);
+	}
+	return ms;
+};
+
+// HOW HE GETS INTO IT: to `to`, there at `at` (ms), and walking in his place
+// from `on` - where he waits, if he is there before his place comes up to it;
+// else, the line gone on by then, up to his place in it, wherever that is.
+// (`via`: what he has to go round on the way, up off the bench.)
+export type Joins = { to: Pt; at: number; on: number };
+export const joins = (
+	line: Pick<HandshakeLine, "meet" | "stands">,
+	m: LineMan,
+	via: readonly Pt[] = [],
+): Joins => {
+	const { meet } = line;
+	const stand = line.stands[m.team][m.k]!;
+	const to = inFile(m.team, stand);
+	const at = m.set + wayMs([m.from, ...via, to], true);
+	const on = meet + ((stand + m.k * LINE_GAP) / LINE_PACE) * 1000;
+	if (at <= on) {
+		return { to, at, on };
+	}
+	// (He goes quicker than it does: the first he can be there.)
+	const late = (t: number) =>
+		m.set + wayMs([m.from, ...via, spotAt(meet, m.team, m.k, t)], false) - t;
+	let lo = on;
+	let hi = Math.max(on, m.set) + 60_000;
+	for (let i = 0; i < 24; i++) {
+		const mid = (lo + hi) / 2;
+		if (late(mid) > 0) {
+			lo = mid;
+		} else {
+			hi = mid;
+		}
+	}
+	return { to: spotAt(meet, m.team, m.k, hi), at: hi, on: hi };
 };
 
 // When the heads of the two lines meet: late enough that each man is in
 // his place before the first of theirs comes by.
-export const meetFor = (t0: number, men: readonly LineMan[]): number => {
+export const meetFor = (
+	t0: number,
+	stands: HandshakeLine["stands"],
+	men: readonly (LineMan & { via?: readonly Pt[] })[],
+): number => {
 	let meet = t0 + MEET_SOONEST;
 	for (let it = 0; it < 8; it++) {
 		let next = meet;
 		for (const m of men) {
-			const ta = joinAt(meet, m.team, m.k, m.from, m.set);
-			next = Math.max(next, ta + JOIN_LEAD - (passAt(meet, m.k, 0) - meet));
+			const { at } = joins({ meet, stands }, m, m.via);
+			next = Math.max(next, at + JOIN_LEAD - (passAt(meet, m.k, 0) - meet));
 		}
 		if (next - meet < 1) {
 			break;
@@ -179,25 +247,39 @@ const offLegs = (line: HandshakeLine, k: number, team: Side): Leg[] => {
 	return legs;
 };
 
-// When he is through the line, past the last of theirs (ms), and where.
-export const lineThrough = (
+// Where he walks from his place in it, and when: to the end of it past the last
+// of theirs, and on off the floor.
+export const lineOff = (
 	line: HandshakeLine,
 	m: Pick<LineMan, "k" | "team">,
-): { t: number; at: Pt } => offLegs(line, m.k, m.team)[0]!;
+): readonly Leg[] => offLegs(line, m.k, m.team);
+// His hand out for theirs, from when to when (ms).
+export const handOut = (
+	line: HandshakeLine,
+	m: Pick<LineMan, "k" | "team">,
+): [number, number] => [
+	passAt(line.meet, m.k, 0) - ARM_BEFORE,
+	passAt(line.meet, m.k, line.n[other(m.team)] - 1) + ARM_AFTER,
+];
+// Waiting in it, which way he looks: along it.
+export const downLine = (team: Side, at: Pt): Pt => ({
+	x: at.x + dirOf(team) * 20,
+	y: at.y,
+});
 
-// HIM IN THE LINE AT t: undefined before he sets off for it (as he was) -
-// or after his line ends early (see until). `easeFrom`: just set off, when
-// he did: drawn eased out of how he was then (see lineState). `gone`: off
-// the floor.
+// A COACH IN THE LINE AT t: undefined before he sets off for it (as he was).
+// `easeFrom`: just set off, when he did: drawn eased out of how he was then
+// (see lineState). `gone`: off the floor.
+type LineAnim = "walk" | "shakeWalk" | "easy";
 export type LineAt = {
 	x: number;
 	y: number;
 	yaw: number;
-	anim: "walk" | "shakeWalk";
+	anim: LineAnim;
 	phase: number;
 	moving: boolean;
 	stepLen?: [number, number];
-	from?: { anim: "walk" | "shakeWalk"; phase: number; w: number };
+	from?: { anim: LineAnim; phase: number; w: number };
 	easeFrom?: number;
 	gone?: true;
 };
@@ -225,57 +307,68 @@ export const lineAt = (
 	if (t < m.set) {
 		return undefined;
 	}
-	const until = line.until?.[m.pid];
-	if (until !== undefined && t >= until) {
-		return undefined;
-	}
-	const phase = ((t - m.set) / 1000) * WALK_BEAT;
+	const J = joins(line, m);
 	const along = dirOf(m.team) > 0 ? 0 : Math.PI;
-	const ta = joinAt(line.meet, m.team, m.k, m.from, m.set);
+	const over = Math.atan2(J.to.y - m.from.y, J.to.x - m.from.x);
+	// (His strides go round only while he walks.)
+	const beat = (ms: number) => (ms / 1000) * WALK_BEAT;
+	const phase = beat(Math.min(t, J.at) - m.set) + beat(Math.max(0, t - J.on));
 	const ease = t - m.set < EASE_IN_MS ? { easeFrom: m.set } : {};
-	if (t < ta) {
-		// On his way to his place in it.
-		const J = spotAt(line.meet, m.team, m.k, ta);
-		const u = ta > m.set ? (t - m.set) / (ta - m.set) : 1;
+	if (t < J.at) {
+		// On his way to where he waits, or to his place in it.
+		const u = (t - m.set) / (J.at - m.set);
 		return {
-			x: m.from.x + (J.x - m.from.x) * u,
-			y: m.from.y + (J.y - m.from.y) * u,
-			yaw: Math.atan2(J.y - m.from.y, J.x - m.from.x),
+			x: m.from.x + (J.to.x - m.from.x) * u,
+			y: m.from.y + (J.to.y - m.from.y) * u,
+			yaw: over,
 			anim: "walk",
 			phase,
 			moving: true,
-			stepLen: stepOf(JOIN_PACE),
+			stepLen: stepOf(
+				(Math.hypot(J.to.x - m.from.x, J.to.y - m.from.y) * 1000) /
+					(J.at - m.set),
+			),
 			...ease,
 		};
 	}
-	const nOther = line.n[other(m.team)];
-	const first = passAt(line.meet, m.k, 0);
-	const last = passAt(line.meet, m.k, nOther - 1);
+	const yaw = turnTo(over, along, (t - J.at) / TURN_MS);
+	const since = (t0: number) => 1 - Math.min(1, (t - t0) / ARM_MS);
+	if (t < J.on) {
+		// Stood waiting for the line to go.
+		const w = since(J.at);
+		return {
+			x: J.to.x,
+			y: J.to.y,
+			yaw,
+			anim: "easy",
+			phase: 0,
+			moving: false,
+			...(w > 0 ? { from: { anim: "walk", phase, w } } : {}),
+		};
+	}
 	const legs = offLegs(line, m.k, m.team);
 	if (t < legs[0]!.t) {
 		// In his line, his hand out to each of theirs as they come by.
 		const P = spotAt(line.meet, m.team, m.k, t);
-		const join = Math.atan2(P.y - m.from.y, P.x - m.from.x);
-		const a0 = first - ARM_BEFORE;
-		const a1 = last + ARM_AFTER;
+		const [a0, a1] = handOut(line, m);
 		const out = t >= a0 && t < a1;
-		const w = out
-			? 1 - Math.min(1, (t - a0) / ARM_MS)
-			: t >= a1
-				? 1 - Math.min(1, (t - a1) / ARM_MS)
-				: 0;
+		const w = out ? since(a0) : t >= a1 ? since(a1) : 0;
+		const w0 = J.on > J.at ? since(J.on) : 0;
+		const from =
+			w > 0
+				? { anim: out ? ("walk" as const) : ("shakeWalk" as const), phase, w }
+				: w0 > 0
+					? { anim: "easy" as const, phase: 0, w: w0 }
+					: undefined;
 		return {
 			x: P.x,
 			y: P.y,
-			yaw: ta > m.set ? turnTo(join, along, (t - ta) / TURN_MS) : along,
+			yaw,
 			anim: out ? "shakeWalk" : "walk",
 			phase,
 			moving: true,
 			stepLen: stepOf(LINE_PACE),
-			...(w > 0
-				? { from: { anim: out ? "walk" : "shakeWalk", phase, w } }
-				: {}),
-			...(ta <= m.set ? ease : {}),
+			...(from ? { from } : {}),
 		};
 	}
 	// On and off the floor.
@@ -334,7 +427,8 @@ export const lineSpan = (
 			if (t >= passAt(line.meet, k, nOther - 1) + LINE_ON) {
 				break;
 			}
-			const x = Math.min(COURT_W, Math.max(0, spotAt(line.meet, team, k, t).x));
+			const at = Math.max(line.stands[team][k]!, alongAt(line.meet, k, t));
+			const x = Math.min(COURT_W, Math.max(0, inFile(team, at).x));
 			lo = Math.min(lo, x);
 			hi = Math.max(hi, x);
 		}
@@ -357,24 +451,11 @@ export const lineEnds = (line: HandshakeLine): number =>
 		offLegs(line, line.n[1] - 1, 1).at(-1)!.t,
 	);
 
-// The man in the line, if he is in it.
-export const lineManOf = (
-	line: HandshakeLine,
-	pid: number,
-): LineMan | undefined => {
-	for (const m of line.men) {
-		if (m.pid === pid) {
-			return m;
-		}
-	}
-	return undefined;
-};
-
-// HIM AT t, IN THE LINE (see lineAt) - eased out of how he was as he set
+// A coach at t, in the line (see lineAt) - eased out of how he was as he set
 // off (`was`, at a time: his own state then, however he is drawn).
 export const lineState = (
 	line: HandshakeLine,
-	m: LineMan,
+	m: LineMan & { pid: number },
 	t: number,
 	was: (t: number) => Pick<Blend, "anim" | "phase"> | undefined,
 ): PlayerState | undefined => {

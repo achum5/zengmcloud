@@ -44,7 +44,7 @@
 import { test } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { g, helpers } from "../../util/index.ts";
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "./loadTeams.ts";
 import {
 	DEFAULT_PLAY_THROUGH_INJURIES,
@@ -241,7 +241,7 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 					const betterHome = betterSeedHome(7, game);
 					const homeTid = betterHome ? better : other;
 					const awayTid = betterHome ? other : better;
-					const result: any = new GameSim({
+					const result: any = createGameSim({
 						gid: gid++,
 						day: -1,
 						teams: helpers.deepCopy([

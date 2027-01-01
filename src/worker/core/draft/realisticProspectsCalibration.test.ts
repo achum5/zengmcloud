@@ -58,7 +58,7 @@ import { developSeasonSync } from "../player/developSeason.ts";
 import ovr from "../player/ovr.ts";
 import pos from "../player/pos.ts";
 import skills from "../player/skills.ts";
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { findStarters } from "../team/rosterAutoSort.basketball.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
@@ -430,7 +430,7 @@ const simRotation = async (teams: ReturnType<typeof makePlayer>[][]) => {
 			if (i === j) {
 				continue;
 			}
-			const result: any = new GameSim({
+			const result: any = createGameSim({
 				gid: gid++,
 				day: 1,
 				teams: helpers.deepCopy([sides[i], sides[j]]),

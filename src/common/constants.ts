@@ -490,7 +490,7 @@ export const EXHIBITION_GAME_SETTINGS = [
 	"elamMinutes",
 	"elamOvertime",
 	"elamPoints",
-	"smartLateGame",
+	"gameSimEngine",
 	"foulsUntilBonus",
 	"turnoverFactor",
 	"stealFactor",

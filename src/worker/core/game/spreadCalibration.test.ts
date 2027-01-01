@@ -33,7 +33,7 @@
 import { assert, test } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { g, helpers } from "../../util/index.ts";
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "./loadTeams.ts";
 import {
 	DEFAULT_PLAY_THROUGH_INJURIES,
@@ -124,7 +124,7 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 				let tSum = 0;
 				let tSumSq = 0;
 				for (let k = 0; k < K; k++) {
-					const result: any = new GameSim({
+					const result: any = createGameSim({
 						gid: gid++,
 						day: 1,
 						teams: helpers.deepCopy([sides[i], sides[j]]) as any,

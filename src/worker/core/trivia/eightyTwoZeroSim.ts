@@ -1,7 +1,7 @@
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { mulberry32 } from "../../../common/sportsbookOdds.ts";
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import loadTeams, { processTeam } from "../game/loadTeams.ts";
 import { player } from "../index.ts";
 import type { Player } from "../../../common/types.ts";
@@ -261,7 +261,7 @@ export const simulateEightyTwoZeroSeason = async (
 			const theirs = helpers.deepCopy(opponent.team) as any;
 			const teams = (atHome ? [mine, theirs] : [theirs, mine]) as [any, any];
 
-			const result = new GameSim({
+			const result = createGameSim({
 				gid: i,
 				day: -1,
 				teams,
