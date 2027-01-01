@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2554,
+		date: "2027-01-01",
+		text: "Players running in 3D games no longer hang in the air between steps: each one now makes up his mind which foot comes down next, where his legs used to lose count in the middle of a run and both feet hung over the floor. Players who walk or shuffle pick their feet up as real ones do, so their feet hardly slide any more.",
+	},
+	{
 		n: 2553,
 		date: "2027-01-01",
 		text: "Players in 3D games now run with feet that stay put: a foot comes down onto its spot from above and is lifted off it, as real players' are, where it used to skim along just over the floor at both ends of a step. A planted foot slides about half as much at a run, and a third as much at a jog.",

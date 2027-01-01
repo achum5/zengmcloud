@@ -12,6 +12,7 @@ import {
 	quickSteps,
 	turnsRound,
 } from "./body.ts";
+import { footfalls } from "./footfalls.ts";
 import { carried, type Carriage, easedIn, newCarriage } from "./carriage.ts";
 import { ARMS_TOLD } from "./arms.ts";
 import { FRAMES, NC, NC_ARMS, NC_LOW, NC_MEETS, type Net, NX } from "./net.ts";
@@ -965,6 +966,79 @@ const seen = (
 	}
 	feetHeld(SEEN, SEEN_DOWN, n, PAST, last);
 };
+// (How fast he goes at frame `t`, ft/s.)
+const paceAt = (t: number, n: number): number => {
+	const [i, j] = [Math.max(0, t - 2), Math.min(n - 1, t + 2)];
+	const x = P[j * 2]! - P[i * 2]!;
+	const y = P[j * 2 + 1]! - P[i * 2 + 1]!;
+	return (Math.sqrt(x * x + y * y) / (j - i)) * HZ;
+};
+// HE MAKES HIS MIND UP, between the two looks, which foot is next (see footfalls.ts), and
+// the second moves the rest of him to go with it. What the first says of a foot is what it
+// calls it and how it has it go: one that is still is down, one that goes twice as fast
+// over the floor as he does himself is on its way to his next step.
+const FEET = new Uint8Array(FRAMES * 2);
+const SPOTS = new Float64Array(FRAMES * 4);
+const SURE = new Float64Array(FRAMES * 2);
+const GOES = new Float64Array(FRAMES);
+const GO = new Float64Array(FRAMES);
+const ANKLES = [11, 10] as const;
+const RUNS = [3, 7] as const;
+const SLOW = 2;
+const decides = (net: Net, { st, n, last, says }: Doing): void => {
+	if (!net.feet || says.floor) {
+		return;
+	}
+	const { mu, sd } = net;
+	const a = st.n - PAST;
+	const ms = (t: number) => st.t0 + (a + t) * FRAME_MS;
+	const v = (t: number, i: number) => O[t * NX + i]! * sd[i]! + mu[i]!;
+	for (let t = 0; t < n; t++) {
+		const y = Math.atan2(v(t, 4), v(t, 3));
+		const [cy, sy] = [Math.cos(y), Math.sin(y)];
+		for (const s of [0, 1] as const) {
+			const jx = v(t, 5 + ANKLES[s] * 3);
+			const jy = v(t, 6 + ANKLES[s] * 3);
+			const i = t * 4 + s * 2;
+			SPOTS[i] = jx * cy - jy * sy + v(t, 0) * OFF + P[t * 2]!;
+			SPOTS[i + 1] = jx * sy + jy * cy + v(t, 1) * OFF + P[t * 2 + 1]!;
+		}
+	}
+	const most = halfUp(LEAP_MOST);
+	const leaps = says.leaps?.(ms(0) - most, ms(n) + most) ?? [];
+	for (let t = 0; t < n; t++) {
+		const pace = paceAt(t, n);
+		GOES[t] = pace / HZ;
+		const up = leaps.some(
+			(l) => Math.abs(l.t - ms(t)) < halfUp(l.high) + FRAME_MS,
+		);
+		GO[t] = up
+			? 0
+			: Math.max(0, Math.min(1, (pace - RUNS[0]) / (RUNS[1] - RUNS[0])));
+		for (let s = 0; s < 2; s++) {
+			if (t < PAST || t >= last) {
+				FEET[t * 2 + s] = st.down[(a + t) * 2 + s]!;
+				continue;
+			}
+			const i = (t - 1) * 4 + s * 2;
+			const j = Math.min(n - 1, t + 1) * 4 + s * 2;
+			const x = SPOTS[j]! - SPOTS[i]!;
+			const y = SPOTS[j + 1]! - SPOTS[i + 1]!;
+			const far = (Math.sqrt(x * x + y * y) / ((j - i) / 4)) * HZ;
+			SURE[t * 2 + s] =
+				v(t, NX - 2 + s) + 1 - Math.min(2, far / Math.max(SLOW, pace));
+		}
+	}
+	footfalls(FEET, n, PAST, last, SURE, GOES, GO);
+	// (Told the second look with no doubt of it, as it was taught.)
+	for (let t = PAST; t < last; t++) {
+		for (const s of [0, 1]) {
+			const i = NX - 2 + s;
+			Z[t * NX + i] =
+				(1 - net.TM) * ((FEET[t * 2 + s]! * 2 - 1 - mu[i]!) / sd[i]!);
+		}
+	}
+};
 const finish = (net: Net): void => {
 	const { st, n, last, r0, cos, sin, says } = doing!;
 	const { mu, sd } = net;
@@ -1013,12 +1087,7 @@ const finish = (net: Net): void => {
 						: 0;
 		}
 	}
-	const pace = (t: number) => {
-		const [i, j] = [Math.max(0, t - 2), Math.min(n - 1, t + 2)];
-		const x = P[j * 2]! - P[i * 2]!;
-		const y = P[j * 2 + 1]! - P[i * 2 + 1]!;
-		return (Math.sqrt(x * x + y * y) / (j - i)) * HZ;
-	};
+	const pace = (t: number) => paceAt(t, n);
 	if (!says.floor) {
 		turnsRound(X, n, PAST, last, HZ);
 		const most = halfUp(LEAP_MOST);
@@ -1114,6 +1183,7 @@ export const windowStep = (
 			for (let i = 0; i < Z.length; i++) {
 				Z[i] = net.TM * Z[i]! + (1 - net.TM) * O[i]!;
 			}
+			decides(net, d);
 			putIn(net, d.n);
 		}
 		net.step(1, s - net.steps, d.n / 2);

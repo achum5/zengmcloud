@@ -47,10 +47,11 @@ What is in here is what the game is built from:
   `finishes` and `meets` say it has learned the man on the ball, the hand up at a shot,
   the man with the ball, catching, holding and throwing it, leaving the floor, laying
   it in and throwing it down, and being up against another man (screens, box-outs)
-  (`export.py NET.pt OUT.bin guards reaches handles passes asMen leaps finishes meets arms=FILE`):
+  (`export.py NET.pt OUT.bin guards reaches handles passes asMen leaps finishes meets feet arms=FILE`):
   without them the game keeps its own men there. `leaps`: he is told each leap (`Says.leaps`) in numbers
   91-93 of what he is told, a field's hands' - how high gravity has him now, how high at
-  the top, how long till then. `asMen` says that its lessons were men as they are, not as the reader
+  the top, how long till then. `feet`: between its two looks it is told which foot comes
+  down next (`footfalls.ts`), and was taught to go with it. `asMen` says that its lessons were men as they are, not as the reader
   of film has them (see below): the game shows them as they come (`carriage.ts`). Gzip
   it, and raise the `v` in `load.ts`.
 
