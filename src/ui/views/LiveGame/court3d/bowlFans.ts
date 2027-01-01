@@ -149,6 +149,7 @@ export const fanLooks = (
 	// A neutral floor (see neutralSite.ts): the fans a third each - the home
 	// side's, the visitors', and neutrals - for seatCrowd to sit by section.
 	neutral = false,
+	promotion?: [string, string],
 ): FanLook[] => {
 	const rng = makeCourtRng(`bowl-fans|${seed}`);
 	// (Who of the rest is on his phone tonight, decided apart.)
@@ -156,7 +157,7 @@ export const fanLooks = (
 	const morePhones = phoneShare(energy);
 	const homeC = [teamColor(home, 0, "#8c1d40"), teamColor(home, 1, "#f2c14e")];
 	const awayC = [teamColor(away, 0, "#1d3461"), teamColor(away, 1, "#f28c28")];
-	const shirts = playoffs ? colorOutOf(home) : undefined;
+	const shirts = promotion ?? (playoffs ? colorOutOf(home) : undefined);
 	// (Who came in his own clothes, decided apart from everything else; and
 	// who he is as one of the people rendered in Blender.)
 	const outRng = makeCourtRng(`bowl-fans-out|${seed}`);

@@ -113,6 +113,14 @@ export const gameBowlKey = (
 	const site = siteOf(arena);
 	const sid = schoolSideSid(home);
 	if (
+		!site && !arena?.own && arena?.phillyHome && season === 2027 &&
+		sid !== undefined && BUILT_IN_ABBREVS[sid] === "MLN" &&
+		home?.abbrev === "MLN" &&
+		(home.region === "Main Line" || home.region === "Villanova")
+	) {
+		return "philadelphia";
+	}
+	if (
 		!site && !arena?.own && (arena?.conferenceHome || arena?.gardenHome) && season === 2027 &&
 		sid !== undefined && BUILT_IN_ABBREVS[sid] === "QNS" &&
 		home?.abbrev === "QNS" &&
@@ -157,6 +165,10 @@ export const gameVenueName = (
 ): ArenaLooks["named"] => {
 	if (arena?.site || arena?.named || arena?.own) {
 		return arena?.named;
+	}
+	if (arena?.phillyHome && home?.abbrev === "MLN" &&
+		gameBowlKey(home, season, arena) === "philadelphia") {
+		return { name: "Xfinity Mobile Arena", city: "Philadelphia", state: "PA" };
 	}
 	if (home?.abbrev === "QNS" && schoolSideSid(home) !== undefined &&
 		gameBowlKey(home, season, arena) === "newyork") {

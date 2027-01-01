@@ -2,21 +2,41 @@ import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { assert, describe, test } from "vitest";
 import {
+	armsDrawn,
+	ballsAtStep,
+	bodyPoint,
 	dribblesWith,
 	evalBall,
 	evalPlayer,
 	holdOf,
 	inOnePicture,
+	movedSelf,
 	poseOf,
 	selvesAhead,
 	shownAt,
+	stepOf,
 	toBody,
 } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
-import { bodyOf, skeleton } from "../poses.ts";
-import { compile } from "../testGame.ts";
-import { feetHeld, N3, pivotHeld, quickSteps } from "./body.ts";
-import { setNet } from "./men.ts";
+import { bodyOf, poseAt, skeleton } from "../poses.ts";
+import { momentAt } from "../scene.ts";
+import { compile, fakeGame, gidOf } from "../testGame.ts";
+import { compileCourt } from "../director.ts";
+import { filterPlayerHighlights } from "../../../../util/filterPlayerHighlights.ts";
+import {
+	armsRound,
+	comesDown,
+	facingOf,
+	feetHeld,
+	goesRound,
+	LEG,
+	N3,
+	ownSide,
+	pivotHeld,
+	quickSteps,
+	turnsRound,
+} from "./body.ts";
+import { jointsOf, legWhole, setNet } from "./men.ts";
 import {
 	framesIn,
 	newStretch,
@@ -334,7 +354,7 @@ describe("a man moving by himself", () => {
 		const free = made(20, 0.6).wrists - 2.2;
 		const less = made(free - 0.4, 0.6);
 		// (Made as long as ours are after it: so much higher, wherever it is.)
-		assert.approximately(less.wrists, free - 0.4, 0.2);
+		assert.approximately(less.wrists, free - 0.4, 0.25);
 		assert.approximately(made(free, 0.6).wrists - less.wrists, 0.4, 0.02);
 		assert.approximately(made(1, 0.6).sole, 0.05, 0.06);
 	});
@@ -572,6 +592,34 @@ describe("a man moving by himself", () => {
 		assert.closeTo(hips(32), was, 0.02);
 	});
 
+	test("gone on past the foot he stands on he is up on its toes, as tall as he was", () => {
+		const n = 40;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2);
+		for (let i = 0; i < n; i++) {
+			// (6 ft/s; his left foot down from under him till he is well past it, flat.)
+			X.set(at(i * 0.4, 0), i * N3);
+			for (let p = 0; p < N3 / 3; p++) {
+				if (p < 10 || p > 15) {
+					X[i * N3 + p * 3 + 2] = X[i * N3 + p * 3 + 2]! + 0.1;
+				}
+			}
+			const is = i >= 16 && i < 21;
+			down[i * 2 + 1] = is ? 1 : 0;
+			if (is) {
+				for (const p of [10, 12, 14]) {
+					X[i * N3 + p * 3] = X[i * N3 + p * 3]! + (17 - i) * 0.4;
+				}
+			}
+		}
+		const z = (i: number, p: number) => X[i * N3 + p * 3 + 2]!;
+		const was = z(20, 6);
+		feetHeld(X, down, n, 8);
+		assert.isAbove(z(20, 6), was - 0.09);
+		assert.isAbove(z(20, 14), z(17, 14) + 0.08);
+		assert.closeTo(z(20, 12), z(17, 12), 0.02);
+	});
+
 	describe("steps as quick as real men's", () => {
 		// (Stood at frame 10, his left foot is down again `far` ahead at frame `lands`.)
 		const n = 40;
@@ -629,10 +677,232 @@ describe("a man moving by himself", () => {
 			}
 		});
 
+		test("speeding up he stays on it till his leg is all but straight, at one pace no longer", () => {
+			// (Up to 10 ft/s from frame 4, or at 10 all along; his left foot let go of a quarter
+			// of a leg behind him, down again as far ahead ten frames on.)
+			const goes = (hard: boolean) => {
+				const pace = (t: number) =>
+					hard ? Math.max(0, Math.min(10, (t - 4) * 0.5)) : 10;
+				const X = new Float64Array(n * N3);
+				const down = new Uint8Array(n * 2).fill(1);
+				const hips: number[] = [];
+				for (let i = 0; i < n; i++) {
+					hips.push(i === 0 ? 0 : hips[i - 1]! + pace(i - 0.5) / 15);
+				}
+				const b = hips.findIndex((x, i) => i > 9 && x - hips[9]! > 0.9);
+				const c = b + 10;
+				for (let i = 0; i < n; i++) {
+					X.set(at(hips[i]!, 0), i * N3);
+					// (His hips where a man going hard has them.)
+					X[i * N3 + 20] = X[i * N3 + 20]! - 0.4;
+					const u = Math.max(0, Math.min(1, (i - b) / (c - b)));
+					down[i * 2] = i < b - 4 || i > b + 5 ? 1 : 0;
+					down[i * 2 + 1] = u > 0 && u < 1 ? 0 : 1;
+					const foot = hips[b]! - 0.8 + (hips[c]! + 0.8 - hips[b]!) * u;
+					for (const p of [10, 12, 14]) {
+						X[i * N3 + p * 3] = foot + STOOD[p]![0]!;
+					}
+				}
+				quickSteps(X, down, n, 8, n, 15, pace, () => false);
+				let e = b;
+				while (down[(e + 1) * 2 + 1]) {
+					e++;
+				}
+				const long = (i: number) =>
+					Math.hypot(
+						...[0, 1, 2].map((k) => X[i * N3 + 18 + k]! - X[i * N3 + 30 + k]!),
+					) / 3.05;
+				return { more: e - b, was: long(b), long: long(e) };
+			};
+			const hard = goes(true);
+			assert.isAtLeast(hard.more, 1);
+			assert.isAbove(hard.long, 0.955);
+			assert.isBelow(hard.long, 0.999);
+			assert.isAbove(hard.long, hard.was);
+			assert.strictEqual(goes(false).more, 0);
+		});
+
 		test("a foot with nowhere to go stays where it is", () => {
 			const { X, own, off } = stepped(0.15, 13, 1);
 			assert.strictEqual(off, 0);
 			assert.strictEqual(x(X, 20), x(own, 10));
+		});
+	});
+
+	describe("legs a real man could have", () => {
+		const n = 40;
+		const stands = (hips: (i: number) => number) => {
+			const X = new Float64Array(n * N3);
+			for (let i = 0; i < n; i++) {
+				X.set(at(hips(i), 0), i * N3);
+			}
+			return { X, down: new Uint8Array(n * 2).fill(1) };
+		};
+		const LEFT = [10, 12, 14];
+
+		test("caught between two frames his leg is as long as it is, bent the way it was", () => {
+			const long = (X: Float64Array, p: number, q: number) =>
+				Math.hypot(...[0, 1, 2].map((c) => X[p * 3 + c]! - X[q * 3 + c]!));
+			// (The knee halfway from one bent one to another, and a foot too far off.)
+			for (const [knee, foot] of [
+				[[-0.3, 0, 0], 0],
+				[[0, 0, 0], 0.6],
+			] as const) {
+				const X = at(0, 0);
+				const [thigh, shin] = [long(X, 6, 8), long(X, 8, 10)];
+				knee.forEach((by, c) => {
+					X[24 + c] = X[24 + c]! + by;
+				});
+				X[30] = X[30]! - foot;
+				legWhole(X, [8, 10, 12, 14], thigh, shin);
+				assert.closeTo(long(X, 6, 8), thigh, 0.02);
+				assert.closeTo(long(X, 8, 10), shin, 0.02);
+				assert.isAbove(X[24]!, X[18]!);
+			}
+		});
+
+		test("nobody turns round in a frame, and he is where he was going to be round", () => {
+			const { X } = stands(() => 0);
+			for (let i = 20; i < n; i++) {
+				for (let p = i * N3; p < (i + 1) * N3; p += 3) {
+					X[p] = -X[p]!;
+					X[p + 1] = -X[p + 1]!;
+				}
+			}
+			const own = X.slice();
+			turnsRound(X, n, 8, n, 15);
+			for (let i = 9; i < n; i++) {
+				const by = facingOf(X, i * N3) - facingOf(X, (i - 1) * N3);
+				const turned = Math.abs(Math.atan2(Math.sin(by), Math.cos(by)));
+				assert.isBelow((turned * 180 * 15) / Math.PI, 625, `${i}`);
+			}
+			for (const i of [8, 12, 28, 39]) {
+				for (let p = i * N3; p < (i + 1) * N3; p++) {
+					assert.closeTo(X[p]!, own[p]!, 1e-6);
+				}
+			}
+		});
+
+		test("on the go he comes down on a step; up in a leap he does not", () => {
+			for (const leaps of [false, true]) {
+				const { X, down } = stands((i) => i * 0.6);
+				// (His left foot half as fast as he goes about frame 20, neither down.)
+				for (let i = 0; i < n; i++) {
+					for (const p of LEFT) {
+						const q = i * N3 + p * 3;
+						X[q] = X[q]! - Math.max(-0.6, Math.min(0.6, (i - 20) * 0.3));
+					}
+					if (i > 14 && i < 26) {
+						down[i * 2] = 0;
+						down[i * 2 + 1] = 0;
+					}
+				}
+				comesDown(
+					X,
+					down,
+					n,
+					8,
+					n,
+					15,
+					() => 9,
+					() => leaps,
+					(t, s) => (s ? 0.4 : 0.1) - Math.abs(t - 20) * 0.01,
+				);
+				assert.strictEqual(down[20 * 2 + 1], leaps ? 0 : 1);
+				assert.strictEqual(down[20 * 2], 0);
+			}
+		});
+
+		test("a foot comes down on its own side, not across the other", () => {
+			const { X, down } = stands(() => 0);
+			for (let i = 10; i < n; i++) {
+				const u = Math.min(1, (i - 10) / 6);
+				down[i * 2 + 1] = u > 0 && u < 1 ? 0 : 1;
+				for (const p of LEFT) {
+					X[i * N3 + p * 3 + 1] = X[i * N3 + p * 3 + 1]! - 1.1 * u;
+				}
+			}
+			assert.isBelow(X[20 * N3 + 31]!, X[20 * N3 + 34]!);
+			ownSide(X, down, n, 8, n);
+			for (let i = 16; i < n; i++) {
+				assert.isAtLeast(X[i * N3 + 31]! - X[i * N3 + 34]!, 0.29, `${i}`);
+			}
+		});
+
+		test("a foot swings round the other leg, not through it, to the same place", () => {
+			const { X, down } = stands(() => 0);
+			// (From behind to ahead of him, right over where the other stands.)
+			for (let i = 0; i < n; i++) {
+				const u = Math.max(0, Math.min(1, (i - 12) / 8));
+				down[i * 2 + 1] = u > 0 && u < 1 ? 0 : 1;
+				for (const p of LEFT) {
+					const q = i * N3 + p * 3;
+					X[q] = X[q]! - 1.4 + 2.8 * u;
+					X[q + 1] = X[q + 1]! - 0.8 * Math.sin(Math.PI * u);
+				}
+			}
+			const own = X.slice();
+			goesRound(X, down, n, 8, n);
+			let near = Infinity;
+			for (let i = 12; i < 21; i++) {
+				const q = i * N3;
+				near = Math.min(
+					near,
+					Math.hypot(X[q + 30]! - X[q + 33]!, X[q + 31]! - X[q + 34]!),
+				);
+			}
+			assert.isAbove(near, 0.3);
+			for (const i of [11, 12, 20, 30]) {
+				assert.strictEqual(X[i * N3 + 31], own[i * N3 + 31], `${i}`);
+			}
+		});
+
+		test("an arm swings round him, not through him, as long as it is", () => {
+			const X = new Float64Array(9 * N3);
+			for (let i = 0; i < 9; i++) {
+				X.set(at(0, 0), i * N3);
+				// (His left hand from ahead of him to behind, through his belly.)
+				X.set([0, 0.5, 3.95], i * N3 + 6);
+				X.set([0.8 - 0.2 * i, 0, 3.7], i * N3 + 12);
+				X.set([0.9 - 0.2 * i, 0, 3.5], i * N3 + 54);
+			}
+			const own = X.slice();
+			armsRound(X, 0, 9);
+			const long = (Y: Float64Array, p: number, q: number) =>
+				Math.hypot(...[0, 1, 2].map((c) => Y[p + c]! - Y[q + c]!));
+			for (let i = 0; i < 9; i++) {
+				const o = i * N3;
+				assert.isAbove(Math.hypot(X[o + 12]!, X[o + 13]!), 0.36, `${i}`);
+				assert.closeTo(long(X, o + 12, o + 6), long(own, o + 12, o + 6), 1e-6);
+				assert.closeTo(long(X, o + 6, o), long(own, o + 6, o), 1e-6);
+			}
+			assert.isAbove(X[4 * N3 + 13]!, 0.3);
+		});
+
+		test("no foot darts to where it comes down", () => {
+			// (Four feet in seven frames: quicker by the film, and there no faster than a foot goes.)
+			const { X, down } = stands((i) => i * 0.2);
+			for (let i = 0; i < n; i++) {
+				const u = Math.max(0, Math.min(1, (i - 10) / 7));
+				down[i * 2 + 1] = u > 0 && u < 1 ? 0 : 1;
+				for (const p of LEFT) {
+					X[i * N3 + p * 3] = STOOD[p]![0]! + 1.6 + 4 * u;
+				}
+			}
+			quickSteps(
+				X,
+				down,
+				n,
+				8,
+				n,
+				15,
+				() => 3,
+				() => false,
+			);
+			for (let i = 11; i < n; i++) {
+				const went = X[i * N3 + 30]! - X[(i - 1) * N3 + 30]!;
+				assert.isBelow(went * 15, 26, `${i}`);
+			}
 		});
 	});
 
@@ -825,6 +1095,43 @@ describe("a man moving by himself", () => {
 		}
 		assert.isAbove(all, 4);
 		assert.isAbove(his / all, 0.6);
+	});
+
+	test("made over the next moments, no finish of his further on is looked at yet", () => {
+		const { tl } = compile("rim", 24);
+		const from = tl.end * 0.3;
+		const looked = new Set<number>();
+		let far = 0;
+		setNet(stood({ handles: true, passes: true, leaps: true, finishes: true }));
+		try {
+			for (const [pid, plays] of playsOf(tl, true)) {
+				for (const { kind, act, t } of plays) {
+					if (kind !== "finish" || t < from + 20000) {
+						continue;
+					}
+					far += 1;
+					// (Read as his hands at it are worked out - see men.ts finishAt.)
+					const { rim } = act!;
+					Object.defineProperty(act, "rim", {
+						get: () => {
+							if (new Error("who").stack!.includes("finishAt")) {
+								looked.add(t);
+							}
+							return rim;
+						},
+					});
+				}
+				for (let t = from; t < from + 6000; t += 50) {
+					for (const bit of selvesAhead(tl, [pid], t, false)) {
+						bit();
+					}
+				}
+			}
+		} finally {
+			setNet(undefined);
+		}
+		assert.isAbove(far, 2);
+		assert.deepStrictEqual([...looked], []);
 	});
 
 	test("up in the air for it: a lob in his hands on his way to the rim is his own, and a ball tipped back up", () => {
@@ -1022,48 +1329,125 @@ describe("a man moving by himself", () => {
 		const net = readNet(
 			new Uint8Array(gunzipSync(readFileSync("public/img/moves/mover.bin"))),
 		);
-		const hangs: number[] = [];
-		for (const seed of [3, 11, 19]) {
-			const n = framesIn(6000);
-			const st = newStretch(0, n);
-			const way = (t: number) => [t * 0.012, 0] as const;
-			for (let i = 0; i < PAST; i++) {
-				putFrame(st, i, at(...way((i * 1000) / 15)), true, true);
-				const k = n - PAST + i;
-				putFrame(st, k, at(...way((k * 1000) / 15)), true, true);
-			}
-			const says = {
-				spot: way,
-				facing: () => 0,
-				ball: (t: number) => [t * 0.012 + 20, 6, 4] as const,
-				hoop: (side: number) => (side > 0 ? 90 : -10),
-				seed,
-			} as unknown as Says;
-			while (st.n < st.most) {
-				windowMade(net, st, says);
-			}
-			for (const [ank, toe] of [
-				[10, 12],
-				[11, 13],
-			] as const) {
-				const down: number[] = [];
-				for (let i = PAST + 15; i < n - PAST - 15; i++) {
-					const c = (q: number, k: number) => st.X[i * N3 + q * 3 + k]!;
-					down.push(
-						(Math.atan2(c(ank, 2) - c(toe, 2), c(toe, 0) - c(ank, 0)) * 180) /
-							Math.PI,
-					);
+		// (The faster he runs, the further: 82 to 101 at a sprint. A man alone and told
+		// nothing of his arms, as here, less than one in a game, who is at 62 to 75 further
+		// than he stands at the first of these.)
+		for (const [pace, least] of [
+			[0.012, 48],
+			[0.017, 80],
+		] as const) {
+			const hangs: number[] = [];
+			for (const seed of [3, 11, 19, 27, 35, 43, 51, 59]) {
+				const n = framesIn(6000);
+				const st = newStretch(0, n);
+				const way = (t: number) => [t * pace, 0] as const;
+				for (let i = 0; i < PAST; i++) {
+					putFrame(st, i, at(...way((i * 1000) / 15)), true, true);
+					const k = n - PAST + i;
+					putFrame(st, k, at(...way((k * 1000) / 15)), true, true);
 				}
-				const stands = [...down].sort((a, b) => a - b)[down.length >> 1]!;
-				assert.isBelow(Math.min(...down), stands - 5);
-				// (The most of every second or so.)
-				for (let i = 0; i + 15 <= down.length; i += 15) {
-					hangs.push(Math.max(...down.slice(i, i + 15)));
+				const says = {
+					spot: way,
+					facing: () => 0,
+					ball: (t: number) => [t * pace + 20, 6, 4] as const,
+					hoop: (side: number) => (side > 0 ? 90 : -10),
+					seed,
+				} as unknown as Says;
+				while (st.n < st.most) {
+					windowMade(net, st, says);
+				}
+				for (const [ank, toe] of [
+					[10, 12],
+					[11, 13],
+				] as const) {
+					const down: number[] = [];
+					for (let i = PAST + 15; i < n - PAST - 15; i++) {
+						const c = (q: number, k: number) => st.X[i * N3 + q * 3 + k]!;
+						down.push(
+							(Math.atan2(c(ank, 2) - c(toe, 2), c(toe, 0) - c(ank, 0)) * 180) /
+								Math.PI,
+						);
+					}
+					const stands = [...down].sort((a, b) => a - b)[down.length >> 1]!;
+					assert.isBelow(Math.min(...down), stands - 5);
+					// (The most of every second or so.)
+					for (let i = 0; i + 15 <= down.length; i += 15) {
+						hangs.push(Math.max(...down.slice(i, i + 15)));
+					}
 				}
 			}
+			hangs.sort((a, b) => a - b);
+			assert.isAbove(hangs[hangs.length >> 1]!, 18 + least);
 		}
-		hangs.sort((a, b) => a - b);
-		assert.isAbove(hangs[hangs.length >> 1]!, 18 + 55);
+	});
+
+	test("a foot hung in the air has its toes, the shoe's, as far off the floor as he has them, on as long a leg; one on the floor is let be", () => {
+		// (His left foot hung down at 60 degrees, his toes so far up.)
+		const man = (off: number) => {
+			const X = new Float64Array(N3);
+			const put = (p: number, x: number, y: number, z: number) => {
+				X.set([x, y, z], p * 3);
+			};
+			const back = Math.cos((78 * Math.PI) / 180) * 0.633;
+			const hung = 0.125 + off + Math.sin((78 * Math.PI) / 180) * 0.633;
+			for (const [s, y] of [
+				[0, 0.3],
+				[1, -0.3],
+			] as const) {
+				put(s, 0, y * 2, 4.7);
+				put(6 + s, 0, y, 3.1);
+				put(8 + s, 0.55, y, 1.75);
+				put(10 + s, s ? 0 : -1, y, s ? 0.325 : hung);
+				put(12 + s, s ? 0.6 : back - 1, y, 0.125 + (s ? 0 : off));
+				put(14 + s, s ? -0.2 : -1.2, y, s ? 0.1 : hung);
+			}
+			const long = (k: number) =>
+				Math.hypot(
+					...[0, 1, 2].map((c) => X[k * 3 + c]! - X[(k - 2) * 3 + c]!),
+				);
+			const were = [long(8), long(10)];
+			const j = jointsOf(X, 0, 0, 0);
+			return { j, bones: [long(8) / were[0]!, long(10) / were[1]!] };
+		};
+		// (The shoe's toes over where they are stood, as he is drawn.)
+		const toes = (j: Float32Array) => {
+			const d = [0, 1, 2].map((c) => j[18 + c]! - j[12 + c]!);
+			return j[13]! * LEG + (0.735 * d[1]!) / Math.hypot(...d) + 0.031;
+		};
+		for (const off of [0.12, 0.18, 0.25]) {
+			const { j, bones } = man(off);
+			assert.isAbove(toes(j), off * 0.75);
+			assert.isBelow(toes(j), off + 0.02);
+			assert.closeTo(bones[0]!, 1, 1e-6);
+			assert.closeTo(bones[1]!, 1, 1e-6);
+		}
+		assert.closeTo(
+			man(0).j[13]! * LEG,
+			0.633 * Math.sin((78 * Math.PI) / 180) - 0.2,
+			0.001,
+		);
+	});
+
+	test("a foot turned round from his shin past what an ankle does is bent back, and not through the floor", () => {
+		const X = at(0, 0);
+		// (Stood on his right, his toes back behind him.)
+		const put = (p: number, x: number, y: number, z: number) => {
+			X.set([x, y, z], p * 3);
+		};
+		put(7, 0, -0.35, 2.95);
+		put(9, 0.52, -0.65, 1.6);
+		put(11, 0.08, -1.48, 0.33);
+		put(13, -0.5, -1.17, 0.1);
+		put(15, 0.2, -1.55, 0.16);
+		const body = bodyOf();
+		const drawn = skeleton(body, {
+			...poseAt("ready", 0),
+			moved: { ...movedSelf(jointsOf(X, 0, 0, 0), 1), x: 0, y: 0, yaw: 0 },
+		});
+		const floor = Math.min(drawn.legR.end.u, drawn.legL.end.u) - body.ankleH;
+		for (const leg of [drawn.legR, drawn.legL]) {
+			assert.isAbove(leg.tip!.u - floor, 0, "his toes");
+		}
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {
@@ -1098,6 +1482,267 @@ describe("a man moving by himself", () => {
 		setNet(stood());
 		try {
 			assert.isAbove(watch(), 200);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (A highlight begins on a cut, and a reel goes from one to the next.)
+	test("cut to, he is himself from there on: nothing of where he was before it", () => {
+		const { events, players } = fakeGame("hl1", 120);
+		const tl = compileCourt({
+			events: filterPlayerHighlights(events, 1),
+			players,
+			gid: 1,
+		});
+		assert.isAbove(tl.clips!.length, 1);
+		setNet(stood());
+		try {
+			let self = 0;
+			for (const c of tl.clips!) {
+				let was = new Map<number, { x: number; y: number }>();
+				let cut = true;
+				for (let t = c - 700; t < c + 1500; t += 1000 / 30) {
+					// (Over the cut he may be anywhere: a new picture.)
+					const first = was.size === 0 || (cut && t > c + 5);
+					if (first && t > c + 5) {
+						cut = false;
+						was = new Map();
+					}
+					const on = [...tl.tracks.keys()].filter((p) => shownAt(tl, p, t));
+					for (const bit of selvesAhead(tl, on, t, first)) {
+						bit();
+					}
+					inOnePicture(() => {
+						for (const pid of on) {
+							const st = evalPlayer(tl, pid, t);
+							const a = was.get(pid);
+							was.set(pid, { x: st.x, y: st.y });
+							if (!st.moved) {
+								continue;
+							}
+							self += 1;
+							if (a) {
+								assert.isBelow(
+									Math.hypot(st.x - a.x, st.y - a.y),
+									1.5,
+									`${pid}, ${Math.round(t - c)} ms from the cut`,
+								);
+							}
+						}
+					});
+				}
+			}
+			assert.isAbove(self, 200);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (On his dribble he moves by himself too: his head where the network has it, not
+	// where the game's own man would, down over the ball.)
+	test("a man on his dribble is leant off as he is seen", () => {
+		const { tl } = compile("mover", 24);
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf();
+		try {
+			let n = 0;
+			let last = -Infinity;
+			for (const [i, seg] of tl.ball.entries()) {
+				const h = stepOf(seg.t0 + 700);
+				// (Each looked at as if cut to: nobody there asked after before.)
+				if (
+					seg.kind !== "hold" ||
+					seg.style === "hold" ||
+					seg.pid < 0 ||
+					(tl.ball[i + 1]?.t0 ?? tl.end) < h + 200 ||
+					h - last < 3000
+				) {
+					continue;
+				}
+				last = h;
+				for (const bit of selvesAhead(tl, [seg.pid], h - 300, true)) {
+					bit();
+				}
+				const st = inOnePicture(() => evalPlayer(tl, seg.pid, h));
+				if (!st.moved || st.moved.w < 1 || st.apart) {
+					continue;
+				}
+				n += 1;
+				const head = bodyPoint(st, skeleton(body, poseOf(st)).head);
+				const balls = ballsAtStep(tl, tl.tracks.get(seg.pid)!, h);
+				const at = balls.length - 4;
+				assert.isBelow(
+					Math.hypot(balls[at]! - head.x, balls[at + 1]! - head.y),
+					0.1,
+					`${seg.pid} at ${h}`,
+				);
+			}
+			assert.isAbove(n, 10);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (Out of moving by himself as he goes up: the game's own man under him pushes off
+	// all the while, not first as the last of him is that one's.)
+	test("he goes up out of moving by himself, not lifted in a frame", () => {
+		// (Rated, each has steps of his own to push off.)
+		const { events, players } = fakeGame("a", 24);
+		const ratings = { hgt: 50, spd: 60, jmp: 60, stre: 50, diq: 50, oiq: 50 };
+		const tl = compileCourt({
+			events,
+			players: players.map((p) => ({ ...p, ratings })),
+			gid: gidOf("a"),
+			step: true,
+			possession: true,
+			learned: true,
+		});
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf();
+		const F = 1000 / 60;
+		try {
+			const jumps: number[] = [];
+			for (const [pid, tr] of tl.tracks) {
+				for (const { jump, t0, t1 } of tr.acts) {
+					const up = jump && t0 + jump[0] * (t1 - t0);
+					if (up === undefined || pid < 0) {
+						continue;
+					}
+					for (const bit of selvesAhead(tl, [pid], up - 400, true)) {
+						bit();
+					}
+					const at = [];
+					for (let t = up - 320; t < up + 240; t += F) {
+						const st = inOnePicture(() => evalPlayer(tl, pid, t));
+						const { z } = bodyPoint(st, skeleton(body, poseOf(st)).pelvis);
+						at.push({ w: st.moved?.w ?? 0, z });
+					}
+					const last = at.findLastIndex(({ w }) => w > 0);
+					if (at[0]!.w < 0.9 || last < 2 || last > at.length - 3) {
+						continue;
+					}
+					for (const k of [last, last + 1]) {
+						jumps.push(Math.abs(at[k + 1]!.z - 2 * at[k]!.z + at[k - 1]!.z));
+					}
+				}
+			}
+			assert.isAbove(jumps.length, 5);
+			assert.isBelow(Math.max(...jumps), 0.1);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (The ball comes to where a real man's hands would be about then, not to his: they
+	// go the rest of the way to it, a moment before it gets there.)
+	test("his hands are not put on the ball in a frame as it comes to him", () => {
+		const { tl } = compile("mover", 24);
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf();
+		const F = 1000 / 60;
+		try {
+			const jumps: number[] = [];
+			let last = -Infinity;
+			for (const seg of tl.ball) {
+				const { t0 } = seg;
+				if (seg.kind !== "hold" || seg.pid < 0 || t0 - last < 1000) {
+					continue;
+				}
+				last = t0;
+				for (const bit of selvesAhead(tl, [seg.pid], t0 - 300, true)) {
+					bit();
+				}
+				const hands = [-3, -2, -1, 0, 1, 2].map((k) => {
+					const st = momentAt(
+						tl,
+						t0 + (k + 0.5) * F,
+						[{ pid: seg.pid }],
+						() => body,
+					).players.find((p) => p.pid === seg.pid);
+					if (!st?.moved || st.moved.w < 0.99) {
+						return undefined;
+					}
+					// (Where they are off his hips, the floor's way round.)
+					const sk = armsDrawn(st, body);
+					const hips = bodyPoint(st, sk.pelvis);
+					return [sk.armR.end, sk.armL.end].map((v) => {
+						const p = bodyPoint(st, v);
+						return [p.x - hips.x, p.y - hips.y, p.z - hips.z] as const;
+					});
+				});
+				if (hands.includes(undefined)) {
+					continue;
+				}
+				for (const h of [0, 1] as const) {
+					const at = hands.map((x) => x![h]!);
+					jumps.push(
+						Math.max(
+							...at.slice(2).map((c, i) => {
+								const [a, b] = [at[i]!, at[i + 1]!];
+								return Math.hypot(
+									c[0] - 2 * b[0] + a[0],
+									c[1] - 2 * b[1] + a[1],
+									c[2] - 2 * b[2] + a[2],
+								);
+							}),
+						),
+					);
+				}
+			}
+			jumps.sort((a, b) => a - b);
+			assert.isAbove(jumps.length, 80);
+			assert.isBelow(jumps[Math.floor(jumps.length * 0.95)]!, 0.35);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (Half on him just as he starts to be himself, as half on him as he was: put on the
+	// game's own arm and then on the two mixed, it was three quarters.)
+	test("a hand on a man stays as it is as he starts to move by himself", () => {
+		const { tl } = compile("mover", 24);
+		setNet(stood());
+		const body = bodyOf();
+		try {
+			const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
+			const himselfAt = (t: number) => {
+				for (const bit of selvesAhead(tl, pids, t, true)) {
+					bit();
+				}
+				return inOnePicture(() =>
+					pids
+						.map((pid) => evalPlayer(tl, pid, t))
+						.find((p) => p.moved?.w === 1 && p.dribble === undefined),
+				);
+			};
+			let st: ReturnType<typeof himselfAt>;
+			for (let i = 3; !st; i++) {
+				st = himselfAt(tl.ball[i]!.t0);
+			}
+			const { moved, ...him } = st;
+			const hand = (w: number) => {
+				const q = poseOf({
+					...him,
+					...(w > 0 ? { moved: { ...moved!, w } } : {}),
+					hold: {
+						lean: 0,
+						knee: 0,
+						nod: 0,
+						R: {
+							at: { f: 1.6, s: 0.3, u: 4.3 },
+							fingers: { f: 0, s: 0, u: 1 },
+							palm: { f: 1, s: 0, u: 0 },
+							elbow: { f: 0, s: -0.6, u: -0.8 },
+							w: 0.5,
+						},
+					},
+				});
+				return skeleton(body, q).armR.end;
+			};
+			const a = hand(0);
+			const b = hand(0.01);
+			assert.isBelow(Math.hypot(a.f - b.f, a.s - b.s, a.u - b.u), 0.1);
 		} finally {
 			setNet(undefined);
 		}

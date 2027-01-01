@@ -152,7 +152,15 @@ import {
 	penPut,
 	penSend,
 } from "./pen.ts";
-import { attrib, buffer, compile, css, type Prog, readAslant } from "./gl.ts";
+import {
+	attrib,
+	buffer,
+	compile,
+	css,
+	type Prog,
+	readAslant,
+	stillMaking,
+} from "./gl.ts";
 import {
 	propsDraw,
 	propsDrawn,
@@ -191,6 +199,7 @@ import {
 	FLOOR_SHEEN,
 	FLOOR_VERT,
 } from "./floorLit.ts";
+import { qualityHere } from "../quality.ts";
 import { LOOK } from "./look.ts";
 import { freeCard, keepTrackOf, keptOn } from "./cardFree.ts";
 import { toldOnce } from "./toldOnce.ts";
@@ -242,6 +251,7 @@ import {
 	menFineLetGo,
 	marksOn,
 	menOnto,
+	menOnTheWay,
 	type MenGl,
 	menPaint,
 	menTint,
@@ -566,6 +576,10 @@ type Scene = {
 // (Its first frames, under black: the page's time on them for the men made
 // ready for the first time, ms - see prepGpu.)
 const WARM_MEN_MS = 6;
+// (On a thread of the court's own, that nobody waits on for anything else: most
+// of its time - all of a frame still in well before it would be a late one, see
+// courtFrames.ts WARM_GAP_MS.)
+const WARM_MEN_FAR_MS = 45;
 // (For the log, once a game: the card waited for after each part of a frame
 // as well, at this look.)
 const CARD_PARTS_AT = 2;
@@ -689,6 +703,66 @@ export const gpuScene = (
 	on.games.set(sc, { w: 0, h: 0 });
 	return sc;
 };
+// THE GAMES' OWN CARD, BEFORE THERE IS A GAME ON IT (see courtReady.ts): all
+// that is made there whatever the game - the men, and every program that draws
+// them, their heads, the floor and the building; and what stands in every
+// arena, once its files are in. Whether that is all of it: asked again every so
+// often till it is, a thing at a time and the next only once the card has made
+// the last - it has the lead-in's film to draw meanwhile.
+export const cardAhead = (canvas: PicCanvas): boolean => {
+	const on = (shared ??= worksOnto(canvas));
+	if (!on || on.lost) {
+		return true;
+	}
+	const { gl } = on;
+	return AHEAD.every((made) => made(on, gl) && !stillMaking(gl));
+};
+const AHEAD: ((on: Works, gl: WebGL2RenderingContext) => boolean)[] = [
+	(on, gl) => {
+		// (A little at a time till then: see men.ts menAhead.)
+		if (!menOnTheWay()) {
+			on.men ??= menOnto(gl);
+		}
+		return true;
+	},
+	(on, gl) => {
+		if (on.floor === undefined) {
+			on.floor = floorOnto(gl) ?? null;
+		}
+		return true;
+	},
+	(on, gl) => {
+		if (LOOK.head3d && on.deep === undefined) {
+			on.deep = headsOnto(gl) ?? null;
+		}
+		return true;
+	},
+	(on, gl) => {
+		if (HAIR3D.on) {
+			on.hair ??= hairOnto(gl);
+		}
+		return true;
+	},
+	...(
+		[
+			(gl) => {
+				bowlAhead(gl);
+				return true;
+			},
+			(gl) => !!propsReady(gl),
+			(gl) => !!netReady(gl),
+			(gl) => !!propsReady(gl, "sideline"),
+			(gl) => !!propsReady(gl, "courtside"),
+			(gl) => !!propsReady(gl, "extras"),
+			(gl) => !!boardReady(gl, "clocks"),
+			(gl) => peopleReady(gl, true) !== undefined,
+		] satisfies ((gl: WebGL2RenderingContext) => boolean)[]
+	).map(
+		(made) => (_: Works, gl: WebGL2RenderingContext) =>
+			qualityHere().arena !== "all" || made(gl),
+	),
+	(on) => !!on.men,
+];
 // A SECOND ONE BESIDE A GAME'S, on the same card, never shown: for a picture
 // taken of the game's arena with things it has no more use for once it is taken
 // (see stillTaker.ts) - all of them off the card as this one goes (see dropGpu).
@@ -1279,6 +1353,7 @@ export const prepGpu = (
 		// the first time, much of the page's work on the frame; all of them
 		// at once, on a phone, a second or more of its thread.)
 		const menFrom = performance.now();
+		const menMost = farOf(gl) ? WARM_MEN_FAR_MS : WARM_MEN_MS;
 		// (Nothing of anybody in the floor of a room of its own.)
 		const carpet = !!f.venue?.room && !f.venue.court;
 		let fresh = 0;
@@ -1297,11 +1372,7 @@ export const prepGpu = (
 			}
 			sc.menCount.seen += 1;
 			if (f.warm && !ready.has(one.st.pid)) {
-				if (
-					!stilled &&
-					fresh > 0 &&
-					performance.now() - menFrom > WARM_MEN_MS
-				) {
+				if (!stilled && fresh > 0 && performance.now() - menFrom > menMost) {
 					behind += 1;
 					continue;
 				}
@@ -1891,14 +1962,14 @@ export const prepGpu = (
 								skin: css(man.look.skin),
 								r: (man.headR * (f.blurred ? BLURRED_HEADS : 1)) / finer,
 								heat: man.heat,
-								...(man.marks ? { marks: man.marks } : {}),
-								...(man.look.champCap ? { cap: man.look.champCap } : {}),
-								...(man.face && { face: man.face.face }),
-								...(man.look.own && { own: man.look.own }),
-								...(man.st.offHead && {
-									off: offPose(man.st.offHead, man.face?.pose ?? man.head),
-									offHand: man.st.offHead.hand,
-								}),
+								marks: man.marks || undefined,
+								cap: man.look.champCap || undefined,
+								face: man.face?.face,
+								own: man.look.own || undefined,
+								off:
+									man.st.offHead &&
+									offPose(man.st.offHead, man.face?.pose ?? man.head),
+								offHand: man.st.offHead?.hand,
 							},
 						]
 					: [];
@@ -3449,7 +3520,10 @@ const pools = (
 		},
 	);
 	for (const { st, ground, body, b } of men) {
-		for (const leg of [b.sk.legR, b.sk.legL]) {
+		const c = Math.cos(st.yaw);
+		const s = Math.sin(st.yaw);
+		for (let k = 0; k < 2; k++) {
+			const leg = k === 0 ? b.sk.legR : b.sk.legL;
 			const heel = leg.end;
 			const toe = leg.tip ?? heel;
 			const gap = Math.max(
@@ -3459,10 +3533,13 @@ const pools = (
 			if (gap >= SHOE_GONE) {
 				continue;
 			}
-			const from = bodyPoint(st, { f: heel.f, s: heel.s, u: 0 });
-			const to = bodyPoint(st, { f: toe.f, s: toe.s, u: 0 });
-			const dx = (to.x - from.x) / 2;
-			const dy = (to.y - from.y) / 2;
+			// (Where each is on the floor, as bodyPoint has it.)
+			const x0 = st.x + heel.f * c + heel.s * s;
+			const y0 = st.y + heel.f * s - heel.s * c;
+			const x1 = st.x + toe.f * c + toe.s * s;
+			const y1 = st.y + toe.f * s - toe.s * c;
+			const dx = (x1 - x0) / 2;
+			const dy = (y1 - y0) / 2;
 			const half = Math.hypot(dx, dy);
 			const reach = SHOE_REACH + gap * 0.5;
 			const long = half + SHOE_ENDS + reach;
@@ -3470,14 +3547,15 @@ const pools = (
 			// of it.)
 			const less = SHOE_REACH / reach;
 			list.push({
-				x: (from.x + to.x) / 2,
-				y: (from.y + to.y) / 2,
+				x: (x0 + x1) / 2,
+				y: (y0 + y1) / 2,
 				z: ground,
 				r: SHOE_WIDE + reach,
 				dark: SHOE_DARK * less * (1 - gap / SHOE_GONE),
-				...(half > 0.05
-					? { along: { x: (dx / half) * long, y: (dy / half) * long } }
-					: {}),
+				along:
+					half > 0.05
+						? { x: (dx / half) * long, y: (dy / half) * long }
+						: undefined,
 			});
 		}
 	}
@@ -3852,7 +3930,11 @@ const headsPut = (
 // only (see heads3d.ts onCardIn), what stood in for it.)
 const deepHere = (sc: Scene, { headR, look: { head } }: ManReady) =>
 	headR > 0
-		? [head?.deep, head?.plain].find((d) => d && deepDrawable(sc.on.deep, d))
+		? head?.deep && deepDrawable(sc.on.deep, head.deep)
+			? head.deep
+			: head?.plain && deepDrawable(sc.on.deep, head.plain)
+				? head.plain
+				: undefined
 		: undefined;
 const headsKept = (sc: Scene, hd: HeadsPut) => {
 	const { gl } = sc;

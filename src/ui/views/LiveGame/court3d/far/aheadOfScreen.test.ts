@@ -199,6 +199,36 @@ test("out of the black: as many frames in hand as ever before anything is seen",
 	}
 });
 
+test("the first of them, under black, nobody to see them: no more in hand than it takes - and as many as ever before the light", async () => {
+	const screen = makeScreen();
+	screen.at = performance.now();
+	const hands: number[] = [];
+	const stop = runAhead({
+		seen: { hidden: false, onScreen: true } as Seen,
+		screen,
+		pacing: makePace(performance.now()),
+		still: () => false,
+		held: () => false,
+		resumed: () => {},
+		tick: () => {
+			screen.dark = hands.length < 20;
+			screen.unseen = screen.dark;
+			screen.sent.length = 0;
+		},
+		send: (t) => {
+			if (t !== undefined) {
+				hands.push(t - performance.now());
+			}
+		},
+	});
+	await vi.waitFor(() => expect(hands.length).toBeGreaterThan(24));
+	stop();
+	expect(Math.max(...hands.slice(1, 20))).toBeLessThan(45);
+	for (const hand of hands.slice(20, 24)) {
+		expect(hand).toBeGreaterThan(170);
+	}
+});
+
 // (A frame begun every so often, from `at` on, with as many in hand as asked
 // for.)
 const going = (

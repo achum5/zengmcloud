@@ -1,10 +1,17 @@
-import clsx from "clsx";
 import { useState, type ReactNode } from "react";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { formatTip } from "../../../common/tipTimes.ts";
 import type { View } from "../../../common/types.ts";
 import { Excitement } from "../Excitement.tsx";
-import { PicLogo, Picture } from "../LeagueHub/FrontPage.tsx";
+import { bothLeaders, leaderCols } from "../LeagueHub/LiveCard.tsx";
+import {
+	averageCols,
+	Match,
+	MatchMen,
+	MatchTeam,
+	type MatchMan,
+} from "../LeagueHub/Match.tsx";
+import { useSchoolRank } from "../SchoolRank.tsx";
 import { useBetSlip, type BetSlip } from "./betSlip.ts";
 import { BookPage, BookTabs } from "./BookPage.tsx";
 import { useBookPicture } from "./BookPicture.tsx";
@@ -13,6 +20,7 @@ import {
 	TeamBar,
 	TeamLogo,
 	useBarStyle,
+	teamUrl,
 	useBookTeams,
 } from "./bookTeams.tsx";
 import {
@@ -25,6 +33,7 @@ import {
 import { PriceCell } from "./PriceCell.tsx";
 import { useLiveBoard } from "../../hooks/useLiveOdds.ts";
 import {
+	useLiveFacts,
 	useLiveGame,
 	useLiveGoingIn,
 	useLivePts,
@@ -44,91 +53,120 @@ type Going = NonNullable<Props["going"]>;
 type Side = "away" | "home";
 const SIDES = ["away", "home"] as const;
 
-const Half = ({
+const playerUrl = (college: boolean, pid: number) =>
+	helpers.leagueUrl(college ? ["player", pid, "college"] : ["player", pid]);
+
+const TeamEnd = ({
 	college,
 	gid,
-	man,
 	record,
-	season,
 	side,
 	t,
 }: {
 	college: boolean;
 	gid: number;
-	man: Going["men"][number];
 	record: string | undefined;
-	season: number;
 	side: Side;
 	t: Board[Side];
 }) => {
-	const barStyle = useBarStyle();
-	const { teamOf } = useBookTeams();
+	const { colorsOf, teamOf } = useBookTeams();
+	const rank = useSchoolRank(college ? t.tid : undefined);
 	const i = side === "home" ? 0 : 1;
 	const pts = useLivePts(gid);
 	const goingIn = useLiveGoingIn(gid);
 	return (
-		<div
-			className={clsx("hub-game-half", side === "home" && "hub-game-home")}
-			style={barStyle(t.tid)}
+		<MatchTeam
+			colors={colorsOf(t.tid)}
+			home={side === "home"}
+			href={teamUrl(t.tid, t.abbrev)}
+			logo={teamOf(t.tid)?.imgURL}
+			name={t.name}
+			pts={pts?.[i]}
+			rank={rank}
+			region={t.region}
 		>
-			<PicLogo url={teamOf(t.tid)?.imgURL} />
-			{man ? (
-				<a
-					className="hub-pic-man"
-					href={helpers.leagueUrl(
-						college ? ["player", man.pid, "college"] : ["player", man.pid],
-					)}
-					title={man.name}
-				>
-					<Picture pid={man.pid} season={season} tid={t.tid} />
-				</a>
-			) : (
-				<span className="hub-game-logo">
-					<TeamLogo size={56} tid={t.tid} />
-				</span>
-			)}
-			<a
-				className="hub-game-words"
-				href={helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`])}
-			>
-				<span className="hub-game-region">{t.region}</span>
-				<span
-					className={clsx("hub-game-name", {
-						"hub-game-name-long": t.name.length >= 8,
-						"hub-game-name-xlong": t.name.length >= 11,
-					})}
-				>
-					{t.name}
-				</span>
-				{pts ? <span className="hub-game-pts">{pts[i]}</span> : null}
-				<span className="hub-game-record">
-					<b>{goingIn?.records?.[i] ?? record}</b>
-				</span>
-			</a>
-		</div>
+			<b>{goingIn?.records?.[i] ?? record}</b>
+		</MatchTeam>
 	);
 };
 
 const When = ({ gid, going }: { gid: number; going: Going }) => {
 	const live = useLiveGame(gid);
 	const { date, tip } = going;
-	if (live) {
-		return (
-			<span className="hub-game-mid sb-game-live">
+	return live ? (
+		<>
+			<span className="hub-match-tag hub-match-tag-live">
 				{statusLines(live).join(" ")}
-				<Excitement gid={gid} />
 			</span>
-		);
-	}
-	return tip === undefined && date === undefined ? null : (
-		<span className="hub-game-mid hub-game-tip">
-			{tip === undefined ? null : <span>{formatTip(tip)} ET</span>}
+			<Excitement gid={gid} />
+		</>
+	) : (
+		<>
+			{tip === undefined ? null : (
+				<span className="hub-match-when">{formatTip(tip)} ET</span>
+			)}
 			{date === undefined ? null : <small>{formatGameDate(date)}</small>}
-		</span>
+		</>
 	);
 };
 
-// (A side's price under its half, what it is between the two.)
+// Its two teams, and under them each one's best man: how he's doing in it once
+// it's being played, else his season.
+const Matchup = ({
+	board,
+	college,
+	gid,
+	going,
+	season,
+}: Pick<Props, "college" | "gid" | "season"> & {
+	board: Board;
+	going: Going;
+}) => {
+	const leaders = useLiveFacts(gid, bothLeaders);
+	const manOf = (i: 0 | 1): MatchMan | undefined => {
+		const leader = leaders?.[i][0];
+		if (leader) {
+			return {
+				pid: leader.pid,
+				name: leader.name,
+				cols: leaderCols(leader).slice(0, 3),
+			};
+		}
+		const man = going.men[i];
+		return (
+			man && {
+				pid: man.pid,
+				name: man.name,
+				cols: man.averages ? averageCols(man.averages) : [],
+			}
+		);
+	};
+	const end = (side: Side) => (
+		<TeamEnd
+			college={college}
+			gid={gid}
+			record={going.records[side === "home" ? 0 : 1]}
+			side={side}
+			t={board[side]}
+		/>
+	);
+	return (
+		<div className="hub-game">
+			<Match
+				mid={<When gid={gid} going={going} />}
+				teams={[end("away"), end("home")]}
+			/>
+			<MatchMen
+				hrefOf={(pid) => playerUrl(college, pid)}
+				men={[manOf(0), manOf(1)]}
+				season={season}
+				tids={[board.home.tid, board.away.tid]}
+			/>
+		</div>
+	);
+};
+
+// (A side's price under its end, what it is between the two.)
 const MainLines = ({
 	offers,
 	slip,
@@ -211,11 +249,7 @@ const PropColumn = ({
 					{players && prop.pid !== undefined ? (
 						<TeamBar
 							className="sb-bar-player"
-							href={helpers.leagueUrl(
-								college
-									? ["player", prop.pid, "college"]
-									: ["player", prop.pid],
-							)}
+							href={playerUrl(college, prop.pid)}
 							name={prop.name}
 							pid={prop.pid}
 							season={season}
@@ -315,21 +349,13 @@ const Game = ({
 	return (
 		<>
 			<div className="sb-matchup">
-				<div className="hub-game-band">
-					{SIDES.map((side) => (
-						<Half
-							key={side}
-							college={college}
-							gid={gid}
-							man={going.men[side === "home" ? 0 : 1]}
-							record={going.records[side === "home" ? 0 : 1]}
-							season={season}
-							side={side}
-							t={board[side]}
-						/>
-					))}
-					<When gid={gid} going={going} />
-				</div>
+				<Matchup
+					board={board}
+					college={college}
+					gid={gid}
+					going={going}
+					season={season}
+				/>
 				{board.main ? <MainLines offers={lines} slip={slip} /> : null}
 			</div>
 			<BookTabs tab={tab} tabs={tabs} onPick={({ key }) => setPicked(key)} />

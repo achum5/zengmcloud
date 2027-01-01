@@ -103,6 +103,8 @@ const CANARY_SKIP_STORES = new Set([
 	"savedTrades",
 	"savedTradingBlock",
 	"messages",
+	// (Worked out from the players' stats by whichever device first asks.)
+	"seasonLeaders",
 ]);
 const CANARY_SKIP_GAME_ATTRIBUTES = new Set([
 	"userTid",
@@ -233,7 +235,7 @@ const takingSimBases = (store: string) =>
 
 // AND WHAT ELSE A SIM EDITS IN PLACE, only to be able to take the sim back
 // (PendingChange.was): these go up as they always have.
-const SIM_WAS_STORES = new Set(["teams", "draftPicks", "schedule"]);
+const SIM_WAS_STORES = new Set(["teams", "draftPicks", "schedule", "allStars"]);
 // The JSON of a record as the room was last sent it, or had it, in this
 // window: of one with no base any more (dropSimBase), and of SIM_WAS_STORES.
 const simWas = new Map<string, string>();

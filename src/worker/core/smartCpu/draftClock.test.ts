@@ -1,5 +1,6 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
 import { PHASE } from "../../../common/constants.ts";
+import type { DraftPick, Player } from "../../../common/types.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -8,15 +9,20 @@ import { draft } from "../index.ts";
 import { afterPick } from "../realisticFrontOffice/draft.ts";
 import { currentOutlook } from "../realisticFrontOffice/market.ts";
 import { classReadOf, classReadsOf } from "../realisticFrontOffice/outlook.ts";
-import { readTheClock } from "./draft.ts";
 import { DIRECTION_SLACK, smartGuardOffer } from "./humanTrades.ts";
+import {
+	dealsNow,
+	marketSettings,
+	smartTraceWatchers,
+	type MarketTrace,
+} from "./market.ts";
 import { viewFor } from "./signing.ts";
 import { SmartView } from "./worth.ts";
 
 // The draft's picks as the smart CPU reads them: the pick on the clock as the
-// prospect each team would take (readTheClock), the rest as the one it wants
-// most of those the class board leaves for them - and a team's values read
-// again as the board changes with each pick.
+// prospect each team would take, the rest as the one it wants most of those the
+// class board leaves for them - and a team's values read again as the board
+// changes with each pick. And draft night's market of them.
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;
@@ -80,32 +86,63 @@ test(
 		const [first, second] = await orderNow();
 		const view = viewFor(outlook);
 		await view.prime();
-		const choices = readTheClock(view, first!, tids)!;
-		try {
-			assert.strictEqual(choices.size, tids.length);
-			for (const tid of tids) {
-				assert.strictEqual(classReadOf(outlook, first!, tid), choices.get(tid));
-				const left = board.prospects.slice(1, board.order.length);
-				const read = classReadOf(outlook, second!, tid)!;
-				assert.include(left, read);
-				assert.strictEqual(
-					board.wants!(tid, read),
-					Math.max(...left.map((p) => board.wants!(tid, p)!)),
-				);
-				// Both of them the team's: nobody twice.
-				const both = classReadsOf(outlook, [second!, first!], tid);
-				assert.strictEqual(both[1], choices.get(tid));
-				assert.notStrictEqual(both[0], both[1]);
-			}
-			// Read without a team, it is the board's.
-			assert.strictEqual(classReadOf(outlook, first!), board.prospects[0]);
-			assert.strictEqual(classReadOf(outlook, second!), board.prospects[1]);
-			// A view's values follow the read: the same as one made afresh.
-			assert.deepStrictEqual(await staleness(view), []);
-		} finally {
-			board.clock = undefined;
+		const mostWanted = (tid: number, left: typeof board.prospects) =>
+			Math.max(...left.map((p) => board.wants!(tid, p)!));
+		for (const tid of tids) {
+			// Anybody who would be drafted, for the pick on the clock.
+			const choice = classReadOf(outlook, first!, tid)!;
+			const all = board.prospects.slice(0, board.order.length);
+			assert.include(all, choice);
+			assert.strictEqual(board.wants!(tid, choice), mostWanted(tid, all));
+			const left = all.slice(1);
+			const read = classReadOf(outlook, second!, tid)!;
+			assert.include(left, read);
+			assert.strictEqual(board.wants!(tid, read), mostWanted(tid, left));
+			// Both of them the team's: nobody twice.
+			const both = classReadsOf(outlook, [second!, first!], tid);
+			assert.strictEqual(both[1], choice);
+			assert.notStrictEqual(both[0], both[1]);
 		}
+		// Read without a team, it is the board's.
+		assert.strictEqual(classReadOf(outlook, first!), board.prospects[0]);
+		assert.strictEqual(classReadOf(outlook, second!), board.prospects[1]);
+		// A view's values follow the read: the same as one made afresh.
 		assert.deepStrictEqual(await staleness(view), []);
+	},
+);
+
+// Every team read the pick on the clock as the prospect its owner did, and its
+// owner asked more for what was still to come of it than anybody counted it at:
+// no pick of the owner's 2028 draft found a team that wanted it (2026-12-31).
+test(
+	"on draft night the draft's own pieces find bidders, and nothing else is for sale",
+	{ timeout: 600_000 },
+	async () => {
+		const shopped: { x: Player | DraftPick; buyers: number }[] = [];
+		const watch = (t: MarketTrace) => {
+			if (t.stage === "shopped") {
+				shopped.push({ x: t.x, buyers: t.buyers!.length });
+			}
+		};
+		smartTraceWatchers.push(watch);
+		const view = viewFor(await currentOutlook());
+		try {
+			await view.prime();
+			const cpu = new Set(tids);
+			for (const d of await dealsNow(view, cpu)) {
+				assert.isAbove(d.sellerGain, marketSettings.minGain);
+				assert.include([...d.out.players, ...d.out.picks], d.x);
+			}
+		} finally {
+			smartTraceWatchers.splice(smartTraceWatchers.indexOf(watch), 1);
+			view.realPrices = undefined;
+		}
+		assert.isAbove(shopped.length, 0);
+		assert.isTrue(shopped.some((s) => s.buyers > 0));
+		for (const { x } of shopped) {
+			assert.isFalse("pid" in x);
+			assert.isAbove((x as DraftPick).pick, 0);
+		}
 	},
 );
 

@@ -22,6 +22,14 @@ $story-soft: #a9abae;
 	background: $story-ground;
 	color: #fff;
 }
+.rs-cover-open {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	padding: 0;
+	border: 0;
+	background: none;
+}
 .rs-cover-words {
 	display: flex;
 	align-items: center;
@@ -241,6 +249,10 @@ $story-soft: #a9abae;
 			height: 1rem;
 		}
 	}
+}
+// (Always dark, whatever the page is.)
+.rs-story,
+.rs-cover {
 	.national-logo-light {
 		display: none;
 	}
@@ -413,36 +425,9 @@ $story-soft: #a9abae;
 	color: #c9cacc;
 }
 
-// THE NIGHT'S BIGGEST GAME: the Daily Schedule's picture of it
-// (.hub-game-band), bigger, its scores in the story's type.
-.rs-band {
-	height: 9.25rem;
+// THE NIGHT'S BIGGEST GAME (LeagueHub/Match.tsx), edge to edge.
+.rs-big .hub-match-end {
 	border-radius: 0;
-	.hub-game-words {
-		padding-bottom: 0.7rem;
-	}
-	.hub-game-name {
-		font-weight: 700;
-	}
-	.hub-game-pts {
-		@include story-narrow(3.5rem);
-		margin: 0.15rem 0 0.1rem;
-		letter-spacing: 0;
-	}
-	.hub-game-half .hub-pic-man {
-		height: 88%;
-	}
-	.hub-game-record {
-		font-variant-numeric: normal;
-	}
-	.hub-game-lost .hub-game-words {
-		opacity: 0.75;
-	}
-	.hub-game-over {
-		--tab-bg: #{$story-ground};
-		--tab-color: #fff;
-		font-weight: 600;
-	}
 }
 .rs-lead {
 	display: block;
@@ -485,28 +470,6 @@ $story-soft: #a9abae;
 	}
 }
 @include media-breakpoint-up(lg) {
-	.rs-story .rs-band {
-		height: 14.5rem;
-		.hub-game-half {
-			gap: 0.75rem;
-			padding-right: 1rem;
-			padding-left: 1rem;
-		}
-		.hub-game-home {
-			margin-left: -2.2rem;
-			padding-left: 2.2rem;
-			clip-path: polygon(2.2rem 0, 100% 0, 100% 100%, 0 100%);
-		}
-		.hub-game-name {
-			font-size: 1.4rem;
-		}
-		.hub-game-pts {
-			font-size: 5rem;
-		}
-		.hub-game-record {
-			font-size: 1rem;
-		}
-	}
 	.rs-lead .rs-head {
 		font-size: 1.6rem;
 	}

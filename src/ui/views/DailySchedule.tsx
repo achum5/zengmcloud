@@ -45,6 +45,7 @@ import { HeadlineList } from "../components/LeagueHub/HeadlineList.tsx";
 import { headlinesOf } from "../components/LeagueHub/headlinesOf.ts";
 import {
 	HubFinalGame,
+	HubLiveGame,
 	HubUpcomingGame,
 } from "../components/LeagueHub/HubGame.tsx";
 import type { UpcomingCardActions } from "../components/LeagueHub/UpcomingCard.tsx";
@@ -72,7 +73,6 @@ import { watchedHere } from "../util/watchedHere.ts";
 import { usePlaysHere } from "../components/LeagueHub/usePlaysHere.ts";
 import { AllLiveGames, useAllLive } from "./LiveGame/AllLive.tsx";
 import { useIsWide } from "./LiveGame/gamecast/BoxScorePhone.tsx";
-import { LiveCard } from "../components/LeagueHub/LiveCard.tsx";
 import {
 	HubTeamsContext,
 	type HubTeams,
@@ -662,7 +662,7 @@ const Night = ({
 				}
 			>
 				{card && live ? (
-					<LiveCard
+					<HubLiveGame
 						game={game}
 						players={playersUpcoming}
 						action={liveActionHere(game.gid)}

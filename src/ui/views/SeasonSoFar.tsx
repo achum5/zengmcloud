@@ -1,13 +1,11 @@
-import clsx from "clsx";
 import { type ReactNode, useMemo } from "react";
 import { formatGameDate } from "../../common/calendarDates.ts";
-import type { View } from "../../common/types.ts";
+import { getCols } from "../../common/getCols.ts";
+import type { Col, View } from "../../common/types.ts";
 import {
-	Picture,
-	teamVars,
-	useColorsOf,
-} from "../components/LeagueHub/FrontPage.tsx";
-import { Logo } from "../components/LeagueHub/GameCard.tsx";
+	DataTable,
+	type DataTableRow,
+} from "../components/DataTable/index.tsx";
 import { useNewsHref } from "../components/LeagueHub/HeadlineList.tsx";
 import {
 	HubTeamsContext,
@@ -16,586 +14,533 @@ import {
 	useHubUserTid,
 } from "../components/LeagueHub/hubTeams.ts";
 import { shortStory } from "../components/LeagueHub/storyParts.ts";
+import { MoreLinks } from "../components/MoreLinks.tsx";
 import { NewsCard } from "../components/NewsCard.tsx";
+import { wrappedPlayerNameLabels } from "../components/PlayerNameLabels.tsx";
 import { SeasonReviewButton } from "../components/SeasonReview.tsx";
+import { wrappedStatWithChange } from "../components/StatWithChange.tsx";
+import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
+import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import { useLocal } from "../util/local.ts";
 
 // THE SEASON SO FAR (worker/util/seasonSoFar.ts): the year in a few sentences,
-// its biggest stories, who and what made it, and how it went month by month.
+// its biggest stories, who and what made it, and everything that happened.
 
 type Props = View<"seasonSoFar">;
-type Story = Props["top"][number];
-type Man = Props["rookies"][number];
-type Moved = Props["breakouts"][number];
-type Team = Props["surprises"][number];
-
-const MONTHS = [
-	"January",
-	"February",
-	"March",
-	"April",
-	"May",
-	"June",
-	"July",
-	"August",
-	"September",
-	"October",
-	"November",
-	"December",
-];
+type Story = Props["timeline"][number]["stories"][number];
+type Man = { pid: number; name: string; tid: number };
+type Cells = DataTableRow["data"];
 
 const dayOf = ({ date, day }: Pick<Story, "date" | "day">) =>
 	date !== undefined
-		? // (Never broken over two lines.)
-			formatGameDate(date, "monthDay").replaceAll(" ", "\u00A0")
+		? formatGameDate(date, "monthDay")
 		: day !== undefined
-			? `Day\u00A0${day}`
+			? `Day ${day}`
 			: undefined;
 
-// (Without a closing period: what follows it brings its own.)
-const sinceOf = ({ since }: Story) =>
-	since ? `${since.name} ${since.won}\u2011${since.lost} since` : undefined;
-const noStop = (text: string | undefined) => text?.replace(/\.$/, "");
+// (In the order they happened, whatever the league numbers its days by.)
+const dateCell = (text: string | undefined, order: number) => ({
+	value: text,
+	searchValue: text,
+	sortValue: order,
+});
+const DATE: Col = {
+	title: "Date",
+	align: "left",
+	sortSequence: ["desc", "asc"],
+	searchType: "string",
+	sortType: "number",
+};
+const STORY_COLS = ["Headline", "Details"].map((title): Col => ({
+	title,
+	minWidth: "200px",
+}));
 
-const Words = ({ season, words }: Pick<Props, "season" | "words">) => {
-	const href = useNewsHref(season);
-	return (
-		<div className="sofar-words">
-			{words.map((bits, i) => (
-				<p key={i}>
-					{bits.map((bit, j) =>
-						typeof bit === "string" ? (
-							bit
-						) : (
-							<a key={j} href={href(bit)}>
-								{bit.text}
-							</a>
-						),
-					)}
-				</p>
-			))}
-		</div>
+const WRAP = { style: { whiteSpace: "normal" } } as const;
+
+const linkCell = (href: string, text: string) => ({
+	value: <a href={href}>{text}</a>,
+	searchValue: text,
+	sortValue: text,
+	...WRAP,
+});
+
+// (Its team's record since is told apart.)
+const detailOf = (story: Story) =>
+	story.note ? shortStory(story.note, 100) : story.detail;
+
+// What every table of players here starts with.
+const PLAYER_COLS = ["Name", "Pos", "Age", "Team"];
+const usePlayerRow = ({
+	players,
+	season,
+}: Pick<Props, "players" | "season">) => {
+	const byPid = useMemo(
+		() => new Map(players.map((p) => [p.pid, p])),
+		[players],
 	);
+	const teamOf = useHubTeam();
+	const userTid = useHubUserTid();
+	const { season: currentSeason } = useLocal(["season"]);
+	return (
+		{ name, pid, tid }: Man,
+		cells: Cells,
+		{ before = [], key = pid }: { before?: Cells; key?: number | string } = {},
+	): DataTableRow<"player"> => {
+		const p = byPid.get(pid);
+		return {
+			key,
+			metadata: { type: "player", pid, season, playoffs: "regularSeason" },
+			data: [
+				...before,
+				wrappedPlayerNameLabels(
+					p
+						? {
+								pid,
+								season,
+								injury: season === currentSeason ? p.injury : undefined,
+								jerseyNumber: p.stats.jerseyNumber,
+								skills: p.ratings.skills,
+								defaultWatch: p.watch,
+								firstName: p.firstName,
+								firstNameShort: p.firstNameShort,
+								lastName: p.lastName,
+							}
+						: { pid, season, legacyName: name },
+				),
+				p?.ratings.pos,
+				p?.age,
+				wrappedTeamAbbrevLink({ tid, abbrev: teamOf(tid)?.abbrev, season }),
+				...cells,
+			],
+			classNames: {
+				"table-danger": p?.hof,
+				"table-info": tid === userTid,
+			},
+		};
+	};
 };
 
-const List = ({ children, title }: { children: ReactNode; title: string }) => (
-	<section className="sofar-list">
-		<h2>{title}</h2>
-		{children}
-	</section>
+const Half = ({ children }: { children: ReactNode }) => (
+	<div className="col-12 col-lg-6">{children}</div>
 );
 
-// Whose row it is: his face on his team's color, or a team's logo.
-const Who = ({
-	children,
-	href,
+const PlayerTable = ({
+	cols,
+	fluid,
 	name,
-	pid,
-	season,
-	tid,
+	rows,
+	title,
 }: {
-	children?: ReactNode;
-	href: string;
+	cols: Col[];
+	fluid?: boolean;
 	name: string;
-	pid?: number;
-	season: number;
-	tid: number;
-}) => {
-	const team = useHubTeam()(tid);
-	const colorsOf = useColorsOf();
-	return (
-		<td className="sofar-who">
-			<div>
-				{pid === undefined ? (
-					<span className="sofar-pic">
-						<Logo url={team?.imgURL ?? team?.imgURLSmall} size={30} />
-					</span>
-				) : (
-					<span className="sofar-pic" style={teamVars(colorsOf(tid))}>
-						<Picture lazy pid={pid} season={season} tid={tid} />
-					</span>
-				)}
-				<span className="sofar-name">
-					<a href={href}>{name}</a>
-					{children ? <small>{children}</small> : null}
-				</span>
-			</div>
-		</td>
+	rows: DataTableRow<"player">[];
+	title: string;
+}) =>
+	rows.length === 0 ? null : (
+		<DataTable
+			classNameWrapper="mb-3"
+			cols={cols}
+			controls="menu"
+			defaultSort="disableSort"
+			defaultStickyCols={window.mobile ? 0 : 1}
+			fluid={fluid}
+			name={`SeasonSoFar${name}`}
+			rows={rows}
+			title={<h2>{title}</h2>}
+		/>
 	);
-};
 
-const Rows = <T,>({
-	cells,
-	heads,
-	keyOf,
-	list,
-	tidOf,
-}: {
-	cells: (x: T) => ReactNode;
-	heads: string[];
-	keyOf: (x: T) => string | number;
-	list: T[];
-	tidOf: (x: T) => number;
-}) => {
-	const userTid = useHubUserTid();
-	return (
-		<table className="table table-sm sofar-table">
-			{heads.length > 0 ? (
-				<thead>
-					<tr>
-						<th />
-						{heads.map((head) => (
-							<th key={head} className="sofar-num">
-								{head}
-							</th>
-						))}
-					</tr>
-				</thead>
-			) : null}
-			<tbody>
-				{list.map((x) => (
-					<tr
-						key={keyOf(x)}
-						className={clsx({ "table-info": tidOf(x) === userTid })}
-					>
-						{cells(x)}
-					</tr>
-				))}
-			</tbody>
-		</table>
-	);
-};
-
-const STATS = [
-	["pts", "PTS"],
-	["reb", "REB"],
-	["ast", "AST"],
+// What a man averages, by the name of its column.
+const AVERAGES = [
+	["min", "min"],
+	["pts", "pts"],
+	["trb", "reb"],
+	["ast", "ast"],
+	["fgp", "fgp"],
+	["tpp", "tpp"],
 ] as const;
-const STAT_HEADS = STATS.map(([, head]) => head);
-const byPid = (p: { pid: number }) => p.pid;
-const byTid = (t: { tid: number }) => t.tid;
-const playerUrl = (pid: number) => helpers.leagueUrl(["player", pid]);
-
-const MovedMen = ({
-	men,
-	season,
-	title,
-}: {
-	men: Moved[];
-	season: number;
-	title: string;
-}) => {
-	const teamOf = useHubTeam();
-	return men.length === 0 ? null : (
-		<List title={title}>
-			<Rows
-				heads={STAT_HEADS}
-				keyOf={byPid}
-				list={men}
-				tidOf={byTid}
-				cells={(p) => (
-					<>
-						<Who
-							href={playerUrl(p.pid)}
-							name={p.name}
-							pid={p.pid}
-							season={season}
-							tid={p.tid}
-						>
-							{[teamOf(p.tid)?.abbrev, p.why].filter(Boolean).join(" · ")}
-						</Who>
-						{STATS.map(([stat]) => {
-							const by = p[stat] - p.was[stat];
-							return (
-								<td key={stat} className="sofar-num">
-									{p[stat].toFixed(1)}
-									<small
-										className={clsx({
-											"text-success": by >= 0.05,
-											"text-danger": by <= -0.05,
-										})}
-										title={`${p.was[stat].toFixed(1)} last season`}
-									>
-										{by > 0 ? "+" : ""}
-										{by.toFixed(1)}
-									</small>
-								</td>
-							);
-						})}
-					</>
-				)}
-			/>
-		</List>
-	);
-};
-
-const StatMen = ({
-	men,
-	season,
-	title,
-}: {
-	men: Man[];
-	season: number;
-	title: string;
-}) => {
-	const teamOf = useHubTeam();
-	return men.length === 0 ? null : (
-		<List title={title}>
-			<Rows
-				heads={STAT_HEADS}
-				keyOf={byPid}
-				list={men}
-				tidOf={byTid}
-				cells={(p) => (
-					<>
-						<Who
-							href={playerUrl(p.pid)}
-							name={p.name}
-							pid={p.pid}
-							season={season}
-							tid={p.tid}
-						>
-							{[
-								teamOf(p.tid)?.abbrev,
-								p.pick === undefined ? undefined : `No. ${p.pick} pick`,
-							]
-								.filter(Boolean)
-								.join(" · ")}
-						</Who>
-						{STATS.map(([stat]) => (
-							<td key={stat} className="sofar-num">
-								{p[stat].toFixed(1)}
-							</td>
-						))}
-					</>
-				)}
-			/>
-		</List>
-	);
-};
-
-const Teams = ({
-	over,
-	season,
-	teams,
-	title,
-}: {
-	over: boolean;
-	season: number;
-	teams: Team[];
-	title: string;
-}) => {
-	const teamOf = useHubTeam();
-	if (teams.length === 0) {
-		return null;
-	}
-	const line = teams.some((t) => t.picked !== undefined);
-	return (
-		<List title={title}>
-			<Rows
-				heads={["W-L", ...(over ? [] : ["Pace"]), ...(line ? ["Picked"] : [])]}
-				keyOf={byTid}
-				list={teams}
-				tidOf={byTid}
-				cells={(t) => (
-					<>
-						<Who
-							href={helpers.leagueUrl([
-								"roster",
-								`${teamOf(t.tid)?.abbrev}_${t.tid}`,
-								season,
-							])}
-							name={t.name}
-							season={season}
-							tid={t.tid}
-						>
-							{t.last === undefined ? null : `${t.last} last season`}
-						</Who>
-						<td className="sofar-num">
-							{t.won}-{t.lost}
-						</td>
-						{over ? null : <td className="sofar-num">{t.pace}</td>}
-						{line ? (
-							<td className="sofar-num">
-								{t.picked === undefined ? null : Math.round(t.picked)}
-							</td>
-						) : null}
-					</>
-				)}
-			/>
-		</List>
-	);
-};
+const averages = (stats: string[]) =>
+	AVERAGES.filter(([stat]) => stats.includes(stat));
+const statCols = (stats: readonly string[]) =>
+	stats.map((stat) => `stat:${stat}`);
 
 const Races = ({
 	awardsGiven,
 	races,
-	season,
-}: Pick<Props, "awardsGiven" | "races" | "season">) => {
-	const teamOf = useHubTeam();
-	const list = races.flatMap(({ key, men, name }) =>
-		men.map((p, i) => ({ ...p, key, first: i === 0, race: name })),
+	...props
+}: Pick<Props, "awardsGiven" | "players" | "races" | "season">) => {
+	const playerRow = usePlayerRow(props);
+	const stats = averages(["pts", "trb", "ast"]);
+	return (
+		<PlayerTable
+			fluid
+			name="Awards"
+			title={awardsGiven ? "Awards" : "Award Races"}
+			cols={[
+				{ title: "Award" },
+				...getCols([...PLAYER_COLS, ...statCols(stats.map(([stat]) => stat))]),
+			]}
+			rows={races.flatMap(({ key, men, name }) =>
+				men.map((p) =>
+					playerRow(
+						p,
+						stats.map(([stat, own]) => helpers.roundStat(p[own], stat)),
+						{
+							before: [{ value: key.toUpperCase(), title: name }],
+							key: `${key}-${p.pid}`,
+						},
+					),
+				),
+			)}
+		/>
 	);
-	return list.length === 0 ? null : (
-		<List title={awardsGiven ? "Awards" : "Award Races"}>
-			<Rows
-				heads={STAT_HEADS}
-				keyOf={(p) => `${p.key}${p.pid}`}
-				list={list}
-				tidOf={byTid}
-				cells={(p) => (
-					<>
-						<Who
-							href={playerUrl(p.pid)}
-							name={p.name}
-							pid={p.pid}
-							season={season}
-							tid={p.tid}
-						>
-							{p.first ? (
-								<b>{p.race.replace("Most Valuable Player", "MVP")}</b>
-							) : null}
-							{p.first ? " · " : null}
-							{teamOf(p.tid)?.abbrev}
-						</Who>
-						{STATS.map(([stat]) => (
-							<td key={stat} className="sofar-num">
-								{p[stat].toFixed(1)}
-							</td>
-						))}
-					</>
+};
+
+// Men better or worse than they were, each beside his last season.
+const Changed = ({
+	men,
+	name,
+	title,
+	...props
+}: Pick<Props, "players" | "season"> & {
+	men: Props["breakouts"];
+	name: string;
+	title: string;
+}) => {
+	const playerRow = usePlayerRow(props);
+	const stats = averages(["min", "pts", "trb", "ast", "fgp", "tpp"]);
+	return (
+		<PlayerTable
+			name={name}
+			title={title}
+			cols={getCols([
+				...PLAYER_COLS,
+				...statCols(["gp", ...stats.map(([stat]) => stat)]),
+			])}
+			rows={men.map((p) =>
+				playerRow(p, [
+					p.gp,
+					...stats.map(([stat, own]) =>
+						wrappedStatWithChange(p[own], p[own] - p.was[own], stat),
+					),
+				]),
+			)}
+		/>
+	);
+};
+
+const Rookies = ({
+	rookies,
+	...props
+}: Pick<Props, "players" | "rookies" | "season">) => {
+	const playerRow = usePlayerRow(props);
+	const stats = averages(["min", "pts", "trb", "ast"]);
+	return rookies.length === 0 ? null : (
+		<Half>
+			<PlayerTable
+				fluid
+				name="Rookies"
+				title="Top Rookies"
+				cols={getCols([
+					...PLAYER_COLS,
+					"Pick",
+					...statCols(stats.map(([stat]) => stat)),
+				])}
+				rows={rookies.map((p) => {
+					const draft = props.players.find((x) => x.pid === p.pid)?.draft;
+					return playerRow(p, [
+						draft && draft.round > 0 ? `${draft.round}-${draft.pick}` : null,
+						...stats.map(([stat, own]) => helpers.roundStat(p[own], stat)),
+					]);
+				})}
+			/>
+		</Half>
+	);
+};
+
+const Absences = ({
+	absences,
+	...props
+}: Pick<Props, "absences" | "players" | "season">) => {
+	const playerRow = usePlayerRow(props);
+	return absences.length === 0 ? null : (
+		<Half>
+			<PlayerTable
+				fluid
+				name="Absences"
+				title="Biggest Injuries"
+				cols={getCols([...PLAYER_COLS, "Games", "Record"], {
+					Games: { desc: "Games Missed" },
+					Record: { desc: "Team Record in Games Missed" },
+				})}
+				rows={absences.map((p) =>
+					playerRow(p, [p.missed, `${p.won}-${p.lost}`]),
 				)}
 			/>
-		</List>
+		</Half>
 	);
 };
 
-const groupName = (group: Props["timeline"][number], season: number) =>
-	group.month !== undefined
-		? MONTHS[Number(group.month.slice(5)) - 1]!
-		: group.days
-			? `Days ${group.days[0]} to ${group.days[1]}`
-			: group.part === "summer"
-				? `Summer of ${season - 1}`
-				: group.part === "preseason"
-					? "Preseason"
-					: "After the season";
-
-const Month = ({
-	group,
-	season,
-}: {
-	group: Props["timeline"][number];
-	season: number;
-}) => {
+const BestGames = ({
+	bestGames,
+	...props
+}: Pick<Props, "bestGames" | "players" | "season">) => {
+	const playerRow = usePlayerRow(props);
 	const teamOf = useHubTeam();
-	// (Its links are to the season it's from.)
-	const href = useNewsHref(group.part === "summer" ? season - 1 : season);
+	const { season } = props;
+	const stats = ["pts", "trb", "ast", "stl", "blk", "tp"] as const;
 	return (
-		<List title={groupName(group, season)}>
-			<ul className="lh-list">
-				{group.stories.map((story) => {
-					const team = teamOf(story.tids[0] ?? -1);
-					const logo = team?.imgURLSmall ?? team?.imgURL;
-					return (
-						<li key={story.key} className="hub-headline">
-							{logo ? <Logo url={logo} size={20} /> : <span />}
-							<span>
-								<a className="hub-headline-link" href={href(story)}>
-									{story.headline}
+		<PlayerTable
+			name="BestGames"
+			title="Best Games"
+			cols={[
+				...getCols([...PLAYER_COLS, ...statCols(stats), "Opp", "Result"]),
+				DATE,
+			]}
+			rows={bestGames.map((x) => {
+				const result = `${x.won ? "W" : "L"} ${x.score.join("-")}`;
+				return playerRow(
+					x,
+					[
+						...stats.map((stat) =>
+							helpers.roundStat(x.stats[stat], stat, true),
+						),
+						wrappedTeamAbbrevLink({
+							tid: x.oppTid,
+							abbrev: teamOf(x.oppTid)?.abbrev,
+							season,
+						}),
+						{
+							value: (
+								<a
+									href={helpers.leagueUrl([
+										"game_log",
+										`${teamOf(x.tid)?.abbrev}_${x.tid}`,
+										season,
+										x.gid,
+									])}
+								>
+									{result}
 								</a>
-								<small>
-									{[
-										group.part ? undefined : dayOf(story),
-										story.note
-											? shortStory(story.note, 60)
-											: story.since
-												? noStop(story.detail)
-												: story.detail,
-										sinceOf(story),
-									]
-										.filter(Boolean)
-										.join(" · ")}
-								</small>
-							</span>
-						</li>
-					);
-				})}
-			</ul>
-		</List>
+							),
+							searchValue: result,
+							sortValue: x.score[0],
+						},
+						dateCell(dayOf(x), x.day),
+					],
+					{ key: `${x.gid}-${x.pid}` },
+				);
+			})}
+		/>
 	);
 };
 
-const Page = (props: Props) => {
-	const { absences, bestGames, moves, over, season, timeline, top } = props;
-	const teamOf = useHubTeam();
+const Teams = ({
+	list,
+	name,
+	over,
+	season,
+	teams,
+	title,
+}: Pick<Props, "over" | "season" | "teams"> & {
+	list: Props["surprises"];
+	name: string;
+	title: string;
+}) => {
+	const userTid = useHubUserTid();
+	if (list.length === 0) {
+		return null;
+	}
+	const showLast = list.some((t) => t.last !== undefined);
+	const winsCol = (title: string, desc: string): Col => ({
+		title,
+		desc,
+		sortSequence: ["desc", "asc"],
+		sortType: "number",
+	});
+	const cols = getCols([
+		"Team",
+		"Record",
+		...(over ? [] : [winsCol("Projected", "Projected Wins")]),
+		winsCol("Expected", "Expected Wins Before the Season"),
+		...(showLast
+			? [{ title: "Last Season", sortType: "record" } as const]
+			: []),
+	]);
+	const rows: DataTableRow[] = list.map((t) => {
+		const seasonAttrs = teams[t.tid]!;
+		return {
+			key: t.tid,
+			data: [
+				wrappedTeamLogoAndName(
+					{ seasonAttrs, tid: t.tid },
+					helpers.leagueUrl([
+						"roster",
+						`${seasonAttrs.abbrev}_${t.tid}`,
+						season,
+					]),
+				),
+				`${t.won}-${t.lost}`,
+				...(over ? [] : [t.pace]),
+				t.picked === undefined ? null : Math.round(t.picked),
+				...(showLast ? [t.last] : []),
+			],
+			classNames: { "table-info": t.tid === userTid },
+		};
+	});
+	return (
+		<Half>
+			<DataTable
+				classNameWrapper="mb-3"
+				cols={cols}
+				controls="menu"
+				defaultSort="disableSort"
+				fluid
+				name={`SeasonSoFar${name}`}
+				rows={rows}
+				title={<h2>{title}</h2>}
+			/>
+		</Half>
+	);
+};
+
+const Moves = ({ moves, season }: Pick<Props, "moves" | "season">) => {
 	const href = useNewsHref(season);
-	if (timeline.length === 0) {
-		return <p>Nothing has happened yet.</p>;
+	const teamOf = useHubTeam();
+	const userTid = useHubUserTid();
+	if (moves.length === 0) {
+		return null;
 	}
 	return (
-		<div className="sofar">
-			<div className="sofar-open">
-				<Words season={season} words={props.words} />
-				<Races {...props} />
-			</div>
-			{top.length > 0 ? (
-				<section>
-					<h2>Top Stories</h2>
-					<ol className="sofar-top">
-						{top.map((story, i) => (
-							<li key={story.key}>
-								<span
-									className={clsx("sofar-rank", { "sofar-new": story.fresh })}
-									title={story.fresh ? "New" : undefined}
-								>
-									{i + 1}
-								</span>
-								<NewsCard
-									season={season}
-									story={
-										story.since
-											? {
-													...story,
-													detail: [noStop(story.detail), sinceOf(story)]
-														.filter(Boolean)
-														.join(". "),
-												}
-											: story
-									}
-									when={dayOf(story)}
-								/>
-							</li>
-						))}
-					</ol>
-				</section>
-			) : null}
-			<div className="sofar-lists">
-				<MovedMen men={props.breakouts} season={season} title="Breakouts" />
-				<Teams
-					over={over}
-					season={season}
-					teams={props.surprises}
-					title="Surprise Teams"
-				/>
-				<StatMen men={props.rookies} season={season} title="Top Rookies" />
-				<Teams
-					over={over}
-					season={season}
-					teams={props.letdowns}
-					title="Letdowns"
-				/>
-				<MovedMen men={props.declines} season={season} title="Down Years" />
-				{bestGames.length > 0 ? (
-					<List title="Best Games">
-						<Rows
-							heads={[]}
-							keyOf={(x) => `${x.gid}-${x.pid}`}
-							list={bestGames}
-							tidOf={byTid}
-							cells={(x) => (
-								<>
-									<Who
-										href={playerUrl(x.pid)}
-										name={x.name}
-										pid={x.pid}
-										season={season}
-										tid={x.tid}
-									>
-										<a
-											href={href({
-												link: { type: "game", gid: x.gid, tid: x.tid },
-											})}
-										>
-											{x.line}
-										</a>{" "}
-										in {x.result}
-									</Who>
-									<td className="sofar-num sofar-day">{dayOf(x)}</td>
-								</>
-							)}
-						/>
-					</List>
-				) : null}
-				{moves.length > 0 ? (
-					<List title="Biggest Moves">
-						<Rows
-							heads={[]}
-							keyOf={(x) => x.key}
-							list={moves}
-							tidOf={(x) => x.tids[0]!}
-							cells={(x) => (
-								<>
-									<Who
-										href={href(x)}
-										name={x.headline}
-										pid={x.man?.pid}
-										season={season}
-										tid={x.tids[0]!}
-									>
-										{[
-											x.kind === "signing" ? noStop(x.detail) : undefined,
-											sinceOf(x),
-										]
-											.filter(Boolean)
-											.join(" · ")}
-									</Who>
-									<td className="sofar-num sofar-day">{dayOf(x)}</td>
-								</>
-							)}
-						/>
-					</List>
-				) : null}
-				{absences.length > 0 ? (
-					<List title="Missed Most">
-						<Rows
-							heads={["Games out", "Team"]}
-							keyOf={byPid}
-							list={absences}
-							tidOf={byTid}
-							cells={(p) => (
-								<>
-									<Who
-										href={playerUrl(p.pid)}
-										name={p.name}
-										pid={p.pid}
-										season={season}
-										tid={p.tid}
-									>
-										{[
-											teamOf(p.tid)?.abbrev,
-											p.out && !over ? "Still out" : undefined,
-										]
-											.filter(Boolean)
-											.join(" · ")}
-									</Who>
-									<td className="sofar-num">{p.missed}</td>
-									<td
-										className="sofar-num"
-										title={`${teamOf(p.tid)?.abbrev} in those games`}
-									>
-										{p.won}-{p.lost}
-									</td>
-								</>
-							)}
-						/>
-					</List>
-				) : null}
-			</div>
-			<div className="sofar-lists">
-				{timeline.map((group) => (
-					<Month key={group.key} group={group} season={season} />
+		<DataTable
+			classNameWrapper="mb-3"
+			cols={[
+				DATE,
+				...getCols(["Team"]),
+				...STORY_COLS,
+				...getCols(["Record"], { Record: { desc: "Team Record Since" } }),
+			]}
+			controls="menu"
+			defaultSort="disableSort"
+			name="SeasonSoFarMoves"
+			rows={moves.map((story, i) => {
+				const tid = story.tids[0];
+				return {
+					key: story.key,
+					data: [
+						dateCell(dayOf(story), -i),
+						wrappedTeamAbbrevLink({
+							tid,
+							abbrev: teamOf(tid ?? -1)?.abbrev,
+							season,
+						}),
+						linkCell(href(story), story.headline),
+						{ value: detailOf(story), ...WRAP },
+						story.since ? `${story.since.won}-${story.since.lost}` : null,
+					],
+					classNames: {
+						"table-info": userTid !== undefined && story.tids.includes(userTid),
+					},
+				};
+			})}
+			title={<h2>Biggest Moves</h2>}
+		/>
+	);
+};
+
+const TopStories = ({ season, top }: Pick<Props, "season" | "top">) =>
+	top.length === 0 ? null : (
+		<>
+			<h2>Top Stories</h2>
+			<div className="news-cards mb-3">
+				{top.map((story) => (
+					<NewsCard
+						key={story.key}
+						season={season}
+						story={story}
+						when={dayOf(story)}
+					/>
 				))}
 			</div>
-			{props.awardsGiven ? <SeasonReviewButton season={season} /> : null}
-		</div>
+		</>
 	);
+
+const AllStories = ({
+	season,
+	timeline,
+}: Pick<Props, "season" | "timeline">) => {
+	const teamOf = useHubTeam();
+	const userTid = useHubUserTid();
+	const href = useNewsHref(season);
+	// (The summer before is the last season's, and so are its links.)
+	const hrefSummer = useNewsHref(season - 1);
+	const stories = timeline.flatMap(({ part, stories }) =>
+		stories.map((story) => ({ part, story })),
+	);
+	const rows: DataTableRow[] = stories.map(({ part, story }, i) => {
+		const summer = part === "summer";
+		const tid = story.tids[0];
+		return {
+			key: `${part}-${story.key}`,
+			data: [
+				dateCell(
+					part === "preseason"
+						? "Preseason"
+						: part
+							? `${summer ? season - 1 : season} offseason`
+							: dayOf(story),
+					stories.length - i,
+				),
+				wrappedTeamAbbrevLink({
+					tid,
+					abbrev: teamOf(tid ?? -1)?.abbrev,
+					season: summer ? season - 1 : season,
+				}),
+				linkCell((summer ? hrefSummer : href)(story), story.headline),
+				{ value: detailOf(story), ...WRAP },
+			],
+			classNames: {
+				"table-info": userTid !== undefined && story.tids.includes(userTid),
+			},
+		};
+	});
+	return (
+		<>
+			<h2>All Stories</h2>
+			<DataTable
+				cols={[DATE, ...getCols(["Team"]), ...STORY_COLS]}
+				defaultSort={[0, "desc"]}
+				name="SeasonSoFarStories"
+				pagination
+				rows={rows}
+			/>
+		</>
+	);
+};
+
+const Words = ({ season, words }: Pick<Props, "season" | "words">) => {
+	const href = useNewsHref(season);
+	return words.map((bits, i) => (
+		<p key={i}>
+			{bits.map((bit, j) =>
+				typeof bit === "string" ? (
+					bit
+				) : (
+					<a key={j} href={href(bit)}>
+						{bit.text}
+					</a>
+				),
+			)}
+		</p>
+	));
 };
 
 const SeasonSoFar = (props: Props) => {
-	const { over, season, teams } = props;
+	const { awardsGiven, over, season, teams, timeline } = props;
 	useTitleBar({
 		title: over ? "Season in Review" : "Season So Far",
 		dropdown: {
@@ -603,11 +548,66 @@ const SeasonSoFar = (props: Props) => {
 			fields: [{ key: "season", options: { type: "seasons" }, value: season }],
 		},
 	});
+	const regularSeasonOver = over || props.playoffs !== undefined;
 	const { userTid } = useLocal(["userTid"]);
 	const hubTeams = useMemo(() => hubTeamsOf(teams, userTid), [teams, userTid]);
 	return (
 		<HubTeamsContext.Provider value={hubTeams}>
-			<Page {...props} />
+			<MoreLinks
+				type="season"
+				page="season_so_far"
+				season={season}
+				over={awardsGiven}
+			/>
+			{timeline.length === 0 ? (
+				<p>Nothing has happened yet.</p>
+			) : (
+				<>
+					<div className="row">
+						<div className="col-12 col-lg-5">
+							<Words {...props} />
+						</div>
+						<div className="col-12 col-lg-7">
+							<Races {...props} />
+						</div>
+					</div>
+					<TopStories {...props} />
+					<Changed
+						{...props}
+						men={props.breakouts}
+						name="Breakouts"
+						title="Breakout Players"
+					/>
+					<Changed
+						{...props}
+						men={props.declines}
+						name="Declines"
+						title="Declining Players"
+					/>
+					<div className="row">
+						<Teams
+							{...props}
+							over={regularSeasonOver}
+							list={props.surprises}
+							name="Surprises"
+							title="Surprise Teams"
+						/>
+						<Teams
+							{...props}
+							over={regularSeasonOver}
+							list={props.letdowns}
+							name="Letdowns"
+							title="Disappointing Teams"
+						/>
+						<Rookies {...props} />
+						<Absences {...props} />
+					</div>
+					<BestGames {...props} />
+					<Moves {...props} />
+					<AllStories {...props} />
+					{awardsGiven ? <SeasonReviewButton season={season} /> : null}
+				</>
+			)}
 		</HubTeamsContext.Provider>
 	);
 };

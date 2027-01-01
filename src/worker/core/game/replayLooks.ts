@@ -268,7 +268,23 @@ export const takeArenaLooks = async (
 					looks.conferenceHome = true;
 				}
 			}
+			// Villanova's Philadelphia home series. The Big Five Classic
+			// has its own event floor. Never guess from attendance.
+			if (
+				season === 2027 && school?.abbrev === "MLN" && !school.arena &&
+				opponentTid !== undefined && isSchoolTid(opponentTid)
+			) {
+				const sid = sidOfTid(opponentTid);
+				const code = BUILT_IN_ABBREVS[sid];
+				if (code && ["ANN", "MAD", "QNS", "STO"].includes(code) &&
+					(await idb.cache.schools.get(sid))?.abbrev === code) {
+					looks.phillyHome = true;
+				}
+			}
 			named = school?.venue;
+			if (looks.phillyHome && named?.name.includes("Finneran Pavilion")) {
+				named = undefined;
+			}
 			// A campus default must not suppress the Garden board and lights.
 			// An explicit game venue below still takes precedence.
 			if ((looks.conferenceHome || looks.gardenHome) && named?.name === "Carnesecca Arena") {

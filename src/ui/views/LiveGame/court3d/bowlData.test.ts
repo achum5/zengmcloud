@@ -19,6 +19,7 @@ import {
 	homeBenchLeft,
 	ceilingOver,
 	overCeiling,
+	roofOver,
 	collegeBowlKey,
 	collegeBuilding,
 	DEFAULT_ARENA,
@@ -696,7 +697,12 @@ describe("the real buildings", () => {
 			["PHI", "Philadelphia", 1983, "spectrum83"],
 			["PHI", "Philadelphia", 1982, "spectrum73"],
 			["PHI", "Philadelphia", 1970, "spectrum68"],
-			["CHQ", "Charlotte", 1995, "charlotte"],
+			["CHQ", "Charlotte", 2026, "charlotte"],
+			["CHA", "Charlotte", 2006, "charlotte"],
+			["CHA", "Charlotte", 2005, "charlotteColiseum"],
+			["CHH", "Charlotte", 2002, "charlotteColiseum"],
+			["CHQ", "Charlotte", 1995, "charlotteColiseum"],
+			["CHH", "Charlotte", 1989, "charlotteColiseum"],
 			// (The same team in another town: not the new town's.)
 			["PHV", "Philadelphia", 1950, DEFAULT_ARENA],
 			["SDC", "San Diego", 1980, DEFAULT_ARENA],
@@ -705,7 +711,13 @@ describe("the real buildings", () => {
 			["CHI", "Chicago", 1995, "chicago"],
 			["DAL", "Dallas", 2026, "dallas"],
 			["DEN", "Denver", 2026, "denver"],
-			["DNN", "Denver", 1976, "denver"],
+			["DEN", "Denver", 2000, "denver"],
+			["DEN", "Denver", 1999, "mcnichols96"],
+			["DEN", "Denver", 1996, "mcnichols96"],
+			["DEN", "Denver", 1995, "mcnichols87"],
+			["DEN", "Denver", 1987, "mcnichols87"],
+			["DEN", "Denver", 1986, "mcnichols"],
+			["DNN", "Denver", 1976, "mcnichols"],
 			["PHX", "Phoenix", 2026, "phoenix"],
 			["PHX", "Phoenix", 1993, "phoenix"],
 			["PHO", "Phoenix", 1992, "phoenixColiseum"],
@@ -715,6 +727,12 @@ describe("the real buildings", () => {
 			["PHO", "Phoenix", 1981, "sunsColiseum"],
 			["PHO", "Phoenix", 1969, "sunsColiseum"],
 			["SAS", "San Antonio", 2026, "sanantonio"],
+			["SAS", "San Antonio", 1993, "hemisfair87"],
+			["SAS", "San Antonio", 1987, "hemisfair87"],
+			["SAS", "San Antonio", 1986, "hemisfair79"],
+			["SAS", "San Antonio", 1979, "hemisfair79"],
+			["SAS", "San Antonio", 1978, "hemisfair"],
+			["SAS", "San Antonio", 1974, "hemisfair"],
 			["SA", "San Antonio", 1990, "sanantonio"],
 			["TOR", "Toronto", 2026, "toronto"],
 			["TOR", "Toronto", 1997, "toronto"],
@@ -794,7 +812,11 @@ describe("the real buildings", () => {
 			["BKN", "Brooklyn", 2026, "brooklyn"],
 			["BRK", "Brooklyn", 2013, "brooklyn"],
 			["WAS", "Washington", 2027, "washington"],
-			["WSB", "Washington", 1990, "washington"],
+			["WAS", "Washington", 1998, "washington"],
+			["CAP", "Capital", 1974, "capitalCentre"],
+			["WSB", "Washington", 1975, "capitalCentre"],
+			["WSB", "Washington", 1990, "capitalCentre"],
+			["WSB", "Washington", 1997, "capitalCentre"],
 			["UTA", "Utah", 2027, "utah"],
 			["UTA", "Utah", 1985, "utah"],
 		] as const) {
@@ -842,8 +864,9 @@ describe("the real buildings", () => {
 			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${key}-light.webp`));
 			const bowl = await load(`bowl-${key}.bin`);
 			assert.isDefined(bowl.lm);
-			// (The Bucks' first, the smallest, held 10,938.)
-			assert.isAbove(bowl.seats, 9900);
+			// (The Bucks' first held 10,938, the Spurs' under its first roof 10,146, with
+			// its floor full of chairs for it.)
+			assert.isAbove(bowl.seats, key === "hemisfair" ? 7800 : 9900);
 			// (The Forum's hangs from its rim, lowest over the floor: under where its
 			// last rows sit. So does Oakland's.)
 			assert.isAbove(
@@ -1015,6 +1038,31 @@ describe("the real buildings", () => {
 		assert.isAbove(robins, 50);
 		assert.isBelow(robins, 58);
 		assert.isAbove(ceilingOver(await load("bowl-garden.bin")), 70);
+	});
+
+	test("a ceiling that comes down over the stands, for a camera out there over it", async () => {
+		// Hinkle Fieldhouse's cloth: from over the ends of its floor down to the walls.
+		const hinkle = await load("bowl-hinkle.bin");
+		const roof = roofOver(hinkle);
+		assert.isTrue(
+			MAIN_RIG.high > roof(-36, 25) && MAIN_RIG.high > roof(130, 90),
+		);
+		assert.isAbove(roof(-36, 25), roof(-48, 25));
+		assert.isBelow(MAIN_RIG.high, roof(47, 25));
+		assert.isBelow(MAIN_RIG.high, roof(47, 120));
+		// (Nobody in the seats is over it, the underside of another deck not one.)
+		for (const file of [
+			"bowl-hinkle.bin",
+			"bowl-garden.bin",
+			"bowl-smith.bin",
+		]) {
+			const bowl = await load(file);
+			const over = roofOver(bowl);
+			for (let i = 0; i < bowl.seats * 4; i += 4) {
+				const [x, y, z] = [0, 1, 2].map((k) => bowl.seat[i + k]! * bowl.unit);
+				assert.isAtLeast(over(x!, y!), z!);
+			}
+		}
 	});
 
 	test("a low building's roof is in pieces of its own, all of it over the seats", async () => {

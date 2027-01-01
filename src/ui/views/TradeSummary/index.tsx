@@ -97,9 +97,9 @@ const TradeSummary = ({
 								) : null}
 							</h2>
 							<TradeAssets season={season} stat={stat} t={t} />
-							{t.explanation ? (
+							{t.statement ? (
 								<p className="mt-3 mb-0" style={{ maxWidth: 350 }}>
-									<b>{t.name}:</b> "{t.explanation}"
+									<b>{t.name}:</b> "{t.statement}"
 								</p>
 							) : null}
 						</div>

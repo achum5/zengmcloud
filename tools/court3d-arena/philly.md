@@ -1,0 +1,35 @@
+# Villanova at Xfinity Mobile Arena, 2026–27
+
+The [school schedule](https://villanova.com/sports/mens-basketball/schedule/2026-27)
+places Michigan (Nov 21), Wisconsin (Dec 12), St. John's (Feb 6) and
+Connecticut (Feb 14) here. Snapshot the home matchup for replays. Skip
+the separate Big Five Classic against Saint Joseph's, explicit sites
+and custom buildings. Opponent identity cannot resolve repeat visits.
+The [venue](https://www.xfinitymobilearena.com/) listed Michigan on Nov 21.
+The [promotions release](https://villanova.com/news/2026/11/5/villanova-announces-mens-basketball-promotions-and-gameday-enhancements-for-2026-27-season.aspx)
+specifies a whiteout for that game. Participation uses the existing
+crowd distribution, not measured attendance.
+
+## Geometry and checks
+
+Reuse the Philadelphia v2 Blender bake and bow board. See arenas.py,
+PHILADELPHIA and bowl.py. The repository's Dec 23 seat-view fit uses
+a 200 × 85 ft rink envelope, 28 sideline rows, two end club rows and
+15 upper rows. Its reported horizontal agreement is about 2 ft in 100.
+The seating model places 107 and 119 at opposite ends. Check 101, 107
+and 201 against seatSections.ts and seatRows.ts with philly.test.ts.
+The home bench inherits the left side of the basketball configuration.
+
+## Visual evidence and limits
+
+Getty Michigan v Villanova, Nov 21, floor-level view toward the basket
+shows pale wood, dark markings and blue support padding. Getty Wisconsin
+v Villanova, Dec 12, upward end view shows the curved screen, V graphics,
+red banners and ribbon tiers. The drawn V is an approximation of the
+school mark. Its 22 × 19 ft center placement is provisional. Preserve
+uploaded courts. The [FOX highlights](https://www.youtube.com/watch?v=deGCGEDRzMI)
+listing was available but playback was blocked. Verify center dimensions,
+bench orientation, exact student allocation, house banner order, board
+content and event sponsors before final visual signoff. No dedicated
+student section is assumed. The broadcast, baseline and wide checks use
+a staged possession in the production renderer.

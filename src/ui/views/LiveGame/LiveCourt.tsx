@@ -1000,6 +1000,7 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 
 const LiveCourt = ({
 	barnVenue,
+	phillyVenue,
 	gardenVenue,
 	capitalVenue,
 	fedexVenue,
@@ -1011,6 +1012,7 @@ const LiveCourt = ({
 	sceneMs,
 }: {
 	barnVenue?: boolean;
+	phillyVenue?: boolean;
 	gardenVenue?: boolean;
 	capitalVenue?: boolean;
 	fedexVenue?: boolean;
@@ -1835,11 +1837,12 @@ const LiveCourt = ({
 	const floorWide = useWideFloor(floorImageURL);
 	const floorEnd = floorWide ? WIDE_END : RAIL_W;
 	const floorSide = floorWide ? WIDE_SIDE : APRON;
-	const ink = courtInkOf(court);
+	const nova = !!phillyVenue && college && !home?.court && home?.region === "Villanova";
+	const ink = courtInkOf(nova ? { lines: "#00205b" } : court);
 	const inkKey = JSON.stringify(ink);
 	const woodFill = court?.floor || "#c9a165";
 	const floorPattern = court?.floorPattern ?? "hardwood";
-	const paintColor = gardenVenue && college && !home?.court
+	const paintColor = nova ? undefined : gardenVenue && college && !home?.court
 		? "#1d428a"
 		: court?.paint || undefined; // undefined = no painted key
 	const paintTrim = court?.paintTrim || undefined;
@@ -2771,6 +2774,14 @@ const LiveCourt = ({
 									opacity: 0.97,
 								}))}
 					/>
+				) : nova && !floorTrophy && !floorImageURL ? (
+					<g transform="translate(47 25)" strokeLinejoin="miter">
+						{["#00205b", "#13b5ea", "#fff"].map((stroke, i) => (
+							<path key={stroke} fill="#00205b" stroke={stroke}
+								strokeWidth={[1.2, 0.85, 0.45][i]}
+								d="M-11 -9H-2V-8H-4L0 2L4 -8H2V-9H11V-8H9L1 10H-1L-9 -8H-11Z" />
+						))}
+					</g>
 				) : johnnies && !floorTrophy && !floorImageURL ? (
 					<g transform="translate(47 25)">
 						<circle r={11.5} fill="#151416" />
@@ -2952,6 +2963,7 @@ const LiveCourt = ({
 			benchText,
 			benchTextColor,
 			capital,
+			nova,
 			johnnies,
 			hoyas,
 			fedex,

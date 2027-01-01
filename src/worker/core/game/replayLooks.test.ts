@@ -237,3 +237,25 @@ test("Queens preserves its split home schedule in the game snapshot", async () =
 		}
 	}
 });
+
+test("Main Line records Xfinity dates separately from campus and Big Five", async () => {
+	changeTracker.disable();
+	changeTracker.reset();
+	await setup();
+	const { schoolTid } = await import("../../../common/college.ts");
+	const { BUILT_IN_ABBREVS } = await import("../../../common/collegeLogo.ts");
+	const base = (await idb.cache.teams.get(0))!;
+	const home = schoolTid(BUILT_IN_ABBREVS.indexOf("MLN"));
+	for (const abbrev of ["MLN", "ANN", "MAD", "STO", "QNS", "PRV"]) {
+		const sid = BUILT_IN_ABBREVS.indexOf(abbrev);
+		assert.isAtLeast(sid, 0);
+		await idb.cache.schools.put({
+			...base, sid, tid: schoolTid(sid), cid: 1, abbrev, state: "PA",
+			prestige: 50, facilities: 50, venue: { name: "Finneran Pavilion" },
+		});
+		if (abbrev === "MLN") continue;
+		const game = await takeArenaLooks(home, 2027, undefined, {}, schoolTid(sid));
+		assert.equal(!!game?.phillyHome, abbrev !== "PRV");
+		assert.equal(game?.named?.name, abbrev === "PRV" ? "Finneran Pavilion" : undefined);
+	}
+});

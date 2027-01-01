@@ -100,8 +100,9 @@ export type ChangesetEntry = {
 	// version it went for and the stamp it went with. A try whose answer was
 	// lost may have landed; the room's version carrying this exact stamp from
 	// this device is this entry, and it is never published a second time.
-	// This device's queue only.
-	sent?: { version: number; at: number };
+	// `part`: of one too big for one version, how many of its records went, its
+	// settings last (v2/payloadParts.ts). This device's queue only.
+	sent?: { version: number; at: number; part?: number };
 	// A move of players or picks, or a sim: every record it wrote as it was
 	// before it (null: not there), by "store:id" - what it was made from, kept
 	// up to date as versions land under it. If the room gives one of them to
@@ -256,6 +257,10 @@ export type Authority = {
 	// device in charge of simming claimed): the mark lasts only as long as
 	// that step's claim is its holder's and beating (v2/engine.ts isRoomBusy).
 	busyFor?: BusyStep;
+	// Which run of the app marked it (instanceOwner.ts syncRunId): its page says
+	// it is still there while the mark stands (runBeat.ts), and once it has gone
+	// quiet nobody is simming any more (v2/engine.ts watchBusyMark).
+	busyRun?: string;
 	// The league has a server of its own, and that is who holds it
 	// (leagueServer.ts).
 	server?: LeagueServer;
@@ -676,7 +681,10 @@ export interface SyncTransport {
 		busyUntil: number,
 		position?: LeaguePosition,
 		busyFor?: BusyStep,
+		busyRun?: string,
 	): Promise<void>;
+	// When a run was last heard of, by the room's clock (ms), asked of the server.
+	readRunBeat?(run: string): Promise<number | undefined>;
 
 	// Draft ready-up support (see draftReady.ts). publishDraftReady merges THIS
 	// device's ready entry onto the shared doc (null clears it); clearUids also
@@ -750,7 +758,7 @@ export interface SyncTransport {
 	// Optional so the in-memory test transport can skip them.
 	claimSimDay?(ask: SimDayRequest): Promise<SimDayAnswer>;
 	// What the page needs to say this run is still here while it holds games of
-	// the day (runBeat.ts), good for at least `lastsMs` more.
+	// the day or has the league marked busy (runBeat.ts), good for at least `lastsMs` more.
 	runBeatTarget?(lastsMs?: number): Promise<RunBeatTarget | undefined>;
 	// These games are simmed and their result is in the room: fenced for good.
 	// Only the gids whose results the caller saw arrive - see

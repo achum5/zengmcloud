@@ -63,6 +63,16 @@ const SLIP_GOOD = 0.08;
 // second of it at the most.
 const DARK_STEP_MS = 50;
 const DARK_MOST_MS = 1000;
+// UNSEEN: a court's first frames, under black, only there to make all it draws
+// ready (see courtFrames.ts warming). No more of them in hand than it takes:
+// what comes next goes by what the card has said of the last - each of them
+// heard of half a second after it was asked for, with as many in hand as ever,
+// and as much more black to play out once there was nothing left to make. The
+// light comes up on as many as ever (OUT OF THE BLACK). And none after the last
+// few are heard of: they carry all the picture is made of, megabytes each, and
+// the card may do nothing else for seconds while it makes a program.
+const IN_HAND_UNSEEN_MS = 40;
+const SENT_UNSEEN_MOST = 3;
 
 // ONLY THE FRAMES THE SCREEN GETS TO. Where what shows them takes several of its
 // turns to each - a slow card, one short of memory -, the ones between went by
@@ -157,6 +167,11 @@ export type Screen = {
 	taken: { readonly every: number };
 	// (The last one worked out as good as black.)
 	dark: boolean;
+	// (The same, one of the first: see UNSEEN.)
+	unseen: boolean;
+	// (Shown by a thread of its own: nothing the page has on it is held up by
+	// what the card is at.)
+	apart: boolean;
 	// (Frames enough in hand for more than the next one to be seen to.)
 	ready: boolean;
 	// (Hardly keeping up: see makeLow.)
@@ -173,6 +188,8 @@ export const makeScreen = (): Screen => {
 		came: undefined,
 		taken,
 		dark: false,
+		unseen: false,
+		apart: false,
 		ready: false,
 		low: makeLow(),
 		beatIs: undefined,
@@ -207,26 +224,26 @@ export const makeScreen = (): Screen => {
 // When the next frame is to be seen, after one seen at `last`: a frame's time
 // on, moved a little to the screen's own turns - or, that gone by already,
 // the screen's next.
+const toTurn = (at: number, beat: number, t: number): number => {
+	if (Number.isNaN(at)) {
+		return 0;
+	}
+	const off = (((at - t) % beat) + beat) % beat;
+	return off > beat / 2 ? off - beat : off;
+};
 export const nextSeen = (
 	last: number,
 	gap: number,
 	{ at, beat }: { at: number; beat: number },
 	now: number,
 ): number => {
-	const on = (t: number) => {
-		if (Number.isNaN(at)) {
-			return 0;
-		}
-		const off = (((at - t) % beat) + beat) % beat;
-		return off > beat / 2 ? off - beat : off;
-	};
 	let t = last + gap;
 	if (!(t >= now)) {
 		t = now;
-		const to = on(t);
+		const to = toTurn(at, beat, t);
 		return t + (to < 0 ? to + beat : to);
 	}
-	t += on(t) * TO_SCREEN;
+	t += toTurn(at, beat, t) * TO_SCREEN;
 	return t;
 };
 
@@ -346,7 +363,11 @@ export const runAhead = ({
 			wasHeld = false;
 			resumed(now);
 		}
-		if (seen.hidden || !seen.onScreen || screen.sent.length >= SENT_MOST) {
+		if (
+			seen.hidden ||
+			!seen.onScreen ||
+			screen.sent.length >= (screen.unseen ? SENT_UNSEEN_MOST : SENT_MOST)
+		) {
 			inHand.afresh();
 			screen.low.afresh();
 			tick(now, slip, false, true);
@@ -360,8 +381,12 @@ export const runAhead = ({
 		const usual = Math.max(beat, 1000 / rateOf(pacing, paused));
 		const gap = Math.max(usual, screen.taken.every);
 		// (The one before it: nothing seen since.)
-		const { dark } = screen;
-		const hand = paused && !dark ? IN_HAND_STILL_MS : inHand.wanted(now);
+		const { dark, unseen } = screen;
+		const hand = unseen
+			? IN_HAND_UNSEEN_MS
+			: paused && !dark
+				? IN_HAND_STILL_MS
+				: inHand.wanted(now);
 		const turns = { at: screen.at, beat };
 		let t = nextSeen(last, gap, turns, now);
 		if (t - hand > now) {
@@ -380,9 +405,10 @@ export const runAhead = ({
 		frameDrawn(t, gap, t);
 		screen.came = undefined;
 		screen.dark = false;
+		screen.unseen = false;
 		tick(t, slip, true, paused);
 		const took = performance.now() - now;
-		if (dark && t - now - took < IN_HAND_MS - gap) {
+		if (dark && !screen.unseen && t - now - took < IN_HAND_MS - gap) {
 			const till = nextSeen(-Infinity, gap, turns, now + took + IN_HAND_MS);
 			slip = Math.min(DARK_MOST_MS, slip + till - t);
 			t = till;

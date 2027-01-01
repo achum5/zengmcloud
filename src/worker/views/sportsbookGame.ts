@@ -8,9 +8,44 @@ import {
 } from "../core/sportsbook/getGameProps.ts";
 import { walletShown } from "../core/sportsbook/liveHold.ts";
 import { bookSchools } from "../core/sportsbook/bookSchools.ts";
+import type { LiveBoard } from "../core/sportsbook/liveProps.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
-import { isCollegeGid } from "../../common/college.ts";
+import { getLiveShown } from "../util/liveGameShown.ts";
+import { collegeNightsDated } from "../core/collegeLevel/proDays.ts";
+import { player } from "../core/index.ts";
+import { collegeDayDate, isCollegeGid } from "../../common/college.ts";
 import { collegeBettorTid } from "../core/sportsbook/collegeLines.ts";
+
+// A side's best man, by what the book has him down for, and his season.
+const bestMan = async (
+	{ players: [man], tid }: GamePropsBoard["home"],
+	college: boolean,
+): Promise<LiveBoard["going"]["men"][number]> => {
+	const row = man && (await idb.cache.players.get(man.pid));
+	if (!row) {
+		return undefined;
+	}
+	const p = await player.format(row, {
+		attrs: ["pid"],
+		season: g.get("season"),
+		stats: ["pts", "trb", "ast"],
+		showNoStats: true,
+		showRookies: true,
+		tid,
+		// (Averages as they stood before any league mate's live game.)
+		liveShown: await getLiveShown(),
+		level: college ? "college" : "pro",
+	});
+	return {
+		pid: man.pid,
+		name: man.name,
+		averages: p && {
+			pts: p.stats.pts ?? 0,
+			reb: p.stats.trb ?? 0,
+			ast: p.stats.ast ?? 0,
+		},
+	};
+};
 
 // When it is and how its teams stand, for the top of its page - and in college
 // who they are (schools aren't in the UI's teamInfoCache).
@@ -30,13 +65,15 @@ const goingIn = async ({ gid, home, away }: GamePropsBoard) => {
 		}),
 	);
 	return {
-		date: game?.date,
+		date:
+			game && college
+				? collegeNightsDated(g.get("season"))
+					? collegeDayDate(g.get("season"), game.day)
+					: undefined
+				: game?.date,
 		tip: game?.tip,
 		records,
-		// (Its best men, by what the book has them down for.)
-		men: [home, away].map(
-			({ players: [man] }) => man && { pid: man.pid, name: man.name },
-		),
+		men: await Promise.all([home, away].map((side) => bestMan(side, college))),
 		schools: college ? await bookSchools(tids) : undefined,
 	};
 };

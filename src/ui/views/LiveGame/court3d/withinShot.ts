@@ -38,11 +38,29 @@ export const shotSince = (cuts: readonly number[], t: number): number => {
 export const clipFrom = (
 	clips: readonly number[] | undefined,
 	t: number,
-): number => clips?.findLast((c) => c <= t) ?? -Infinity;
+): number => {
+	if (clips) {
+		for (let i = clips.length - 1; i >= 0; i--) {
+			if (clips[i]! <= t) {
+				return clips[i]!;
+			}
+		}
+	}
+	return -Infinity;
+};
 export const clipTill = (
 	clips: readonly number[] | undefined,
 	t: number,
-): number => clips?.find((c) => c > t) ?? Infinity;
+): number => {
+	if (clips) {
+		for (let i = 0; i < clips.length; i++) {
+			if (clips[i]! > t) {
+				return clips[i]!;
+			}
+		}
+	}
+	return Infinity;
+};
 
 export type WithinShot = {
 	// Stepping him at t now.

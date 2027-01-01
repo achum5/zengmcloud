@@ -1,5 +1,6 @@
 import { afterEach, assert, beforeEach, test } from "vitest";
 import { COLLEGE_SEASONS, scoutedFuzz } from "../../../common/college.ts";
+import { PLAYER } from "../../../common/constants.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
@@ -12,6 +13,7 @@ import { gainsBetween, ovrNow } from "./setup.ts";
 import { boardRows, draftBoardNow } from "./declare.ts";
 import {
 	comingDraftClass,
+	expectedFromCollege,
 	PROJECTED_IN,
 	projectCollegeProspects,
 } from "./draftClass.ts";
@@ -186,6 +188,26 @@ test(
 				assert.isUndefined(shownOdds);
 			}
 		}
+
+		// What a pick in it is worth goes by the same class: each of its college
+		// players once, a prospect of that draft, by his chance of being in it.
+		const expected = await expectedFromCollege(board.draftSeason);
+		assert.isAbove(expected.length, 0);
+		assert.strictEqual(
+			new Set(expected.map((x) => x.p.pid)).size,
+			expected.length,
+		);
+		for (const { p, chance } of expected) {
+			assert.isTrue(listed.has(p.pid));
+			assert.strictEqual(chance, shownClass.chances.get(p.pid) ?? 1);
+			assert.strictEqual(p.tid, PLAYER.UNDRAFTED);
+			assert.strictEqual(p.draft.year, board.draftSeason);
+		}
+		// Nobody knows who is in the one after.
+		assert.deepStrictEqual(
+			await expectedFromCollege(board.draftSeason + 1),
+			[],
+		);
 
 		// A recruit on a mock draft (the Recruiting page's "Projected draft")
 		// is in that draft's class on Draft Scouting.

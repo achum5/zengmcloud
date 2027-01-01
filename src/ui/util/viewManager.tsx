@@ -7,6 +7,7 @@ import { toWorker } from "./toWorker.ts";
 import { loadLogBegin, loadLogFinish, loadLogStep } from "./loadLog.ts";
 import { create } from "zustand";
 import { flushSync } from "react-dom";
+import isEqual from "fast-deep-equal/es6";
 import { createPagesLeft, type PageLeft } from "./pagesLeft.ts";
 
 /**
@@ -36,6 +37,9 @@ type State = {
 
 	// Incremented by each load that should scroll to the top of the page. It's a count rather than a boolean so that it still changes when two loads in a row should scroll.
 	scrollToTopCount: number;
+
+	// Incremented when a page put up as it was left turns out to be out of date, so that it starts over from what was loaded, see ViewManager.processUpdate
+	startOverCount: number;
 
 	// ViewManager.navigationId of the load that is shown. It changes when the user goes to a page (even the same one again), but not when the current page is refreshed, like after a player is signed.
 	navigationId: number;
@@ -73,6 +77,7 @@ export const useViewData = create<
 		},
 	},
 	scrollToTopCount: 0,
+	startOverCount: 0,
 }));
 
 const actions = useViewData.getState().actions;
@@ -114,8 +119,17 @@ class ViewManager {
 	// Callers of refreshes that are waiting for a load that handles their updateEvents
 	refreshResolves: (() => void)[];
 
+	// The user is being asked if they want to leave this page for another one, and lose what isn't saved on it
+	private leaving: { action: Action; done: Promise<void> } | undefined;
+
 	// The last pages shown, for going back to one: see showPageLeft
 	private pagesLeft = createPagesLeft();
+
+	// The page being shown, as it's kept in pagesLeft
+	private pageShown: PageLeft | undefined;
+
+	// What the page being shown was put up with by showPageLeft, until it has been loaded
+	private dataLeft: Record<string, unknown> | undefined;
 
 	constructor() {
 		this.viewData = {};
@@ -198,21 +212,64 @@ class ViewManager {
 
 		// raw is passed to the page through the navigation, so that needs a navigation even for the same URL
 		if (sameURL && !action.raw) {
-			// Return a promise because sometimes we want to wait for an update to process before continuing. For example, when simming multiple games, we want to update the UI between each day.
-			const { promise, resolve } = Promise.withResolvers<void>();
-			this.refreshResolves.push(resolve);
-			if (this.loadingNavigationId === undefined && !this.refreshing) {
-				void this.refresh();
-			}
-			await promise;
+			await this.updatePage();
 			return;
 		}
 
+		if (router.shouldBlock && !action.refresh) {
+			void this.updatePage();
+			await this.askToLeave(action);
+			return;
+		}
+
+		await this.navigate(action);
+	}
+
+	private async updatePage() {
+		// Return a promise because sometimes we want to wait for an update to process before continuing. For example, when simming multiple games, we want to update the UI between each day.
+		const { promise, resolve } = Promise.withResolvers<void>();
+		this.refreshResolves.push(resolve);
+		if (this.loadingNavigationId === undefined && !this.refreshing) {
+			void this.refresh();
+		}
+		await promise;
+	}
+
+	// The answer can take as long as the user likes, and until then it's still this page, so it's not a navigation yet: updates to this page would wait for it. If another page is asked for meanwhile, the question is the same, and only the last one counts.
+	private askToLeave(action: Action) {
+		if (this.leaving) {
+			this.leaving.action = action;
+			return this.leaving.done;
+		}
+
+		const leaving = { action, done: Promise.resolve() };
+		this.leaving = leaving;
+		leaving.done = (async () => {
+			let stay = true;
+			try {
+				stay = await router.shouldBlock!(false);
+			} finally {
+				this.leaving = undefined;
+			}
+			if (!stay) {
+				await this.navigate(leaving.action, true);
+			}
+		})();
+		return leaving.done;
+	}
+
+	isAskingToLeave() {
+		return this.leaving !== undefined;
+	}
+
+	private async navigate(action: Action, mayLeave = false) {
 		this.startNavigation();
 		const navigationId = this.navigationId;
 
+		const { pathname, search } = router.location;
+
 		try {
-			await router.navigate(action.url ?? currentURL, {
+			await router.navigate(action.url ?? pathname + search, {
 				state: {
 					noTrack: action.refresh || action.replace,
 					updateEvents: action.updateEvents,
@@ -220,6 +277,7 @@ class ViewManager {
 					...action.raw,
 				},
 				refresh: action.refresh,
+				mayLeave,
 
 				// Would like to make this `replace: replace || url === undefined,` so it doesn't add a history entry on refreshes, but then Safari errors "Attempt to use history.replaceState() more than 100 times per 30 seconds"
 				replace: action.replace,
@@ -259,6 +317,15 @@ class ViewManager {
 		}
 	}
 
+	// What has been done on the page since it was loaded, in the form the worker would send it: for a page that starts from its data and then goes its own way (like the Trading Block). Going back to it, it's as it was left. Nothing is rendered by this.
+	keepInPage(id: string, data: Record<string, unknown>) {
+		if (this.idLoaded !== id || this.pageShown?.id !== id) {
+			return;
+		}
+		this.viewData = { ...this.viewData, ...data };
+		this.pageShown.data = this.viewData;
+	}
+
 	// Going back (or forward again) to a page shown not long ago: it's put up as it was left, right now, and then loaded like always, so anything that changed since shows a moment later. It can't wait for the load: swiping back, iOS slides in a picture of the page and takes it down as soon as the swipe is done, so whatever was still on screen flashed by again.
 	private showPageLeft(
 		page: PageLeft,
@@ -275,8 +342,11 @@ class ViewManager {
 				inLeague,
 				navigationId,
 				scrollToTopCount: useViewData.getState().scrollToTopCount,
+				startOverCount: useViewData.getState().startOverCount,
 			});
 		});
+		this.dataLeft = page.data;
+		this.pageShown = page;
 		this.idLoaded = page.id;
 		this.viewData = page.data;
 		this.viewInputs = page.inputs;
@@ -301,7 +371,7 @@ class ViewManager {
 
 		// (No awaits before this, all the way from the popstate event: the browser looks at the page as soon as the event is handled, to put its scroll position back.)
 		if (context.fromHistory && lidCurrent === (inLeague ? lidUrl : undefined)) {
-			const page = this.pagesLeft.get(router.entry, {
+			const page = this.pagesLeft.get({
 				id,
 				lid: lidCurrent,
 				path: context.path,
@@ -439,9 +509,16 @@ class ViewManager {
 			NewComponent = ErrorMessage;
 		}
 
+		// The page is still the one put up as it was left. If that's what it still is, it just goes on. If not, it starts over: many pages take what they show or edit from their data once, as they open, and would stay on the old (and save it over the new).
+		const data = Object.assign(prevData, results);
+		const outOfDate =
+			this.dataLeft !== undefined &&
+			this.idLoaded === id &&
+			!isEqual(this.dataLeft, data);
+
 		const vars = {
 			Component: NewComponent,
-			data: Object.assign(prevData, results),
+			data,
 			loading: false,
 			idLoaded: id,
 			idLoading: undefined,
@@ -449,6 +526,8 @@ class ViewManager {
 			navigationId,
 			scrollToTopCount:
 				useViewData.getState().scrollToTopCount + (scrollToTop ? 1 : 0),
+			startOverCount:
+				useViewData.getState().startOverCount + (outOfDate ? 1 : 0),
 		};
 
 		if (vars.data && vars.data.redirectUrl !== undefined) {
@@ -464,6 +543,7 @@ class ViewManager {
 			return;
 		}
 
+		this.dataLeft = undefined;
 		actions.reset(vars);
 		if (inLeague) {
 			loadLogFinish("loaded");
@@ -472,8 +552,9 @@ class ViewManager {
 		this.viewData = vars.data;
 		this.viewInputs = resultsAndInputs.inputs;
 		this.viewKeepPrevOutputKeys = resultsAndInputs.keepPrevOutputKeys;
+		this.pageShown = undefined;
 		if (NewComponent === Component) {
-			this.pagesLeft.set(router.entry, {
+			this.pageShown = {
 				Component,
 				data: vars.data,
 				id,
@@ -481,7 +562,8 @@ class ViewManager {
 				keepPrevOutputKeys: resultsAndInputs.keepPrevOutputKeys,
 				lid: inLeague ? lidUrl : undefined,
 				path: `${router.location.pathname}${router.location.search}`,
-			});
+			};
+			this.pagesLeft.set(this.pageShown);
 		}
 		if (this.unhandledUpdateEvents?.id === id) {
 			for (const updateEvent of updateEventsToSend) {

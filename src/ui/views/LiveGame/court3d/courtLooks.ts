@@ -1314,6 +1314,10 @@ export const makeCourtLooks = ({
 				houseEnergy({ ...houseNight, playoffs }),
 				undefined,
 				!!host,
+				!host && !site && building?.phillyHome && bowlKey === "philadelphia" &&
+				away?.abbrev === "ANN"
+					? ["#ffffff", "#ffffff"]
+					: undefined,
 			);
 			const spec = arenaSpecFor(host ?? h, bowlKey);
 			const crowd = seatCrowd(

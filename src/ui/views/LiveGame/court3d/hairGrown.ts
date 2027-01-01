@@ -458,10 +458,12 @@ export const grownFront = (
 // all of it - and past it, on his skin, single hairs, fewer and fewer, so
 // far out of it at most, so many of them at it. In and out unevenly along
 // it, so much (of each), every so far along it - only along the edge of
-// his hair so thick at least (not a lock of it drawn down his face); a
-// fringe, cut, so much as far past it.
+// his hair so thick at least (a lock of it drawn down his face, thinner than
+// that: so much of all of it, all along it); a fringe, cut, so much as far
+// past it.
 export const ZONE = {
 	deep: 12,
+	lock: 0.85,
 	in: 16,
 	edge: 0.5,
 	out: 11,

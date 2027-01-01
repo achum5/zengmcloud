@@ -58,7 +58,8 @@ const fouled = (
 		t0: UP - 300,
 		t1: DOWN + 100,
 		anim: "layup",
-		jump: [300 / (DOWN + 400 - UP), (DOWN - UP + 300) / (DOWN + 400 - UP)],
+		// (Off the floor 760 ms: that high.)
+		jump: [300 / (DOWN + 400 - UP), (DOWN - UP + 300) / (DOWN + 400 - UP), 2.3],
 		hold: 2.4,
 	} as unknown as Act;
 	const by: Fx =

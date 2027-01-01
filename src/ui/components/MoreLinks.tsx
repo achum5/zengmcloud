@@ -71,6 +71,12 @@ const MoreLinksShown = (
 				college?: boolean;
 		  }
 		| {
+				type: "season";
+				season: number;
+				// Its awards are given.
+				over: boolean;
+		  }
+		| {
 				type: "schedule";
 				// The college Daily Schedule: the coach's school's schedule (-1:
 				// none, no links).
@@ -527,6 +533,16 @@ const MoreLinksShown = (
 				: []),
 			{ url: ["export_players"], name: "Export Players" },
 			{ url: ["export_league"], name: "Export League" },
+		];
+	} else if (props.type === "season") {
+		const { over, season } = props;
+		links = [
+			{ url: ["season_preview", season], name: "Season Preview" },
+			{ url: ["award_races", season], name: "Award Races" },
+			{ url: ["news", "all", season], name: "News Feed" },
+			...(over
+				? [{ url: ["history", season] as const, name: "Season Summary" }]
+				: []),
 		];
 	} else if (props.type === "schedule") {
 		links =

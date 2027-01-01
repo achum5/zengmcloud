@@ -16,7 +16,13 @@ import {
 	paintHungClock,
 } from "../arena.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
-import { type Camera, depthOf, project } from "../camera.ts";
+import {
+	type Camera,
+	depthOf,
+	project,
+	type Projected,
+	projectTo,
+} from "../camera.ts";
 import { BALL_R } from "../evaluate.ts";
 import {
 	ballChannel,
@@ -90,6 +96,7 @@ type Ball = {
 	clip: readonly [number, number, number, number];
 };
 type Op = Tris | Ball;
+const MAPPED: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 
 // A color laid on as the page's canvas lays a radial gradient: the colors
 // out from its middle (only one round a single middle is taken).
@@ -192,7 +199,9 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	// (The path as last filled, and in what - see stroke.)
 	private filled: { path: Sub[]; style: Style } | undefined;
 	// Drawing on a plane (see clockFace): where each point of it comes out.
-	private map: ((x: number, y: number) => [number, number]) | undefined;
+	// (Where a place on the clock's face is on the picture: told in MAPPED, read
+	// before the next is asked.)
+	private map: ((x: number, y: number) => Projected) | undefined;
 	// Filled or stroked in a gradient: where each point is on its picture.
 	private uvFrom: Grad | undefined;
 
@@ -276,7 +285,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 	}
 	moveTo(x: number, y: number) {
 		if (this.map) {
-			[x, y] = this.map(x, y);
+			({ x, y } = this.map(x, y));
 		}
 		this.path.push({ pts: [x, y], closed: false });
 	}
@@ -287,7 +296,7 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 			return;
 		}
 		if (this.map) {
-			[x, y] = this.map(x, y);
+			({ x, y } = this.map(x, y));
 		}
 		sub.pts.push(x, y);
 	}
@@ -440,11 +449,17 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		}
 		this.run(undefined, false, 6);
 		if (this.map) {
-			const [ax, ay] = this.map(x, y);
-			const [bx, by] = this.map(x + w, y);
-			const [cx, cy] = this.map(x + w, y + h);
-			const [dx, dy] = this.map(x, y + h);
-			this.quad(ax, ay, bx, by, cx, cy, dx, dy, c);
+			const a = this.map(x, y);
+			const ax = a.x;
+			const ay = a.y;
+			const b = this.map(x + w, y);
+			const bx = b.x;
+			const by = b.y;
+			const e = this.map(x + w, y + h);
+			const ex = e.x;
+			const ey = e.y;
+			const d = this.map(x, y + h);
+			this.quad(ax, ay, bx, by, ex, ey, d.x, d.y, c);
 		} else {
 			this.quad(x, y, x + w, y, x + w, y + h, x, y + h, c);
 		}
@@ -702,14 +717,14 @@ export class Pen implements BallTaker, ClockTaker, PlaneTaker {
 		}
 		// (Its pixels the plane's own: it is counted as many across as the
 		// face is painted - see arena.ts shotClockFace.)
-		this.map = (x, y) => {
-			const p = project(cam, {
-				x: plane.origin.x + plane.alongX.x * x + plane.alongY.x * y,
-				y: plane.origin.y + plane.alongX.y * x + plane.alongY.y * y,
-				z: plane.origin.z + plane.alongX.z * x + plane.alongY.z * y,
-			});
-			return [p.x, p.y];
-		};
+		this.map = (x, y) =>
+			projectTo(
+				cam,
+				plane.origin.x + plane.alongX.x * x + plane.alongY.x * y,
+				plane.origin.y + plane.alongX.y * x + plane.alongY.y * y,
+				plane.origin.z + plane.alongX.z * x + plane.alongY.z * y,
+				MAPPED,
+			);
 		this.save();
 		try {
 			const pen = this as unknown as PicPen;

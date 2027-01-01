@@ -4336,7 +4336,7 @@ const field = (
 			// (His hair thinning out toward his hairline.)
 			const zone =
 				along > ZONE.deep + 1
-					? 1
+					? ZONE.lock
 					: ZONE.edge +
 						(1 - ZONE.edge) *
 							smooth((Math.sqrt(far2(k, j)) * fpx) / (ZONE.in * uneven(k)));

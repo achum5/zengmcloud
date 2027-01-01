@@ -476,6 +476,7 @@ export const floorPainter = (
 // under it, after all else on the list. (`along`: longer one way than across,
 // a shoe's - so far from its middle to its end that way, feet.)
 const POOL_PX = 128;
+const POOL_C: [number, number, number, number] = [0, 0, 0, 0];
 export const floorPools = (
 	gl: WebGL2RenderingContext,
 	fl: FloorGl,
@@ -529,7 +530,11 @@ export const floorPools = (
 		if (dark <= 0.01) {
 			continue;
 		}
-		const c = [dark, dark, dark, dark] as const;
+		POOL_C[0] = dark;
+		POOL_C[1] = dark;
+		POOL_C[2] = dark;
+		POOL_C[3] = dark;
+		const c = POOL_C;
 		// (A hair over the floor.)
 		const z = under + 0.005;
 		runFor(fl, fl.pool, false, false, false, 6);

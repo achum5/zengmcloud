@@ -65,6 +65,14 @@
   one short grey line under it, a `?` (`HelpPopover`) for anything longer, plain
   tables for lists. No unnecessary text, and no page of its own for what could
   be a field (the owner, 2026-12-24).
+- The same goes for every new page: design it as if Dumb Matter had made it,
+  out of the parts his pages already use, unless it really needs something
+  new. A table is `DataTable` (with `wrappedPlayerNameLabels`,
+  `wrappedTeamAbbrevLink` and the rest), related pages are `MoreLinks`,
+  sections are plain `h2`s in a Bootstrap `row`. No new components or CSS for
+  what those do. `SeasonSoFar.tsx` and `AwardRaces.tsx` show it. Not an exact
+  rule: screens the owner had redesigned (the box score, the game log) keep
+  their own look (the owner, 2026-12-31).
 
 ## Phone and desktop
 

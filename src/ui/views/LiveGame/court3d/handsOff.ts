@@ -513,26 +513,29 @@ export const armOff = (
 		y = S.y * ws + my * wm + ey * we + ty * wt;
 		z = S.z * ws + mz * wm + ez * we + tz * wt;
 	};
+	// (How much of it his elbow and his hand each carry.)
+	let wm = 0;
+	let we = 0;
+	let share = 0;
+	const push = (dx: number, dy: number, far: number) => {
+		const w = far / share;
+		mx += dx * w * wm;
+		my += dy * w * wm;
+		ex += dx * w * we * free;
+		ey += dy * w * we * free;
+	};
 	let moved = false;
 	let mine: ReturnType<typeof offOwn> | undefined;
 	for (let go = 0; go < GOES; go++) {
 		let any = false;
 		for (let i = 0; i < ALONG.length; i++) {
 			const [k, out] = ALONG[i]!;
-			// (How much of it his elbow and his hand each carry.)
-			const wm = k < 1 ? k : k < 2 ? 2 - k : 0;
-			const we = k <= 1 ? 0 : k < 2 ? k - 1 : 1;
-			const share = wm * wm + we * we * free;
+			wm = k < 1 ? k : k < 2 ? 2 - k : 0;
+			we = k <= 1 ? 0 : k < 2 ? k - 1 : 1;
+			share = wm * wm + we * we * free;
 			if (share < 1e-6) {
 				continue;
 			}
-			const push = (dx: number, dy: number, far: number) => {
-				const w = far / share;
-				mx += dx * w * wm;
-				my += dy * w * wm;
-				ex += dx * w * we * free;
-				ey += dy * w * we * free;
-			};
 			// (Not into himself, either, further than it was.)
 			if (mine && k >= 1) {
 				at(k, wm, we);
@@ -543,7 +546,8 @@ export const armOff = (
 					push(dx, dy, levelOut(own, x, y, z, dx, dy, was));
 				}
 			}
-			for (const T of by) {
+			for (let b = 0; b < by.length; b++) {
+				const T = by[b]!;
 				at(k, wm, we);
 				if (outFrom(T, x, y, z) >= out) {
 					continue;
@@ -1130,44 +1134,82 @@ const passing = (
 };
 // Each arm at a step: the furthest of it and those either side - out of the
 // others, and out of himself.
+const mostWorked = (
+	tl: CourtTimeline,
+	pid: number,
+	h: number,
+	bodyFor: (pid: number) => Body,
+): readonly number[] => {
+	const was = backsAtStep(tl, h - ROOM_STEP, bodyFor).get(pid);
+	const now = backsAtStep(tl, h, bodyFor).get(pid);
+	const next = backsAtStep(tl, h + ROOM_STEP, bodyFor).get(pid);
+	const by = furthest(
+		furthest(undefined, was?.off, now?.off, next?.off, 1),
+		passing(was, now, bodyFor),
+		passing(now, next, bodyFor),
+		undefined,
+		1 / AHEAD_MORE,
+	);
+	return by ?? NO_BACK;
+};
+// (Each arm's furthest of those three, so much of it, onto `by`.)
+const furthest = (
+	by: number[] | undefined,
+	a: readonly number[] | undefined,
+	b: readonly number[] | undefined,
+	c: readonly number[] | undefined,
+	k0: number,
+): number[] | undefined => {
+	let out = by;
+	for (let arm = 0; arm < 12; arm += 6) {
+		let far = a ? offLen(a, arm) : 0;
+		let most = far > 0 ? a : undefined;
+		const nb = b ? offLen(b, arm) : 0;
+		if (nb > far) {
+			far = nb;
+			most = b;
+		}
+		if (c && offLen(c, arm) > far) {
+			most = c;
+		}
+		if (most) {
+			out ??= [...NO_BACK];
+			for (let k = arm; k < arm + 6; k++) {
+				out[k]! += most[k]! * k0;
+			}
+		}
+	}
+	return out;
+};
+// (Kept a few steps: the look at a step asks for it and for those either side, so
+// each was worked out three times over.)
+const MOSTS_KEPT = 8;
+const mosts = new WeakMap<
+	CourtTimeline,
+	Map<number, Map<number, readonly number[]>>
+>();
 const mostAtStep = (
 	tl: CourtTimeline,
 	pid: number,
 	h: number,
 	bodyFor: (pid: number) => Body,
 ): readonly number[] => {
-	const near = [h - ROOM_STEP, h, h + ROOM_STEP].map((x) =>
-		backsAtStep(tl, x, bodyFor).get(pid),
-	);
-	let by: number[] | undefined;
-	const add = (all: readonly (readonly number[] | undefined)[], k0: number) => {
-		for (const arm of [0, 6]) {
-			let far = 0;
-			let most: readonly number[] | undefined;
-			for (const b of all) {
-				const n = b ? offLen(b, arm) : 0;
-				if (n > far) {
-					far = n;
-					most = b;
-				}
-			}
-			if (most) {
-				by ??= [...NO_BACK];
-				for (let k = arm; k < arm + 6; k++) {
-					by[k]! += most[k]! * k0;
-				}
-			}
-		}
-	};
-	add(
-		near.map((b) => b?.off),
-		1,
-	);
-	add(
-		[passing(near[0], near[1], bodyFor), passing(near[1], near[2], bodyFor)],
-		1 / AHEAD_MORE,
-	);
-	return by ?? NO_BACK;
+	let all = mosts.get(tl);
+	if (!all) {
+		all = new Map();
+		mosts.set(tl, all);
+	}
+	let mine = all.get(pid);
+	if (!mine) {
+		mine = new Map();
+		all.set(pid, mine);
+	}
+	let by = mine.get(h);
+	if (!by) {
+		by = mostWorked(tl, pid, h, bodyFor);
+		keepIn(mine, h, by, MOSTS_KEPT);
+	}
+	return by;
 };
 // THAT, AND CLEAR OF HIM. The mean of a step and those either side is not
 // where any of them had his arm: in the man still, where he swings it past
@@ -1256,15 +1298,19 @@ const clearAtStep = (
 	h: number,
 	bodyFor: (pid: number) => Body,
 ): readonly number[] => {
-	const near = [h, h - ROOM_STEP, h + ROOM_STEP].map((x) =>
-		lookAtStep(tl, pid, x, bodyFor),
-	);
-	const { mean } = near[0]!;
-	if (mean === NO_BACK && near.every((x) => x.still === NO_BACK)) {
+	const { mean, still: now } = lookAtStep(tl, pid, h, bodyFor);
+	const { still: was } = lookAtStep(tl, pid, h - ROOM_STEP, bodyFor);
+	const { still: next } = lookAtStep(tl, pid, h + ROOM_STEP, bodyFor);
+	if (
+		mean === NO_BACK &&
+		now === NO_BACK &&
+		was === NO_BACK &&
+		next === NO_BACK
+	) {
 		return mean;
 	}
 	const by = [...mean];
-	for (const arm of [0, 6]) {
+	for (let arm = 0; arm < 12; arm += 6) {
 		// (On the ball at a step or the one either side, his hand stays with it:
 		// it is not feet off to the side the moment the ball leaves it.)
 		let free = 1;
@@ -1273,10 +1319,14 @@ const clearAtStep = (
 			free = Math.min(free, at ? at.free[arm ? 1 : 0] : 1);
 		}
 		let most = NO_BACK;
-		for (const { still } of near) {
-			if (offLen(still, arm) > offLen(most, arm)) {
-				most = still;
-			}
+		if (offLen(now, arm) > offLen(most, arm)) {
+			most = now;
+		}
+		if (offLen(was, arm) > offLen(most, arm)) {
+			most = was;
+		}
+		if (offLen(next, arm) > offLen(most, arm)) {
+			most = next;
 		}
 		for (let k = arm; k < arm + 6; k++) {
 			by[k] = (by[k]! + most[k]!) * (k < arm + 3 ? 1 : free);
@@ -1878,20 +1928,17 @@ const legsOffBodies = (
 	for (const [p, two] of legs) {
 		const c = Math.cos(p.yaw);
 		const s = Math.sin(p.yaw);
-		for (const [k, { by }] of two.entries()) {
-			const v = [
-				by[0] * c + by[1] * s,
-				by[0] * s - by[1] * c,
-				by[2] * c + by[3] * s,
-				by[2] * s - by[3] * c,
-			].map((x) => Math.round(x / LEGS_OFF_STEP)) as [
-				number,
-				number,
-				number,
-				number,
-			];
-			if (v.some((x) => x !== 0)) {
-				p.legsOff = { ...p.legsOff, [k === 0 ? "R" : "L"]: v };
+		for (let k = 0; k < 2; k++) {
+			const { by } = two[k]!;
+			const v0 = Math.round((by[0] * c + by[1] * s) / LEGS_OFF_STEP);
+			const v1 = Math.round((by[0] * s - by[1] * c) / LEGS_OFF_STEP);
+			const v2 = Math.round((by[2] * c + by[3] * s) / LEGS_OFF_STEP);
+			const v3 = Math.round((by[2] * s - by[3] * c) / LEGS_OFF_STEP);
+			if (v0 !== 0 || v1 !== 0 || v2 !== 0 || v3 !== 0) {
+				p.legsOff = {
+					...p.legsOff,
+					[k === 0 ? "R" : "L"]: [v0, v1, v2, v3],
+				};
 			}
 		}
 	}

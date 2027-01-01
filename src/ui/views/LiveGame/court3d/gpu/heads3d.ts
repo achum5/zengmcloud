@@ -738,7 +738,8 @@ void main() {
 			if (vUv.w < 0.9) {
 				dim = clamp(vUv.z, 0.0, 1.0);
 			} else {
-				t.rgb *= 1.0 - clamp(vUv.z, 0.0, 1.0);
+				// (The crease over his lid a fold of skin: redder, not grey.)
+				t.rgb *= pow(vec3(1.0 - clamp(vUv.z, 0.0, 1.0)), vec3(0.7, 1.08, 1.2));
 			}
 		}
 	}
@@ -754,7 +755,9 @@ void main() {
 		if (t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)}) {
 			float fair = smoothstep(0.25, 0.7, dot(uGrown.rgb, vec3(0.3, 0.59, 0.11)));
 			vec3 under = uGrown.rgb * uUnder;
-			float cover = smoothstep(0.03, 0.6, grown);
+			// (Solid once his hair is thick, his skin through it toward his
+			// hairline.)
+			float cover = smoothstep(0.03, uGrown.w > 2.5 ? 0.6 : 0.95, grown);
 			if (uGrown.w > 2.5) {
 				// (A short cut's - see hairCards.ts THIN. Where no card lies on him - down a fade, past his hairline -
 				// hairs cut to his skin: specks of them, fewer and fewer, as

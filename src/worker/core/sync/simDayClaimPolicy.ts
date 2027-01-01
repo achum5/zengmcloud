@@ -13,9 +13,9 @@ import { HOLDER_QUIET_MS } from "./advanceClaimPolicy.ts";
 // impossible: within a season, exactly one device can claim a given
 // (day, games) slice of the schedule, ever.
 //
-// Shape of the fence: `maxDay` is a monotonic high-water mark - a day below it
-// is history and can never be claimed again, no matter how stale the asker.
-// Within the newest day, the gids simmed so far are tracked so a day can be
+// Shape of the fence: `done` is the newest day with a result in the room - a day
+// below it is history and can never be claimed again, no matter how stale the
+// asker. Within the newest day, the gids simmed so far are tracked so a day can be
 // consumed in disjoint slices (live-sim one game, then sim the rest of the
 // day) while a slice that overlaps an already-claimed gid is refused. The
 // newest claim is re-claimable only for crash recovery: its lease expired and
@@ -48,6 +48,16 @@ import { HOLDER_QUIET_MS } from "./advanceClaimPolicy.ts";
 // whatever is left of their leases. A device that was only away finds the game
 // played when it is back, and its own is taken back whole, as after a lease that
 // ran out. (An older build is never heard of: its claims keep their leases.)
+//
+// AND A LATER DAY CLAIMED ISN'T PROOF THAT A DAY WAS PLAYED. A week, a month or
+// a round simmed in one go claims day after day, and nothing of it is in the
+// room before its end. Its page closed or reloaded in the middle, all of it was
+// gone, its device back where it had begun - and the day it stood on refused to
+// everybody for good, as below the mark: the league was over (1-1-2027). So a
+// day is history only below `done`, the newest one known to be in the room.
+// Between that and the newest claim, a day is refused for as long as
+// the claims on the days after it are somebody's, by the same rules as the
+// claims on a game; and whoever gets it starts over from there.
 //
 // AND A DONE MARK HAS TO BE PROOF. `verifiedGids` are the games marked by a
 // device that simmed them and saw the room take the result: fenced for good. A
@@ -101,7 +111,17 @@ export type SimDayClaimDoc = {
 	slices?: SimDaySlice[];
 	// The done games whose result was seen to be in the room.
 	verifiedGids?: number[];
+	// How far the room is known to be (doneOf). Docs from older builds lack it.
+	done?: DoneDay;
 };
+
+// Every day before this one is in the room, and these games of it.
+type DoneDay = { day: number; gids: number[] };
+
+const doneOf = (doc: SimDayClaimDoc): DoneDay | undefined =>
+	doc.verifiedGids !== undefined && doc.verifiedGids.length > 0
+		? { day: doc.day, gids: doc.verifiedGids }
+		: doc.done;
 
 // Who holds what of the day, whichever build wrote it down. An older one says
 // only whose claim was the newest, and when: any other game still open is
@@ -228,6 +248,8 @@ export type SimDayAsk = {
 	// device made is its own, whichever run made it, and a game anybody marked
 	// done is one the room has.
 	hasResult?: boolean;
+	// A claim the asker's sim has already, made anew.
+	renewal?: boolean;
 };
 
 type SimDayHolder = Pick<SimDaySlice, "holderId" | "holderRun">;
@@ -264,11 +286,84 @@ export const decideSimDayClaim = (
 	const maxDay =
 		typeof existing.maxDay === "number" ? existing.maxDay : existing.day;
 
-	// A day below the high-water mark is already-run history. Only a stale
-	// device would ask for it; granting would re-sim finished games and publish
-	// their aggregates on top of the room's real history a second time.
+	const own = ({ holderId, holderRun }: SimDaySlice) =>
+		ask.holderId !== undefined &&
+		holderId === ask.holderId &&
+		(ask.hasResult === true ||
+			(holderRun !== undefined && holderRun === ask.holderRun));
+	const gone = ({ holderId, holderRun }: SimDaySlice) =>
+		holderId === ask.holderId &&
+		holderRun !== undefined &&
+		ask.goneRuns?.includes(holderRun) === true;
+	const until = (slice: SimDaySlice) => heldUntil(slice, ask.now, ask.heard);
+	const inGrace =
+		heldUntil(
+			{ at: existing.at, leaseMs: SIM_DAY_UNPROVEN_GRACE_MS },
+			ask.now,
+		) !== undefined;
+	const holders = (slices: SimDaySlice[]): SimDayHolder[] =>
+		slices.map(({ holderId, holderRun }) => ({ holderId, holderRun }));
+	// Somebody else's claims among these whose lease isn't up: those still held,
+	// and (if none is) those whose device has gone quiet.
+	const othersHold = (slices: SimDaySlice[]) => {
+		const leased = slices.filter(
+			(slice) =>
+				!own(slice) && !gone(slice) && heldUntil(slice, ask.now) !== undefined,
+		);
+		const held = leased.filter((slice) => until(slice) !== undefined);
+		return {
+			quiet: holders(leased),
+			refused:
+				held.length > 0
+					? ({
+							grant: false,
+							reason: "lease-held",
+							until: Math.max(...held.map((slice) => until(slice)!)),
+							heldBy: holders(held),
+						} as const)
+					: undefined,
+		};
+	};
+	const slices = slicesOf(existing, ask.oldLeaseMs ?? ask.leaseMs);
+
+	// A day before the newest claim's.
 	if (ask.day < maxDay) {
-		return { grant: false, reason: "day-already-run" };
+		// Below a day the room has a result of, it is history. Only a stale device
+		// would ask for it; granting would re-sim finished games and publish
+		// their aggregates on top of the room's real history a second time. (An
+		// older build's doc, or its marks, can't prove either: a grace window.)
+		// And only a sim about to begin is anything to go back for.
+		const done = doneOf(existing);
+		const unproven =
+			!done || existing.completed || !!existing.completedGids?.length;
+		if (
+			ask.hasResult ||
+			ask.renewal ||
+			(done && ask.day < done.day) ||
+			(unproven && inGrace)
+		) {
+			return { grant: false, reason: "day-already-run" };
+		}
+		const gids = done?.day === ask.day ? done.gids : [];
+		if (ask.gids.some((gid) => gids.includes(gid))) {
+			return { grant: false, reason: "games-already-simmed" };
+		}
+
+		// The days from here on were claimed by a sim of several, and the room has
+		// none of it. While that sim may go on, they are its. It came to nothing:
+		// this day is the newest again.
+		const { refused, quiet } = othersHold(slices);
+		if (refused) {
+			return refused;
+		}
+		return {
+			grant: true,
+			day: ask.day,
+			maxDay: ask.day,
+			gids: [...gids, ...ask.gids],
+			...(gids.length > 0 ? { completedGids: gids } : {}),
+			...(quiet.length > 0 ? { quiet } : {}),
+		};
 	}
 
 	// A genuinely newer day. The previous day's sim published the state that
@@ -309,13 +404,7 @@ export const decideSimDayClaim = (
 		// wedges described up top - so it holds for a grace window rather than
 		// forever. Recovery takes the marks off (and a day-level one away
 		// altogether), and puts the recovered sim under a fresh lease.
-		if (
-			proven ||
-			heldUntil(
-				{ at: existing.at, leaseMs: SIM_DAY_UNPROVEN_GRACE_MS },
-				ask.now,
-			) !== undefined
-		) {
+		if (proven || inGrace) {
 			return { grant: false, reason: "games-already-simmed" };
 		}
 		completedGids = (existing.completedGids ?? []).filter(
@@ -330,35 +419,15 @@ export const decideSimDayClaim = (
 	// The same run asking again for games it holds and hasn't finished (a
 	// retried transaction that reads its own write, a claim whose answer was
 	// lost): its own claim, not a rival's.
-	const own = ({ holderId, holderRun }: SimDaySlice) =>
-		ask.holderId !== undefined &&
-		holderId === ask.holderId &&
-		(ask.hasResult === true ||
-			(holderRun !== undefined && holderRun === ask.holderRun));
-	const gone = ({ holderId, holderRun }: SimDaySlice) =>
-		holderId === ask.holderId &&
-		holderRun !== undefined &&
-		ask.goneRuns?.includes(holderRun) === true;
-	const leased = slicesOf(existing, ask.oldLeaseMs ?? ask.leaseMs).filter(
-		(slice) =>
+	const { refused, quiet } = othersHold(
+		slices.filter((slice) =>
 			slice.gids.some(
 				(gid) => ask.gids.includes(gid) && !completedSet.has(gid),
-			) &&
-			!own(slice) &&
-			!gone(slice) &&
-			heldUntil(slice, ask.now) !== undefined,
+			),
+		),
 	);
-	const until = (slice: SimDaySlice) => heldUntil(slice, ask.now, ask.heard);
-	const held = leased.filter((slice) => until(slice) !== undefined);
-	const holders = (slices: SimDaySlice[]): SimDayHolder[] =>
-		slices.map(({ holderId, holderRun }) => ({ holderId, holderRun }));
-	if (held.length > 0) {
-		return {
-			grant: false,
-			reason: "lease-held",
-			until: Math.max(...held.map((slice) => until(slice)!)),
-			heldBy: holders(held),
-		};
+	if (refused) {
+		return refused;
 	}
 
 	return {
@@ -367,7 +436,7 @@ export const decideSimDayClaim = (
 		maxDay,
 		gids: merged,
 		completedGids,
-		...(leased.length > 0 ? { quiet: holders(leased) } : {}),
+		...(quiet.length > 0 ? { quiet } : {}),
 	};
 };
 
@@ -445,9 +514,12 @@ export const claimSimDaySlice = (
 			leaseMs: ask.leaseMs,
 		},
 	];
-	const verifiedGids = same?.verifiedGids?.filter((gid) =>
-		decision.completedGids?.includes(gid),
-	);
+	const season = existing?.stageKey === ask.stageKey ? existing : undefined;
+	// (Whoever asks for a season's first day has all there was before it.)
+	const done = (season && doneOf(season)) ?? { day: ask.day, gids: [] };
+	const verifiedGids = (
+		same ? same.verifiedGids : done.day === decision.day ? done.gids : undefined
+	)?.filter((gid) => decision.completedGids?.includes(gid));
 	return {
 		doc: {
 			...newestHolder(slices, ask),
@@ -464,6 +536,7 @@ export const claimSimDaySlice = (
 				? { completedGids: decision.completedGids }
 				: {}),
 			...(verifiedGids !== undefined ? { verifiedGids } : {}),
+			done,
 		},
 		...(decision.quiet ? { quiet: decision.quiet } : {}),
 	};
@@ -533,12 +606,20 @@ export const completeSimDayGames = (
 	existing: SimDayClaimDoc | undefined,
 	who: SimDayWho & { gids: number[]; oldLeaseMs: number },
 ): SimDayClaimDoc | undefined => {
-	if (
-		!existing ||
-		existing.stageKey !== who.stageKey ||
-		existing.day !== who.day
-	) {
+	if (!existing || existing.stageKey !== who.stageKey) {
 		return undefined;
+	}
+	if (existing.day !== who.day) {
+		// The day has moved on: this one is history from now on.
+		const done = doneOf(existing);
+		const same = done?.day === who.day ? done.gids : [];
+		return done && who.day >= done.day && who.day < existing.day
+			? {
+					...existing,
+					...newestHolder(slicesOf(existing, who.oldLeaseMs), who),
+					done: { day: who.day, gids: [...new Set([...same, ...who.gids])] },
+				}
+			: undefined;
 	}
 	const slices = without(slicesOf(existing, who.oldLeaseMs), who.gids);
 	return {

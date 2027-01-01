@@ -1,7 +1,8 @@
-// THE LAST FEW PAGES SHOWN, as they were left, by their place in the browser's
-// history: what going back puts up while the page is loaded again (see
-// viewManager.tsx showPageLeft). Only what the worker sent for each, which is
-// what a page is made from.
+// THE LAST FEW PAGES SHOWN, as they were left: what going back puts up while
+// the page is loaded again (see viewManager.tsx showPageLeft). Only what the
+// worker sent for each, which is what a page is made from, and one of each
+// address: a page opened twice is one page, so going back to the first of them
+// never puts up what it was before the second.
 
 export type PageLeft = {
 	Component: unknown;
@@ -20,29 +21,22 @@ const MAX_PAGES = 6;
 // and it can't be come back to anyway.
 const NOT_KEPT = new Set(["liveGame", "exhibitionGame"]);
 
-const withoutHash = (path: string) => path.split("#")[0]!;
+type Address = Pick<PageLeft, "id" | "lid" | "path">;
+
+const keyOf = ({ id, lid, path }: Address) =>
+	`${id}|${lid ?? ""}|${path.split("#")[0]}`;
 
 export const createPagesLeft = () => {
 	// Oldest first
-	const pages = new Map<number, PageLeft>();
+	const pages = new Map<string, PageLeft>();
 
 	return {
-		get(
-			entry: number,
-			{ id, lid, path }: Pick<PageLeft, "id" | "lid" | "path">,
-		): PageLeft | undefined {
-			const page = pages.get(entry);
-			if (
-				page &&
-				page.id === id &&
-				page.lid === lid &&
-				withoutHash(page.path) === withoutHash(path)
-			) {
-				return page;
-			}
+		get(address: Address): PageLeft | undefined {
+			return pages.get(keyOf(address));
 		},
-		set(entry: number, page: PageLeft) {
-			pages.delete(entry);
+		set(page: PageLeft) {
+			const key = keyOf(page);
+			pages.delete(key);
 			if (NOT_KEPT.has(page.id)) {
 				// (A 3D game needs all the memory a phone has: only the page it
 				// was opened from stays.)
@@ -51,7 +45,7 @@ export const createPagesLeft = () => {
 				}
 				return;
 			}
-			pages.set(entry, page);
+			pages.set(key, page);
 			if (pages.size > MAX_PAGES) {
 				pages.delete(pages.keys().next().value!);
 			}

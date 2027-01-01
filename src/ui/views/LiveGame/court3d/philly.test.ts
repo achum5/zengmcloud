@@ -1,0 +1,44 @@
+import { expect, test } from "vitest";
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
+import { gameBowlKey, gameVenueName } from "./neutralSite.ts";
+import { buildingBoard, homeBenchLeft, parseBowl } from "./bowlData.ts";
+import { houseSections } from "./seatMap.ts";
+import { sectionPlaces } from "./seatSections.ts";
+import { realRows } from "./seatRows.ts";
+import { seatStand } from "./cameraView.ts";
+import { sitsUp } from "./sightLine.ts";
+
+const sid = BUILT_IN_ABBREVS.indexOf("MLN");
+const home = { sid, abbrev: "MLN", region: "Villanova" };
+const downtown = { titles: [], retired: [], phillyHome: true };
+
+test("only scheduled Philadelphia dates leave the campus bowl", () => {
+	expect(sid).toBeGreaterThanOrEqual(0);
+	expect(gameBowlKey(home, 2027, downtown)).toBe("philadelphia");
+	expect(gameBowlKey({ ...home, region: "Main Line" }, 2027, downtown)).toBe("philadelphia");
+	expect(gameVenueName(home, 2027, downtown)?.name).toBe("Xfinity Mobile Arena");
+	expect(gameBowlKey(home, 2027, undefined)).not.toBe("philadelphia");
+	expect(gameBowlKey({ ...home, sid: sid + 1 }, 2027, downtown)).not.toBe("philadelphia");
+	expect(gameBowlKey(home, 2026, downtown)).not.toBe("philadelphia");
+	expect(gameBowlKey(home, 2027, { ...downtown, own: { building: "knight" } })).toBe("knight");
+	expect(homeBenchLeft("philadelphia")).toBe(true);
+	expect(buildingBoard("philadelphia")).toBe("bow");
+});
+
+test("Philadelphia event board and lower and upper seat views", async () => {
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const { parseBoard } = await import("./gpu/scoreboard.ts");
+	const read = (name: string) =>
+		Uint8Array.from(fs.readFileSync("public/img/arena/" + name)).buffer;
+	const bowl = parseBowl(read("bowl-philadelphia.bin"));
+	expect(parseBoard(read("board-bow.bin")).points).toBeGreaterThan(0);
+	const groups = houseSections(bowl, sectionPlaces("philadelphia"), realRows("philadelphia"));
+	for (const name of ["101", "107", "201"]) {
+		const rows = groups.find((b) => b.name === name)!.rows;
+		const row = rows[Math.floor(rows.length / 2)]!;
+		const i = row.seats[Math.floor(row.seats.length / 2)]!;
+		expect(
+			sitsUp(bowl, (h) => seatStand(bowl, i, 1, h).seat!.seat.eye),
+		).toBeDefined();
+	}
+});

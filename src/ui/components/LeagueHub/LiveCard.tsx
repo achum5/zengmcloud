@@ -94,7 +94,7 @@ const LiveClock = ({ gid }: { gid: number }) => {
 
 // The spread from here - the pregame one, where a game has no live one - and
 // how exciting it is, over who's watching.
-const LiveLine = ({
+export const LiveLine = ({
 	gid,
 	bet,
 	pregame,
@@ -135,7 +135,7 @@ const periodLabel = (i: number, numPeriods: number) =>
 			? "OT"
 			: `${i + 1 - numPeriods}OT`;
 
-const ByPeriod = ({
+export const ByPeriod = ({
 	gid,
 	abbrevs,
 }: {
@@ -175,7 +175,7 @@ const ByPeriod = ({
 // ("a 10-2 run", "an 11-2 run")
 const article = (pts: number) => (/^(8\d?|11|18)$/.test(`${pts}`) ? "an" : "a");
 
-const GoingOn = ({
+export const GoingOn = ({
 	gid,
 	pregame,
 	abbrevs,
@@ -227,7 +227,7 @@ const GoingOn = ({
 
 // A leader's line, the same columns all game (a game that doesn't keep the
 // rest has only his points).
-const leaderCols = (man: LiveGameLeader): [string, string][] => {
+export const leaderCols = (man: LiveGameLeader): [string, string][] => {
 	const cols: [string, string][] = [[`${man.pts}`, "PTS"]];
 	if (man.trb !== undefined && man.ast !== undefined) {
 		const stl = man.stl ?? 0;
@@ -243,7 +243,7 @@ const leaderCols = (man: LiveGameLeader): [string, string][] => {
 };
 
 // (Once each team has one: till then, the men to watch.)
-const bothLeaders = ({ leaders }: LiveGameFacts) =>
+export const bothLeaders = ({ leaders }: LiveGameFacts) =>
 	leaders[0].length > 0 && leaders[1].length > 0 ? leaders : undefined;
 
 const LiveLeaders = ({

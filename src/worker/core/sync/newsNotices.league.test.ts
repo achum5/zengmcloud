@@ -94,7 +94,7 @@ afterAll(() => {
 });
 
 test("weeks of a season", async () => {
-	await createArenaLeague(9971);
+	await createArenaLeague(9851);
 	await league.setGameAttributes({ nbaCalendar: true });
 	await phase.newPhase(PHASE.REGULAR_SEASON, conditions);
 	await league.setGameAttributes({ userTids: USERS });

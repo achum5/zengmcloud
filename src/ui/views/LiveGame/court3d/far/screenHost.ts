@@ -9,7 +9,7 @@ import type { CourtSays } from "../wall.ts";
 import type { CardHere } from "./cardWire.ts";
 import { showFrames } from "./onScreen.ts";
 import { pageTurns, watchTurns } from "./screenTurns.ts";
-import type { FromShows, ToShows } from "./screenWire.ts";
+import type { FromShows, Opens, ToShows } from "./screenWire.ts";
 import { makeWhyLate } from "./whyLate.ts";
 
 // WHO SHOWS THE COURT'S FRAMES (see onScreen.ts): a thread that does nothing
@@ -104,10 +104,58 @@ export const noScreenThread = () => {
 	}
 };
 
+// (Whether it is that shows them, or the page.)
+export const screenApart = () => can;
+
 export type Showing = { stop: () => void };
+// ITS CARD UP BEFORE THERE IS A CANVAS TO SHOW IT ON (see courtHost.ts A COURT
+// ON ITS WAY), on a line to the court's thread of their own: this end's thread,
+// and that thread's end of the line. (Only where what it draws is handed over
+// whole - see nearCard.ts: any other's card is its canvas's.)
+export type ScreenComing = { w: Worker; frames: MessagePort };
+export const screenComing = (
+	forced: boolean,
+	broke: (why: string) => void,
+): ScreenComing | undefined => {
+	if (!can || !copies()) {
+		return undefined;
+	}
+	const w = spare ?? spawn();
+	spare = undefined;
+	w.onerror = (e) => {
+		e.preventDefault?.();
+		broke(`its frames' thread: ${e.message || "an error"}`);
+	};
+	w.onmessage = (e: MessageEvent<FromShows>) => {
+		if (e.data.t === "broke") {
+			broke(`its frames' thread: ${e.data.why}`);
+		}
+	};
+	const { port1, port2 } = new MessageChannel();
+	w.postMessage({ t: "coming", as: opensOf(port1, forced) } satisfies ToShows, [
+		port1,
+	]);
+	return { w, frames: port2 };
+};
+// (Not wanted after all.)
+export const screenNotComing = ({ w, frames }: ScreenComing) => {
+	w.onerror = null;
+	w.onmessage = null;
+	frames.close();
+	down(w);
+};
+const opensOf = (frames: MessagePort, forced: boolean): Opens => ({
+	frames,
+	forced,
+	swaps: copies(),
+	looked: meterHere(),
+	origin: performance.timeOrigin,
+});
+
 type Shown = {
-	// (Whoever shows them's end of the line they come on.)
-	frames: MessagePort;
+	// (Whoever shows them's end of the line they come on - or, its card up
+	// already, who does.)
+	frames: MessagePort | ScreenComing;
 	forced: boolean;
 	// The card they are shown with, as it is made.
 	here: (card: CardHere) => void;
@@ -120,12 +168,16 @@ type Shown = {
 // WHOLE.)
 const copies = () => navigator.vendor.startsWith("Apple");
 
-export const openScreen = (canvas: HTMLCanvasElement, how: Shown): Showing =>
-	can ? onThread(canvas, how) : onPage(canvas, how);
+export const openScreen = (canvas: HTMLCanvasElement, how: Shown): Showing => {
+	const { frames } = how;
+	return can || !(frames instanceof MessagePort)
+		? onThread(canvas, how)
+		: onPage(canvas, { ...how, frames });
+};
 
 const onPage = (
 	canvas: PicCanvas,
-	{ frames, forced, here, hear, broke }: Shown,
+	{ frames, forced, here, hear, broke }: Shown & { frames: MessagePort },
 ): Showing => {
 	const onScreen = showFrames(canvas, frames, {
 		forced,
@@ -156,8 +208,11 @@ const onThread = (
 	canvas: HTMLCanvasElement,
 	{ frames, forced, here, hear, broke }: Shown,
 ): Showing => {
-	const w = spare ?? spawn();
-	spare = undefined;
+	const coming = frames instanceof MessagePort ? undefined : frames;
+	const w = coming?.w ?? spare ?? spawn();
+	if (!coming) {
+		spare = undefined;
+	}
 	let gone = false;
 	let waited = 0;
 	const waiting = setInterval(() => {
@@ -219,14 +274,12 @@ const onThread = (
 		{
 			t: "show",
 			canvas: off,
-			frames,
 			line: line.port2,
-			forced,
-			swaps: copies(),
-			looked: meterHere(),
-			origin: performance.timeOrigin,
+			as: frames instanceof MessagePort ? opensOf(frames, forced) : undefined,
 		} satisfies ToShows,
-		[off, frames, line.port2],
+		frames instanceof MessagePort
+			? [off, frames, line.port2]
+			: [off, line.port2],
 	);
 	// THE SCREEN'S TURNS, seen here, its word given of each - and, where the
 	// frame rate is looked at, how many of them the page came late to: those are

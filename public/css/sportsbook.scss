@@ -433,16 +433,10 @@ a.sb-bar {
 }
 .sb-matchup {
 	margin-bottom: 0.5rem;
-	.hub-game-band {
-		height: 8.5rem;
-		border-radius: 0.3rem 0.3rem 0 0;
-	}
-}
-.sb-game-live {
-	background: var(--bs-danger);
-	color: #fff;
-	.excitement svg {
-		color: inherit;
+	.hub-game {
+		border: 1px solid var(--bs-border-color);
+		border-bottom: 0;
+		border-radius: 0.7rem 0.7rem 0 0;
 	}
 }
 .sb-lines > div {
@@ -1000,7 +994,7 @@ a.sb-bar {
 a.hub-game-line {
 	align-items: center;
 	.bet-coin {
-		margin-right: -0.3rem;
+		margin-right: -0.1rem;
 	}
 	// (Room for a thumb, taking none from the card.)
 	&::before {

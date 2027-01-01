@@ -89,14 +89,18 @@ export const endTalks = () => {
 	talks = undefined;
 };
 
+// How many teams wanted him at the moment under way, if he was shopped.
+export const biddersNow = (pid: number) => talks?.get(pid)?.bidders.length;
+
 export const noteTalk = (t: MarketTrace) => {
-	if (!talks) {
+	const { x: p } = t;
+	if (!talks || !("pid" in p)) {
 		return;
 	}
-	let talk = talks.get(t.p.pid);
+	let talk = talks.get(p.pid);
 	if (!talk) {
-		talk = { p: t.p, seller: t.seller, bidders: [], tier: 0, mustMove: false };
-		talks.set(t.p.pid, talk);
+		talk = { p, seller: t.seller, bidders: [], tier: 0, mustMove: false };
+		talks.set(p.pid, talk);
 	}
 	if (t.buyers) {
 		talk.bidders = t.buyers;

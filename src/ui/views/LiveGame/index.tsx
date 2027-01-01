@@ -1759,21 +1759,30 @@ export const LiveGame = (
 		if (!coming) {
 			return;
 		}
-		let over: (() => void) | undefined;
+		const over: (() => void)[] = [];
 		let gone = false;
 		import("./court3d/stageCourt.ts").then(
 			({ gameComing }) => {
 				if (!gone) {
-					over = gameComing();
+					over.push(gameComing());
 				}
 			},
 			() => undefined,
 		);
 		// (The court itself, to be there as the game is.)
-		import("./court3d/Court3D.tsx").catch(() => undefined);
+		import("./court3d/Court3D.tsx").then(
+			({ court3DComing }) => {
+				if (!gone) {
+					over.push(court3DComing());
+				}
+			},
+			() => undefined,
+		);
 		return () => {
 			gone = true;
-			over?.();
+			for (const f of over) {
+				f();
+			}
 		};
 	}, [coming]);
 	// Which of the two teams in the box score is this device's, if either.
