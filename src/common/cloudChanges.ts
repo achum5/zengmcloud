@@ -21,6 +21,9 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "In online leagues, a phone that was asleep asks who is simming before it sends anything. In its first seconds awake it went by what it knew from before, so a change made right then could still go into the middle of a league mate's sim and undo it.",
 	},
 	{
+		text: "The Jazz's old home is in 3D: the Salt Palace in Salt Lake City, where they played from 1979 to 1991, built to its real size. It's round, with blue seats all the way around and red ones climbing to the wall on both sides, a shallow ceiling of lamps around a big white drum, and scoreboards on the walls behind the baskets instead of one over the floor.",
+	},
+	{
 		n: 2541,
 		date: "2026-12-31",
 		text: "In 3D, two players who bump into each other just as the play stops straighten up at their own pace; both used to snap upright in an instant. Results don't change.",
