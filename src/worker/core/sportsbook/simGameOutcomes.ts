@@ -1,4 +1,4 @@
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { healedForward } from "./healInjuriesForward.ts";
 import { rosterAtTipoff } from "../team/rosterAtTipoff.ts";
@@ -129,7 +129,7 @@ const SIM_SETTINGS = [
 	"overtimeLength",
 	"overtimeLengthPlayoffs",
 	"rotationPlans",
-	"smartLateGame",
+	"gameSimEngine",
 	"gender",
 	"phase",
 	"season",
@@ -306,7 +306,7 @@ const simBatch = ({
 	const rng = mulberry32(seed);
 
 	const playOne = () => {
-		const result = new GameSim({
+		const result = createGameSim({
 			gid,
 			day: -1,
 			teams: helpers.deepCopy(sides),

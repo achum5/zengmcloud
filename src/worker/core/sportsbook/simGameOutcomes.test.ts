@@ -1,6 +1,6 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { simGameOutcomes, simRestOfGame } from "./simGameOutcomes.ts";
-import GameSim from "../GameSim.basketball/index.ts";
+import GameSim from "../GameSim.basketball/realistic.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { idb } from "../../db/index.ts";
 import { encodeBoxLog, encodeTimeline } from "../../util/gameTimeline.ts";

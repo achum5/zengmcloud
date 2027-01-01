@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2567,
+		n: 2569,
 		date: "2027-01-01",
 		text: "Players in 3D games now play the whole floor the way they learned to from real NBA games, not just the half court: the rebound, the fast break and the run back, steals, blocked shots and throw-ins all run on from one another. Players also no longer jolt as a play begins.",
+	},
+	{
+		n: 2568,
+		date: "2027-01-01",
+		text: "The handshake line after 3D college games is walked for real. Players used to jump across the floor into their spot in line and slide along it. Now they walk over from where the game left them, go down the line shaking hands, and walk off. Players leaving the floor after any 3D game also no longer get stuck walking in place at its edge.",
+	},
+	{
+		n: 2567,
+		date: "2027-01-01",
+		text: "There's a new league setting, Game Sim Engine. Every league is on Realistic: the fast breaks and putbacks you already have, and now Smart Late Game is part of it, so teams hold for the last shot, go two for one, foul late when they have to, and go to their best player in close games. Original BBGM plays games exactly the way Basketball GM does. College games are always realistic.",
 	},
 	{
 		n: 2566,

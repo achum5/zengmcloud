@@ -28,7 +28,7 @@ import { advanceCollegeConfTourneys } from "../college/tournaments.ts";
 import { collegeRecruitingDay } from "../college/recruiting.ts";
 import { collegePollDay } from "../college/polls.ts";
 import {
-	GameSim,
+	createGameSim,
 	allStar,
 	freeAgents,
 	phase,
@@ -1246,7 +1246,7 @@ const playDays = async (
 
 		// GameResults is untyped (`any`) everywhere downstream; the sport unions
 		// returned by run() don't know about the field this attaches.
-		const result: any = new GameSim({
+		const result: any = createGameSim({
 			gid,
 			day,
 			teams,
@@ -1255,8 +1255,6 @@ const playDays = async (
 			neutralSite: neutralSite || allStarGame,
 			allStarGame,
 			baseInjuryRate,
-
-			// @ts-expect-error
 			dh,
 		}).run();
 		result.pregameSpread = pregameSpread;

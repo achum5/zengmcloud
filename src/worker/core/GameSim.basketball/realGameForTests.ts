@@ -7,7 +7,7 @@ import { g, helpers } from "../../util/index.ts";
 import { PHASE } from "../../../common/constants.ts";
 import type { GameAttributesLeague } from "../../../common/types.ts";
 import { player, team } from "../index.ts";
-import GameSim from "../GameSim.ts";
+import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { createRandomPlayers } from "../league/create/createRandomPlayers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
@@ -45,13 +45,13 @@ export const simRealGame = async (
 	seed: number,
 	{
 		playByPlay = true,
-		smartLateGame = false,
+		engine = "realistic",
 		rules,
 		options,
 		less = 0,
 	}: {
 		playByPlay?: boolean;
-		smartLateGame?: boolean;
+		engine?: GameAttributesLeague["gameSimEngine"];
 		// Other rules than a new league's (COLLEGE_RULES).
 		rules?: Partial<GameAttributesLeague>;
 		// More for the sim than that (COLLEGE_SIM_OPTIONS).
@@ -64,7 +64,7 @@ export const simRealGame = async (
 	try {
 		Math.random = rng(seed * 7919 + 13);
 		resetG();
-		g.setWithoutSavingToDB("smartLateGame", smartLateGame);
+		g.setWithoutSavingToDB("gameSimEngine", engine);
 		g.setWithoutSavingToDB("numActiveTeams", 2);
 		g.setWithoutSavingToDB("numTeams", 2);
 		g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
@@ -121,7 +121,7 @@ export const simRealGame = async (
 			return processTeam(t!, ts!, ps);
 		};
 		const sides = [await load(0), await load(1)];
-		const result: any = new GameSim({
+		const result: any = createGameSim({
 			gid: 1,
 			day: 1,
 			teams: helpers.deepCopy(sides) as any,

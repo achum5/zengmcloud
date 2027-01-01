@@ -20,7 +20,7 @@ import type {
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import { GameSim, player } from "../index.ts";
+import { getGameSim, player } from "../index.ts";
 import { playedAhead, sendAhead, setCollegeSimStarter } from "./helper.ts";
 import { simCollegeGames, withCollegeRules } from "./sim.ts";
 import { serveCollegeSim } from "./simGame.ts";
@@ -86,7 +86,7 @@ const startHere = () => {
 	served = 0;
 	setCollegeSimStarter(async (port) => {
 		const counting = new MessageChannel();
-		serveCollegeSim(counting.port2, GameSim as any, withCollegeRules);
+		serveCollegeSim(counting.port2, getGameSim(true) as any, withCollegeRules);
 		counting.port1.onmessage = (event) => {
 			served += event.data.played?.length ?? 0;
 			port.postMessage(event.data);

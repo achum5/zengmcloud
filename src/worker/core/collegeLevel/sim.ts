@@ -14,7 +14,7 @@ import {
 } from "../../../common/college.ts";
 import { idb } from "../../db/index.ts";
 import { g, logEvent } from "../../util/index.ts";
-import { GameSim, team } from "../index.ts";
+import { getGameSim, team } from "../index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import loadTeams from "../game/loadTeams.ts";
 import { schoolSeasonNow } from "./read.ts";
@@ -455,7 +455,7 @@ export const simCollegeGames = async (
 				played.set(
 					game.gid,
 					playCollegeGame(
-						GameSim as any,
+						getGameSim(true) as any,
 						toPlay(game, loaded),
 						injuryRate,
 						keepsPlays(game.gid) || scouted.has(game.gid),
