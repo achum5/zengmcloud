@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2563,
+		date: "2027-01-01",
+		text: "Fewer glitches in 3D games, above all after a miss. Players going up for a rebound no longer hang in the air or jump a second time off nothing, and run to the ball at a speed a person can run. Arms, elbows and legs no longer snap from one place to another in an instant, and players are no longer shoved sideways as they go up to dunk.",
+	},
+	{
 		n: 2562,
 		date: "2027-01-01",
 		text: "Jump shots in 3D games flow: players sink, rise and land on bent knees the way real NBA shooters do, learned from film, with no jerk going into the shot or coming down from it. Their release and wrist flick are as before.",

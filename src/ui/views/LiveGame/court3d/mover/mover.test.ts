@@ -80,6 +80,8 @@ const STOOD = [
 	[0.85, -0.6, 3.2],
 	[0.65, 0, 5.3],
 ];
+// (Where his wrists get to over a spot .6 ft in front of him, both arms all the way up.)
+const ARMS_UP = 4.9 + 1.78;
 const stood = (flags: Record<string, true> = {}): Net => {
 	const mu = [0, 0, 0.75, 1, 0, ...STOOD.flat(), 1, 1];
 	const [D, FF, H, N] = [32, 32, 1, 1];
@@ -230,6 +232,10 @@ describe("a man moving by himself", () => {
 
 	test("a ball higher than his hands get to he jumps for, and comes down again", () => {
 		const net = stood({ reaches: true, passes: true });
+		// (His hands up at his chest, as men waiting for a ball have them.)
+		for (const p of [4, 5]) {
+			net.mu[5 + p * 3 + 2] = 4.7;
+		}
 		const n = framesIn(5000);
 		const st = newStretch(0, n);
 		for (let i = 0; i < PAST; i++) {
@@ -237,7 +243,8 @@ describe("a man moving by himself", () => {
 			putFrame(st, n - PAST + i, at(0, 0), true, true);
 		}
 		const t = 1800;
-		const gets = 5;
+		// (1.7 ft over where his arms get to, all the way up.)
+		const gets = ARMS_UP + 1.7;
 		const says = {
 			spot: () => [0, 0] as const,
 			facing: () => 0,
@@ -272,9 +279,33 @@ describe("a man moving by himself", () => {
 		}
 	});
 
+	test("a ball his arms get to he puts them up for, his feet on the floor", () => {
+		const net = stood({ reaches: true, passes: true });
+		const gets = ARMS_UP - 0.4;
+		const st = newStretch(0, framesIn(3000));
+		for (let i = 0; i < PAST; i++) {
+			putFrame(st, i, at(0, 0), true, true);
+			putFrame(st, st.most - PAST + i, at(0, 0), true, true);
+		}
+		const t = 1000;
+		windowMade(net, st, {
+			spot: () => [0, 0],
+			facing: () => 0,
+			ball: () => undefined,
+			plays: (from, to) =>
+				t >= from && t < to
+					? [{ t, at: [0.6, 0, gets], left: false, both: true, gets }]
+					: [],
+			seed: 7,
+		});
+		const z = (p: number) => st.X[15 * N3 + p * 3 + 2]!;
+		assert.approximately((z(4) + z(5)) / 2, gets, 0.3);
+		assert.isBelow(z(11), 0.5);
+	});
+
 	test("told when he leaves the floor and how high, on gravity alone; a ball higher than that leap he goes that much higher in it for", () => {
 		const net = stood({ reaches: true, passes: true, leaps: true });
-		const [t, high, gets] = [1000, 1, 5];
+		const [t, high, gets] = [1000, 1, ARMS_UP + 2];
 		const made = (leaps: Says["leaps"]) => {
 			const st = newStretch(0, framesIn(3000));
 			for (let i = 0; i < PAST; i++) {
@@ -323,7 +354,7 @@ describe("a man moving by himself", () => {
 
 	test("a ball lower than his hands get to in his leap he goes that much lower in it for, his feet no lower than the floor", () => {
 		const [t, high] = [1000, 1];
-		const made = (gets: number, off: number) => {
+		const made = (gets: number | undefined, off: number) => {
 			const net = stood({ reaches: true, passes: true, leaps: true });
 			// (Up in the air by himself, so far.)
 			for (let p = 0; p < STOOD.length; p++) {
@@ -339,7 +370,7 @@ describe("a man moving by himself", () => {
 				facing: () => 0,
 				ball: () => undefined,
 				plays: (from, to) =>
-					t >= from && t < to
+					gets !== undefined && t >= from && t < to
 						? [{ t, at: [0.6, 0, gets], left: false, both: true, gets }]
 						: [],
 				seed: 7,
@@ -352,11 +383,11 @@ describe("a man moving by himself", () => {
 			);
 			return { wrists, sole };
 		};
-		const free = made(20, 0.6).wrists - 2.2;
-		const less = made(free - 0.4, 0.6);
+		const free = made(undefined, 1.6).wrists;
+		const less = made(free - 0.4, 1.6);
 		// (Made as long as ours are after it: so much higher, wherever it is.)
 		assert.approximately(less.wrists, free - 0.4, 0.25);
-		assert.approximately(made(free, 0.6).wrists - less.wrists, 0.4, 0.02);
+		assert.approximately(made(free, 1.6).wrists - less.wrists, 0.4, 0.02);
 		assert.approximately(made(1, 0.6).sole, 0.05, 0.06);
 	});
 

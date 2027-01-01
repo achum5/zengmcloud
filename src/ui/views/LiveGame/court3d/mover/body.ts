@@ -611,10 +611,7 @@ export const quickSteps = (
 			const much =
 				(1 - STEP_OWN) * Math.max(0, Math.min(1, (runs - v) / (runs - walks)));
 			const is = c - b - 2 * STAYS;
-			const darts = Math.max(
-				(DARTS[0] * far) / stepTime(far, v),
-				DARTS[1] * v,
-			);
+			const darts = Math.max((DARTS[0] * far) / stepTime(far, v), DARTS[1] * v);
 			const push = pushes(s, b, c, hip, at);
 			let less = Math.round((is - stepTime(far, v) * hz) * much);
 			// (Two frames of it off the floor, at the least.)
@@ -1011,9 +1008,7 @@ const alongIt = (goes: number[], is: number[]): number[] => {
 			gone += goes[k]!;
 			k++;
 		}
-		return (
-			k + Math.max(0, Math.min(1, (to - gone) / Math.max(1e-6, goes[k]!)))
-		);
+		return k + Math.max(0, Math.min(1, (to - gone) / Math.max(1e-6, goes[k]!)));
 	});
 };
 
@@ -1625,7 +1620,12 @@ const evenly = (
 		}
 		const share = (EVENLY * far) / (c - b - STAYS);
 		const most = (i: number) => (i === c - b - 1 ? 1 - STAYS : 1) * share;
-		if (b < 0 || far < STEP_OF || up > LEAPS || goes.every((l, i) => l <= most(i))) {
+		if (
+			b < 0 ||
+			far < STEP_OF ||
+			up > LEAPS ||
+			goes.every((l, i) => l <= most(i))
+		) {
 			continue;
 		}
 		const is = spread(goes, most);

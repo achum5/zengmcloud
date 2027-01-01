@@ -873,7 +873,7 @@ const GOES_OUT = 300;
 const GOES_BACK = 260;
 const GOES_MOST = 1.2;
 // (Up for a ball in the air: all his arm has in it.)
-const GOES_UP = 3;
+const GOES_UP = 3.6;
 // (After a ball he throws: on out after it so far, feet, till then, and back to where
 // he has them by then, ms.)
 const AFTER = 0.3;

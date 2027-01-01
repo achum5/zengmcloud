@@ -649,7 +649,7 @@ export const armOff = (
 	const e0 = ex - E.x;
 	const e1 = ey - E.y;
 	const { mid } = arm;
-	const off: Mutable<ArmOff> = offTo(
+	const [round0, ...rest] = offTo(
 		arm,
 		{ f: e0 * c + e1 * sn, s: e0 * sn - e1 * c, u: ez - E.z },
 		{
@@ -658,8 +658,8 @@ export const armOff = (
 			u: mid.u + mz - M.z,
 		},
 	);
-	off[0] /= Math.hypot(1, off[0] / (ROUND_DEEP * deep * way || 1e-6));
-	return off;
+	const most = ROUND_DEEP * deep * way || 1e-6;
+	return [round0 / Math.hypot(1, round0 / most), ...rest];
 };
 // How much an arm's elbow is out from the line of it (shoulder to wrist) the
 // same way as another's: all, about the same way; none, a quarter of the way
