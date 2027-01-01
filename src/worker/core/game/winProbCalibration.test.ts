@@ -43,7 +43,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { player, team } from "../index.ts";
-import GameSim from "../GameSim.basketball/index.ts";
+import GameSim from "../GameSim.basketball/realistic.ts";
 import { processTeam } from "./loadTeams.ts";
 import { createRandomPlayers } from "../league/create/createRandomPlayers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";

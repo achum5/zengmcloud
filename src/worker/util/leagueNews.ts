@@ -1,4 +1,5 @@
 import type { NewsTopic } from "../../common/newsTold.ts";
+import { teamsInWords } from "../../common/tradeSides.ts";
 
 // THE LEAGUE'S NEWS, as headlines: a deal, a signing, a man hurt, a race with
 // a new favorite, each worded from the facts it is handed, with who it is about
@@ -80,12 +81,13 @@ export type NewsDeal = {
 	eid: number;
 	date?: string;
 	// What each side got, the first side's first.
-	sides: [NewsDealSide, NewsDealSide];
+	sides: NewsDealSide[];
 };
 export type NewsDealSide = {
 	tid: number;
 	team: string;
-	players: NewsPerson[];
+	// (And from whom.)
+	players: (NewsPerson & { fromTid: number })[];
 	picks: number;
 };
 
@@ -146,30 +148,33 @@ const NEWS_GAMES_OUT = 3;
 
 export const dealNews = (deal: NewsDeal): HubNews | undefined => {
 	// The best man in it, and the side that got him.
-	const best = ([0, 1] as const)
-		.flatMap((i) => deal.sides[i].players.map((p) => ({ i, p })))
+	const best = deal.sides
+		.flatMap((to) => to.players.map((p) => ({ to, p })))
 		.sort((a, b) => b.p.fame - a.p.fame || b.p.value - a.p.value)[0];
 	if (!best) {
 		return undefined;
 	}
-	const to = deal.sides[best.i];
-	const from = deal.sides[1 - best.i]!;
+	const { to } = best;
+	const from = deal.sides.find((side) => side.tid === best.p.fromTid)!;
+	const others = deal.sides.filter((side) => side !== to && side !== from);
 	const back = [...from.players].sort(
 		(a, b) => b.fame - a.fame || b.value - a.value,
 	);
-	const n = to.players.length + from.players.length;
+	const n = deal.sides.reduce((sum, side) => sum + side.players.length, 0);
 	const names = (players: { name: string }[]) =>
 		players.length === 1
 			? players[0]!.name
 			: `${players[0]!.name} and ${players.length === 2 ? "another" : `${players.length - 1} others`}`;
 	const forWhat =
-		back.length > 0
-			? n >= 5
-				? ` in ${n}-player trade`
-				: ` for ${names(back)}`
-			: from.picks > 0
-				? ` for ${from.picks === 1 ? "a draft pick" : `${from.picks} draft picks`}`
-				: "";
+		others.length > 0
+			? ` in ${teamsInWords(deal.sides.length)} trade`
+			: back.length > 0
+				? n >= 5
+					? ` in ${n}-player trade`
+					: ` for ${names(back)}`
+				: from.picks > 0
+					? ` for ${from.picks === 1 ? "a draft pick" : `${from.picks} draft picks`}`
+					: "";
 	const got = (side: NewsDealSide) =>
 		[
 			...side.players.map((p) => p.name),
@@ -182,11 +187,11 @@ export const dealNews = (deal: NewsDeal): HubNews | undefined => {
 		kind: "trade",
 		headline: `${to.team} get ${best.p.name} from ${from.team}${forWhat}`,
 		// (A list that ends in "Jr." has its period.)
-		detail: [to, from]
+		detail: [to, from, ...others]
 			.map((side) => `${side.team} get ${got(side)}.`.replace(/\.\.$/, "."))
 			.join(" "),
 		weight: 16 + best.p.fame + n,
-		tids: [to.tid, from.tid],
+		tids: [to, from, ...others].map(({ tid }) => tid),
 		man: { pid: best.p.pid, name: best.p.name, tid: to.tid },
 		link: { type: "trade", eid: deal.eid },
 		...(deal.date ? { date: deal.date } : {}),

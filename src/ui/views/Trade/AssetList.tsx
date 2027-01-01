@@ -14,22 +14,20 @@ import { wrappedSafeHtml } from "../../components/SafeHtml.tsx";
 
 type HandleBulk = (
 	type: "check" | "clear" | "checkUntouchable",
-	userOrOther: "other" | "user",
+	tid: number,
 	playerOrPick: "pick" | "player",
 	draftRoundOnly?: number,
 ) => Promise<void>;
 
-type UserOrOther = "user" | "other";
-
 type TradeProps = View<"trade">;
 type Stats = TradeProps["stats"];
-type Picks = TradeProps["userPicks"];
-type Roster = TradeProps["otherRoster"];
+type Picks = TradeProps["inTrade"][number]["picks"];
+type Roster = TradeProps["inTrade"][number]["roster"];
 
 const genPlayerRows = (
 	players: Roster,
 	handleToggle: HandleToggle,
-	userOrOther: UserOrOther,
+	tid: number,
 	stats: Stats,
 	challengeNoRatings: boolean,
 ) => {
@@ -47,7 +45,7 @@ const genPlayerRows = (
 							checked={p.included}
 							disabled={p.untradable}
 							onChange={() => {
-								handleToggle(userOrOther, "player", "include", p.pid);
+								handleToggle(tid, "player", "include", p.pid);
 							}}
 						/>
 					),
@@ -64,7 +62,7 @@ const genPlayerRows = (
 							checked={p.excluded || p.untradable}
 							disabled={p.untradable}
 							onChange={() => {
-								handleToggle(userOrOther, "player", "exclude", p.pid);
+								handleToggle(tid, "player", "exclude", p.pid);
 							}}
 						/>
 					),
@@ -97,11 +95,7 @@ const genPlayerRows = (
 	});
 };
 
-const genPickRows = (
-	picks: Picks,
-	handleToggle: HandleToggle,
-	userOrOther: UserOrOther,
-) => {
+const genPickRows = (picks: Picks, handleToggle: HandleToggle, tid: number) => {
 	return picks.map((pick) => {
 		return {
 			key: pick.dpid,
@@ -115,7 +109,7 @@ const genPickRows = (
 							aria-label="Include this pick in trade"
 							checked={pick.included}
 							onChange={() => {
-								handleToggle(userOrOther, "pick", "include", pick.dpid);
+								handleToggle(tid, "pick", "include", pick.dpid);
 							}}
 						/>
 					),
@@ -131,7 +125,7 @@ const genPickRows = (
 							title="Exclude this pick from counter offers"
 							checked={pick.excluded}
 							onChange={() => {
-								handleToggle(userOrOther, "pick", "exclude", pick.dpid);
+								handleToggle(tid, "pick", "exclude", pick.dpid);
 							}}
 						/>
 					),
@@ -165,8 +159,9 @@ const AssetList = ({
 	numDraftRounds,
 	picks,
 	roster,
+	side,
 	stats,
-	userOrOther,
+	tid,
 }: {
 	challengeNoRatings: boolean;
 	handleBulk: HandleBulk;
@@ -175,8 +170,10 @@ const AssetList = ({
 	numDraftRounds: number;
 	picks: Picks;
 	roster: Roster;
+	// Of the trade: 0 for the user's.
+	side: number;
 	stats: Stats;
-	userOrOther: UserOrOther;
+	tid: number;
 }) => {
 	const playerCols = getCols(
 		[
@@ -205,15 +202,13 @@ const AssetList = ({
 	const playerRows = genPlayerRows(
 		roster,
 		handleToggle,
-		userOrOther,
+		tid,
 		stats,
 		challengeNoRatings,
 	);
-	const pickRows = genPickRows(picks, handleToggle, userOrOther);
+	const pickRows = genPickRows(picks, handleToggle, tid);
 
-	const userOrOtherKey = `${userOrOther[0]!.toUpperCase()}${userOrOther.slice(
-		1,
-	)}`;
+	const key = side === 0 ? "User" : side === 1 ? "Other" : `Other${side}`;
 
 	return (
 		<div className="row">
@@ -221,7 +216,7 @@ const AssetList = ({
 				<Dropdown className="d-inline-block mb-2">
 					<Dropdown.Toggle
 						variant="secondary"
-						id={`trade-players-bulk-${userOrOtherKey}`}
+						id={`trade-players-bulk-${key}`}
 						className="btn-sm"
 					>
 						Bulk exclude
@@ -229,15 +224,15 @@ const AssetList = ({
 					<Dropdown.Menu>
 						<Dropdown.Item
 							onClick={() => {
-								handleBulk("check", userOrOther, "player");
+								handleBulk("check", tid, "player");
 							}}
 						>
 							Make all untradeable
 						</Dropdown.Item>
-						{userOrOther === "user" && hasUntouchables ? (
+						{hasUntouchables ? (
 							<Dropdown.Item
 								onClick={() => {
-									handleBulk("checkUntouchable", userOrOther, "player");
+									handleBulk("checkUntouchable", tid, "player");
 								}}
 							>
 								Make untouchables untradeable
@@ -245,7 +240,7 @@ const AssetList = ({
 						) : null}
 						<Dropdown.Item
 							onClick={() => {
-								handleBulk("clear", userOrOther, "player");
+								handleBulk("clear", tid, "player");
 							}}
 						>
 							Clear all untradeable
@@ -258,7 +253,7 @@ const AssetList = ({
 					defaultSort={[5, "desc"]}
 					defaultStickyCols={window.mobile ? 2 : 3}
 					fluid
-					name={`Trade:${userOrOtherKey}`}
+					name={`Trade:${key}`}
 					rows={playerRows}
 				/>
 			</div>
@@ -266,7 +261,7 @@ const AssetList = ({
 				<Dropdown className="d-inline-block mb-2">
 					<Dropdown.Toggle
 						variant="secondary"
-						id={`trade-picks-bulk-${userOrOtherKey}`}
+						id={`trade-picks-bulk-${key}`}
 						className="btn-sm"
 					>
 						Bulk exclude
@@ -274,7 +269,7 @@ const AssetList = ({
 					<Dropdown.Menu>
 						<Dropdown.Item
 							onClick={() => {
-								handleBulk("check", userOrOther, "pick");
+								handleBulk("check", tid, "pick");
 							}}
 						>
 							Make all untradeable
@@ -283,7 +278,7 @@ const AssetList = ({
 							<Dropdown.Item
 								key={i}
 								onClick={() => {
-									handleBulk("check", userOrOther, "pick", i + 1);
+									handleBulk("check", tid, "pick", i + 1);
 								}}
 							>
 								Make all {helpers.ordinal(i + 1)} round picks untradeable
@@ -291,7 +286,7 @@ const AssetList = ({
 						))}
 						<Dropdown.Item
 							onClick={() => {
-								handleBulk("clear", userOrOther, "pick");
+								handleBulk("clear", tid, "pick");
 							}}
 						>
 							Clear all untradeable
@@ -304,7 +299,7 @@ const AssetList = ({
 					controls="menu"
 					defaultSort={[1, "asc"]}
 					fluid
-					name={`Trade:Picks:${userOrOtherKey}`}
+					name={`Trade:Picks:${key}`}
 					rows={pickRows}
 				/>
 			</div>

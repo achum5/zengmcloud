@@ -39,6 +39,7 @@ import {
 	windowsLeft,
 	windowStep,
 } from "./mover.ts";
+import { CLEAR, clearOf, type InWay, nearestBy } from "./clearWay.ts";
 import { FRAMES, type Net } from "./net.ts";
 import { roundHimself } from "./roundHimself.ts";
 import { legsOf, type Other, roundOthers } from "./roundOthers.ts";
@@ -49,6 +50,7 @@ import {
 	onlyHolds,
 	type Place,
 	placeOf,
+	placesOf,
 	type Play,
 	type Plays,
 	playsOf,
@@ -106,6 +108,11 @@ export type Game = {
 		tr: Track,
 		t: number,
 	) => { x: number; y: number } | undefined;
+	// (Everybody on the floor then: where he is, and how high the top of his head.)
+	crowd?: (
+		tl: CourtTimeline,
+		t: number,
+	) => readonly { pid: number; x: number; y: number; top: number }[];
 	// How long his legs are (feet).
 	leg: (tl: CourtTimeline, pid: number) => number;
 	// (No baskets, on a field.)
@@ -842,34 +849,193 @@ const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
 		places.set(p, is);
 		return is;
 	}
-	is = placeOf(game, tl, tr, p);
-	const free = freeAt(game, tl, tr, p.t);
+	const two = passAs(game, tl, tr, p);
+	for (const [q, at] of two) {
+		places.set(q, at);
+	}
+	return places.get(p)!;
+};
+// (How far off where the game's own man has it, as he is him again just before or after,
+// a place can be.)
+type Within = { dx: number; dy: number; z: number; reach: number };
+const withinOf = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	p: Play,
+	free: Span | undefined,
+): Within | undefined => {
 	const own =
 		free &&
 		(p.kind === "catch"
 			? Math.min(free[1], (p.bounced ?? Infinity) - 1)
 			: Math.max(free[0], p.bounced ?? -Infinity));
 	const reach =
-		own === undefined ? 0 : (HANDS_GO[p.kind] * Math.abs(own - p.t)) / 1000;
+		own === undefined
+			? 0
+			: (HANDS_GO[p.kind as "catch" | "throw"] * Math.abs(own - p.t)) / 1000;
 	// (Farther than anybody's hands are from anywhere of his, there is nothing to it.)
-	if (own !== undefined && reach < 5 && game.hands!(tl, tr, own) === 2) {
-		const by = LEG / game.leg(tl, tr.pid);
-		const at = game.inHand!(tl, tr.pid, own);
-		const him = game.spot(tr, own);
-		const dx = (at.x - him.x) * by;
-		const dy = (him.y - at.y) * by;
-		const z = at.z * by;
-		const far = Math.hypot(is.dx - dx, is.dy - dy, is.z - z);
-		const k = far > reach ? reach / far : 1;
-		is = {
-			...is,
-			dx: dx + (is.dx - dx) * k,
-			dy: dy + (is.dy - dy) * k,
-			z: z + (is.z - z) * k,
-		};
+	if (own === undefined || reach >= 5 || game.hands!(tl, tr, own) !== 2) {
+		return undefined;
 	}
-	places.set(p, is);
-	return is;
+	const by = LEG / game.leg(tl, tr.pid);
+	const at = game.inHand!(tl, tr.pid, own);
+	const him = game.spot(tr, own);
+	return {
+		dx: (at.x - him.x) * by,
+		dy: (him.y - at.y) * by,
+		z: at.z * by,
+		reach,
+	};
+};
+const keptWithin = (is: Place, w: Within | undefined): Place => {
+	if (!w) {
+		return is;
+	}
+	const { dx, dy, z } = w;
+	const far = Math.hypot(is.dx - dx, is.dy - dy, is.z - z);
+	const k = far > w.reach ? w.reach / far : 1;
+	return {
+		...is,
+		dx: dx + (is.dx - dx) * k,
+		dy: dy + (is.dy - dy) * k,
+		z: z + (is.z - z) * k,
+	};
+};
+// A PASS, FROM THE ONE TO THE OTHER: where the ball is as it goes and as it gets there, of
+// each of the two who does that by himself. Where real men most like him had it - and with
+// somebody in the way of it from there to there, where the next like him did, clear of
+// him (see clearWay.ts).
+// (Told of it so high, his hands have it this much lower, feet: as drawn, 60 passes.)
+const HAS_LOWER = 0.5;
+const WAY_LOOK = 1.1;
+const WAY_NEAR = 5;
+const passAs = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	p: Play,
+): [Play, Place][] => {
+	const throws = p.kind === "throw";
+	const mate = tl.tracks.get(p.other);
+	const q =
+		mate &&
+		playsIn(game, tl)
+			?.get(mate.pid)
+			?.find(
+				(o) =>
+					o.kind === (throws ? "catch" : "throw") &&
+					o.other === tr.pid &&
+					Math.abs(o.t - p.there) < 1,
+			);
+	const ends = (
+		[[tr, p], ...(mate && q ? [[mate, q]] : [])] as [Track, Play][]
+	).map(([who, of]) => {
+		const free = freeAt(game, tl, who, of.t);
+		const within = withinOf(game, tl, who, of, free);
+		return {
+			who,
+			of,
+			free,
+			within,
+			is: keptWithin(placeOf(game, tl, who, of), within),
+		};
+	});
+	const all = ends.map(({ of, is }): [Play, Place] => [of, is]);
+	// (Handed over, or to nobody, or nobody by himself: as it is.)
+	const [me, him] = ends;
+	if (
+		!game.crowd ||
+		!mate ||
+		!(me!.free || him?.free) ||
+		(throws ? !p.act : q && !q.act)
+	) {
+		return all;
+	}
+	const [t0, t1] = throws ? [p.t, p.there] : [p.there, p.t];
+	const on = ({ x, y, dx, dy, z }: Place, pid: number) => {
+		const by = LEG / game.leg(tl, pid);
+		return { x: x + dx / by, y: y - dy / by, z: z / by - HAS_LOWER };
+	};
+	const inHis = (pid: number, catches: boolean) =>
+		game.inHand!(tl, pid, catches ? t1 + 1 : t0 - 1);
+	const at = me!.free ? on(me!.is, tr.pid) : inHis(tr.pid, !throws);
+	const his = him?.free ? on(him.is, mate.pid) : inHis(mate.pid, throws);
+	const [a, b] = throws ? [at, his] : [his, at];
+	const way = inWayOf(game, tl, [tr.pid, mate.pid], t0, t1, a, b);
+	if (!way || nearestBy(a, b, way) >= CLEAR) {
+		return all;
+	}
+	const endOf = (e: (typeof ends)[number] | undefined, as: typeof at) =>
+		e?.free
+			? placesOf(game, tl, e.who, e.of).map(({ place, unlike }) => {
+					const is = keptWithin(place, e.within);
+					return { is, at: on(is, e.who.pid), unlike };
+				})
+			: [{ is: undefined, at: as, unlike: 0 }];
+	const [mine, its] = [endOf(me, at), endOf(him, his)];
+	const two = clearOf<Place | undefined>(
+		throws ? mine : its,
+		throws ? its : mine,
+		way,
+	);
+	const [my, other] = throws ? two : [two[1], two[0]];
+	return ends.map(({ of, is }, i): [Play, Place] => [
+		of,
+		(i === 0 ? my : other) ?? is,
+	]);
+};
+// (Whoever is near its way, as it goes by.)
+const inWayOf = (
+	game: Game,
+	tl: CourtTimeline,
+	but: readonly number[],
+	t0: number,
+	t1: number,
+	a: { x: number; y: number },
+	b: { x: number; y: number },
+): InWay | undefined => {
+	if (!(t1 > t0)) {
+		return undefined;
+	}
+	const long = Math.hypot(b.x - a.x, b.y - a.y);
+	const looks = Math.max(6, Math.ceil(long / WAY_LOOK));
+	const men: (InWay["men"][number] & { by: boolean })[] = [];
+	const his = new Map<number, (typeof men)[number]>();
+	for (let k = 0; k < looks; k++) {
+		const u = (k + 0.5) / looks;
+		const x = a.x + (b.x - a.x) * u;
+		const y = a.y + (b.y - a.y) * u;
+		for (const m of game.crowd!(tl, t0 + (t1 - t0) * u)) {
+			if (but.includes(m.pid)) {
+				continue;
+			}
+			let one = his.get(m.pid);
+			if (!one) {
+				one = {
+					xs: new Float32Array(looks).fill(Number.NaN),
+					ys: new Float32Array(looks).fill(Number.NaN),
+					top: m.top,
+					by: false,
+				};
+				his.set(m.pid, one);
+				men.push(one);
+			}
+			one.xs[k] = m.x;
+			one.ys[k] = m.y;
+			one.by ||= Math.hypot(m.x - x, m.y - y) < WAY_NEAR;
+		}
+	}
+	const near = men.filter((m) => m.by);
+	if (near.length === 0) {
+		return undefined;
+	}
+	const s = tl.ball.find((o) => o.kind === "fly" && o.t0 === t0);
+	const low =
+		s?.kind === "fly" && !("pid" in s.to) && s.t1 < t1
+			? { at: (s.t1 - t0) / 1000, x: s.to.x, y: s.to.y }
+			: undefined;
+	return { air: (t1 - t0) / 1000, looks, men: near, ...(low ? { low } : {}) };
 };
 // Which hand of his alone the ball goes out of, or just went out of, and how much it
 // is that one's by then (0 to 1).

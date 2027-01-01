@@ -6,7 +6,7 @@ import { tradeTeamsOf } from "../../../common/hashSavedTrade.ts";
 import type { TradeOffer } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, logEvent } from "../../util/index.ts";
-import { getOffers } from "../trade/offers.ts";
+import { agreedTo, getOffers, gmsIn } from "../trade/offers.ts";
 import { simmedByServer } from "./leagueServer.ts";
 import { onlyWatches, partHere } from "./partHere.ts";
 
@@ -52,13 +52,23 @@ const look = async () => {
 			});
 		}
 	};
-	const between = (offers: TradeOffer[], mine: 0 | 1) =>
-		offers
-			.map(({ hash }) => tradeTeamsOf(hash))
-			.filter((teams) => teams[mine].tid === tid)
-			.map((teams) => teams[mine === 0 ? 1 : 0].tid);
-	say(between(offered, 1), "offered you a trade", "trade_proposals");
-	say(between(accepted, 0), "accepted your trade", "transactions");
+	const offeredBy = ({ hash }: TradeOffer) => tradeTeamsOf(hash)[0].tid;
+	say(
+		offered
+			.filter(
+				(offer) => gmsIn(offer).includes(tid) && !agreedTo(offer).includes(tid),
+			)
+			.map((offer) => offeredBy(offer)),
+		"offered you a trade",
+		"trade_proposals",
+	);
+	say(
+		accepted
+			.filter((offer) => offeredBy(offer) === tid)
+			.flatMap((offer) => gmsIn(offer).filter((other) => other !== tid)),
+		"accepted your trade",
+		"transactions",
+	);
 };
 
 export const lookForOffers = () => {

@@ -867,7 +867,7 @@ export const getSeasonReview = async (
 				),
 			});
 		}
-		if (sides.length === 2) {
+		if (sides.length === event.teams.length) {
 			trades.push({ teams: sides, pid: event.pids[0] });
 		}
 	}

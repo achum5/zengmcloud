@@ -394,6 +394,13 @@ type PickNumber =
 			userTradeShift: number;
 	  };
 
+// What another team in a trade gets and gives up, in players.
+type OtherSide = {
+	tid: number;
+	pidsAdd: number[];
+	pidsRemove: number[];
+};
+
 // All numbers returned here are relative to the start of a round
 const getPickNumber = async (
 	cache: ValueChangeCache,
@@ -405,6 +412,8 @@ const getPickNumber = async (
 	tradingPartnerTid: number | undefined,
 	// The team whose GM is this device's user, or undefined for none (neutral).
 	userTid: number | undefined,
+	side: "add" | "remove",
+	others: readonly OtherSide[],
 ): Promise<PickNumber> => {
 	if (dp.pick > 0) {
 		return {
@@ -427,24 +436,32 @@ const getPickNumber = async (
 	// if trading with the user, make sure the AI pick is accurately judged
 	// based on what players are outgoing in the trade
 	// and just use the cached estimated pick if no players are being exchanged
-	if (
-		tid !== userTid &&
-		dp.originalTid === tid &&
-		tradeWithUser &&
-		pidsAdd.length + pidsRemove.length > 0
-	) {
-		temp = await getModifiedPickRank(
-			cache,
-			futureDraft,
-			tid,
-			pidsAdd,
-			pidsRemove,
+	if (tid !== userTid && dp.originalTid !== userTid && tradeWithUser) {
+		// Its own pick, or one of another team in the trade: a team that gets
+		// better in it could pay with a pick that still looks like a bad team's.
+		const changed = [{ tid, pidsAdd, pidsRemove }, ...others].find(
+			(t) => t.tid === dp.originalTid,
 		);
+		if (changed && changed.pidsAdd.length + changed.pidsRemove.length > 0) {
+			temp = await getModifiedPickRank(
+				cache,
+				futureDraft,
+				changed.tid,
+				changed.pidsAdd,
+				changed.pidsRemove,
+			);
+		}
 	}
 	const slot = temp !== undefined ? temp : numPicksPerRound / 2;
 
-	// tid rather than originalTid, because it's about what the user can control
-	const usersPick = userTid !== undefined && dp.tid === userTid;
+	// tid rather than originalTid, because it's about what the user can control.
+	// What an AI team gets in a trade with the user it gets from the user,
+	// whichever team in it a pick comes from: else the same pick would buy more
+	// by way of a third team.
+	const usersPick =
+		tradeWithUser && tid !== userTid
+			? side === "add"
+			: userTid !== undefined && dp.tid === userTid;
 
 	// For future draft picks, add some uncertainty.
 	const regressionTarget = (usersPick ? 0.75 : 0.25) * numPicksPerRound;
@@ -723,6 +740,8 @@ const getPickInfo = async (
 	tid: number,
 	tradingPartnerTid: number | undefined,
 	userTid: number | undefined,
+	side: "add" | "remove",
+	others: readonly OtherSide[],
 ): Promise<Asset> => {
 	const season =
 		dp.season === "fantasy" || dp.season === "expansion"
@@ -738,6 +757,8 @@ const getPickInfo = async (
 		tid,
 		tradingPartnerTid,
 		userTid,
+		side,
+		others,
 	);
 
 	const numPicksBeforeRound = getNumPicksPerRound() * (dp.round - 1);
@@ -844,6 +865,7 @@ const getPicks = async ({
 	tradingPartnerTid,
 	userTid,
 	neutral,
+	others,
 }: {
 	cache: ValueChangeCache;
 	add: Asset[];
@@ -857,6 +879,7 @@ const getPicks = async ({
 	userTid: number | undefined;
 	// Judged as between two equal teams (see ValueChangeCalculator's neutral).
 	neutral: boolean;
+	others: readonly OtherSide[];
 }) => {
 	// For each draft pick, estimate its value based on the recent performance of the team
 	if (dpidsAdd.length > 0 || dpidsRemove.length > 0) {
@@ -877,6 +900,8 @@ const getPicks = async ({
 				tid,
 				tradingPartnerTid,
 				userTid,
+				"add",
+				others,
 			);
 			add.push(pickInfo);
 		}
@@ -896,6 +921,8 @@ const getPicks = async ({
 				tid,
 				tradingPartnerTid,
 				userTid,
+				"remove",
+				others,
 			);
 			remove.push(pickInfo);
 		}
@@ -1487,6 +1514,7 @@ export class ValueChangeCalculator {
 		tradingPartnerTid,
 		raw = false,
 		quick = false,
+		others = [],
 	}: {
 		tid: number;
 		pidsAdd: number[];
@@ -1499,6 +1527,8 @@ export class ValueChangeCalculator {
 		// Worth alone, and without what the deal does to the team's own pick
 		// (a search's pieces; deals are checked in full).
 		quick?: boolean;
+		// The other AI teams in the trade, where there are any.
+		others?: readonly OtherSide[];
 	}): Promise<number> {
 		if (!this.cache) {
 			this.cache = await this.init();
@@ -1548,6 +1578,7 @@ export class ValueChangeCalculator {
 			tradingPartnerTid,
 			userTid,
 			neutral: this.neutral,
+			others,
 		});
 
 		// console.log("ADD");

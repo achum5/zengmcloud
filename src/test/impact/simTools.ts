@@ -1,7 +1,7 @@
 import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../common/constants.ts";
 import type { Player } from "../../common/types.ts";
 import { last } from "../../common/utils.ts";
-import GameSim from "../../worker/core/GameSim.ts";
+import { createGameSim } from "../../worker/core/GameSim.ts";
 import { processTeam } from "../../worker/core/game/loadTeams.ts";
 import { getRosterOrderByPid } from "../../worker/core/team/rosterAutoSort.basketball.ts";
 
@@ -51,7 +51,7 @@ export const toSimTeam = async (tid: number, roster: Player[]) =>
 
 let gid = 0;
 export const play = (t0: SimTeam, t1: SimTeam) =>
-	new GameSim({
+	createGameSim({
 		gid: gid++,
 		day: 1,
 		teams: [t0, t1] as any,

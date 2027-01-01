@@ -30,11 +30,15 @@ import {
 	type BounceTimes,
 	bounceTimes,
 	dribblesHimself,
+	type DrawnMan,
+	drawnMan,
 	evalBall,
 	evalPlayer,
 	GRAVITY,
+	inReachOf,
 	knocksLooked,
 	ownLegs,
+	outOfDrawn,
 	outOfMen,
 	type PlayerState,
 	ROOM_STEP,
@@ -210,6 +214,8 @@ type Stop = {
 	kept?: (t: number) => Pt3;
 	// Lying there from here on.
 	lies?: true;
+	// Off somebody who was there: so far over.
+	by?: { x: number; y: number };
 	// An official's from here on: so far off where he has it, at t, as he takes it
 	// and throws it.
 	his?: (t: number) => Pt3;
@@ -504,7 +510,20 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 					seg.off !== undefined ||
 					someoneAt(tl, end, to, HANDS_BY, bodyFor, lookAt))
 			) {
-				stop({ t: end, p: to });
+				// (Off him: out of him as he is drawn, not in the middle of him.)
+				const was = stops.at(-1);
+				const on = next && "to" in next && !("pid" in next.to) ? next.to : to;
+				const off: Stop = {
+					t: end,
+					p: () => {
+						const a = was ? pointOf(was) : to;
+						const side = [a.y - on.y, on.x - a.x] as const;
+						const p = outOfAll(tl, end, to, bodyFor, side);
+						off.by = { x: p.x - to.x, y: p.y - to.y };
+						return p;
+					},
+				};
+				stop(off);
 			}
 		} else if (seg.kind === "path") {
 			const { first: f0, last: f1, floor } = touchesOf(seg);
@@ -757,18 +776,136 @@ const spanOf = (way: Way, n: number): Span => {
 };
 // A MAN IN ITS WAY IS SOLID. Thrown or loose, where it would go through somebody it
 // comes off him - off his hip, his back, his shoulder - and on from there: never through
-// him, and never round him in the air. Looked at a moment at a time, ahead of when it
-// gets there (see ballAhead).
+// him, and never round him in the air. Where it was the furthest in him is a spot it has
+// to be by then, out of him; what it does to either side - where it is on the floor, too -
+// goes over with it, so that it goes straight on both sides of him, and it is looked at
+// again from the start: off one man it can come to another. Looked at a moment at a
+// time, ahead of when it gets there (see ballOver).
 const MEN_STEP = 25;
 // (Out of whoever's hands it was in, or into whoever's it comes to: ms.)
-const BY_HANDS = 50;
+const BY_HANDS = 120;
+// (Off so many of them at most. This near one it came off already, ms, it is that one
+// over again, a little further out.)
+const OFF_MOST = 6;
+const SAME_OFF = 75;
+const SAME_MAN = 700;
+// (Pushed over no quicker than a ball comes off a man it brushes - so much of how fast it
+// goes over the floor, or this, feet a second - and no farther than he is wide, feet.)
+const OFF_V = 10;
+const OFF_KEEP = 0.6;
+const OFF_BY = 1.5;
 type Seen = {
-	leg: number;
 	t: number;
 	deep: number;
-	at?: Leg;
-	p?: Pt3;
+	by?: { t: number; x: number; y: number; pid: number };
+	// Where it came off somebody, how far over that had it - and each man at the moments
+	// looked at.
+	off: { t: number; x: number; y: number; pid: number }[];
+	tries: number;
+	// (As far over there as it can be already.)
+	stuck: number[];
+	men: Map<number, DrawnMan>;
 	done?: true;
+};
+// Over by `by` at its t, less and less to either side of that as far as the next spot
+// it has to be at.
+const overBy = (
+	span: Span,
+	off: Seen["off"],
+	by: NonNullable<Seen["by"]>,
+): boolean => {
+	let was = off.find((o) => Math.abs(o.t - by.t) < SAME_OFF);
+	const at = was?.t ?? by.t;
+	const before = Math.max(
+		span.from.t,
+		...off.filter((o) => o.t < at).map((o) => o.t),
+	);
+	const after = Math.min(
+		span.to.t,
+		...off.filter((o) => o.t > at).map((o) => o.t),
+	);
+	const { p, v } = onSpan(span, at);
+	if (!was) {
+		const i = span.legs.findIndex((l) => at < l.t1);
+		const leg = span.legs[i]!;
+		span.legs.splice(i, 1, { ...leg, t1: at, b: p }, { ...leg, t0: at, a: p });
+		was = { t: at, x: 0, y: 0, pid: by.pid };
+		off.push(was);
+	}
+	const to = { x: was.x + by.x, y: was.y + by.y };
+	const most = Math.min(
+		OFF_BY,
+		(Math.max(OFF_V, OFF_KEEP * Math.hypot(v.x, v.y)) *
+			Math.min(at - before, after - at)) /
+			1000,
+	);
+	const k = Math.min(1, most / Math.max(1e-6, Math.hypot(to.x, to.y)));
+	const dx = to.x * k - was.x;
+	const dy = to.y * k - was.y;
+	was.x += dx;
+	was.y += dy;
+	const over = (p: Pt3, t: number): Pt3 => {
+		const w =
+			t <= at
+				? (t - before) / Math.max(1, at - before)
+				: (after - t) / Math.max(1, after - at);
+		return w <= 0 ? p : { x: p.x + dx * w, y: p.y + dy * w, z: p.z };
+	};
+	span.legs = span.legs.map((l) => ({
+		...l,
+		a: over(l.a, l.t0),
+		b: over(l.b, l.t1),
+	}));
+	if (span.roll) {
+		span.roll = { ...span.roll, a: over(span.roll.a, span.roll.t0) };
+	}
+	return k >= 1;
+};
+const manKey = (span: Span, pid: number, t: number): number =>
+	pid * 1e6 + Math.round((t - span.from.t) / MEN_STEP);
+// How far along `way` p is out of them all, feet (over the floor).
+const outAlong = (
+	p: Pt3,
+	men: readonly DrawnMan[],
+	[x, y]: readonly [number, number],
+): { x: number; y: number } => {
+	const long = Math.hypot(x, y) || 1;
+	let by = { x: 0, y: 0 };
+	for (let far = 0; far <= OFF_BY; far += 0.1) {
+		by = { x: (x * far) / long, y: (y * far) / long };
+		const at = { x: p.x + by.x, y: p.y + by.y, z: p.z };
+		if (!men.some((him) => outOfDrawn(at, him))) {
+			break;
+		}
+	}
+	return by;
+};
+// Out of whoever it is in at t: the shortest way, or to one side or the other.
+const outOfAll = (
+	tl: CourtTimeline,
+	t: number,
+	p: Pt3,
+	bodyFor: BodyFor,
+	side?: readonly [number, number],
+): Pt3 => {
+	const men = inReachOf(tl, t, p).map((pid) => {
+		lookAt(tl, pid, t);
+		return drawnMan(tl, pid, t, bodyFor(pid));
+	});
+	if (side && Math.hypot(...side) > 1) {
+		const one = outAlong(p, men, side);
+		const two = outAlong(p, men, [-side[0], -side[1]]);
+		const by = Math.hypot(one.x, one.y) <= Math.hypot(two.x, two.y) ? one : two;
+		return { x: p.x + by.x, y: p.y + by.y, z: p.z };
+	}
+	let at = p;
+	for (const him of men) {
+		const by = outOfDrawn(at, him);
+		if (by) {
+			at = { x: at.x + by.x, y: at.y + by.y, z: at.z };
+		}
+	}
+	return at;
 };
 const offMen = (
 	tl: CourtTimeline,
@@ -776,44 +913,73 @@ const offMen = (
 	steps: number,
 	bodyFor: BodyFor,
 ): void => {
-	const seen = (span.seen ??= { leg: 0, t: -Infinity, deep: IN_BY });
-	const but = (pid: number) => pid === span.from.pid || pid === span.to.pid;
+	const seen: Seen = (span.seen ??= {
+		t: span.from.t,
+		deep: IN_BY,
+		off: [],
+		tries: 0,
+		stuck: [],
+		men: new Map(),
+	});
+	const { from, to } = span;
+	const end = span.legs.at(-1)?.t1 ?? from.t;
 	for (let n = 0; n < steps && !seen.done; n++) {
-		const leg = span.legs[seen.leg];
-		if (!leg) {
-			seen.done = true;
-			return;
-		}
-		const t = Math.max(leg.t0 + BY_HANDS, seen.t + MEN_STEP);
-		if (t < leg.t1 - BY_HANDS) {
-			seen.t = t;
-			const { p } = onLeg(leg, t);
-			const out =
-				p.z < HEADS ? outOfMen(tl, t, p, but, bodyFor, lookAt) : undefined;
-			const deep = out ? Math.hypot(out.x, out.y) : 0;
-			if (out && deep > seen.deep) {
-				seen.deep = deep;
-				seen.p = { x: p.x + out.x, y: p.y + out.y, z: p.z };
-				seen.at = { ...leg, t1: t };
+		const t = seen.t + MEN_STEP;
+		if (t < end) {
+			const { p } = onSpan(span, t);
+			if (p.z < HEADS) {
+				for (const pid of inReachOf(tl, t, p)) {
+					if (
+						(pid === from.pid && t < from.t + BY_HANDS) ||
+						(pid === to.pid && t > to.t - BY_HANDS)
+					) {
+						continue;
+					}
+					const key = manKey(span, pid, t);
+					let him = seen.men.get(key);
+					if (!him) {
+						lookAt(tl, pid, t);
+						him = drawnMan(tl, pid, t, bodyFor(pid));
+						seen.men.set(key, him);
+					}
+					const by = outOfDrawn(p, him);
+					const deep = by ? Math.hypot(by.x, by.y) : 0;
+					if (
+						by &&
+						deep > seen.deep &&
+						!seen.stuck.some((o) => Math.abs(o - t) < SAME_OFF)
+					) {
+						seen.deep = deep;
+						seen.by = { t, pid, ...by };
+					}
+				}
 			}
+			seen.t = t;
 			continue;
 		}
 		// (All the way along it: off him where it was the furthest in.)
-		if (seen.at && seen.p) {
-			const b = seen.p;
-			span.legs.splice(
-				seen.leg,
-				1,
-				{ ...leg, t1: seen.at.t1, b },
-				{ ...leg, t0: seen.at.t1, a: b },
-			);
-			seen.leg += 1;
+		if (!seen.by || seen.tries >= OFF_MOST) {
+			seen.done = true;
+			seen.men.clear();
+			return;
 		}
-		seen.leg += 1;
-		seen.t = -Infinity;
+		// (Off the one man twice it keeps to the one side of him.)
+		const { by } = seen;
+		const near = (t: number) => Math.abs(t - by.t) < SAME_MAN;
+		const was =
+			seen.off.find((o) => o.pid === by.pid && near(o.t)) ??
+			[from, to].find((o) => o.by && near(o.t))?.by;
+		if (was && was.x * by.x + was.y * by.y < 0) {
+			const him = seen.men.get(manKey(span, by.pid, by.t))!;
+			Object.assign(by, outAlong(onSpan(span, by.t).p, [him], [was.x, was.y]));
+		}
+		if (!overBy(span, seen.off, by)) {
+			seen.stuck.push(by.t);
+		}
+		seen.tries++;
+		seen.t = from.t;
 		seen.deep = IN_BY;
-		delete seen.at;
-		delete seen.p;
+		delete seen.by;
 	}
 };
 const HEADS = 9;

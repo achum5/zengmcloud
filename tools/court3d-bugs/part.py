@@ -68,6 +68,10 @@ class Part:
         self.ball = np.stack([h["bx"], h["by"], h["bz"]], 1)
         self.piece = h["piece"].astype(int)
         self.rim0 = h["rim0"]
+        # (Not in recordings from before they were kept.)
+        self.uv = np.stack([h["u"], h["v"]], 1) if "u" in h else None
+        self.wide = h.get("wide")
+        self.refs = np.stack([np.stack([h[f"r{k}x"], h[f"r{k}y"]], 1) for k in range(3)], 1) if "r0x" in h else None
         # Every man of either team who is on at some point of it, a column each.
         self.pids = np.unique(R[:, 1].astype(int))
         col = {p: i for i, p in enumerate(self.pids.tolist())}
@@ -92,6 +96,7 @@ class Part:
         self.yaw = grid(mc["yaw"])
         self.holding = grid(mc["holding"], 0) > 0.5
         self.down = np.stack([grid(mc["downL"], -1), grid(mc["downR"], -1)], -1)
+        self.man_uv = np.stack([grid(mc["u"]), grid(mc["v"])], -1) if "u" in mc else None
         J = np.full((n, P, nj, 3), np.nan, np.float32)
         J[fi, ci] = R[:, nm - nj * 3 :].reshape(-1, nj, 3)
         self.J = J
@@ -113,7 +118,8 @@ class Part:
         k = 6
         if n > 2 * k:
             d[k:-k] = c[: -2 * k] - c[2 * k :]
-        self.live = d > 0.05
+        # (Creeping counts: a clock that stands is stopped.)
+        self.live = d > 0.012
         # Feet off the floor: how far up the lower of the two is.
         a, t = self.J[:, :, [self.j["ankleL"], self.j["ankleR"]], 2], self.J[:, :, [self.j["toeL"], self.j["toeR"]], 2]
         self.foot_z = np.minimum(a - 0.27, t - 0.05)

@@ -1,6 +1,7 @@
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { tradeTeamsOf } from "../../common/hashSavedTrade.ts";
+import { destinationOf } from "../../common/tradeSides.ts";
 import isUntradable from "../core/trade/isUntradable.ts";
 import { augmentOffers } from "./trade.ts";
 import { addInlinePlayerInfo } from "./tradeProposals.ts";
@@ -28,7 +29,7 @@ const getOffers = async () => {
 	);
 };
 
-export type MissingAsset =
+export type MissingAsset = (
 	| {
 			type: "retired";
 			pid: number;
@@ -58,7 +59,12 @@ export type MissingAsset =
 	  }
 	| {
 			type: "pastDraft";
-	  };
+	  }
+) & {
+	// Who was to give it up, and who was to get it
+	fromTid: number;
+	toTid: number;
+};
 
 // Add some info about players/picks no longer available
 type AugmentedOffer = Awaited<ReturnType<typeof augmentOffers>>[number];
@@ -70,32 +76,17 @@ export const addMissingAssets = async <T extends AugmentedOffer>(
 
 	for (const offerRaw of offers) {
 		const offer = addInlinePlayerInfo(offerRaw);
-		const offer2 = {
-			...offer,
-			missing: [] as MissingAsset[],
-			missingUser: [] as MissingAsset[],
-		};
-		offers2.push(offer2);
+		const missing: MissingAsset[] = [];
+		offers2.push({ ...offer, missing });
 
-		const missingInfos: ({
-			type: "missingUser" | "missing";
-		} & Pick<typeof offer, "pids" | "players" | "dpids" | "picks">)[] = [
-			{
-				type: "missingUser",
-				pids: offer.pidsUser,
-				players: offer.playersUser,
-				dpids: offer.dpidsUser,
-				picks: offer.picksUser,
-			},
-			{
-				type: "missing",
-				pids: offer.pids,
-				players: offer.players,
-				dpids: offer.dpids,
-				picks: offer.picks,
-			},
-		];
-		for (const { type, pids, players, dpids, picks } of missingInfos) {
+		for (const [
+			i,
+			{ tid, pids, players, dpids, picks },
+		] of offer.sides.entries()) {
+			const goes = (piece: "pids" | "dpids", id: number) => ({
+				fromTid: tid,
+				toTid: destinationOf(offer.teams, offer.teams[i]!, piece, id),
+			});
 			if (pids.length !== players.length) {
 				const missingPids = pids.filter(
 					(pid) => !players.some((p) => p.pid === pid),
@@ -105,6 +96,7 @@ export const addMissingAssets = async <T extends AugmentedOffer>(
 					const pRaw = await idb.merged.players.get(pid);
 					if (pRaw) {
 						const p = {
+							...goes("pids", pid),
 							pid: pRaw.pid,
 							name: `${pRaw.firstName} ${pRaw.lastName}`,
 							pos: last(pRaw.ratings).pos,
@@ -112,26 +104,27 @@ export const addMissingAssets = async <T extends AugmentedOffer>(
 
 						const untradableInfo = isUntradable(pRaw);
 						if (pRaw.tid === PLAYER.RETIRED) {
-							offer2[type].push({
+							missing.push({
 								type: "retired",
 								...p,
 							});
 						} else if (untradableInfo.untradable) {
-							offer2[type].push({
+							missing.push({
 								type: "untradable",
 								message: untradableInfo.untradableMsg,
 								...p,
 							});
 						} else {
-							offer2[type].push({
+							missing.push({
 								type: "noLongerOnTeam",
 								...p,
 							});
 						}
 					} else {
-						offer2[type].push({
+						missing.push({
 							type: "deletedPlayer",
 							pid,
+							...goes("pids", pid),
 						});
 					}
 				}
@@ -145,13 +138,15 @@ export const addMissingAssets = async <T extends AugmentedOffer>(
 				for (const dpid of missingDpids) {
 					const dp = await idb.cache.draftPicks.get(dpid);
 					if (dp) {
-						offer2[type].push({
+						missing.push({
 							type: "tradedPick",
 							desc: await helpers.pickDesc(dp, "short"),
+							...goes("dpids", dpid),
 						});
 					} else {
-						offer2[type].push({
+						missing.push({
 							type: "pastDraft",
+							...goes("dpids", dpid),
 						});
 					}
 				}

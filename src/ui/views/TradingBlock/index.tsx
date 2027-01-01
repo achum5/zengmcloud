@@ -31,6 +31,11 @@ import { Offer, type OfferType } from "../../components/TradeOffers/Offer.tsx";
 import { OfferTable } from "../../components/TradeOffers/OfferTable.tsx";
 import { pickScore, playerScore } from "../../components/TradeOffers/scores.ts";
 
+// What the other team no longer has to give (the page has the user's own
+// above the offers)
+const theirMissing = ({ missing, tid }: Pick<OfferType, "missing" | "tid">) =>
+	(missing ?? []).filter(({ fromTid }) => fromTid === tid);
+
 const OfferPlayers = ({
 	className,
 	challengeNoRatings,
@@ -176,7 +181,6 @@ const TradingBlock = ({
 		searchProgress,
 		mpPart,
 		spectator,
-		teamInfoCache,
 		tradesAfterDeadline,
 		userTid,
 	} = useLocal([
@@ -192,7 +196,6 @@ const TradingBlock = ({
 		"searchProgress",
 		"mpPart",
 		"spectator",
-		"teamInfoCache",
 		"tradesAfterDeadline",
 		"userTid",
 	]);
@@ -282,11 +285,22 @@ const TradingBlock = ({
 		otherDpids: number[],
 	) => {
 		await toWorker("actions", "tradeFor", {
-			otherDpids,
-			otherPids,
-			tid,
-			userDpids: state.dpids,
-			userPids: state.pids,
+			teams: [
+				{
+					tid: userTid,
+					pids: state.pids,
+					pidsExcluded: [],
+					dpids: state.dpids,
+					dpidsExcluded: [],
+				},
+				{
+					tid,
+					pids: otherPids,
+					pidsExcluded: [],
+					dpids: otherDpids,
+					dpidsExcluded: [],
+				},
+			],
 		});
 	};
 
@@ -568,11 +582,11 @@ const TradingBlock = ({
 											players={offer.players}
 											stats={stats}
 										/>
-										{(offer.missing && offer.missing.length > 0) ||
+										{theirMissing(offer).length > 0 ||
 										offer.willing === false ? (
 											<div className="mt-3">
 												<MissingAndWilling
-													missingAssets={offer.missing}
+													missingAssets={theirMissing(offer)}
 													willing={offer.willing}
 												/>
 											</div>
@@ -630,7 +644,6 @@ const TradingBlock = ({
 								}}
 								salaryCap={salaryCap}
 								salaryCapType={salaryCapType}
-								teamInfo={teamInfoCache[offer.tid]!}
 								first={i === 0}
 								hideTradeMood
 								{...offer}
@@ -644,11 +657,11 @@ const TradingBlock = ({
 													players={offer.players}
 													stats={stats}
 												/>
-												{(offer.missing && offer.missing.length > 0) ||
+												{theirMissing(offer).length > 0 ||
 												offer.willing === false ? (
 													<div className="mb-3">
 														<MissingAndWilling
-															missingAssets={offer.missing}
+															missingAssets={theirMissing(offer)}
 															willing={offer.willing}
 														/>
 													</div>

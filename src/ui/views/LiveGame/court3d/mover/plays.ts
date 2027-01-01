@@ -318,15 +318,33 @@ const LIKE_HIGH = 0.1;
 // caught: the lowest.)
 const OVER = /^pass(Overhead|Outlet)/;
 const OVERS = 0.67;
-export const placeOf = (
-	game: {
-		spot: (tr: Track, t: number) => { x: number; y: number };
-		yaw: (tl: CourtTimeline, tr: Track, t: number) => number;
-	},
+// (From his own lot of them - over his head or not - to another: as unlike as this.)
+const OTHER_LOT = 4;
+// (How high is only any of them: with somebody in the way, it matters this little.)
+const ANY_HIGH = 0.7;
+// (Which of them it is, going that way off him, he going that quick: `own`, the lot it is
+// of, and how high among them.)
+type Asked = {
+	film: readonly number[];
+	me: { x: number; y: number };
+	cos: number;
+	sin: number;
+	way: number;
+	pace: number;
+	high: number;
+	own: readonly [number, number];
+	goes?: readonly [number, number];
+};
+type Gets = {
+	spot: (tr: Track, t: number) => { x: number; y: number };
+	yaw: (tl: CourtTimeline, tr: Track, t: number) => number;
+};
+const askedOf = (
+	game: Gets,
 	tl: CourtTimeline,
 	tr: Track,
 	{ kind, t, act, other, there, low, to }: Play,
-): Place => {
+): Asked => {
 	const film = kind === "throw" ? THROWN : CAUGHT;
 	const me = game.spot(tr, t);
 	const man = tl.tracks.get(other);
@@ -345,41 +363,95 @@ export const placeOf = (
 	const n = film.length / ROW;
 	const first = over ? Math.round(n * OVERS) : 0;
 	const last = kind === "catch" || over ? n : Math.round(n * OVERS);
-	const high = first + (last - first) * any * (low ? 0.5 : 1);
-	let best = Infinity;
-	let row = 0;
-	let turned = 1;
-	for (let i = first; i < last; i++) {
-		const o = i * ROW;
-		for (const side of [1, -1]) {
-			const off =
-				(round(way - film[o + 4]! * side) / LIKE_WAY) ** 2 +
-				((pace - film[o + 5]!) / LIKE_PACE) ** 2 +
-				((high - i - 0.5) / n / LIKE_HIGH) ** 2;
-			if (off < best) {
-				best = off;
-				row = o;
-				turned = side;
-			}
-		}
-	}
+	const far = Math.max(1e-6, Math.hypot(x, y));
+	return {
+		film,
+		me,
+		cos,
+		sin,
+		way,
+		pace,
+		high: first + (last - first) * any * (low ? 0.5 : 1),
+		own: [first, last],
+		...(kind === "throw" ? { goes: [x / far, y / far] as const } : {}),
+	};
+};
+const unlike = (
+	{ film, way, pace, high }: Asked,
+	i: number,
+	side: number,
+	likeHigh = LIKE_HIGH,
+): number => {
+	const o = i * ROW;
+	return (
+		(round(way - film[o + 4]! * side) / LIKE_WAY) ** 2 +
+		((pace - film[o + 5]!) / LIKE_PACE) ** 2 +
+		((high - i - 0.5) / (film.length / ROW) / likeHigh) ** 2
+	);
+};
+const placed = (
+	{ film, me, cos, sin, goes }: Asked,
+	i: number,
+	turned: number,
+): Place => {
+	const row = i * ROW;
 	const hand = film[row]!;
 	const f = film[row + 1]! / 10;
 	const s = (film[row + 2]! / 10) * turned;
-	const dx = f * cos - s * sin;
-	const dy = f * sin + s * cos;
-	const far = Math.max(1e-6, Math.hypot(x, y));
-	const goes = kind === "throw" ? ([x / far, y / far] as const) : undefined;
 	return {
 		x: me.x,
 		y: me.y,
-		dx,
-		dy,
+		dx: f * cos - s * sin,
+		dy: f * sin + s * cos,
 		...(goes ? { way: goes } : {}),
 		z: film[row + 3]! / 10,
 		left: hand === (turned > 0 ? 0 : 1),
 		both: hand === 2,
 	};
+};
+export const placeOf = (
+	game: Gets,
+	tl: CourtTimeline,
+	tr: Track,
+	p: Play,
+): Place => {
+	const asked = askedOf(game, tl, tr, p);
+	let best = Infinity;
+	let row = 0;
+	let turned = 1;
+	for (let i = asked.own[0]; i < asked.own[1]; i++) {
+		for (const side of [1, -1]) {
+			const off = unlike(asked, i, side);
+			if (off < best) {
+				best = off;
+				row = i;
+				turned = side;
+			}
+		}
+	}
+	return placed(asked, row, turned);
+};
+// EVERY ONE OF THEM, and how unlike it is: with somebody in the way of it from there (see
+// clearWay.ts), another is as good.
+export const placesOf = (
+	game: Gets,
+	tl: CourtTimeline,
+	tr: Track,
+	p: Play,
+): { place: Place; unlike: number }[] => {
+	const asked = askedOf(game, tl, tr, p);
+	const n = asked.film.length / ROW;
+	const out: { place: Place; unlike: number }[] = [];
+	for (let i = 0; i < n; i++) {
+		const other = i >= asked.own[0] && i < asked.own[1] ? 0 : OTHER_LOT;
+		for (const side of [1, -1]) {
+			out.push({
+				place: placed(asked, i, side),
+				unlike: unlike(asked, i, side, ANY_HIGH) + other,
+			});
+		}
+	}
+	return out;
 };
 // Up with it as if to shoot, his hands where one of those men had them, on either side.
 const FAKED_ROW = 3;
