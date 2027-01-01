@@ -15,7 +15,7 @@ def play_from(net,b,K,g):      # as play, but begun from the NBA's own play with
     ts=sched(K); x0=b['x']; B,M,A,_=x0.shape; un=(~b['known']&~b['pad'])[:,:,None,None].float(); base=free(x0,un,b); R=lambda:torch.randn(B,M,A,2,generator=g); p=innov(x0,un,b); ph=b['ball']
     for k in range(FROM,K):
         a=ts[k]; zn=((1-a)*p+a*R())*un; hn=(1-a)*ph+a*R()
-        last=KB and k==K-1; h0=ph; p,ph,y=net(zn,base+integ(zn),torch.where(un>0,h0 if last else hn,b['ball']),b,torch.full((B,),float(a))); p,_=pin(fuse(p,y,base,un,b),b,base,un); ph=hard(h0 if last else ph,base+integ(p),b)
+        last=KB and k>=2; h0=ph; p,ph,y=net(zn,base+integ(zn),torch.where(un>0,h0 if last else hn,b['ball']),b,torch.full((B,),float(a))); p,_=pin(fuse(p,y,base,un,b),b,base,un); ph=hard(h0 if last else ph,base+integ(p),b)
     return base+integ(p),torch.where(un>0,ph,b['ball'])
 def feats_(net):
     global pad_; o=[]; g=torch.Generator().manual_seed(1)

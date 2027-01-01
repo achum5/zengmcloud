@@ -7,7 +7,7 @@ RF=float(os.environ.get('RF',1.)); MF=float(os.environ.get('MF',300.))
 E=lambda k,v:float(os.environ.get(k,v))
 gen_,out,mins=sys.argv[1],sys.argv[2],float(sys.argv[3]); KS=int(sys.argv[4]) if len(sys.argv)>4 else 2
 LG,LD=E('LG','5e-5'),E('LD','1e-4'); BS=int(E('BS',24)); LAM=E('LAM',20); SIG=E('SIG',.1); DN=E('DN',.01); ENDW=E('ENDW',.003); TSP=E('TSP',1.); HN=E('HN',.15); AFT=E('AFT',.2); MW=E('MW',1.); RM=E('RM',1.); RJ=E('RJ',1.); MJ=E('MJ',30.); LOW=E('LOW',.4)
-TS={2:[1,.35,0],3:[1,.4,.1,0],4:[1,.5,.2,.06,0]}      # (who stands how near whom is made out with little noise left)
+TS={2:[1,.35,0],3:[1,.4,.1,0],4:[1,.4,.12,.035,0]}      # (who stands how near whom is made out with little noise left)
 def sched(K): return [float(v) for v in (os.environ['TSV'].split(',') if 'TSV' in os.environ else TS[K])]
 NX=17; KB=int(E('KB',1))       # (KB: who has the ball is settled before the last pass: in it the men are laid round the ball as it goes, clean)
 class Judge(nn.Module):
@@ -19,12 +19,12 @@ class Judge(nn.Module):
         s.load_state_dict(o)
 def seen(z,h,b,un,base,t,ez,eh,ball):          # what the judge sees of a play: a little noise on all of it, so it judges the play, not the last decimal; who has it only as clearly as HN lets it
     tt=t[:,None,None,None]; zt=((1-tt)*z+tt*ez)*un; th=tt.clamp(min=HN); ht=torch.where(un>0,(1-th)*h+th*eh,ball); return zt,base+integ(zt),ht
-def roll(net,b,un,base,ts,s,grad):             # play it from noise to pass s of the K; the last pass with its gradient
-    B,M,A,_=b['x'].shape; zn=torch.randn(B,M,A,2)*un; hn=torch.randn(B,M,A,2); p=ph=None
-    for k in range(s+1):
+def roll(net,b,un,base,ts,s,grad,z0=None):             # play it from noise to pass s of the K; the last pass with its gradient
+    B,M,A,_=b['x'].shape; zn=torch.randn(B,M,A,2)*un; hn=torch.randn(B,M,A,2); p,ph=(None,None) if z0 is None else (z0,b['ball'])      # (z0: begun from the NBA's own play with this pass's noise on it: the two then differ in just what this pass has to do)
+    for k in range(s+1) if z0 is None else (s,):
         a=ts[k]
         if k: zn=((1-a)*p+a*torch.randn(B,M,A,2))*un; hn=(1-a)*ph+a*torch.randn(B,M,A,2)
-        last=KB and k==len(ts)-2 and k>0; h0=ph
+        last=KB and k>=2; h0=ph
         with torch.set_grad_enabled(grad and k==s): p,ph,y=net(zn,base+integ(zn),torch.where(un>0,h0 if last else hn,b['ball']),b,torch.full((B,),float(a))); p,off=pin(fuse(p,y,base,un,b),b,base,un); ph=h0+0*ph if last else ph
         if k<s: p,ph=p.detach(),hard(ph,base+integ(p),b).detach()
     return p,ph,off
@@ -34,7 +34,7 @@ def play(net,b,K,gen=None):                    # K passes, fresh noise each (who
     for k in range(K):
         a=ts[k]
         if k: zn=((1-a)*p+a*R())*un; hn=(1-a)*ph+a*R()
-        last=KB and k==K-1 and k>0; h0=ph; p,ph,y=net(zn,base+integ(zn),torch.where(un>0,h0 if last else hn,b['ball']),b,torch.full((B,),float(a))); p,_=pin(fuse(p,y,base,un,b),b,base,un); ph=hard(h0 if last else ph,base+integ(p),b)
+        last=KB and k>=2; h0=ph; p,ph,y=net(zn,base+integ(zn),torch.where(un>0,h0 if last else hn,b['ball']),b,torch.full((B,),float(a))); p,_=pin(fuse(p,y,base,un,b),b,base,un); ph=hard(h0 if last else ph,base+integ(p),b)
     return base+integ(p),torch.where(un>0,ph,b['ball'])
 if __name__=='__main__':
     S0=int(E('S0',0))      # (S0: how many steps the mean already goes back)
@@ -56,25 +56,25 @@ if __name__=='__main__':
     threading.Thread(target=feed,args=(int(time.time()),),daemon=True).start(); rs=np.random.default_rng()
     def prep(b): un=(~b['known']&~b['pad'])[:,:,None,None].float(); z0=innov(b['x'],un,b); w=un[:,:,0,0].view(len(un),-1,PATCH).amax(2)[:,:,None]; return un,z0,b['x']-integ(z0),w
     def lev(B,s): lo=ts[s+1]; a=torch.where(torch.rand(B)<.6,torch.full((B,),.02),torch.rand(B)*.3); return torch.where(torch.rand(B)<LOW,a,lo+torch.rand(B)*.35) if lo>0 else a      # each pass as real as the noise that goes back on it lets one see
-    marks(D,np.random.default_rng(3)); SU=Sums(KS,E("BE",.95)); SU.J=True; RG=E('RG',1.5); so2=np.zeros(KS); FS=[Fisher(D,np.random.default_rng(4)),Fisher(D,np.random.default_rng(5),seed=12,see=team)]; EV_=int(E('EVJ',4)); ld=nj=torch.zeros(()); sep=.5; pen=False; gM=0.; dn=torch.zeros(()); gA=.05; fq=0; gK=0.; fd={}; ft=[[],[]]
+    marks(D,np.random.default_rng(3)); SU=Sums(KS,E("BE",.95)); SU.J=True; RG=E('RG',1.5); so2=np.zeros(2*KS); FRL=E('FRL',.6); FS=[Fisher(D,np.random.default_rng(4)),Fisher(D,np.random.default_rng(5),seed=12,see=team)]; EV_=int(E('EVJ',4)); ld=nj=torch.zeros(()); sep=.5; pen=False; gM=0.; dn=torch.zeros(()); gA=.05; fq=0; gK=0.; fd={}; ft=[[],[]]
     def cut(x,b,un):               # up to the shot, or up to some moment before it
         M=x.shape[1]; n=un[:,:,0,0].sum(1); e=torch.full((len(x),),M-1)
         return (e,0) if rs.random()<.6 else (M-1-(torch.rand(len(x))*(n-12).clamp(min=0)*.8).long()-5,1)
-    gA=gM=gO=0.; gQ=0.; so=np.zeros((KS,2)); jn=0; gl=0.; PE=int(E('PE',4)); t0=time.time(); step=0; ac=np.zeros(10)
+    gA=gM=gO=0.; gQ=0.; so=np.zeros((2*KS,2)); jn=0; gl=0.; PE=int(E('PE',4)); t0=time.time(); step=0; ac=np.zeros(10)
     while (time.time()-t0)/60<mins:
         step+=1; wu=min(1,step/100); full=step%EV_==0; fq=int(rs.integers(2)); FI=FS[fq]
         # the judge
         for _ in range(int(E('NJ',1)) if full else 0):
-            b=q.get(); un,z0,base,w=prep(b); B=len(un); s=int(rs.integers(KS)); zf,hf,_=roll(net,b,un,base,ts,s,False); hf=hard(hf,base+integ(zf),b); t=lev(B,s); R=lambda:torch.randn(z0.shape); ez,eh=R(),R(); N=w.sum()*10
+            b=q.get(); un,z0,base,w=prep(b); B=len(un); s=int(rs.integers(KS)); fr_=s>0 and rs.random()<FRL; zf,hf,_=roll(net,b,un,base,ts,s,False,z0 if fr_ else None); hf=hard(hf,base+integ(zf),b); t=lev(B,s); R=lambda:torch.randn(z0.shape); ez,eh=R(),R(); N=w.sum()*10
             r=J(*seen(z0,b['ball'],b,un,base,t,ez,eh,b['ball']),b,t); f=J(*seen(zf,hf,b,un,base,t,ez,eh,b['ball']),b,t); ld=(F.softplus(f-r)*w).sum()/N
             jn+=1; pen=jn%PE==0; gp=torch.zeros(())
             if pen: qz,qh=R()*SIG,R()*SIG; pr=J(*[u for u in seen(z0+qz,b['ball']+qh,b,un,base,t,ez,eh,b['ball'])],b,t); pf=J(*[u for u in seen(zf+qz,hf+qh,b,un,base,t,ez,eh,b['ball'])],b,t); gp=(((pr-r)**2+(pf-f)**2)*w).sum()/N
-            if s>=KS-2 and b['x'].shape[1]>=16:
-                with torch.no_grad(): e,q_=cut(b['x'],b,un); ky=(s,q_); FI.add(ky,FI.phi(FI.see(b['x'],b['ball'],b,e)),FI.phi(FI.see(base+integ(zf),torch.where(un>0,hf,b['ball']),b,e)))
+            if s>=1 and b['x'].shape[1]>=16:
+                with torch.no_grad(): e,q_=cut(b['x'],b,un); ky=(s+KS*fr_,q_); FI.add(ky,FI.phi(FI.see(b['x'],b['ball'],b,e)),FI.phi(FI.see(base+integ(zf),torch.where(un>0,hf,b['ball']),b,e)))
             oj.zero_grad(); (ld+LAM*PE*gp).backward(); nj=torch.nn.utils.clip_grad_norm_(J.parameters(),5.); [g.update(lr=LD*wu) for g in oj.param_groups]; oj.step()
             with torch.no_grad(): mr,mf=[(u*w).sum((1,2))/w.sum((1,2))/10 for u in(r,f)]; cl=t<.05; sep=(mr[cl][:,None]>mf[cl][None]).float().mean().item() if cl.any() else .5
         # the net
-        b=q.get(); un,z0,base,w=prep(b); B=len(un); s=int(rs.integers(KS)) if full else (KS-1 if rs.random()<.5 else KS-2); zf,hf,off=roll(net,b,un,base,ts,s,True); N=w.sum()*10; zd,hd=zf.detach().requires_grad_(),hf.detach().requires_grad_(); gJ=torch.zeros_like(zd); hd.grad=torch.zeros_like(hd); lg=torch.zeros(())
+        b=q.get(); un,z0,base,w=prep(b); B=len(un); s=int(rs.integers(KS)) if full else int(rs.integers(1,KS)); fr_=s>0 and rs.random()<FRL; zf,hf,off=roll(net,b,un,base,ts,s,True,z0 if fr_ else None); N=w.sum()*10; zd,hd=zf.detach().requires_grad_(),hf.detach().requires_grad_(); gJ=torch.zeros_like(zd); hd.grad=torch.zeros_like(hd); lg=torch.zeros(())
         if full:
             t=lev(B,s); ez,eh=torch.randn(z0.shape),torch.randn(z0.shape)
             for p in J.parameters(): p.requires_grad_(False)
@@ -84,10 +84,10 @@ if __name__=='__main__':
             gA=.9*gA+.1*gJ.norm().item()
         c=c4=0.; gS=gB=gT=torch.zeros(())
         if full or step%2:             # (the sums pull as hard as the judge, no harder)
-            hd2=hf.detach().requires_grad_(); ls,o_=SU(s,base+integ(zd),torch.where(un>0,hard(hd2,base+integ(zd),b),b['ball']),b,un); o_=torch.stack(o_).numpy(); so[s]=.9*so[s]+.1*o_[0] if so[s].any() else o_[0]; gS,gB=torch.autograd.grad(ls[0],[zd,hd2],retain_graph=True); gT,=torch.autograd.grad(ls[1],[zd]); so2[s]=.9*so2[s]+.1*o_[1] if so2[s] else o_[1]; c4=min(RG*gA/max(gT.norm().item(),1e-9),MW*2)*min(1.,(float(o_[1])/E('OREF',.01))**.5); gM=gS.norm().item(); c=min(RM*gA/max(gM,1e-9),MW)*min(1.,(float(o_[0])/E('OREF',.01))**.5)
+            hd2=hf.detach().requires_grad_(); sk=s+KS*fr_; ls,o_=SU(sk,base+integ(zd),torch.where(un>0,hard(hd2,base+integ(zd),b),b['ball']),b,un); o_=torch.stack(o_).numpy(); so[sk]=.9*so[sk]+.1*o_[0] if so[sk].any() else o_[0]; gS,gB=torch.autograd.grad(ls[0],[zd,hd2],retain_graph=True); gT,=torch.autograd.grad(ls[1],[zd]); so2[sk]=.9*so2[sk]+.1*o_[1] if so2[sk] else o_[1]; c4=min(RG*gA/max(gT.norm().item(),1e-9),MW*2)*min(1.,(float(o_[1])/E('OREF',.01))**.5); gM=gS.norm().item(); c=min(RM*gA/max(gM,1e-9),MW)*min(1.,(float(o_[0])/E('OREF',.01))**.5)
         gF=gG=torch.zeros(()); c3=0.
-        if s>=KS-2 and b['x'].shape[1]>=16:
-            hd3=hf.detach().requires_grad_(); xx=base+integ(zd); e,q_=cut(xx,b,un); ky=(s,q_); fk=FI.phi(FI.see(xx,torch.where(un>0,hard(hd3,xx,b),b['ball']),b,e))
+        if s>=1 and b['x'].shape[1]>=16:
+            hd3=hf.detach().requires_grad_(); xx=base+integ(zd); e,q_=cut(xx,b,un); ky=(s+KS*fr_,q_); fk=FI.phi(FI.see(xx,torch.where(un>0,hard(hd3,xx,b),b['ball']),b,e))
             with torch.no_grad(): fr=FI.phi(FI.see(b['x'],b['ball'],b,e))
             wl=FI.line(ky) if ky in FI.S else None
             if wl is not None:
