@@ -715,7 +715,7 @@ const CHARLOTTE_COLISEUM_FLOOR = { side: 8, end: 8, color: "#706a5f" };
 const MIAMI_ARENA = {
 	plaster: "#b9afa9",
 	concreteL: "#9b958c",
-	trim: "#17686c",
+	trim: "#10443f",
 	tread: "#66645f",
 	riser: "#4b4a48",
 	slab: "#77736c",

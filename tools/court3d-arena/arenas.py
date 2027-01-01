@@ -31661,28 +31661,28 @@ ARENAS["charlotteColiseum"] = _charlotte_coliseum()
 # last ones the upper deck, 21 rows in 46 sections, a way in at the foot of every second
 # one; its front pale and bare round the corners, signs along its sides and ends. Over it
 # all a pale band round the wall, a dark roof on steel both ways.
-_MIA_SB, _MIA_EB, _MIA_RC = 25.0, 50.0, 46.0
-_MIA_PLAN = OvalPlan(_MIA_SB, _MIA_EB, _MIA_RC)
-_MIA_LOW = {"front": _MIA_SB, "rows": 17, "rd": 2.7, "z0": 5.5, "rise": (0.72, 0.01)}
-_MIA_BACK = _MIA_SB + 17 * 2.7
-_MIA_HALL = 19.0  # the floor of the way round behind them
-_MIA_FACE = (66.0, 26.2, 28.2)  # the upper deck's front: how far out, its foot, its top
-_MIA_UP = {"front": 66.6, "rows": 21, "rd": 2.68, "z0": 28.2, "rise": (1.55, 0.015)}
-_MIA_WALL = 128.0
-_MIA_TOP = 112.0  # of the wall
+_MAR_SB, _MAR_EB, _MAR_RC = 25.0, 50.0, 46.0
+_MAR_PLAN = OvalPlan(_MAR_SB, _MAR_EB, _MAR_RC)
+_MAR_LOW = {"front": _MAR_SB, "rows": 17, "rd": 2.7, "z0": 5.5, "rise": (0.72, 0.01)}
+_MAR_BACK = _MAR_SB + 17 * 2.7
+_MAR_HALL = 19.0  # the floor of the way round behind them
+_MAR_FACE = (66.0, 26.2, 28.2)  # the upper deck's front: how far out, its foot, its top
+_MAR_UP = {"front": 66.6, "rows": 21, "rd": 2.68, "z0": 28.2, "rise": (1.55, 0.015)}
+_MAR_WALL = 128.0
+_MAR_TOP = 112.0  # of the wall
 
 
 def _miami_arena():
-    low, up = _MIA_LOW, _MIA_UP
-    xy, part = _MIA_PLAN.xy, lambda f: A(_MIA_PLAN.part(f, 66.0))
+    low, up = _MAR_LOW, _MAR_UP
+    xy, part = _MAR_PLAN.xy, lambda f: A(_MAR_PLAN.part(f, 66.0))
     seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.65, "handrails": False, "rail": 0.0, "pad": 0.3}
     way = {"stairs": (), "side": 0, "exit": False, "sign": 0.9, "lip": 0.0, "h0": 1.4, "h1": 1.2, "accent": "concreteL", "outMat": "concreteL", "wayMat": "concreteL", "signMat": "concreteL", "endMat": "tunnelWall"}
     # The ways in below: one either side of the left end's corners, one at the right end's middle.
-    door = A(_MIA_PLAN.station(58.5, 60.0)[0])
+    door = A(_MAR_PLAN.station(58.5, 60.0)[0])
     k = 11.5  # sections a quarter above: an aisle at the sides' middles, a section at the ends'
     decks = [
         {
-            "span": ("ring",), **low, **seats, "kind": "lower", "aisleW": 3.6, "wall": "plaster", "foot": 0.0, "lip": 0.6, "on": _MIA_HALL,
+            "span": ("ring",), **low, **seats, "kind": "lower", "aisleW": 3.6, "wall": "plaster", "foot": 0.0, "lip": 0.6, "on": _MAR_HALL,
             "aisles": [part(f) for f in (0.085, 0.245, 0.50, 0.67, 0.85)] + [{"at": part(0.415), "only": ("fl", "nl")}, {"at": part(0.37), "only": ("fr", "nr")}, {"at": A(90.0), "only": ("nl",)}],
             "ways": [
                 {**way, "at": [door], "only": ("fl", "nl"), "w": 11.0, "rows": (0, 7), "foot": 0.0, "door": 8.5, "deep": 14.0, "h0": 1.2},
@@ -31697,9 +31697,9 @@ def _miami_arena():
     strips = []
     put = lambda mat, pts, span=("ring",), **kw: strips.append({"span": span, "mat": mat, "pts": pts, "step": 14.0, **kw})  # noqa: E731
     # The way round behind the lower rows, dark under the upper deck.
-    f, z0, z1 = _MIA_FACE
-    put("slab", [(_MIA_BACK, _MIA_HALL), (82.0, _MIA_HALL)])
-    put("tunnelWall", [(82.0, _MIA_HALL), (82.0, z0 + 0.4)])
+    f, z0, z1 = _MAR_FACE
+    put("slab", [(_MAR_BACK, _MAR_HALL), (82.0, _MAR_HALL)])
+    put("tunnelWall", [(82.0, _MAR_HALL), (82.0, z0 + 0.4)])
     put("tunnelWall", [(82.0, z0 + 0.4), (f, z0)])
     put("plaster", [(f, z0), (f, z1), (f + 0.5, z1), (f + 0.5, up["z0"])])
     # (Its rail: two pale pipes over it.)
@@ -31708,12 +31708,12 @@ def _miami_arena():
     # Behind the last row: its floor, the dark wall, the pale bands on it.
     last = up["front"] + up["rows"] * up["rd"]
     z = up["z0"] + (up["rows"] - 1) * up["rise"][0] + 0.5 * (up["rows"] - 1) * (up["rows"] - 2) * up["rise"][1]
-    put("slab", [(last, z), (_MIA_WALL, z)])
-    put("tunnelWall", [(_MIA_WALL, z), (_MIA_WALL, _MIA_TOP)])
+    put("slab", [(last, z), (_MAR_WALL, z)])
+    put("tunnelWall", [(_MAR_WALL, z), (_MAR_WALL, _MAR_TOP)])
     for a, b in ((z + 6.0, z + 15.0), (z + 22.0, z + 26.0)):
-        put("concreteL", [(_MIA_WALL, a), (_MIA_WALL - 1.5, a), (_MIA_WALL - 1.5, b), (_MIA_WALL, b)])
+        put("concreteL", [(_MAR_WALL, a), (_MAR_WALL - 1.5, a), (_MAR_WALL - 1.5, b), (_MAR_WALL, b)])
 
-    row = {"kind": "lower", "seatW": 1.65, "stepMat": "tread", "mats": ("tread", "riser"), "foot": 0.0, "aisleW": 3.4, "within": _MIA_SB - 0.6}
+    row = {"kind": "lower", "seatW": 1.65, "stepMat": "tread", "mats": ("tread", "riser"), "foot": 0.0, "aisleW": 3.4, "within": _MAR_SB - 0.6}
     blocks = [
         # Rows on the floor along the sides, as far as the wall behind them goes round.
         *({**row, "at": (47.0, 25.0 + s * 37.2), "face": 270.0 if s > 0 else 90.0, "w": 104.0, "rows": 4, "pitch": 2.7, "z0": 0.5, "rise": 0.9, "aisles": (-37.0, -13.5, 13.5, 37.0)} for s in (-1, 1)),
@@ -31721,14 +31721,14 @@ def _miami_arena():
         *({**row, "at": (47.0 + s * 57.5, 25.0), "face": 180.0 if s > 0 else 0.0, "w": 66.0, "rows": 11, "pitch": 2.72, "z0": 0.4, "rise": 0.5, "aisles": (-16.0, 16.0)} for s in (-1, 1)),
     ]
     return {
-        "OVAL": {"side": _MIA_PLAN.side, "end": _MIA_RC, "pieces": (8, 24)},
-        "SIDE_BACK": _MIA_SB,
-        "END_BACK": _MIA_EB,
+        "OVAL": {"side": _MAR_PLAN.side, "end": _MAR_RC, "pieces": (8, 24)},
+        "SIDE_BACK": _MAR_SB,
+        "END_BACK": _MAR_EB,
         "SEAT_W": 1.65,
         "WALL": "plain",
-        "SEAT": "#1b6a70",
-        "SEAT_UPPER": "#1b6a70",
-        "TRIM": "#1b6a70",
+        "SEAT": "#15524c",
+        "SEAT_UPPER": "#15524c",
+        "TRIM": "#15524c",
         "PLASTER": "#b9afa9",
         "CREAM": "#cfc5b2",
         "TUNNEL_WALL": "#17181b",
@@ -31744,7 +31744,7 @@ def _miami_arena():
         "ROOF_Z": 114.0,
         "CATWALK_Z": 97.0,
         "GRID": {
-            "x": (16.0, 48.0, 80.0, 112.0, 144.0), "y": (16.0, 48.0, 80.0, 112.0), "out": (176.0, 154.0), "plan": [xy(float(a), _MIA_WALL) for a in range(0, 91, 6)],
+            "x": (16.0, 48.0, 80.0, 112.0, 144.0), "y": (16.0, 48.0, 80.0, 112.0), "out": (176.0, 154.0), "plan": [xy(float(a), _MAR_WALL) for a in range(0, 91, 6)],
             "foot": 101.0, "top": 112.0, "chord": (1.3, 1.3), "web": (0.8, 0.8),
             # (Two long rows of them along the court, seen from both ends.)
             "floods": {"at": [(10.0, 46.0, 97.0, 3, 7.0), (31.0, 46.0, 97.0, 3, 7.0), (52.0, 46.0, 97.0, 3, 7.0), (73.0, 46.0, 97.0, 3, 7.0)], "size": (1.0, 0.8), "power": 0.8},

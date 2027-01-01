@@ -20,7 +20,7 @@ import { type Clock, clockFace, lit, onFace, paintClock } from "./keyBoards.ts";
 // ends'.
 
 const BLACK = "#08090b";
-const CASE = "#17181c";
+const CASE = "#3a3b40";
 const PLATE = "#f1ede0";
 const RED = "#ff4a2a";
 const AMBER = "#ffc85a";

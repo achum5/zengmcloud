@@ -624,11 +624,11 @@ const SUMMIT = {
 // The Miami Arena: a deep blue green all through.
 const MIAMI_ARENA = {
 	stands: {
-		seat: "#17686c",
-		seatShell: "#17686c",
-		seatDark: "#17686c",
-		seatUpper: "#17686c",
-		trim: "#17686c",
+		seat: "#10443f",
+		seatShell: "#10443f",
+		seatDark: "#10443f",
+		seatUpper: "#10443f",
+		trim: "#10443f",
 		signShare: 0.03,
 		tunnelEvery: 2,
 	},
