@@ -621,6 +621,19 @@ const SUMMIT = {
 	},
 	jumbotron: { style: "halo", board: "ring" },
 } as const;
+// The Miami Arena: a deep blue green all through.
+const MIAMI_ARENA = {
+	stands: {
+		seat: "#10443f",
+		seatShell: "#10443f",
+		seatDark: "#10443f",
+		seatUpper: "#10443f",
+		trim: "#10443f",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
 // The Charlotte Coliseum: teal ones all through.
 const CHARLOTTE_COLISEUM = {
 	stands: {
@@ -937,6 +950,7 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"PHX|Phoenix|sunsColiseum82": SUNS_COLISEUM,
 	"PHX|Phoenix|phoenixColiseum": SUNS_COLISEUM,
 	"UTA|Utah|saltPalace": SALT_PALACE,
+	"MIA|Miami|miamiArena": MIAMI_ARENA,
 	"SAS|San Antonio|hemisfair": HEMISFAIR,
 	"SAS|San Antonio|hemisfair79": HEMISFAIR,
 	"SAS|San Antonio|hemisfair87": HEMISFAIR,

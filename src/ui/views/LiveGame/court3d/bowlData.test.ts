@@ -434,6 +434,8 @@ describe("the real buildings", () => {
 			["PHI", "Philadelphia", 1983, "spectrum83"],
 			["PHI", "Philadelphia", 1982, "spectrum73"],
 			["PHI", "Philadelphia", 1970, "spectrum68"],
+			["MIA", "Miami", 1999, "miamiArena"],
+			["MIA", "Miami", 1989, "miamiArena"],
 			["CHQ", "Charlotte", 2026, "charlotte"],
 			["CHA", "Charlotte", 2006, "charlotte"],
 			["CHA", "Charlotte", 2005, "charlotteColiseum"],
@@ -567,7 +569,7 @@ describe("the real buildings", () => {
 			"miami",
 		);
 		assert.strictEqual(
-			arenaBowlKey({ abbrev: "MIA", region: "Miami" }, 1999),
+			arenaBowlKey({ abbrev: "MIA", region: "Miami" }, 2000),
 			"miami",
 		);
 		assert.strictEqual(

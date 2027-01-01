@@ -712,6 +712,18 @@ const CHARLOTTE_COLISEUM = {
 	ceiling: "#2a2724",
 };
 const CHARLOTTE_COLISEUM_FLOOR = { side: 8, end: 8, color: "#706a5f" };
+const MIAMI_ARENA = {
+	plaster: "#b9afa9",
+	concreteL: "#9b958c",
+	trim: "#10443f",
+	tread: "#66645f",
+	riser: "#4b4a48",
+	slab: "#77736c",
+	tunnelWall: "#17181b",
+	steel: "#4a4c50",
+	ceiling: "#1d1e22",
+};
+const MIAMI_ARENA_FLOOR = { side: 8, end: 8, color: "#6f6b65" };
 const MCNICHOLS = {
 	cream: "#c9c1ab",
 	plaster: "#a29b8c",
@@ -1934,6 +1946,16 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// small score along both long sides' fronts, a cage of loudspeakers over the
 	// middle (seen from 1990 on); then its seats all navy, its steps' edges yellow,
 	// other signs, a ring of lights over the middle.
+	// The Miami Arena (1988): the Heat's to the end of 1999.
+	miamiArena: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "MIA", region: "Miami", from: 1989, to: 1999 }],
+		colors: MIAMI_ARENA,
+		floor: MIAMI_ARENA_FLOOR,
+		board: "miamiCube",
+	},
 	// HemisFair Arena, San Antonio (1973 to the spring of 1993): under its first roof, two
 	// small scores over each side's last rows; with the roof raised and the upper level under it, in
 	// the summer of 1978; then the eight-sided board, and boards along both ends.

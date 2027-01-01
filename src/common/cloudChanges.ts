@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2540,
+		n: 2542,
 		date: "2026-12-31",
 		text: "The Jazz's old home is in 3D: the Salt Palace in Salt Lake City, where they played from 1979 to 1991, built to its real size. It's round, with blue seats all the way around and red ones climbing to the wall on both sides, a shallow ceiling of lamps around a big white drum, and scoreboards on the walls behind the baskets instead of one over the floor.",
+	},
+	{
+		n: 2541,
+		date: "2026-12-31",
+		text: "In 3D, two players who bump into each other just as the play stops straighten up at their own pace; both used to snap upright in an instant. Results don't change.",
+	},
+	{
+		n: 2540,
+		date: "2026-12-31",
+		text: "The Heat's first home is in 3D: the Miami Arena, where they played from 1988 to 1999. It's a small oval hall with dark green seats, a low wall all the way round the floor and the upper deck right over the last rows, built off film of the 1990 All-Star Game, the 1997 playoffs and a fan's video of 1999. The four-sided scoreboard over the court shows the signs seen on film in 1997 and 1999.",
 	},
 	{
 		n: 2539,
