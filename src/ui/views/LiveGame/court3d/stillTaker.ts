@@ -24,6 +24,7 @@ import {
 	prepGpu,
 } from "./gpu/scene.ts";
 import { ceilingOver } from "./bowlData.ts";
+import { toHand } from "./forCard.ts";
 import { type Target, targetDrop, targetOf } from "./leadInHeads.ts";
 import { logLine } from "./runLog.ts";
 import {
@@ -188,7 +189,7 @@ export const makeStillTaker = (
 			return false;
 		}
 		own ??= gpuSceneBeside(card);
-		shape ??= stillShape(bowl, ceilingOver(bowl));
+		shape ??= stillShape(bowl, ceilingOver(toHand(bowl)));
 		target ??= targetOf(gl, ASK_W, Math.round((ASK_W * STILL_H) / STILL_W));
 		if (!target) {
 			failed("nowhere to draw it");

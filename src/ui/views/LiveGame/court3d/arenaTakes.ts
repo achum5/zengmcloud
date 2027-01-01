@@ -1,4 +1,5 @@
 import { type Bowl, ceilingOver, overCeiling, roofOver } from "./bowlData.ts";
+import { toHand } from "./forCard.ts";
 import type { Rig, Shot } from "./camera.ts";
 import { COURT_W } from "./geometry.ts";
 
@@ -373,6 +374,7 @@ export const clearWay = (
 	let out = { y: 0, z: 0 };
 	// (Over all of a low roof it isn't drawn, nor what hangs from it: nothing
 	// in its way - see bowlData.ts overCeiling.)
+	toHand(bowl);
 	if (!overCeiling(Math.min(from.z, to.z), ceilingOver(bowl))) {
 		const { pos, unit } = bowl;
 		// (What of it is near enough to that way to be in it, once.)
@@ -449,6 +451,7 @@ const placeIn = (
 	if (had) {
 		return had;
 	}
+	toHand(bowl);
 	const { from, to } = take;
 	const lookTop = bowl.anchors.roof - UNDER_ROOF;
 	// (Back over the end's seats: no further than there are any - with none

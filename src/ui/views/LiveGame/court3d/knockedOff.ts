@@ -1,6 +1,6 @@
 import type { CourtTimeline } from "./director.ts";
 import { facingAt, floorSpotOf, runSpotOf } from "./evaluate.ts";
-import type { Pt } from "./geometry.ts";
+import type { Pt, Pt3 } from "./geometry.ts";
 
 // THE BALL GOES OFF WHOEVER TOUCHES IT. Knocked loose - off a hand in at it,
 // a knee, a foot, fingertips that can't hold it - it turns where the director
@@ -12,6 +12,14 @@ import type { Pt } from "./geometry.ts";
 // where he ends up it turns at that man's hand, or on him. Only the ball is
 // changed, and only from there to its next bounce: where it goes out, and
 // when, stay as they were.
+//
+// AS LONG AS IT TAKES TO GET TO HIM. A hand knocks it loose so hard and no harder
+// (LOOSE_FAST, feet a second): off a man farther away than the director had him, it is
+// there as much later. (Nine feet in the tenth of a second he had it go two, it was
+// 91 ft/s.) Of the time till it is next somebody's, or out, this much left at the
+// least (ms).
+const LOOSE_FAST = 28;
+const LOOSE_LEFT = 250;
 
 // Whom a loose ball goes off as it gets to where it is sent: off a hand of his
 // (forward of his middle, and to his right: feet), or off his body, no
@@ -30,22 +38,45 @@ export const knockedOff = (tl: CourtTimeline, from = -Infinity): void => {
 		}
 		const { off, ...seg } = s;
 		const tr = tl.tracks.get(off.pid);
-		const P = tr && (floorSpotOf(tr, s.t1) ?? runSpotOf(tr, s.t1));
-		if (!P) {
+		if (!tr) {
 			continue;
 		}
-		const at = whereOff(tl, off, P, s.to, s.t1);
-		const to = { ...s.to, x: at.x, y: at.y };
-		ball[i] = { ...seg, to };
+		const spot: Pt3 = s.to;
+		const atBy = (t: number): Pt =>
+			whereOff(tl, off, floorSpotOf(tr, t) ?? runSpotOf(tr, t), spot, t);
 		const next = ball[i + 1];
-		if (
+		const goesOn =
 			next &&
 			(next.kind === "bounce" || next.kind === "fly") &&
 			!("pid" in next.from) &&
 			Math.abs(next.t0 - s.t1) < 1
-		) {
-			ball[i + 1] = { ...next, from: { ...next.from, x: at.x, y: at.y } };
+				? next
+				: undefined;
+		let t1 = s.t1;
+		let at = atBy(t1);
+		if (goesOn && !("pid" in goesOn.from)) {
+			const by = "pid" in s.from ? tl.tracks.get(s.from.pid) : undefined;
+			const from =
+				"pid" in s.from
+					? by && (floorSpotOf(by, s.t0) ?? runSpotOf(by, s.t0))
+					: s.from;
+			// (Off his own hand it is with him already. And he is somewhere else by
+			// then: looked at again.)
+			for (let k = 0; k < 3 && from && by !== tr; k++) {
+				const far = Math.hypot(at.x - from.x, at.y - from.y);
+				t1 = Math.max(
+					s.t1,
+					Math.min(s.t0 + (far / LOOSE_FAST) * 1000, goesOn.t1 - LOOSE_LEFT),
+				);
+				at = atBy(t1);
+			}
+			ball[i + 1] = {
+				...goesOn,
+				t0: t1,
+				from: { ...goesOn.from, x: at.x, y: at.y },
+			};
 		}
+		ball[i] = { ...seg, t1, to: { ...spot, x: at.x, y: at.y } };
 	}
 };
 

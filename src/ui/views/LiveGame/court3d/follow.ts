@@ -172,6 +172,13 @@ const partAs = (tl: CourtTimeline, part: CourtPart): string => {
 // and no opening (it has not staged it) - and is checked against the other
 // court's in the parts both have.
 const printed = new WeakMap<CourtTimeline, Map<number, string>>();
+// (Said of a part once: more of the game put on after it, it says the same.)
+export const printedOn = (sofar: CourtTimeline, was: CourtTimeline) => {
+	const kept = printed.get(was);
+	if (kept) {
+		printed.set(sofar, kept);
+	}
+};
 // (`version`: the build's - see window.bbgmVersion.)
 export const stagedFully = (
 	tl: CourtTimeline & {

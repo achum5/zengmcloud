@@ -42,6 +42,7 @@ export const hisRunTo = (
 	tl: CourtTimeline,
 	pid: number,
 	R: number,
+	gathers = GATHER,
 ): HisRun | undefined => {
 	const tr = tl.tracks.get(pid);
 	if (!tr) {
@@ -56,7 +57,7 @@ export const hisRunTo = (
 	}
 	return {
 		t0,
-		gather: Math.max(t0, Math.min(R - GATHER, act?.t0 ?? R)),
+		gather: Math.max(t0, Math.min(R - gathers, act?.t0 ?? R)),
 		at,
 	};
 };
@@ -194,7 +195,29 @@ const PICKS_FROM = 4;
 // after to do with it what he does next, ms.
 const FETCHES = 19;
 const FETCHED = 700;
-type PickUp = { pid: number; t: number; run: HisRun };
+// AND FOR A MISS HE GETS. Off a shot the floor does not play, it comes off the rim
+// where the director has it, to the man he has up for it there. The floor had left that
+// one 14 feet out: it went from the rim out to his hands there and back to the rim, tipped
+// in, in a tenth of a second each. So he is up for it where the director has him, the same
+// - unless the floor has played it off the rim again to where he is (see THE BOARD in
+// inGame.ts): then it is not that ball any more. (`off`: the last of it in the air to him.)
+const BOARD_GATHER = 300;
+type PickUp = { pid: number; t: number; run: HisRun; off?: BallSeg };
+const offRim = (ball: readonly BallSeg[], i: number): BallSeg | undefined => {
+	const last = ball[i];
+	if (last?.kind !== "fly" || !("pid" in last.to) || "pid" in last.from) {
+		return undefined;
+	}
+	let k = i - 1;
+	for (;;) {
+		const s = ball[k];
+		if (s?.kind !== "fly" || "pid" in s.from || "pid" in s.to) {
+			break;
+		}
+		k--;
+	}
+	return ball[k]?.kind === "path" && !wentIn(ball[k]) ? last : undefined;
+};
 // (Where it is loose, last before he has it: lying there, or off the floor or out
 // of the net to him - not off the rim, that is a rebound's: see board.ts.)
 const looseAt = (ball: readonly BallSeg[], i: number): Pt | undefined => {
@@ -235,16 +258,16 @@ const wentIn = (s: BallSeg | undefined): boolean => {
 export const pickUpsOf = (tl: CourtTimeline & { from?: number }): PickUp[] => {
 	const picks: PickUp[] = [];
 	for (const [i, s] of tl.ball.entries()) {
-		if (
-			s.kind !== "hold" ||
-			!looseAt(tl.ball, i - 1) ||
-			s.t0 <= (tl.from ?? -Infinity)
-		) {
+		if (s.kind !== "hold" || s.t0 <= (tl.from ?? -Infinity)) {
 			continue;
 		}
-		const run = hisRunTo(tl, s.pid, s.t0);
+		const off = offRim(tl.ball, i - 1);
+		if (!off && !looseAt(tl.ball, i - 1)) {
+			continue;
+		}
+		const run = hisRunTo(tl, s.pid, s.t0, off && BOARD_GATHER);
 		if (run) {
-			picks.push({ pid: s.pid, t: s.t0, run });
+			picks.push({ pid: s.pid, t: s.t0, run, ...(off ? { off } : {}) });
 		}
 	}
 	return picks;
@@ -299,10 +322,16 @@ export const thereToPickUp = (
 	since: number,
 ): void => {
 	while (picks[0] && picks[0].t < till) {
-		const { pid, t, run } = picks.shift()!;
+		const { pid, t, run, off } = picks.shift()!;
 		const i = tl.ball.findIndex(
 			(s) => s.kind === "hold" && s.pid === pid && s.t0 === t,
 		);
+		if (off) {
+			if (t > since && tl.ball[i - 1] === off) {
+				thereForIt(tl, pid, t, run, since);
+			}
+			continue;
+		}
 		const at = looseAt(tl.ball, i - 1);
 		if (t <= since || !at) {
 			continue;

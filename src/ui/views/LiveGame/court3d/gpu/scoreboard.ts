@@ -8,6 +8,7 @@ import {
 	pen2d,
 } from "../canvases.ts";
 import { coarseHere } from "../here.ts";
+import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
 import { SCREEN_GLSL } from "../screenLight.ts";
 import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
@@ -671,6 +672,9 @@ type Load = {
 	loading?: Promise<Loaded | undefined>;
 	loaded?: Loaded;
 	failed?: number;
+	// (Wanted by a card now: let go of once none has wanted it for a while, and
+	// fetched again for the next one - see letGo.ts.)
+	wanted?: () => void;
 };
 // (By its style; a building's own file, by its address.)
 const loads = new Map<string, Load>();
@@ -709,6 +713,12 @@ const load = (style: BoardFile, own?: OwnBoard) => {
 				throw new Error("another building's board");
 			}
 			at.loaded = { data, light };
+			at.wanted = unusedFor(KEEP_MS, () => {
+				letGoOf(light);
+				at.loading = undefined;
+				at.loaded = undefined;
+			});
+			at.wanted();
 			return at.loaded;
 		} catch {
 			at.loading = undefined;
@@ -852,8 +862,9 @@ type Screens = {
 	fine: number;
 	atlas: WebGLTexture;
 	regions: Region[];
-	// The page's picture each region is painted on before it is sent up.
-	scratch: Map<string, PicCanvas>;
+	// What each region is painted on before it is sent up: one for all of them,
+	// as big as the biggest (one each, 2.7 MB of a phone's, till 2027-01-01).
+	scratch?: PicCanvas;
 	// And each one's clock's box, painted by itself (see boardPaint).
 	boxes: Map<string, PicCanvas>;
 	// Mipmaps to be made again (something sent up since).
@@ -1020,7 +1031,6 @@ const screensOnto = (gl: WebGL2RenderingContext, data: BoardData): Screens => {
 		regions: Object.entries(data.regions)
 			.map(([name, r]) => ({ ...r, name }))
 			.sort((a, c) => Number(c.kind === "bar") - Number(a.kind === "bar")),
-		scratch: new Map(),
 		boxes: new Map(),
 		stale: false,
 	};
@@ -1058,11 +1068,13 @@ export const boardReady = (
 	let b = on.get(key);
 	if (b === undefined) {
 		const s = sharedOf(gl);
-		const loaded = loads.get(key)?.loaded;
+		const l = loads.get(key);
+		const loaded = l?.loaded;
 		if (!loaded) {
 			void load(style, own);
 			return undefined;
 		}
+		l?.wanted?.();
 		const prog = s.prog();
 		const now = performance.now();
 		if (prog === undefined || now - s.sent < ONE_A_FRAME_MS) {
@@ -1226,12 +1238,10 @@ export const boardPaint = (
 			continue;
 		}
 		const { x, y, w, h } = atlasBox(b.fine, r.x, r.y, r.w, r.h);
-		let c = b.scratch.get(r.name);
-		if (!c) {
-			c = makeCanvas();
-			c.width = w;
-			c.height = h;
-			b.scratch.set(r.name, c);
+		const c = (b.scratch ??= makeCanvas(1, 1));
+		if (c.width < w || c.height < h) {
+			c.width = Math.max(c.width, w);
+			c.height = Math.max(c.height, h);
 		}
 		const ctx = pen2d(c, { willReadFrequently: true })!;
 		ctx.clearRect(0, 0, w, h);

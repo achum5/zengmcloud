@@ -94,6 +94,7 @@ import {
 	STRIDES_PER_RUN,
 	stridesInto,
 } from "./runs.ts";
+import { takeDown } from "./shelf.ts";
 import {
 	COURT_H,
 	COURT_W,
@@ -11123,7 +11124,7 @@ type Changed = {
 	// (And him so, to ease out of: how much of it is the frame's.)
 	was: Blend;
 };
-const CHANGED_KEPT = 16;
+const CHANGED_KEPT = 16 * PLAYS_KEPT;
 const changes = new WeakMap<Track, Map<number, Changed>>();
 const asItChanged = (
 	tl: CourtTimeline,
@@ -12581,7 +12582,7 @@ export const shownAt = (tl: CourtTimeline, pid: number, t: number): boolean => {
 // catcher at either end of it - the same moments every frame it flies. A
 // timeline never changes once made (a new one comes whole), so what a man
 // was doing at a moment is kept for the last few moments asked about.
-const MEMO_MOMENTS = 8;
+const MEMO_MOMENTS = 8 * PLAYS_KEPT;
 const memos = new WeakMap<
 	CourtTimeline,
 	Map<number, Map<number, PlayerState>>
@@ -15433,10 +15434,10 @@ const ON_RUNS = [7, 11] as const;
 type OnBall = { guard: number; man: number; w: number };
 const NOBODY_ON: OnBall = { guard: -1, man: -1, w: 0 };
 const onBallKept = new WeakMap<CourtTimeline, Together<OnBall>>();
-const ON_KEEP = 32 * PLAYS_KEPT;
+const ON_KEEP = 40 * PLAYS_KEPT;
 // (Who is on the ball, of everybody's together: asked of every beat any of
 // them looks back over for which way he was turned.)
-const ON_BALL_KEEP = 128 * PLAYS_KEPT;
+const ON_BALL_KEEP = 192 * PLAYS_KEPT;
 // (And while nobody moves - see whileStill - all of them, till that is done:
 // each man's strides are worked out all through a part, one man after
 // another, and every one of the five guarding asks it of every beat.)
@@ -17126,7 +17127,7 @@ const borneSays = (
 // one way of standing to another.
 const BORNE_MS = 60;
 // (As far ahead as the steps look, and behind.)
-const BORNE_KEPT = 32 * PLAYS_KEPT;
+const BORNE_KEPT = 52 * PLAYS_KEPT;
 // (SAYS' numbers, then GOING_ON's and how much of a stroll.)
 const BORNE_SAYS = SAYS.length + 3;
 type BorneKept = {
@@ -20703,6 +20704,9 @@ const keptIn = (
 		const his = part.get(pid);
 		const i = his?.at.get(key);
 		if (his && i !== undefined) {
+			if (his.away !== undefined) {
+				takeDown(his.away);
+			}
 			const { a } = his;
 			let j = i + KEPT_SPAN;
 			const films = a[i + 5]!;
@@ -20765,6 +20769,24 @@ const keptIn = (
 			chains: chainsOver(before.chains, after.chains, at!),
 		}
 	);
+};
+// From when till when his steps are looked at, he shown over [a, b]: each
+// stretch of them whole (see putBy.ts).
+export const stepsRound = (
+	tl: CourtTimeline,
+	tr: Track,
+	a: number,
+	b: number,
+): [number, number] => {
+	let from = a;
+	let to = b;
+	for (const { t0, t1 } of footPlanOf(tl, tr)?.spans ?? []) {
+		if (t0 <= b && t1 >= a) {
+			from = Math.min(from, t0);
+			to = Math.max(to, t1);
+		}
+	}
+	return [from, to];
 };
 // (The stretches whose steps came with none of the parts - a man's to be
 // planned with the picture on: see the tests.)
@@ -27564,7 +27586,7 @@ const loadOn = (tl: CourtTimeline, tr: Track, t: number): Load | undefined => {
 // as reach from the furthest back a frame looks to the furthest on - the
 // steps ahead of it too, see STEPS_KEPT - each worked out once.)
 const TIP_DT = 50;
-const TIP_KEEP = 48;
+const TIP_KEEP = 72 * PLAYS_KEPT;
 type Leant = {
 	load: Load;
 	push: [number, number];

@@ -133,6 +133,7 @@ import {
 } from "./coverage.ts";
 import type { Fell } from "./moves/falls.ts";
 import type { PackedRuns, StrideCols } from "./runs.ts";
+import type { Shelf } from "./shelf.ts";
 import {
 	ASSISTANTS,
 	type HandshakeLine,
@@ -420,6 +421,7 @@ import { byFilm } from "./film/load.ts";
 import { type Aim, aimsOf } from "./aims.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
+import { firstBounce } from "./firstBounce.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { meetsTheBall } from "./blocks.ts";
 import { runsHimDown } from "./chaseDown.ts";
@@ -621,7 +623,8 @@ export const sharedJoins = (tl: CourtTimeline): void => {
 // evaluate.ts's keptSteps.)
 export type KeptSteps = Map<
 	number,
-	{ a: Float64Array; at: Map<string, number> }
+	// (Put by, the play far from them: see putBy.ts.)
+	{ a: Float64Array; at: Map<string, number>; away?: Shelf }
 >;
 export type Act = {
 	t0: number;
@@ -45805,6 +45808,7 @@ const bodiesOf = (
 			meetAtJoins(tl);
 			tl.joins = undefined;
 			noCarry(tl, from);
+			firstBounce(tl, from);
 			// (Staged: each spot where one of a man's runs meets the next held
 			// once.)
 			sharedJoins(tl);

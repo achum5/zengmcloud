@@ -5,7 +5,7 @@ import { knockedOff, type OffHim } from "./knockedOff.ts";
 import { compile } from "./testGame.ts";
 
 // A ball sent to a spot 4 ft off the man it is to go off, and on out.
-const sent = (offOf: (pid: number) => OffHim) => {
+const sent = (offOf: (pid: number) => OffHim, back = 0) => {
 	const { tl } = compile("s8", 3);
 	const t = tl.beats[1]!.actionStart;
 	const [pid, tr] = [...tl.tracks].find(
@@ -17,7 +17,7 @@ const sent = (offOf: (pid: number) => OffHim) => {
 		kind: "fly",
 		t0: t - 100,
 		t1: t,
-		from: { pid },
+		from: back > 0 ? { x: P.x - back, y: P.y, z: 3 } : { pid },
 		to: at,
 		off: offOf(pid),
 	};
@@ -58,4 +58,13 @@ test("knocked loose off his hand, it turns out in front of him", () => {
 		hand: { f: 2, s: 0.5 },
 	}));
 	assert.approximately(Math.hypot(to.x - P.x, to.y - P.y), 2.06, 0.01);
+});
+
+test("off a man farther away, it takes as long as it takes to get to him", () => {
+	const { to, P, a, b, bounce } = sent((pid) => ({ pid, on: 0.9 }), 9);
+	const far = Math.hypot(to.x - (P.x - 9), to.y - P.y);
+	assert.isAbove(far, 6);
+	assert.isBelow((far * 1000) / (a.t1 - a.t0), 32);
+	assert.strictEqual(b.t0, a.t1);
+	assert.strictEqual(b.t1, bounce.t1);
 });
