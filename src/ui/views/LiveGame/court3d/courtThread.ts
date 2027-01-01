@@ -2,7 +2,7 @@ import { pixelsOn, svgBy, type SvgPaint } from "./canvases.ts";
 import { uncarried } from "./carry.ts";
 import { makeCourt } from "./court.ts";
 import { makeScreen } from "./far/aheadOfScreen.ts";
-import { type FarCard, makeFarCard, WORDS_GIVEN } from "./far/farCard.ts";
+import { type FarCard, handedOf, makeFarCard } from "./far/farCard.ts";
 import { type CourtCard, courtCardComing } from "./courtReady.ts";
 import { loadFilm } from "./film/load.ts";
 import { filmHere } from "./film/setting.ts";
@@ -193,13 +193,10 @@ export const serveCourt = (
 						gap,
 						asks: screen.beat.asking !== undefined,
 					};
-					const over: Handed[] = WORDS_GIVEN ? [f.words] : [];
-					for (const x of f.big) {
-						if (ArrayBuffer.isView(x)) {
-							over.push(x.buffer as ArrayBuffer);
-						}
-					}
-					frames.postMessage({ t: "frame", f, says } satisfies ToScreen, over);
+					frames.postMessage(
+						{ t: "frame", f, says } satisfies ToScreen,
+						handedOf(f),
+					);
 				},
 			},
 		});
