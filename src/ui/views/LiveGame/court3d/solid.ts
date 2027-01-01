@@ -93,6 +93,22 @@ import {
 export const BODY_MIN = 1.1;
 // (A little past it, so the step aside does not leave them right on it.)
 const BODY_MARGIN = 0.05;
+// GOING BY EACH OTHER they leave more: two men up against each other, or
+// hand in hand down the floor, are as near as that - two running past one
+// another bend their ways round, and the quicker they go against each other
+// the further (21 tracked NBA games: nearer than 1.5 ft 6.6 times a minute at
+// over 4 ft/s between them, 2.3 at over 8 - kept apart by BODY_MIN alone ours
+// did 15 and 8, all of them right on it). So from this quick against each
+// other to this (feet a second) the least two leave grows by this much, and
+// anybody who would go by nearer than the widest of it goes by further off:
+// those who would be nearest still nearest, as spread as they were.
+const BY_FROM = 3;
+const BY_FULL = 10;
+const BY_LEAST = 0.5;
+const BY_WIDE = 1.9;
+// (Bent round over longer than a step aside: at no more than this, feet a
+// second.)
+const BY_FTPS = 4;
 // Looked at every this many ms, from the first look to the last.
 const BODY_STEP = 50;
 // Stepped aside at no more than this (feet a second, on top of his run - as
@@ -254,6 +270,8 @@ type Run = {
 	// How much of it each takes.
 	wa: number;
 	wb: number;
+	// (Going by each other: bent round, see BY_FTPS.)
+	by?: boolean;
 };
 
 // What a man is doing at t (the first of his acts going on then).
@@ -381,6 +399,37 @@ export const keepBodiesSolid = (
 			look(i, 0, n);
 		}
 	});
+	// How quick i and j go against each other at look s (feet a second).
+	const against = (i: number, j: number, s: number): number => {
+		const a = Math.max(0, s - 2);
+		const b = Math.min(n - 1, s + 2);
+		const dx = X[i]![b]! - X[j]![b]! - X[i]![a]! + X[j]![a]!;
+		const dy = Y[i]![b]! - Y[j]![b]! - Y[i]![a]! + Y[j]![a]!;
+		const v = Math.sqrt(dx * dx + dy * dy) / (((b - a) * BODY_STEP) / 1000);
+		// (NaN - one not on the floor yet, or any more.)
+		return v > 0 ? v : 0;
+	};
+	// (Their own business how near: a shot, a ball gone for, a screen, a
+	// box-out - and the ball handed from one to another of a side.)
+	const goesBy = (
+		a: Track,
+		b: Track,
+		t: number,
+		at: { holder?: number; coming?: number },
+	): boolean => {
+		const its = (tr: Track) => tr.pid === at.holder || tr.pid === at.coming;
+		if (a.team === b.team && (its(a) || its(b))) {
+			return false;
+		}
+		const busy = (tr: Track) => {
+			const d = doingAt(tr, t);
+			return (
+				(d !== undefined && (STAYS.has(d) || SET.has(d) || IN_IT.has(d))) ||
+				jumpingAt(tr, t)
+			);
+		};
+		return !busy(a) && !busy(b);
+	};
 	const index = new Map(tracks.map((tr, i) => [tr, i]));
 	// (Each man down, at each look: his head and his feet from his hips.)
 	const laid = new Map<number, ReturnType<typeof liesOut>>();
@@ -884,7 +933,24 @@ export const keepBodiesSolid = (
 							min = LAID_MIN;
 						}
 					}
-					if (!(dx * dx + dy * dy < min * min)) {
+					// (Once, before anybody is moved: bent round as they would have
+					// gone by, not round that again.)
+					let wide = 0;
+					if (
+						round === 0 &&
+						min === BODY_MIN &&
+						dx * dx + dy * dy < (BODY_MIN + BY_WIDE) ** 2
+					) {
+						const q = (against(i, j, s) - BY_FROM) / (BY_FULL - BY_FROM);
+						if (
+							q > 0 &&
+							dx * dx + dy * dy < (BODY_MIN + BY_WIDE * Math.min(1, q)) ** 2 &&
+							goesBy(A, B, t, (at ??= ballAt(t)))
+						) {
+							wide = Math.min(1, q);
+						}
+					}
+					if (!(wide > 0) && !(dx * dx + dy * dy < min * min)) {
 						continue;
 					}
 					const da = doingAt(A, t);
@@ -920,6 +986,12 @@ export const keepBodiesSolid = (
 						open.set(key, r);
 					}
 					r.t1 = t;
+					if (wide > 0) {
+						const least = BODY_MIN + BY_LEAST * wide;
+						const most = BODY_MIN + BY_WIDE * wide;
+						r.most = Math.max(r.most, least - (least * d) / most);
+						r.by = true;
+					}
 					r.most = Math.max(r.most, min + BODY_MARGIN - d);
 					if (d > 0.05) {
 						r.ux += dx / d;
@@ -1014,6 +1086,7 @@ export const keepBodiesSolid = (
 						Math.max(
 							withHis(r.a, shareA * len, r.t0, r.t1),
 							withHis(r.b, (1 - shareA) * len, r.t0, r.t1),
+							r.by ? (len * ASIDE_FTPS) / BY_FTPS : 0,
 						),
 					),
 				),
