@@ -1,5 +1,5 @@
 import type { Bowl } from "./bowlData.ts";
-import { houseSections } from "./seatMap.ts";
+import { houseSeats, houseSections } from "./seatMap.ts";
 import { realRows } from "./seatRows.ts";
 import { sectionPlaces } from "./seatSections.ts";
 
@@ -22,4 +22,12 @@ export const mackeyStudents = (bowl: Bowl) => {
 	}
 	masks.set(bowl, mask);
 	return mask;
+};
+
+// Purdue's 2025–26 sellout includes the separate floor chairs. Their
+// spectators are rendered outside the bowl's occupancy shader.
+export const mackeyBowlFill = (bowl: Bowl, fill: number) => {
+	const floorFans = houseSeats(bowl).seats - bowl.seats;
+	const target = 14876 * fill - floorFans;
+	return bowl.seats ? Math.max(0, Math.min(1, target / bowl.seats)) : 0;
 };

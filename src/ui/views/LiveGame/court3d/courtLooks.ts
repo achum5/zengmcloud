@@ -2,7 +2,7 @@ import { mackeyBanners } from "./mackeyBanners.ts";
 import { mackeyCrest } from "./mackeyMark.ts";
 import { ruppBanners } from "./ruppBanners.ts";
 import { ruppCrest } from "./ruppMark.ts";
-import { mackeyStudents } from "./mackeyStudents.ts";
+import { mackeyBowlFill, mackeyStudents } from "./mackeyStudents.ts";
 import { atMackey, mackeyLines } from "./mackey.ts";
 import { ruppStudents } from "./ruppStudents.ts";
 import { atRupp } from "./rupp.ts";
@@ -1356,6 +1356,8 @@ export const makeCourtLooks = ({
 					: undefined,
 			);
 			const spec = arenaSpecFor(host ?? h, bowlKey);
+			const mackeyHome = bowlKey === "college3" && !host && !site &&
+				!practiceGym && !h.own && atMackey(home, h.sid, season);
 			const crowd = seatCrowd(
 				bowlData,
 				looks,
@@ -1373,7 +1375,7 @@ export const makeCourtLooks = ({
 					!host,
 				h.sid === undefined || h.own || host
 					? undefined
-					: bowlKey === "college3" && atMackey(home, h.sid, season)
+					: mackeyHome
 						? mackeyStudents(bowlData)
 					: bowlKey === "college1" && atRupp(home, h.sid, season)
 						? ruppStudents(bowlData)
@@ -1387,6 +1389,7 @@ export const makeCourtLooks = ({
 								? fiservStudents(bowlData)
 								: undefined,
 			);
+			if (mackeyHome) crowd.fill = mackeyBowlFill(bowlData, crowd.fill);
 			return {
 				data: bowlData,
 				gardenRed:

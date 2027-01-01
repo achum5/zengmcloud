@@ -7,7 +7,7 @@ import { sectionPlaces } from "./seatSections.ts";
 import { realRows } from "./seatRows.ts";
 import { seatStand } from "./cameraView.ts";
 import { sitsUp } from "./sightLine.ts";
-import { mackeyStudents } from "./mackeyStudents.ts";
+import { mackeyBowlFill, mackeyStudents } from "./mackeyStudents.ts";
 
 test("West Lafayette and Purdue play in Mackey for 2025–26 only", () => {
 	const sid = BUILT_IN_ABBREVS.indexOf("WLA");
@@ -52,6 +52,15 @@ test("Mackey reserved banks and seat cameras use the shipped geometry", async ()
 	);
 	const mask = mackeyStudents(bowl);
 	expect(bowl.seats).toBe(15375);
+	const floor = groups.filter(g => g.name.startsWith("Courtside "))
+		.flatMap(g => g.rows.flatMap(r => r.seats));
+	expect(floor).toHaveLength(183);
+	expect(groups.flatMap(g => g.spare)).toHaveLength(970);
+	expect(mackeyBowlFill(bowl, 0)).toBe(0);
+	for (const fill of [0.5, 0.97, 1]) {
+		expect(mackeyBowlFill(bowl, fill) * bowl.seats + floor.length)
+			.toBeCloseTo(14876 * fill);
+	}
 	expect(mask.reduce((a, b) => a + b, 0)).toBe(4901);
 	for (const name of ["4", "5", "13", "14", "104", "105", "106", "107", "114", "115", "116", "1", "101"]) {
 		const rows = groups.find((g) => g.name === name)!.rows;

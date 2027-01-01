@@ -127,3 +127,21 @@ The v2 model put each sign 11.883 ft from the board axis, behind the
 Fit the crown to the ring's axial and diagonal extents in scoreboard.py.
 These are model measurements, not a survey. Retain the nominal 109 ft
 ring perimeter and the existing 5 ft estimated sign housing height.
+
+### 2025–26 crowd capacity
+
+Use the 14,876 sellout figure in Purdue's coaching record and facility
+page above for the men's home crowd. The shared Blender bowl has 15,375
+positions. seatMap adds 183 spectator chairs (4 + 3 + 44 + 88 + 44)
+outside that mesh, excluding staff and the reporter. That makes 15,558
+modeled places, 682 above the reported gate. The section audit assigns
+14,405 bowl positions to named rows and leaves 970 unmatched. Of those,
+324 belong to section 110, where the map uses [rows 12–20](https://www.rateyourseats.com/mackey-arena/seating/sections/110).
+Unmatched positions do not establish which physical seats to delete.
+
+Apply the existing houseFill fraction to 14,876 and subtract the fixed
+courtside spectators before computing the bowl fraction. At 50% this
+targets 7,255 bowl fans plus 183 courtside, previously about 7,688 plus
+183. Occupancy thresholds can tie. The existing no-show and early exit
+rules still apply. This changes spectator density only. Physical row ends,
+exact 2025–26 sign inventory and dated footage remain unverified.
