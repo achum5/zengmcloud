@@ -84,6 +84,7 @@ const CHINNED = /^(board|rebound)$/;
 // bounces that ran shortest of it (0.61 of it - see the stepper's rhythm).
 const BOUNCE_LEAST = 290;
 
+type Hold = Extract<BallSeg, { kind: "hold" }>;
 const offFloor = (P: Pt) =>
 	P.x < 0 || P.x > COURT_W || P.y < 0 || P.y > COURT_H;
 
@@ -146,6 +147,15 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 					out[out.length - 1] = s;
 					changed = true;
 				}
+			}
+		}
+		if (p?.kind === "hold" && p.pid === pid && p.style !== "hold") {
+			const tr = tl.tracks.get(pid);
+			const later = tr && intoHisShot(out, tr, p, s, n);
+			if (later) {
+				out.splice(out.length - 1, 1, ...later);
+				s = later.at(-1)!;
+				changed = true;
 			}
 		}
 		// (The game given up on, nobody counts his steps, and he doesn't either:
@@ -604,6 +614,73 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 	if (changed || out.length !== ball.length) {
 		tl.ball = out;
 	}
+};
+
+// INTO HIS HANDS AS HE GOES UP WITH IT. On the go and off his own dribble into a shot, he
+// bounces it till he goes into that: NBA men have it off the floor the last time 1.2 s
+// before it is over their heads at the rim, .96 before a jumper (three SportVU games).
+// Taken up at whichever top of his beat was the one before, ours had it a bounce too
+// long in their hands on every third drive, and carried it. So the last of his bounces
+// come as much slower or quicker as it takes for him to be there on the beat - or there
+// is one more of them. (So many of them at the most, none quicker than BOUNCE_LEAST; off
+// his beat by no more than that share of it; less than so much to go, ms, it is in time.)
+const LAST_BOUNCES = 2;
+const OFF_BEAT = 0.4;
+const IN_TIME = 70;
+const intoHisShot = (
+	ball: readonly BallSeg[],
+	tr: Track,
+	p: Hold,
+	s: Hold,
+	n: BallSeg,
+): Hold[] | undefined => {
+	if (n.kind !== "fly" || n.dead || "pid" in n.to) {
+		return undefined;
+	}
+	const into = intoAt(tr, s.t0, n.t0);
+	const long = into - s.t0;
+	if (
+		long < IN_TIME ||
+		tr.acts.some(
+			(a) => !a.flash && !a.quiet && a.t0 < into - 1 && a.t1 > s.t0 + 1,
+		)
+	) {
+		return undefined;
+	}
+	const a = where(tr, s.t0 - COMES);
+	const b = where(tr, s.t0 + COMES);
+	if (Math.hypot(b.x - a.x, b.y - a.y) < (PROGRESSING * 2 * COMES) / 1000) {
+		return undefined;
+	}
+	// (On the beat of his dribble as it is, each of them from a top of it.)
+	const beat = 1000 / rateOf(p);
+	const r0 = dribbleStart(ball, ball.length - 2);
+	const beats = beatsAt(ball, r0, s.t0);
+	const n0 = Math.floor(beats + ON_TOP);
+	for (let m = LAST_BOUNCES; m >= 0; m--) {
+		const from = m === 0 ? s.t0 : beatTime(ball, r0, n0 - m);
+		if (m === 0 ? beats - n0 > ON_TOP : n0 < m || from < p.t0 - 1) {
+			continue;
+		}
+		const k = Math.max(1, Math.round((into - from) / beat));
+		const each = (into - from) / k;
+		if (each < BOUNCE_LEAST || Math.abs(each / beat - 1) > OFF_BEAT) {
+			continue;
+		}
+		const hand = handAfter(p, from);
+		return [
+			{
+				kind: "hold",
+				t0: from,
+				pid: s.pid,
+				style: "dribble",
+				...(hand ? { hand } : {}),
+				rate: 1000 / each,
+			},
+			{ ...s, t0: into },
+		];
+	}
+	return undefined;
 };
 
 // The last he can have it in his hands by, picked up at t0 and let go of at

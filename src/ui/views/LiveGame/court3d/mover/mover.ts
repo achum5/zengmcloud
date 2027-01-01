@@ -123,6 +123,7 @@ const MET_OFF = 3;
 const MET_HAND = 1.5;
 const MET_FEET = 2;
 const MET_HIPS = [3, 0.4] as const;
+export type Steps = { down: readonly [boolean, boolean]; w: number };
 export type Says = {
 	spot: (t: number) => readonly [number, number];
 	facing: (t: number) => number;
@@ -166,6 +167,10 @@ export type Says = {
 	// Whether he has it in both hands then, and may not walk with it: going no quicker
 	// than STOOD he turns on the one foot.
 	stands?: (t: number) => boolean;
+	// THE STEPS HE HAS WITH IT: with the ball in both hands and going somewhere, how his
+	// feet are to fall then (right, left: down or not), and how much he is to go by that
+	// (0 to 1) - on his way into it less and less his own. Else: his own, none.
+	steps?: (t: number) => Steps | undefined;
 	// How much he has to keep to his very place then, somebody else being as near
 	// as that to him (0 to 1).
 	near?: (t: number) => number;
@@ -1008,6 +1013,11 @@ const GO = new Float64Array(FRAMES);
 const ANKLES = [11, 10] as const;
 const RUNS = [3, 7] as const;
 const SLOW = 2;
+// (Which of them he is told outright, with the ball in his hands - see Says steps; and how
+// much is said, on his way into that, of how they are to be: as much as the network says
+// of its own, at its surest.)
+const TOLD_FEET = new Uint8Array(FRAMES);
+const STEPS_SAY = 3;
 const decides = (net: Net, { st, n, last, says }: Doing): void => {
 	if (!net.feet || says.floor) {
 		return;
@@ -1038,9 +1048,15 @@ const decides = (net: Net, { st, n, last, says }: Doing): void => {
 		GO[t] = up
 			? 0
 			: Math.max(0, Math.min(1, (pace - RUNS[0]) / (RUNS[1] - RUNS[0])));
+		const is = t < PAST || t >= last ? undefined : says.steps?.(ms(t));
+		TOLD_FEET[t] = is && is.w >= 1 ? 1 : 0;
 		for (let s = 0; s < 2; s++) {
 			if (t < PAST || t >= last) {
 				FEET[t * 2 + s] = st.down[(a + t) * 2 + s]!;
+				continue;
+			}
+			if (TOLD_FEET[t]) {
+				FEET[t * 2 + s] = is!.down[s] ? 1 : 0;
 				continue;
 			}
 			const i = (t - 1) * 4 + s * 2;
@@ -1050,9 +1066,14 @@ const decides = (net: Net, { st, n, last, says }: Doing): void => {
 			const far = (Math.sqrt(x * x + y * y) / ((j - i) / 4)) * HZ;
 			SURE[t * 2 + s] =
 				v(t, NX - 2 + s) + 1 - Math.min(2, far / Math.max(SLOW, pace));
+			if (is) {
+				SURE[t * 2 + s] =
+					SURE[t * 2 + s]! * (1 - is.w) +
+					(is.down[s] ? 1 : -1) * STEPS_SAY * is.w;
+			}
 		}
 	}
-	footfalls(FEET, n, PAST, last, SURE, GOES, GO);
+	footfalls(FEET, n, PAST, last, SURE, GOES, GO, TOLD_FEET);
 	// (Told the second look with no doubt of it, as it was taught.)
 	for (let t = PAST; t < last; t++) {
 		for (const s of [0, 1]) {
