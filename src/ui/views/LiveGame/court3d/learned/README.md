@@ -647,7 +647,7 @@ settled by the second, and the men are laid round it after.
 
 **Told**, the first pass on: who shoots, from where, what kind, made or not, off whose
 pass, who guards him, who gets the board, the shot clock, how they came by the ball,
-each man's position and ratings, and the last 2 s of all ten. The shooter ends on his
+each man's position and ratings, and the last second of all ten. The shooter ends on his
 spot by the least more push all along his way (`pin` in `whole.c`).
 
 **On past the shot, all the way up the floor.** It does not end as the ball leaves
@@ -657,8 +657,12 @@ loose after a block, a tip or a ball thrown away (`afterWhole`). Told who that i
 and when, and when the ball is at the rim, nobody has it till then. And from the moment
 he has it, with all ten as they are, the next possession is laid: the break, the
 bring-up, or out of the net with it, out behind the line and the throw-in
-(`takesOut`). A dead ball is taken up as much as 4 s before it is caught, thrown from
-where it was given to him (`throwsFromOut` in rules.ts). So one
+(`takesOut`). A dead ball is taken up as much as 4 s before it is caught, from when he
+is out there with it, and thrown from where it was given to him (`throwsFromOut` in
+rules.ts). When it can be caught is part of how the ball goes round (`lo`, `hi` in
+`ball.h`): as the clock starts again, or after a basket once he has had the time to get
+behind the line and before five seconds are up. Till then it is his, and the men are
+laid round that. So one
 possession runs into the next with no seam, and nobody is sent up the floor by a rule.
 What the game does not play by it: the jump ball, free throws, the last moments before a
 cut, and what the network can't lay within the rules - then the floor's own ways, as
@@ -677,7 +681,8 @@ of how much the network has each man having the ball; a pass in the air as long 
 game's passes are; a last pass caught too late for the shot thrown up to 0.6 s sooner;
 whom each man has, by who is nearest over the whole of it. A play whose last pass is
 another man's than the game has, or which a guard is nowhere near at the shot, is laid
-again from other noise, four times at the most; then the director's stays.
+again from other noise, four times at the most (one begun with a throw-in, twice);
+then the director's stays.
 
 **What the NBA's men do and the game doesn't allow.** They stand in the lane past the
 count in one play in four, and no whistle blows; the game has no such call in its

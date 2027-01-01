@@ -14,7 +14,14 @@ import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
 import { rngOf } from "./rng.ts";
 import type { Settings } from "./nets.ts";
 import { passAirMs, QUICK_PASS } from "./passAir.ts";
-import { clearCounts, keepOnFloor, keepOver, throwsFromOut } from "../rules.ts";
+import {
+	clearCounts,
+	keepOnFloor,
+	keepOver,
+	outThere,
+	throwsBy,
+	throwsFromOut,
+} from "../rules.ts";
 
 const A = 10;
 // (How the net is told of a trip, and of a man.)
@@ -24,6 +31,8 @@ const RATED = 16;
 // (A fifth of a second a frame, two tenths.)
 const EVERY = 2;
 const PAST = 20;
+// (How much of it the net is shown, tenths: as good as all of it, for less.)
+const SEEN = 10;
 // (No team of its own told: the league's ordinary one.)
 const ANY_TEAM = 30;
 // (The rim, and how far from the shot the man on it is, ft.)
@@ -264,6 +273,11 @@ const SOONER = 6;
 const HELD = 2;
 // (A throw-in this far off when the clock starts again, tenths.)
 const IN_LATE = 8;
+// (After a basket: how long the ball is in the air at the least; he has five
+// seconds to throw it in, Rule 8; and who shoots has it this long first.)
+const IN_AIR = 4;
+const FIVE = 50;
+const SHOT_OFF = 6;
 // (He is brought to him over this many tenths, no more than this much each.)
 const NEARER = 40;
 const NEARER_FT = 0.25;
@@ -346,16 +360,18 @@ const layIt = (
 	seed: number,
 	wide: number,
 	xy: readonly Float32Array[],
+	// (Thrown in: caught between these two tenths, nobody else having it before.)
+	caught?: readonly [number, number],
 ) => {
 	const { e } = W;
 	const at = new Map(od.map((m, i) => [m, i]));
 	// (Every other tenth back from the shot, to 2 s before the start; as many
 	// as go four at a time, the first over again before it.)
-	const from = (PAST + n) % EVERY;
-	const count = (PAST + n - from) / EVERY + 1;
-	const M = Math.ceil(count / 4) * 4;
+	const from = (SEEN + n) % EVERY;
+	const count = (SEEN + n - from) / EVERY + 1;
+	const M = Math.ceil(count / 2) * 2;
 	const lead = M - count;
-	const tenth = (f: number) => from + Math.max(0, f - lead) * EVERY - PAST;
+	const tenth = (f: number) => from + Math.max(0, f - lead) * EVERY - SEEN;
 	let known = 0;
 	while (known < M && tenth(known) <= 0) {
 		known++;
@@ -376,7 +392,7 @@ const layIt = (
 	const hs = f32(M * A * 2 * W.passes);
 	const ox = f32(M * A * 2);
 	const oh = f32(M * A * 2);
-	const job = f32(16);
+	const job = f32(18);
 	const F = new Float32Array(e.memory.buffer);
 	const I = new Int32Array(e.memory.buffer);
 	for (const r of [x, G, att, onat, hason]) {
@@ -428,6 +444,8 @@ const layIt = (
 			F[g + 35] = 1;
 		},
 	});
+	const frameOf = (k: number) =>
+		Math.max(0, Math.min(M - 1, lead + Math.round((k + SEEN - from) / EVERY)));
 	const rng = rngOf(seed);
 	for (const r of [zs, hs]) {
 		for (let k = 0; k < r.size; k++) {
@@ -452,6 +470,7 @@ const layIt = (
 			ox.p,
 			oh.p,
 			1,
+			...(caught ? caught.map(frameOf) : [-1, -1]),
 		],
 		job.p / 4,
 	);
@@ -499,11 +518,7 @@ const layIt = (
 		B,
 		// (A frame's tenth, and the frame at a tenth or the nearest to it.)
 		tenth,
-		frameOf: (k: number) =>
-			Math.max(
-				0,
-				Math.min(M - 1, lead + Math.round((k + PAST - from) / EVERY)),
-			),
+		frameOf,
 		done: () => e.back(mark),
 	};
 };
@@ -567,6 +582,25 @@ export const afterWhole = (
 	return xy;
 };
 
+// When a throw-in is caught, tenths: as the clock starts again - or after a basket
+// once he has had the time to get out there with it.
+const caughtIn = (
+	start: WholeStart,
+	n: number,
+): [number, number] | undefined => {
+	const { takesOut } = start;
+	if (!takesOut) {
+		return undefined;
+	}
+	const by =
+		takesOut.in === undefined
+			? throwsBy(start.hist[0]![start.holder]![0]) + IN_AIR
+			: Math.round(takesOut.in * 10);
+	return takesOut.in === undefined
+		? [by, Math.min(n - SHOT_OFF, Math.max(by, FIVE))]
+		: [by - EVERY, by + EVERY];
+};
+
 export const playWhole = (
 	W: Whole,
 	start: WholeStart,
@@ -598,9 +632,12 @@ export const playWhole = (
 			mu: new Int8Array(A).fill(-1),
 		});
 	}
+	// (He has it as it begins, if only just: with a frame a tenth before that, and
+	// none then, that one says so too.)
+	const [has0, , ...since] = start.ballWas ?? [];
 	const { M, H, B, tenth, frameOf, done } = layIt(
 		W,
-		start,
+		has0 ? { ...start, ballWas: [has0, has0, ...since] } : start,
 		n,
 		was,
 		od,
@@ -647,6 +684,7 @@ export const playWhole = (
 		seed,
 		wide,
 		frames.map((fr) => fr.xy),
+		caughtIn(start, n),
 	);
 
 	// (A man who fouls one off the ball: wherever that one is by then, he is by
@@ -687,6 +725,21 @@ export const playWhole = (
 	}));
 	spans[0]!.a = 0;
 	spans.at(-1)!.b = n;
+	// (How long the throw-in is in the air, tenths: thrown at k, caught at q.)
+	const inAir = (k: number, q: number, m: number): number => {
+		const a = frames[k]!.xy;
+		const b = frames[q]!.xy;
+		return Math.round(
+			passAirMs(
+				"straight",
+				Math.hypot(
+					b[2 * m]! - a[2 * start.holder]!,
+					b[2 * m + 1]! - a[2 * start.holder + 1]!,
+				),
+				QUICK_PASS,
+			) / 100,
+		);
+	};
 	// (Nobody he throws it in to, or not in time. A little early or late: thrown
 	// so much later or sooner.)
 	if (start.takesOut) {
@@ -695,12 +748,32 @@ export const playWhole = (
 			next && start.takesOut.in !== undefined
 				? Math.round(start.takesOut.in * 10) - next.a
 				: 0;
-		if (!next || Math.abs(late) > IN_LATE || next.a + late >= next.b) {
+		// (Only touched on its way to the next of them, he has it for a moment.)
+		const has = (next?.a ?? n) + late + HELD;
+		if (!next || Math.abs(late) > IN_LATE || has >= (spans[2] ?? next).b) {
 			done();
 			return undefined;
 		}
 		his!.b = Math.max(0, his!.b + late);
 		next.a += late;
+		next.b = Math.max(next.b, has);
+		// (After a basket he throws it once he is out there.)
+		if (start.takesOut.in === undefined) {
+			const air = inAir(his!.b, next.a, od[next.m]!);
+			const k = Math.max(his!.b, next.a - air);
+			const out = outThere(
+				frames.map((fr) => fr.xy),
+				start.holder,
+				k,
+				next.b - air - HELD,
+			);
+			if (out === undefined) {
+				done();
+				return undefined;
+			}
+			his!.b += out - k;
+			next.a += out - k;
+		}
 	}
 	const by = n - Math.ceil((result.catchBy ?? 0) * 10);
 	const [thrown, caught] = [spans.at(-2), spans.at(-1)!];
@@ -781,19 +854,7 @@ export const playWhole = (
 			m: start.holder,
 			k: Math.max(
 				spans[0]!.b,
-				inAt.a -
-					Math.round(
-						passAirMs(
-							"straight",
-							Math.hypot(
-								way[inAt.a]![2 * od[inAt.m]!]! -
-									way[spans[0]!.b]![2 * start.holder]!,
-								way[inAt.a]![2 * od[inAt.m]! + 1]! -
-									way[spans[0]!.b]![2 * start.holder + 1]!,
-							),
-							QUICK_PASS,
-						) / 100,
-					),
+				inAt.a - inAir(spans[0]!.b, inAt.a, od[inAt.m]!),
 			),
 		};
 		if (

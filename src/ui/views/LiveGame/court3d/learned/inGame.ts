@@ -860,8 +860,10 @@ const ballWas = (
 	}
 	return out;
 };
-// (Tries at the whole of it, another draw each.)
+// (Tries at the whole of it, another draw each - and with a throw-in first: one the
+// net has go another way goes that way again.)
 const WHOLE_TRIES = 4;
+const IN_TRIES = 2;
 // (Nobody runs faster, ft/s: a play somebody would have to is not played.)
 const TOP_RUN = 30;
 
@@ -1274,7 +1276,8 @@ export const learnedFrames = (
 				? {}
 				: undefined;
 	let hisAt: [number, number] | undefined;
-	for (let k = 0; W && !got && k < WHOLE_TRIES; k++) {
+	const tries = takesOut ? IN_TRIES : WHOLE_TRIES;
+	for (let k = 0; W && !got && k < tries; k++) {
 		const g = playWhole(
 			W,
 			{

@@ -369,11 +369,10 @@ export const throwsFromOut = (
 	if (short <= 0) {
 		return true;
 	}
-	const set = Math.max(1, k - 2);
-	// (Sped up and slowed again over it: half as fast again at the most.)
-	if (short > OUT_FAR || k < 3 || (1.5 * short) / set > OUT_HURRY) {
+	if (!inTime(short, k)) {
 		return false;
 	}
+	const set = Math.max(1, k - 2);
 	for (const [j, xy] of way.entries()) {
 		const u =
 			j <= set ? j / set : Math.max(0, 1 - Math.max(0, j - k) / (2 * COMES_IN));
@@ -381,6 +380,30 @@ export const throwsFromOut = (
 			(line % 2 ? 1 : -1) * short * u * u * (3 - 2 * u);
 	}
 	return true;
+};
+// (So far short of it, by k: sped up and slowed again over it, half as fast again
+// at the most.)
+const inTime = (short: number, k: number): boolean =>
+	short <= OUT_FAR && k >= outBy(short);
+const outBy = (short: number): number =>
+	Math.max(3, Math.ceil(2 + (1.5 * short) / OUT_HURRY));
+// (After a basket, the soonest he throws it in, of where he has it, tenths.)
+export const throwsBy = (x: number): number => outBy(OUT_BY - (x - LONG));
+// After a basket, when he can throw it in from out there, from k on till `last`,
+// the way he goes: not before he has had the time to get there.
+export const outThere = (
+	way: Way,
+	m: number,
+	k: number,
+	last: number,
+): number | undefined => {
+	for (let j = k; j <= last; j++) {
+		const short = OUT_BY - (way[j]![2 * m]! - LONG);
+		if (short <= 0 || inTime(short, j)) {
+			return j;
+		}
+	}
+	return undefined;
 };
 
 // And NBA men stay in the lane past the count now and then, no whistle blown: a

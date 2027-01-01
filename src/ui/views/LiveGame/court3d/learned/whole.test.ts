@@ -173,26 +173,32 @@ describe("the whole possession", () => {
 			const at = start.men.map((m, i) =>
 				m.off ? theirs[mine.indexOf(i)]! : mine[theirs.indexOf(i)]!,
 			);
-			const hist = start.hist.map((was) =>
+			// (Him on his way to the line with it.)
+			const hist = start.hist.map((was, ago) =>
 				at.map((from, i): [number, number] =>
 					i === start.holder
-						? [91, 27]
+						? [91 - 0.7 * ago, 27]
 						: [94 - was[from]![0], 50 - was[from]![1]],
 				),
 			);
-			const g = playWhole(
-				W,
-				{
-					...start,
-					hist,
-					came: "made",
-					takesOut: {},
-					sc: 24,
-					dribbles: false,
-				},
-				{ ...result, t: 14 },
-				q + 1,
-			);
+			// (Drawn again where he has no time to get out there, as the game does.)
+			let g: WholePlay | undefined;
+			for (let k = 0; !g && k < 2; k++) {
+				g = playWhole(
+					W,
+					{
+						...start,
+						hist,
+						came: "made",
+						takesOut: {},
+						held: 0,
+						sc: 24,
+						dribbles: false,
+					},
+					{ ...result, t: 14 },
+					q + 1 + 100 * k,
+				);
+			}
 			if (!g) {
 				continue;
 			}
@@ -211,6 +217,39 @@ describe("the whole possession", () => {
 			expect(next.xy[2 * next.holder]!).toBeLessThan(94);
 		}
 		expect(laid).toBeGreaterThan(cases.length / 2);
+	});
+	test("a dead ball is caught as the clock starts again, and by nobody before", () => {
+		let laid = 0;
+		for (const [q, { start, result }] of cases.entries()) {
+			const t = 1 + 0.3 * (q % 8);
+			const g = playWhole(
+				W,
+				{
+					...start,
+					hist: start.hist.map((was) =>
+						was.map((at, i): [number, number] =>
+							i === start.holder ? [30, -2] : at,
+						),
+					),
+					came: "dead",
+					takesOut: { in: t },
+					held: 1,
+					sc: 24,
+					dribbles: false,
+				},
+				{ ...result, t: 9 },
+				q + 1,
+			);
+			if (!g) {
+				continue;
+			}
+			laid += 1;
+			const got = g.frames.findIndex(
+				(fr) => fr.holder >= 0 && fr.holder !== start.holder,
+			);
+			expect(Math.abs(got - Math.round(t * 10))).toBeLessThanOrEqual(2);
+		}
+		expect(laid).toBeGreaterThan(cases.length * 0.8);
 	});
 	test("how they came by the ball", () => {
 		const by = (...types: string[]) =>

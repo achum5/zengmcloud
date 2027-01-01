@@ -9773,7 +9773,20 @@ const thrownInTo = (
 		has = s.t0;
 	}
 	const ten = tenAt(tl, w.ta);
-	const t = Math.max(has + HAS_IT, pass.t1 - BEFORE_IN, cutBy(tl, w.ta) + 100);
+	// (From when he is out there with it, to stay.)
+	const least = Math.max(
+		has + HAS_IT,
+		pass.t1 - BEFORE_IN,
+		cutBy(tl, w.ta) + 100,
+	);
+	let t = Math.max(least, pass.t0);
+	while (t - FRAME_MS >= least) {
+		const was = floorSpotOf(by, t - FRAME_MS);
+		if (!was || onCourt(was)) {
+			break;
+		}
+		t -= FRAME_MS;
+	}
 	return ten && pass.t1 - t >= BEFORE_LEAST
 		? { t, in: pass.t1, pids: [...ten.keys()] }
 		: undefined;
