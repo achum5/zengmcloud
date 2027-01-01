@@ -2546,6 +2546,10 @@ export const menMadeAhead = (): boolean => {
 	const m = meshData();
 	return !!m && bases.has(m);
 };
+// (In, and not made ahead yet, but on his way: all of him at once on the card
+// now, if he was asked for there.)
+export const menOnTheWay = (): boolean =>
+	!!meshData() && !menMadeAhead() && !menAheadFailed();
 
 // (His programs being made on each card: see menOnto.)
 const making = new WeakMap<

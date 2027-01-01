@@ -248,6 +248,37 @@ describe("the app closed in the middle of a sim", () => {
 		assert.isTrue(await claimGame(77, sim()));
 	});
 
+	test("REGRESSION: opened again in the middle of a week's sim, it starts the week over", async () => {
+		for (const day of [12, 13, 14]) {
+			assert.isTrue(other("me", day, [day * 10], { run: "before" }).granted);
+		}
+		locks(["before"]);
+		assert.isFalse(await claimSimDayFence(12, [120], { owner: sim() }));
+		assert.strictEqual(lastSimDayRejection()?.reason, "lease-held");
+		locks([]);
+		const owner = sim();
+		for (const day of [12, 13]) {
+			assert.isTrue(await claimSimDayFence(day, [day * 10], { owner }));
+			sliceBeingWritten(owner);
+			slicePlayed(owner);
+		}
+		completeClaimedSimDayFence({ synced: true, owner });
+		await settled();
+		assert.deepEqual(me.done, [{ day: 13, gids: [130] }]);
+		assert.isFalse(other("ben", 12, [120]).granted);
+	});
+
+	test("one that failed on a later day can be begun again", async () => {
+		const first = sim();
+		for (const day of [12, 13, 14]) {
+			assert.isTrue(await claimSimDayFence(day, [day * 10], { owner: first }));
+		}
+		releaseUnplayedSlices(first);
+		await settled();
+		assert.isTrue(await claimSimDayFence(12, [120], { owner: sim() }));
+		assert.strictEqual(room.doc!.day, 12);
+	});
+
 	test("not while that copy is still open, in another tab", async () => {
 		assert.isTrue(other("me", 12, [77], { run: "before" }).granted);
 		locks(["before"]);

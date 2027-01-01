@@ -332,6 +332,12 @@ def build(k, spec):
 
     def under(px, py):
         # The u through a point of the plan, how far out from the path it is.
+        if OVAL:
+            # (On the arc it is within the two ends of.)
+            for i, (_, _, ((cx, cy), a0), r) in enumerate(SEGS):
+                t = (math.atan2(py - cy, px - cx) - a0) % (2 * math.pi)
+                if t <= SEGS[i][1] / r + 1e-9:
+                    return SEG_U[i] + t * r, math.hypot(px - cx, py - cy) - r + SB
         out = None
         for i, s in enumerate(SEGS):
             if s[0] == "line":

@@ -63,21 +63,59 @@ export const quickSums = (): FollowSums<Held> | undefined => {
 	let f = new Float32Array(code.memory.buffer);
 	let i = new Int32Array(code.memory.buffer);
 	const longer = (n: number) => Math.ceil((n * 1.25) / BLOCK) * BLOCK;
+	// (ROOM GIVEN BACK IS HAD AGAIN: every list gets longer a few times as a game
+	// goes on, and the sums' memory never gets any smaller - what they had before
+	// was more than half of it.)
+	const spare: { at: number; numbers: number }[] = [];
+	const inFours = (numbers: number) => (numbers + 3) & ~3;
+	const giveBack = (at: number, numbers: number) => {
+		if (numbers > 0) {
+			spare.push({ at, numbers: inFours(numbers) });
+		}
+	};
+	const roomFor = (least: number): number => {
+		const numbers = inFours(least);
+		let best = -1;
+		for (const [j, x] of spare.entries()) {
+			if (
+				x.numbers >= numbers &&
+				(best < 0 || x.numbers < spare[best]!.numbers)
+			) {
+				best = j;
+			}
+		}
+		if (best < 0) {
+			return code.room(numbers * 4);
+		}
+		const had = spare[best]!;
+		if (had.numbers - numbers >= BLOCK) {
+			spare[best] = {
+				at: had.at + numbers * 4,
+				numbers: had.numbers - numbers,
+			};
+		} else {
+			spare.splice(best, 1);
+		}
+		return had.at;
+	};
 	const ready = (k: Held, n: number) => {
 		if (n > most) {
+			giveBack(into, most);
+			giveBack(out, mostWords(most));
 			most = longer(n);
-			into = code.room(most * 4);
-			out = code.room(mostWords(most) * 4);
+			out = roomFor(mostWords(most));
+			into = roomFor(most);
 		}
 		if (n > k.room) {
-			const { was, steps } = k;
-			const words = k.room;
+			const { was, steps, room } = k;
 			k.room = longer(n);
-			k.was = code.room(k.room * 4);
-			k.steps = code.room(k.room * 4);
+			k.was = roomFor(k.room);
+			k.steps = roomFor(k.room);
 			i = new Int32Array(code.memory.buffer);
-			i.copyWithin(k.was >> 2, was >> 2, (was >> 2) + words);
-			i.copyWithin(k.steps >> 2, steps >> 2, (steps >> 2) + words);
+			i.copyWithin(k.was >> 2, was >> 2, (was >> 2) + room);
+			i.copyWithin(k.steps >> 2, steps >> 2, (steps >> 2) + room);
+			giveBack(was, room);
+			giveBack(steps, room);
 		}
 		if (f.buffer !== code.memory.buffer) {
 			f = new Float32Array(code.memory.buffer);
