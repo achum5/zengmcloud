@@ -191,3 +191,19 @@ test. All returned a camera height. The numbered banks account for
 This verifies modeled sightlines at row centers only. It does not
 establish real row lengths, end-seat views or exact banner placement.
 The 183 separate courtside chairs are outside this camera sweep.
+
+### Centerhung underside and lower fascia
+
+The [State News floor view, February 26, 2026](https://statenews.com/multimedia/msu-pulls-off-76-74-victory-at-mackey-arena-vs-purdue-for-first-time-in-12-years)
+shows a gray basketball on a black recessed field inside a gold rim,
+with white BOILERMAKERS lettering below the main feed. Compare the
+[opposite courtside angle](https://aviewfrommyseat.com/medium/anonymous-20250131171540-86.jpg)
+for the underside only. That second image predates the target season.
+In the 768 px game preview the disc spans roughly 104 px across a 165 px
+base. Use 64% of the existing belly UV width, with a roughly 7% border
+on each side. These are perspective estimates. Seam curvature, color,
+type and rim width are approximate. The existing Blender v3 underside
+already has a dedicated recessed surface. Paint it without changing
+the mesh, lightmap, or live video regions. The lower strip repeats one
+texture four times, so this models the visible face only and cannot
+verify independent wording around the other sides.

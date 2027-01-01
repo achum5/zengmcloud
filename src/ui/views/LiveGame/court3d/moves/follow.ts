@@ -50,6 +50,7 @@ type Arms = Pick<
 	| "wrF"
 	| "elbowF"
 	| "tuck"
+	| "girdle"
 >;
 export type Follow = {
 	arms: Arms;
@@ -214,6 +215,7 @@ export const followAt = (f: Follow, t: number): Following | undefined => {
 		wrF: a.wrF,
 		elbowF: a.elbowF,
 		tuck: a.tuck,
+		girdle: a.girdle,
 		wN,
 		wF,
 		gives,
@@ -241,7 +243,10 @@ export const followed = (q: Pose, f: Following): Pose => {
 		out[`onKnee${arm}`] = mix(q[`onKnee${arm}`], 0, w);
 		out[`fold${arm}`] = mix(q[`fold${arm}`], 0, w);
 	}
-	out.tuck = mix(q.tuck, f.tuck, Math.max(f.wN, f.wF));
+	const up = Math.max(f.wN, f.wF);
+	out.tuck = mix(q.tuck, f.tuck, up);
+	// (His shoulder up with it as far as his shot had it, not dropped in a frame.)
+	out.girdle = mix(q.girdle, f.girdle, up);
 	return out;
 };
 

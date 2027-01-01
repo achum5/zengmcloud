@@ -51,6 +51,7 @@ import {
 	type Play,
 	type Plays,
 	playsOf,
+	shoots,
 } from "./plays.ts";
 import { isUpAgainst, type Like, likeWhom, meetingOf } from "./upAgainst.ts";
 
@@ -130,6 +131,8 @@ export type Game = {
 	// Whether he goes round, or off another way, so quick then that he is told of
 	// it closer together (see mover.ts Says).
 	close?: (tr: Track, t: number) => boolean;
+	// (Whether he is coming round to the hoop for a jump shot then, or up at it.)
+	turns?: (tl: CourtTimeline, tr: Track, t: number) => boolean;
 	// Hold of a man, or held, and down (see mover.ts Floor): that man where he is on
 	// the floor.
 	floor?: (tr: Track, t: number) => Floor | undefined;
@@ -366,6 +369,8 @@ const offFloor = (a: Act, t: number): number => {
 // down, as high as it takes his hand to be there by then, off the floor when he is
 // staged to be, on gravity from there.)
 const SLAM_MOST = 3.2;
+// (So the ball leaves a shooter's hand as high as it leaves real ones': 8.7 ft at a two.)
+const LEAP_SHOT = 1.12;
 const finishLeap = (
 	game: Game,
 	a: Act,
@@ -379,7 +384,8 @@ const finishLeap = (
 	const [off, on] = air;
 	// (Up for a lob, as high as it takes his hand too.)
 	if (!a.rim && a.lobbed === undefined) {
-		return { t: (off + on) / 2, high: Math.min(LEAP_MOST, a.jump![2] * by) };
+		const high = a.jump![2] * by * (shoots(a) ? LEAP_SHOT : 1);
+		return { t: (off + on) / 2, high: Math.min(LEAP_MOST, high) };
 	}
 	const s = Math.max(0.15, (at.t - off) / 1000);
 	const up = at.z - airWrist(Math.hypot(at.dx, at.dy));
@@ -657,6 +663,43 @@ const playsIn = (game: Game, tl: CourtTimeline): Plays | undefined =>
 	passesHimself() && handles(game)
 		? playsOf(tl, net!.finishes && net!.leaps)
 		: undefined;
+// UP FOR A JUMP SHOT (see plays.ts): how much of his arms are his shot's just then, 0 to
+// 1 - over the first of it as he takes the ball up, and off it again once he is down.
+const SHOT_TAKES = 260;
+const SHOT_LEAVES = [60, 320] as const;
+// (No shot of his is further than this from when it is let go.)
+const SHOT_NEAR = 2000;
+const eased = (x: number): number => {
+	const u = Math.max(0, Math.min(1, x));
+	return u * u * (3 - 2 * u);
+};
+export const shootsAt = (
+	game: Game,
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): number => {
+	const all = playsIn(game, tl)?.get(pid);
+	for (const p of all ?? []) {
+		if (
+			p.kind !== "finish" ||
+			Math.abs(p.t - t) > SHOT_NEAR ||
+			!shoots(p.act!)
+		) {
+			continue;
+		}
+		const { t0 } = p.act!;
+		const down = game.air!(p.act!)![1];
+		const [from, to] = SHOT_LEAVES;
+		if (t > t0 && t < down + to) {
+			return Math.min(
+				eased((t - t0) / SHOT_TAKES),
+				1 - eased((t - down - from) / (to - from)),
+			);
+		}
+	}
+	return 0;
+};
 const places = new WeakMap<Play, Place>();
 // (No farther from where the game's own man has it, as he is him again just after the
 // catch or was just before the throw - or puts it down on his dribble, or took it up
@@ -723,7 +766,9 @@ const finishAt = (
 		return Math.hypot(w.x - ball.x, w.y - ball.y, w.z - ball.z);
 	};
 	const [r, l] = [off(him.sk.armR), off(him.sk.armL)];
-	const both = r < ON_IT && l < ON_IT && up !== "tip";
+	// (Shooting it, he goes up off both feet with it in both his hands, whichever of them it
+	// is that sends it.)
+	const both = shoots(act!) || (r < ON_IT && l < ON_IT && up !== "tip");
 	const left = l < r;
 	// (On the body he is known on, his arms as far up as they are on his own: that one's
 	// are longer, and so is its trunk.)
@@ -1765,6 +1810,9 @@ const begun = (
 			);
 		},
 		...(game.close && { close: (t: number) => game.close!(c.tr, t) }),
+		...(game.turns && {
+			turns: (t: number) => game.turns!(c.tl, c.tr, t),
+		}),
 		...(game.floor && {
 			floor: (t: number) => {
 				const f = game.floor!(c.tr, t);

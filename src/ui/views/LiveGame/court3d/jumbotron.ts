@@ -1952,6 +1952,54 @@ export const boardPicture = (
 	if (old) {
 		return old;
 	}
+	if (j.board === "mackey" && name === "belly") {
+		// Static basketball medallion and gold rim seen from the floor.
+		// Normalize the rounded base to two units across (see mackey.md).
+		return {
+			key: "mackey-basketball",
+			paint(ctx, w, h) {
+				ctx.save();
+				ctx.translate(w / 2, h / 2);
+				ctx.scale(w / 2, h / 2);
+				ctx.fillStyle = "#cfb991";
+				ctx.fillRect(-1, -1, 2, 2);
+				ctx.fillStyle = "#111";
+				ctx.beginPath();
+				ctx.roundRect(-0.93, -0.93, 1.86, 1.86, 0.32);
+				ctx.fill();
+				ctx.beginPath();
+				ctx.arc(0, 0, 0.64, 0, Math.PI * 2);
+				ctx.fillStyle = "#aaa9a2";
+				ctx.fill();
+				ctx.strokeStyle = "#cfb991";
+				ctx.lineWidth = 0.025;
+				ctx.stroke();
+				ctx.clip();
+				ctx.beginPath();
+				for (const side of [-1, 1]) {
+					ctx.moveTo(side * 0.65, -0.52);
+					ctx.bezierCurveTo(side * 0.06, -0.42, side * 0.06, 0.42, side * 0.65, 0.52);
+				}
+				ctx.moveTo(-0.64, 0);
+				ctx.lineTo(0.64, 0);
+				ctx.moveTo(0, -0.64);
+				ctx.lineTo(0, 0.64);
+				ctx.strokeStyle = "#171717";
+				ctx.stroke();
+				ctx.restore();
+			},
+		};
+	}
+	if (j.board === "mackey" && name === "lower" && j.teams.home?.abbrev === "PUR") {
+		return {
+			key: "mackey-lower-name",
+			paint(ctx, w, h) {
+				ctx.fillStyle = "#111";
+				ctx.fillRect(0, 0, w, h);
+				fitText(ctx, "BOILERMAKERS", w / 2, h / 2, h * 0.74, w * 0.64, "#fff", { face: home.face });
+			},
+		};
+	}
 	switch (name) {
 		case "mackeyVideo":
 		case "mainLong":

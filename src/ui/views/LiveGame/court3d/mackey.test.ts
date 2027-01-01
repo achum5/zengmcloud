@@ -164,3 +164,21 @@ test("Mackey honors fit the far batten without repeating simulated title years",
 		if (i) expect(h.x - hung[i - 1]!.x).toBeGreaterThan(rect.w);
 	}
 });
+
+test("Mackey medallion and Purdue fascia stay independent of live feeds", async () => {
+	const { makeJumbotron, boardPicture } = await import("./jumbotron.ts");
+	const board = (abbrev: string, style: "mackey" | "campus") =>
+		makeJumbotron("cube", {
+			home: { abbrev, region: abbrev === "PUR" ? "Purdue" : "West Lafayette" },
+			away: undefined,
+			logos: [],
+			ads: [],
+		}, style);
+	const purdue = board("PUR", "mackey");
+	const picture = (j: typeof purdue, region: string) =>
+		boardPicture(j, region, "defense", true, undefined).key;
+	expect(picture(purdue, "belly")).toBe("mackey-basketball");
+	expect(picture(purdue, "lower")).toBe("mackey-lower-name");
+	expect(picture(board("WLA", "mackey"), "lower")).not.toBe("mackey-lower-name");
+	expect(picture(board("PUR", "campus"), "belly")).not.toBe("mackey-basketball");
+});
