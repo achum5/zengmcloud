@@ -11124,7 +11124,7 @@ type Changed = {
 	// (And him so, to ease out of: how much of it is the frame's.)
 	was: Blend;
 };
-const CHANGED_KEPT = 16;
+const CHANGED_KEPT = 16 * PLAYS_KEPT;
 const changes = new WeakMap<Track, Map<number, Changed>>();
 const asItChanged = (
 	tl: CourtTimeline,
@@ -12582,7 +12582,7 @@ export const shownAt = (tl: CourtTimeline, pid: number, t: number): boolean => {
 // catcher at either end of it - the same moments every frame it flies. A
 // timeline never changes once made (a new one comes whole), so what a man
 // was doing at a moment is kept for the last few moments asked about.
-const MEMO_MOMENTS = 8;
+const MEMO_MOMENTS = 8 * PLAYS_KEPT;
 const memos = new WeakMap<
 	CourtTimeline,
 	Map<number, Map<number, PlayerState>>
@@ -15437,7 +15437,7 @@ const onBallKept = new WeakMap<CourtTimeline, Together<OnBall>>();
 const ON_KEEP = 40 * PLAYS_KEPT;
 // (Who is on the ball, of everybody's together: asked of every beat any of
 // them looks back over for which way he was turned.)
-const ON_BALL_KEEP = 128 * PLAYS_KEPT;
+const ON_BALL_KEEP = 192 * PLAYS_KEPT;
 // (And while nobody moves - see whileStill - all of them, till that is done:
 // each man's strides are worked out all through a part, one man after
 // another, and every one of the five guarding asks it of every beat.)
@@ -27586,7 +27586,7 @@ const loadOn = (tl: CourtTimeline, tr: Track, t: number): Load | undefined => {
 // as reach from the furthest back a frame looks to the furthest on - the
 // steps ahead of it too, see STEPS_KEPT - each worked out once.)
 const TIP_DT = 50;
-const TIP_KEEP = 48;
+const TIP_KEEP = 72 * PLAYS_KEPT;
 type Leant = {
 	load: Load;
 	push: [number, number];
