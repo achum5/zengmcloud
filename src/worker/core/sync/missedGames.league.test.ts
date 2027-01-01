@@ -127,21 +127,49 @@ beforeAll(async () => {
 	(idb as any).league = undefined;
 	await createLeague(LEAGUE, true);
 	await phase.newPhase(PHASE.REGULAR_SEASON, conditions);
+	const statsRows = async () =>
+		new Map(
+			(await idb.cache.players.getAll()).map((p) => [p.pid, p.stats.length]),
+		);
+	const unplayed = await statsRows();
 	// A few days in, with college games tonight.
 	const day = () =>
 		publish("computer", "playMenu.day", () => game.play(1, conditions));
 	do {
 		await day();
 	} while (room.length < 4 || (await tonight()) === undefined);
+	// The phone's own two games tonight. Nobody has his first for
+	// his team in them: that too would show by itself, like a school's.
+	const mine = (await tonight())!;
+	const [pro] = await season.getSchedule(true);
+	const school = (await idb.cache.collegeSchedule()).find(
+		({ gid }) => gid === mine,
+	)!;
+	const tids = new Set([
+		pro!.homeTid,
+		pro!.awayTid,
+		school.homeTid,
+		school.awayTid,
+	]);
+	await publish("gm", "main.upsertCustomizedPlayer", async () => {
+		for (const p of await idb.cache.players.getAll()) {
+			if (
+				tids.has(p.tid) &&
+				(p.stats.length === unplayed.get(p.pid) ||
+					p.stats.at(-1)?.tid !== p.tid)
+			) {
+				p.injury = { type: "Torn ACL", gamesRemaining: 82 };
+				await idb.cache.players.put(p);
+			}
+		}
+	});
 	await setMarker(room.length);
 	await loadLeague(LEAGUE);
 	const other = await connectLeague(PHONE);
 	await copyInto(idb.league, other);
 	other.close();
 
-	// The phone's own two games tonight, and what the league did after them.
-	const mine = (await tonight())!;
-	const [pro] = await season.getSchedule(true);
+	const rowsBefore = await statsRows();
 	await publish("phone", "playMenu.simGame", () =>
 		game.play(1, conditions, mine),
 	);
@@ -150,6 +178,8 @@ beforeAll(async () => {
 	);
 	missedFrom = room.length - 1;
 	missedGids = [pro!.gid, mine];
+	assert.deepStrictEqual(await statsRows(), rowsBefore);
+	// ...and what the league did after them.
 	const [star] = await idb.cache.players.indexGetAll(
 		"playersByTid",
 		pro!.homeTid,
