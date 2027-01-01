@@ -267,6 +267,7 @@ import {
 	tvFoot,
 	type TvPlay,
 	tvPlayAt,
+	type TvOver,
 	tvShot,
 } from "./tvCamera.ts";
 import {
@@ -419,7 +420,8 @@ const ownCameraAt = (
 	s: {
 		ownEnd: number;
 		covers: Cover[];
-		held: { of: string; half: number } | undefined;
+		held: { of: string; half: number; over?: TvOver } | undefined;
+		snapCam: boolean;
 	},
 	settings: CameraSettings,
 	aspect: number,
@@ -469,18 +471,15 @@ const ownCameraAt = (
 	const of = tv
 		? `${tv.around} ${tv.back} ${tv.height} ${s.ownEnd} ${lens} ${aspect.toFixed(2)}`
 		: "";
-	const tvAim =
+	const was = s.held?.of === of ? s.held : undefined;
+	const tvPlay =
 		tv &&
-		tvShot(
-			tvPlayAt(moment, tl, span, through),
-			tv,
-			s.ownEnd,
-			lens,
-			aspect,
-			s.covers[0],
-			s.held?.of === of ? s.held.half : undefined,
-		);
-	s.held = tvAim && !through ? { of, half: tvAim.half } : undefined;
+		tvPlayAt(moment, tl, span, through, s.snapCam ? undefined : was?.over);
+	const tvAim =
+		tvPlay &&
+		tvShot(tvPlay, tv, s.ownEnd, lens, aspect, s.covers[0], was?.half);
+	s.held =
+		tvAim && !through ? { of, half: tvAim.half, over: tvPlay.over } : undefined;
 	return {
 		key: `${settings.spot} ${seat?.seat ?? ""} ${him ? f.pid : "play"} ${stand.ends ? s.ownEnd : 0}`,
 		stand,
@@ -665,7 +664,7 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	dodgeAim: 0,
 	dodgeSide: 0,
 	covers: [] as Cover[],
-	held: undefined as { of: string; half: number } | undefined,
+	held: undefined as { of: string; half: number; over?: TvOver } | undefined,
 	coversAt: -Infinity,
 	heldBy: undefined as number | undefined,
 	heldAt: -Infinity,
