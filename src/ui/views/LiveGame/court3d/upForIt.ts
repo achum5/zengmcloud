@@ -59,6 +59,46 @@ export const howHigh = (
 	drawn(PEAK, 0.75 * his(pid, 2, key) + 0.25 * reb) *
 	(jmp === undefined ? 1 : PEAK_JMP[0] + PEAK_JMP[1] * jmp);
 
+// THE MAN WHO GETS IT goes up no more than it asks of him. He lets it come down to
+// where his own arms get to it, and is off the floor the last of the way: half a foot
+// in the middle, a foot and a quarter one time in ten. (2,200 boards by NBA tracking,
+// SportVU 2015-16, 81 games: half of them no higher than a man reaches from the floor,
+// one in ten a foot and a quarter over that or more; off film, feet .34 ft up at the
+// 10th of a hundred, .55 at the middle, .78 at the 90th.) Higher with men of theirs at
+// it too, lower out from the rim, where nobody is. (Ours took it as high as they could
+// get to it, up to 2.6 ft off the floor.) The 0th, 10th, 25th, 50th, 75th, 90th of a
+// hundred, and the most of it (ft).
+const HIS_SHARES = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1] as const;
+const HIS_UP = [0.15, 0.22, 0.35, 0.55, 0.85, 1.25, 2] as const;
+const HIS_FOUGHT = 1.15;
+const HIS_ALONE = 0.9;
+const HIS_OUT = [7, 14] as const;
+const HIS_OUT_LESS = 0.45;
+// (`out` how far from the rim he takes it, `foe` how near the nearest of theirs is, ft.)
+export const hisLeap = (
+	pid: number,
+	key: number,
+	jmp: number | undefined,
+	out: number,
+	foe?: number,
+): number => {
+	const u = his(pid, 5, key);
+	let k = 1;
+	while (k < HIS_SHARES.length - 1 && u > HIS_SHARES[k]!) {
+		k++;
+	}
+	const [a, b] = [HIS_SHARES[k - 1]!, HIS_SHARES[k]!];
+	const up =
+		HIS_UP[k - 1]! + ((HIS_UP[k]! - HIS_UP[k - 1]!) * (u - a)) / (b - a);
+	const far = (out - HIS_OUT[0]) / (HIS_OUT[1] - HIS_OUT[0]);
+	return (
+		up *
+		(jmp === undefined ? 1 : PEAK_JMP[0] + PEAK_JMP[1] * jmp) *
+		(1 - HIS_OUT_LESS * Math.max(0, Math.min(1, far))) *
+		(foe === undefined ? 1 : foe < 3 ? HIS_FOUGHT : foe > 6 ? HIS_ALONE : 1)
+	);
+};
+
 // (`others`: up at it already, besides the man who gets it.)
 export const goesUp = (him: Near, key: number, others: number): boolean =>
 	his(him.pid, 1, key) <
