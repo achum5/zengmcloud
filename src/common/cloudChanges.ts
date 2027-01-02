@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2629,
+		date: "2027-01-02",
+		text: "When a team wins the title in 3D games, its best player always has a teammate in his arms now. Before, he hugged the air almost half the time. After every other game, players shaking hands are really in front of each other.",
+	},
+	{
 		n: 2628,
 		date: "2027-01-02",
 		text: "Floaters in 3D games are a soft push off a small hop now, as NBA players shoot them. Before, players went up almost as high as on a jump shot.",
