@@ -48,6 +48,7 @@ import {
 	stepOf,
 	toBody,
 	withBody,
+	LEAST_HOPS,
 } from "./evaluate.ts";
 import { smooth01 } from "./crewSense.ts";
 import { FOREARMS } from "./film/throw.ts";
@@ -385,7 +386,7 @@ const hopsDown = (seg: BounceSeg, z: number): number[] => {
 	const all = hops.reduce((s, h) => s + h, 0);
 	const room = span - dropT;
 	const low =
-		dropT + all <= span || all <= 0 ? 1 : room > 0.05 ? room / all : 1;
+		dropT + all <= span || all <= 0 ? 1 : Math.max(LEAST_HOPS, room) / all;
 	const out = [dropT];
 	for (const h of hops) {
 		out.push(out.at(-1)! + h * low);

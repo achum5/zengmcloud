@@ -32599,6 +32599,9 @@ const onDribble = (
 		: at;
 };
 
+// A bounce with no time left for its hops has this much of them still (s).
+export const LEAST_HOPS = 0.05;
+
 const ballOn = (
 	tl: CourtTimeline,
 	i: number,
@@ -32786,8 +32789,8 @@ const ballOn = (
 		const fall = (h: number) => Math.sqrt((2 * Math.max(0.01, h)) / GRAVITY);
 		const span = Math.max(0.001, ((seg.t1 - seg.t0) / 1000) * 0.85);
 		// With less time than its hops take, it hops lower - it never falls
-		// faster than it would (only, with no time for even the drop, is the
-		// whole of it hurried).
+		// faster than it would (only, with no time for even the drop, is that
+		// hurried, and it hardly hops).
 		const dropT = drop > 0.005 ? fall(drop) : 0;
 		let hopsT = 0;
 		for (let i = 0; i < seg.hops; i++) {
@@ -32797,9 +32800,7 @@ const ballOn = (
 		const low =
 			dropT + hopsT <= span || hopsT <= 0
 				? 1
-				: room > 0.05
-					? (room / hopsT) ** 2
-					: 1;
+				: (Math.max(LEAST_HOPS, room) / hopsT) ** 2;
 		const h0 = seg.h0 * low;
 		const hops = drop > 0.005 ? [dropT] : [];
 		const first = hops.length;
