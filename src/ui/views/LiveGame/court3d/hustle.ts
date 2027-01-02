@@ -69,8 +69,8 @@ const LOOK = 50;
 const BLOWN = 700;
 // Off the floor by this much it isn't one to dive for (ft).
 const LOW = 2.6;
-const onCourt = (p: Pt) => p.x > 0 && p.x < COURT_W && p.y > 0 && p.y < COURT_H;
-const loose = (s: BallSeg) =>
+export const onCourt = (p: Pt) => p.x > 0 && p.x < COURT_W && p.y > 0 && p.y < COURT_H;
+export const loose = (s: BallSeg) =>
 	s.kind === "bounce" ||
 	s.kind === "path" ||
 	s.kind === "rest" ||
@@ -145,7 +145,7 @@ export const looseBalls = (
 	return out;
 };
 // (Down through the net: whoever takes it out is in no hurry for it.)
-const scored = (tl: CourtTimeline, t0: number, t1: number) =>
+export const scored = (tl: CourtTimeline, t0: number, t1: number) =>
 	tl.fx.some(
 		(f) =>
 			(f.kind === "swish" || f.kind === "dunk") && f.t > t0 - 1500 && f.t < t1,
@@ -167,7 +167,7 @@ const kept = <T>(of: (t: number) => T): ((t: number) => T) => {
 // is down, and by where it ends up that is all one - the hand itself is a
 // good part of a second's work a game. This high, feet.)
 const HIGH = 7;
-const goesBy = (tl: CourtTimeline, i: number, j: number) => {
+export const goesBy = (tl: CourtTimeline, i: number, j: number) => {
 	const ball = tl.ball.slice(i, j);
 	const s = ball[0]!;
 	const by =

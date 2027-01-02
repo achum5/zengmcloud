@@ -230,6 +230,57 @@ describe("a man moving by himself", () => {
 		}
 	});
 
+	test("from one window into the next he goes on as he went, not checked in his stride", () => {
+		const net = readNet(
+			new Uint8Array(gunzipSync(readFileSync("public/img/moves/mover.bin"))),
+		);
+		const n = framesIn(9000);
+		const starts: number[] = [];
+		const rest: number[] = [];
+		for (const [seed, pace] of [3, 6, 9, 12, 15].entries()) {
+			const st = newStretch(0, n);
+			const way = (t: number) =>
+				[(t / 1000) * pace, Math.sin(t / 1400) * 4] as const;
+			for (let i = 0; i < PAST; i++) {
+				putFrame(st, i, at(...way((i * 1000) / 15)), true, true);
+				const k = n - PAST + i;
+				putFrame(st, k, at(...way((k * 1000) / 15)), true, true);
+			}
+			const begins: number[] = [];
+			while (st.n < st.most) {
+				if (st.n > PAST) {
+					begins.push(st.n);
+				}
+				windowMade(net, st, {
+					spot: way,
+					facing: (t) => Math.atan2(Math.cos(t / 1400) * (4 / 1.4), pace),
+					ball: () => undefined,
+					hoop: (side: number) => side * 40,
+					seed,
+				});
+			}
+			const hip = (i: number, c: number) =>
+				(st.X[i * N3 + 18 + c]! + st.X[i * N3 + 21 + c]!) / 2;
+			// (How much his hips' speed changes there, ft/s: over the frame that begins it
+			// and the next.)
+			const jolt = (i: number) =>
+				Math.hypot(
+					...[0, 1].map(
+						(c) => (hip(i, c) - 2 * hip(i - 1, c) + hip(i - 2, c)) * 15,
+					),
+				);
+			for (let i = 3 * PAST; i < n - 2 * PAST; i++) {
+				(begins.some((b) => i === b || i === b + 1) ? starts : rest).push(
+					jolt(i),
+				);
+			}
+		}
+		const middle = (l: number[]) =>
+			l.toSorted((a, b) => a - b)[Math.floor(l.length / 2)]!;
+		assert.isAbove(starts.length, 15);
+		assert.isBelow(middle(starts), 1.25 * middle(rest));
+	});
+
 	test("a ball higher than his hands get to he jumps for, and comes down again", () => {
 		const net = stood({ reaches: true, passes: true });
 		// (His hands up at his chest, as men waiting for a ball have them.)

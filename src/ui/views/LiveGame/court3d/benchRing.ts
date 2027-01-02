@@ -1014,7 +1014,9 @@ function* planning(
 		const yaw = last
 			? p.what === "back"
 				? yawTo(m.spot, m.carries ? outTo(m.carries.out, -3) : face)
-				: legPlace(last, last.t1).yaw
+				: m.claps
+					? facesIn(team, P)
+					: legPlace(last, last.t1).yaw
 			: Math.PI / 2;
 		const t0 = settled && p.what === "out" ? h.called - 30_000 : p.at;
 		const byThen =
@@ -1120,6 +1122,9 @@ export const ringHuddle = (
 		? h
 		: undefined;
 };
+
+// (Out meeting them, he faces them as they come.)
+const facesIn = (team: Side, P: Pt) => yawTo(P, { x: benchX(team), y: 20 });
 
 // HOW HE STANDS THERE LISTENING, his own way: hands on his hips, his arms
 // folded, down on his knees with his hands, behind his back.
@@ -1243,15 +1248,19 @@ export const ringState = (
 				? clapPhase(t, breaks)
 				: benchPhase(anim, now, pid),
 	});
+	// (Out meeting them, he claps till he is off round the chairs himself.)
+	const met = m.claps
+		? (m.legs.find((x) => x.t0 >= m.claps![1])?.t0 ?? m.claps[1])
+		: -Infinity;
 	const standing = (at: number): AnimName =>
-		(m.claps && at < m.claps[1]) || at >= breaks ? "clap" : listens;
+		at < met || at >= breaks ? "clap" : listens;
 	if (t >= l.t1) {
 		// STOOD THERE.
 		const P = legPlace(l, l.t1);
-		const out = m.claps !== undefined && t < m.claps[1];
+		const out = t < met;
 		const own = standing(t);
 		const face = out
-			? yawTo(P, { x: benchX(team), y: 20 })
+			? facesIn(team, P)
 			: yawTo(P, m.carries ? outTo(m.carries.out, -3) : huddleFace(team));
 		const since = t - l.t1;
 		const w = 1 - smooth(since / 320);

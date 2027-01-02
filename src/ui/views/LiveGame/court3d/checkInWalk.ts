@@ -12,6 +12,7 @@ const WAY_STEP = 50;
 // how fast he comes round, radians; how much of a corner he cuts.)
 const PACE = 4.9;
 const PUSH = 6.5;
+const RUN_PUSH = 20;
 const ROUND = 2.7;
 const CUT = 1.2;
 // (Seconds: how soon out of it he is round from how he stood, how late into it
@@ -20,8 +21,28 @@ const CUT = 1.2;
 const TURN_IN = 0.3;
 const TURN_OUT = 0.5;
 const SPREAD = 0.2;
-const WALK = ANIMS.walk;
-const STRIDE = WALK.kind === "cycle" ? WALK.stride : 4.6;
+// (So short a way he does not turn to it at all; and all the way from so much more.)
+const SIDEWAYS = 0.8;
+const SIDEWAYS_TO = 1;
+const strideOf = (anim: "walk" | "run") => {
+	const a = ANIMS[anim];
+	return a.kind === "cycle" ? a.stride : 4.6;
+};
+// (Somebody else's own pace, feet a second; or at a run.)
+export type Gait = { pace?: number; anim?: "walk" | "run" };
+// How long it takes him to go so far straight there, ms: as wayAlong has it.
+export const wayMs = (
+	far: number,
+	{ pace = PACE, anim = "walk" }: Gait = {},
+): number => {
+	const push = anim === "run" ? RUN_PUSH : PUSH;
+	return (
+		1000 *
+		(far * push > pace * pace
+			? far / pace + pace / push
+			: 2 * Math.sqrt(far / push))
+	);
+};
 
 // x, y, which way he faces, how far through his stride, how long a stride.
 const ROW = 5;
@@ -38,7 +59,11 @@ const curved = (path: Pt[]): Pt[] => {
 	const out: Pt[] = [ps[0]!];
 	const to = (p: Pt) => {
 		const a = out.at(-1)!;
-		const n = Math.ceil(Math.hypot(p.x - a.x, p.y - a.y) / PIECE);
+		// (However short the whole of it is, in two: off from standing, and up again.)
+		const n = Math.max(
+			ps.length === 2 ? 2 : 0,
+			Math.ceil(Math.hypot(p.x - a.x, p.y - a.y) / PIECE),
+		);
 		for (let i = 1; i <= n; i++) {
 			out.push({
 				x: a.x + ((p.x - a.x) * i) / n,
@@ -80,7 +105,14 @@ const curved = (path: Pt[]): Pt[] => {
 const wrapped = (a: number) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
 // The way along a path, from facing `yaw0` to facing `yaw1`.
-export const wayAlong = (path: Pt[], yaw0: number, yaw1: number): Way => {
+export const wayAlong = (
+	path: Pt[],
+	yaw0: number,
+	yaw1: number,
+	{ pace: most = PACE, anim = "walk" }: Gait = {},
+): Way => {
+	const push = anim === "run" ? RUN_PUSH : PUSH;
+	const stride = strideOf(anim);
 	const ps = curved(path);
 	const m = ps.length;
 	// How fast he can go at each: no faster than he comes round there, than he
@@ -100,15 +132,15 @@ export const wayAlong = (path: Pt[], yaw0: number, yaw1: number): Way => {
 			over += len[k] ?? 0;
 		}
 		const turn = b > a ? Math.abs(dir[b]! - dir[a]!) / over : 0;
-		return Math.min(PACE, turn > 0 ? ROUND / turn : PACE);
+		return Math.min(most, turn > 0 ? ROUND / turn : most);
 	});
 	v[0] = 0;
 	v[m - 1] = 0;
 	for (let i = 1; i < m; i++) {
-		v[i] = Math.min(v[i]!, Math.sqrt(v[i - 1]! ** 2 + 2 * PUSH * len[i - 1]!));
+		v[i] = Math.min(v[i]!, Math.sqrt(v[i - 1]! ** 2 + 2 * push * len[i - 1]!));
 	}
 	for (let i = m - 2; i >= 0; i--) {
-		v[i] = Math.min(v[i]!, Math.sqrt(v[i + 1]! ** 2 + 2 * PUSH * len[i]!));
+		v[i] = Math.min(v[i]!, Math.sqrt(v[i + 1]! ** 2 + 2 * push * len[i]!));
 	}
 	const when = [0];
 	for (let i = 1; i < m; i++) {
@@ -123,6 +155,11 @@ export const wayAlong = (path: Pt[], yaw0: number, yaw1: number): Way => {
 	const at = new Float32Array((n + 1) * ROW);
 	const aims: number[] = [];
 	const ways: number[] = [];
+	// (Only a step or two of it, he goes sideways or back, not all the way round
+	// to it and round again.)
+	const roundTo = Math.max(0, Math.min(1, (secs - SIDEWAYS) / SIDEWAYS_TO));
+	const turnIn = Math.min(TURN_IN, secs * 0.4);
+	const turnOut = Math.min(TURN_OUT, secs * 0.6);
 	const first = yaw0 + wrapped((dir[0] ?? yaw0) - yaw0) - (dir[0] ?? yaw0);
 	let i = 0;
 	for (let k = 0; k <= n; k++) {
@@ -141,11 +178,17 @@ export const wayAlong = (path: Pt[], yaw0: number, yaw1: number): Way => {
 		at[k * ROW + 1] = a.y + (b.y - a.y) * u;
 		const way = (dir[i] ?? yaw0) + first;
 		ways.push(way);
-		aims.push(t < TURN_IN ? yaw0 : way);
+		aims.push(
+			t < turnIn
+				? yaw0
+				: roundTo < 1
+					? yaw0 + wrapped(way - yaw0) * roundTo
+					: way,
+		);
 	}
 	const last = aims[n]!;
 	for (let k = 0; k <= n; k++) {
-		if (secs - k * dt < TURN_OUT) {
+		if (secs - k * dt < turnOut) {
 			aims[k] = last + wrapped(yaw1 - last);
 		}
 	}
@@ -172,10 +215,10 @@ export const wayAlong = (path: Pt[], yaw0: number, yaw1: number): Way => {
 				? 0
 				: Math.hypot(at[o]! - at[o - ROW]!, at[o + 1]! - at[o + 1 - ROW]!);
 		const pace = gone / (dt || 1);
-		const long = Math.max(0.3, stepLength("walk", pace));
+		const long = Math.max(0.3, stepLength(anim, pace));
 		const turned = k === 0 ? 0 : Math.abs(yaws[k]! - yaws[k - 1]!);
 		phase +=
-			(gone * Math.cos(ways[k]! - yaws[k]!)) / (STRIDE * long) +
+			(gone * Math.cos(ways[k]! - yaws[k]!)) / (stride * long) +
 			(turned / Math.PI) * 0.9 * Math.max(0, 1 - pace / 2.5);
 		at[o + 2] = yaws[k]!;
 		at[o + 3] = phase;

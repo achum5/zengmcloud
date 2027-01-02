@@ -2299,7 +2299,8 @@ const beatOnFloor = (
 // nobody's to choose, and stayed where it was. Only what else he does with
 // it is left as it is: a crossover of the director's, his moves where he
 // stands, an act of his (a jab, a stumble). On from the part of
-// the game before (`from`): its own from there.
+// the game before (`from`): its own from there. (Or of `only` those: laid
+// since, every other dribble chosen already.)
 // (His pace over this long either side, ms.)
 const WORKED_PACE = 160;
 // (And how he goes over a bounce and this long either side of it, ms, in so
@@ -2317,6 +2318,7 @@ export const handsThroughout = (
 	handle: (pid: number) => number | undefined,
 	lefty: (pid: number) => boolean,
 	from = -Infinity,
+	only?: ReadonlySet<BallSeg>,
 ) => {
 	const ball = tl.ball;
 	// (Over a live join - see Join - in the hand the play has it in, from the
@@ -2359,11 +2361,19 @@ export const handsThroughout = (
 	}
 	const near: Pt[] = [];
 	// (His spot, his pace and the men on him at t - none of it if he is not
-	// free to take it across in the bounce coming up to it.)
-	const how = (tr: Track, t: number, down: number): HandlerAt | undefined => {
-		for (const x of tr.acts) {
-			if (x.t0 < t - WORKED_UP && x.t1 > down) {
-				return undefined;
+	// free to take it across in the bounce coming up to it. Out of both hands
+	// - `down` none - he puts it down in whichever he likes, the catch before
+	// it just done with or not.)
+	const how = (
+		tr: Track,
+		t: number,
+		down: number | undefined,
+	): HandlerAt | undefined => {
+		if (down !== undefined) {
+			for (const x of tr.acts) {
+				if (x.t0 < t - WORKED_UP && x.t1 > down) {
+					return undefined;
+				}
 			}
 		}
 		if (
@@ -2450,6 +2460,9 @@ export const handsThroughout = (
 		if (s.t0 < from || !liveDribble(s) || s.style !== "dribble" || s.still) {
 			continue;
 		}
+		if (only?.has(s) === false) {
+			continue;
+		}
 		const { pid } = s;
 		let j = k + 1;
 		for (; j < ball.length; j++) {
@@ -2459,7 +2472,8 @@ export const handsThroughout = (
 				n.pid !== pid ||
 				n.style !== "dribble" ||
 				n.still ||
-				at.has(n)
+				at.has(n) ||
+				only?.has(n) === false
 			) {
 				break;
 			}
@@ -2512,7 +2526,7 @@ export const handsThroughout = (
 		let first: Hand;
 		if (hand === undefined) {
 			const t = tops[1] ?? tops[0] ?? s.t0;
-			const q = how(tr, t, tops[0] ?? s.t0);
+			const q = how(tr, t, undefined);
 			first = q ? wants(t, q, undefined) : strong;
 			n = 2;
 		} else {
