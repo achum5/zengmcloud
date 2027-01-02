@@ -196,6 +196,7 @@ import {
 	SEP_STEP,
 	TURN_RATE,
 	airIn,
+	ballSpotAt,
 	evalBall,
 	plainly,
 	floorSpotOf,
@@ -38578,9 +38579,10 @@ class Director {
 				continue;
 			}
 			const { ux, uy } = s.free;
+			// (The way it has of its own: not as the men in it would knock it about.)
 			const way: Pt3[] = [];
 			for (let t = s.t0 + STEP_MS; t < s.t1; t += STEP_MS) {
-				way.push(evalBall(view, t, bodyFor));
+				way.push(ballSpotAt(view, t, bodyFor));
 			}
 			for (const tr of men) {
 				let hit: { t: number; d: number; side: number } | undefined;

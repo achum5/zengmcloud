@@ -54,7 +54,15 @@ import { FOREARMS } from "./film/throw.ts";
 import { floorRollAt } from "./floorRoll.ts";
 import { isJumperAnim } from "./jumpers.ts";
 import type { Pt3 } from "./geometry.ts";
-import { intoRim, ontoRim, playAt, SAMPLE_MS, upTheNet } from "./physics.ts";
+import {
+	intoRim,
+	ontoRim,
+	playAt,
+	RING,
+	SAMPLE_MS,
+	TOUCH,
+	upTheNet,
+} from "./physics.ts";
 import type { Body } from "./poses.ts";
 import { shotSince } from "./withinShot.ts";
 
@@ -1758,6 +1766,26 @@ const outOfHim = (st: PlayerState, body: Body, p: Pt3): Pt3 | undefined => {
 // it goes: there by so long before, over so long (ms).
 const OVER_BY = 170;
 const OVER_MS = 260;
+// (And out round the iron till it is over it, this far over the ring at the most, ft:
+// iron stops a ball in a man's hand as it does any other.)
+const OVER_IT = 0.8;
+const roundIron = (p: Pt3): boolean => {
+	const X = ringX(p.x);
+	const Y = COURT_H / 2;
+	const up = (p.z - RIM_Z) / OVER_IT;
+	const r = Math.hypot(p.x - X, p.y - Y) || 1e-9;
+	const clear =
+		(RING + TOUCH) *
+		(up <= 0
+			? smooth01((p.z - RIM_UNDER + 1) / 1.2)
+			: Math.sqrt(Math.max(0, 1 - up * up)));
+	if (r >= clear) {
+		return false;
+	}
+	p.x = X + ((p.x - X) * clear) / r;
+	p.y = Y + ((p.y - Y) * clear) / r;
+	return true;
+};
 const ownAt = (
 	tl: CourtTimeline,
 	s: Spell,
@@ -2042,11 +2070,12 @@ const clearedBy = (
 	const p = { x: 0, y: 0, z: 0 };
 	giveAt(tl, s, s.t0 + k * s.step, bodyFor, p);
 	let by: Pt3 | undefined;
-	if (Math.hypot(p.x, p.y, p.z) > 0.05) {
+	if (Math.hypot(p.x, p.y, p.z) > 0.05 || s.slams) {
 		add3(p, evened(tl, s, k, bodyFor), 1);
 		const t = Math.max(s.his + 0.3, Math.min(s.t1 - 0.3, s.t0 + k * s.step));
 		const body = bodyFor(s.pid);
 		const { x, y, z } = p;
+		const iron = s.slams && roundIron(p);
 		// (Nor into the man on him.)
 		const off = outOfMen(tl, t, p, (pid) => pid === s.pid, bodyFor, lookAt);
 		if (off) {
@@ -2055,7 +2084,8 @@ const clearedBy = (
 		}
 		const st = s.own.get(k)?.st ?? evalPlayer(tl, s.pid, t);
 		const own = outOfHim(withBody(st, body), body, p);
-		by = off || own ? { x: p.x - x, y: p.y - y, z: p.z - z } : undefined;
+		by =
+			iron || off || own ? { x: p.x - x, y: p.y - y, z: p.z - z } : undefined;
 	}
 	s.clear.set(k, by ?? null);
 	return by;

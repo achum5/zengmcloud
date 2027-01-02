@@ -37,8 +37,8 @@ export const SAMPLE_MS = 10;
 // The rim: a ring of steel bar, five-eighths of an inch thick, round the
 // eighteen inches of the hoop.
 const BAR = 0.026;
-const RING = RIM_R + BAR;
-const TOUCH = BALL_R + BAR;
+export const RING = RIM_R + BAR;
+export const TOUCH = BALL_R + BAR;
 // How much of its speed into the rim (or the glass) it keeps coming off it.
 // (Coming in slower than SETTLE, it doesn't bounce at all: it stays on the
 // iron and rolls along it - no hopping on the spot.)

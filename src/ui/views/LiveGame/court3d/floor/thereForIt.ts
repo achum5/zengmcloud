@@ -388,7 +388,8 @@ export const thereToPickUp = (
 				t + late,
 				{ ...run, t0: run.t0 + late, gather: run.gather + late },
 				since,
-				undefined,
+				// (Nor is he there sooner than he can run it.)
+				t + late,
 				NEAR_IT,
 			);
 		}
