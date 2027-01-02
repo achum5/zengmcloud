@@ -75,4 +75,44 @@ describe("3D: the throw in", () => {
 		assert.strictEqual(waitsToThrow(tl), 0);
 		assert.strictEqual(thrownAt(tl), THROWN);
 	});
+
+	test("a pass up the floor from well in off the line waits for nothing", () => {
+		const { tl, by } = game(2600);
+		by.start = { x: 20, y: 25 };
+		by.moves = [
+			{
+				t0: 1500,
+				t1: 6000,
+				from: by.start,
+				to: { x: 40, y: 5 },
+				anim: "run",
+			},
+		];
+		assert.strictEqual(waitsToThrow(tl), 0);
+		assert.strictEqual(thrownAt(tl), THROWN);
+	});
+
+	test("a crossover after it keeps the whole of its bounce", () => {
+		const { tl } = game(2600);
+		tl.ball = [
+			...tl.ball.slice(0, 2),
+			{ kind: "hold", t0: 3500, pid: 2, style: "dribble", hand: "R" },
+			{
+				kind: "hold",
+				t0: 3660,
+				pid: 2,
+				style: "cross",
+				hand: "R",
+				move: "front",
+			},
+			{ kind: "hold", t0: 4130, pid: 2, style: "dribble", hand: "L" },
+			{ kind: "hold", t0: 6000, pid: 2, style: "hold" },
+		];
+		assert.strictEqual(waitsToThrow(tl), 1);
+		const k = tl.ball.findIndex(
+			(s) => s.kind === "hold" && s.style === "cross",
+		);
+		assert.isAbove(tl.ball[k]!.t0, 3660);
+		assert.isAtLeast(tl.ball[k + 1]!.t0 - tl.ball[k]!.t0, 470 - 1e-6);
+	});
 });
