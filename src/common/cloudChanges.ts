@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2609,
+		n: 2610,
 		date: "2027-01-02",
 		text: "Dunkers in 3D games get their hands on the rim again. They throw it down, grab the iron and let go as quickly as NBA players do, and now and then one hangs on it for a moment. Before, most of them came down hardly touching it.",
+	},
+	{
+		n: 2609,
+		date: "2027-01-02",
+		text: "A loose ball in a 3D game always falls and bounces as fast as a real one. When it was about to go out of bounds it could drop to the floor up to three times too fast.",
 	},
 	{
 		n: 2608,
