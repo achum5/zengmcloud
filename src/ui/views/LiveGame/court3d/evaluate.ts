@@ -965,6 +965,8 @@ export type Stride = {
 export type Blend = {
 	// Stride height at the transition, including earlier blended poses.
 	strideLift?: number;
+	// (And when that was: see strodeAt.)
+	changed?: number;
 	anim: AnimName;
 	phase: number;
 	stepLen?: [number, number];
@@ -11256,6 +11258,7 @@ const changedAt = (
 		strideLift:
 			(isGait(before.anim) ? before.z * (1 - (prior?.w ?? 0)) : 0) +
 			liftedOut(prior),
+		changed: lo,
 		dribble: before.dribble,
 		dribbleHand: before.dribbleHand,
 		...(before.dribbleFrom ? { dribbleFrom: before.dribbleFrom } : {}),
@@ -14280,6 +14283,30 @@ const withWay = (
 	return ballAt ? { ...st, ballAt } : st;
 };
 const NOT_UPRIGHT: Pick<PlayerState, "upright"> = {};
+// How high off the floor he was at `t` as he was drawn, if he was on steps of his
+// own: his stride's picture, counted by how far he has gone, can be at the top
+// of its bound with him on the floor - and a man knocked off his feet in the
+// middle of a stride, or up into a layup, was thrown up to it in a frame.
+const strodes = new WeakMap<Track, Map<number, number | undefined>>();
+const strodeAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): number | undefined => {
+	if (roughly) {
+		return undefined;
+	}
+	const kept = perTrack(strodes, tr);
+	if (!kept.has(t)) {
+		keepIn(
+			kept,
+			t,
+			feetAt(tl, tr, t) ? plainNow(tl, tr.pid, t, true).z : undefined,
+			CHANGED_KEPT,
+		);
+	}
+	return kept.get(t);
+};
 const plainNow = (
 	tl: CourtTimeline,
 	pid: number,
@@ -14485,6 +14512,13 @@ const plainNow = (
 			st.z *= 1 - ride[1];
 		}
 	} else if (tr && st.from && (st.from.w > 0 || (st.from.arms ?? 0) > 0)) {
+		// (Nor as high as his stride's picture had him as he left those steps,
+		// but as he was on them: see strodeAt.)
+		const lifted = liftedOut(st.from);
+		const was = lifted > 0 ? strodeAt(tl, tr, st.from.changed!) : undefined;
+		if (was !== undefined) {
+			st.z += was * st.from.w - lifted;
+		}
 		// (Up off his feet altogether - off the end of his steps into a
 		// jump: the stride he eases out of still on the beat his steps
 		// had, not thrown to where it would be counted by how far he went.)

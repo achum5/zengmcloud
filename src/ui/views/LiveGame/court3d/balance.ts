@@ -552,10 +552,10 @@ const AFTER_PUSH = 24;
 const AFTER_TOP = 21;
 // (A typical man's, straight ahead along the x: where he is, his leading
 // hand by REACHED_MS - or his hips, if it is they that get there - and how he
-// is going as he starts.)
+// is going as he starts, and at his fastest.)
 const divings = new Map<
 	string,
-	{ turn: number; hips: number; hand: number; pace: number }
+	{ turn: number; hips: number; hand: number; pace: number; top: number }
 >();
 const divingOf = (take: Dive["take"]) => {
 	let d = divings.get(take);
@@ -585,7 +585,16 @@ const divingOf = (take: Dive["take"]) => {
 			hips,
 			hand,
 			pace: (Math.hypot(e.f, e.s) * 1000) / (2 * STEP_MS),
+			top: 0,
 		};
+		for (let t = 2 * STEP_MS; t <= REACHED_MS[take]; t += STEP_MS) {
+			const a = goneAt(fell, t - 2 * STEP_MS, false);
+			const b = goneAt(fell, t, false);
+			d.top = Math.max(
+				d.top,
+				(Math.hypot(b.f - a.f, b.s - a.s) * 1000) / (2 * STEP_MS),
+			);
+		}
 		divings.set(take, d);
 	}
 	return d;
@@ -658,7 +667,10 @@ const howHeDives = (
 	const T = n * secs;
 	const cx = curve(P.x, (P.x - B.x) / secs, Q.x, ux * v, T);
 	const cy = curve(P.y, (P.y - B.y) / secs, Q.y, uy * v, T);
-	if (Math.max(cx.push(0, cy), cx.push(T, cy)) > AFTER_PUSH) {
+	if (
+		Math.max(cx.push(0, cy), cx.push(T, cy)) > AFTER_PUSH ||
+		d.top * k * carry > AFTER_TOP
+	) {
 		return undefined;
 	}
 	for (let i = 1; i < 8; i++) {
