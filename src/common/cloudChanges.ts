@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2628,
+		date: "2027-01-02",
+		text: "Floaters in 3D games are a soft push off a small hop now, as NBA players shoot them. Before, players went up almost as high as on a jump shot.",
+	},
+	{
 		n: 2627,
 		date: "2027-01-02",
 		text: "Players who block a shot or tip a rebound in 3D games jump as high as they need to, and their hand is on the ball. Before, their height counted twice: shorter players flew up too high and dropped back too fast, and big men hardly left the floor.",
