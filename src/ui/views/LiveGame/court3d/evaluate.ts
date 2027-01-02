@@ -444,6 +444,7 @@ import { isFreeThrow, laysIn, lineOf, shoots, swayAt } from "./mover/plays.ts";
 import { isUpAgainst } from "./mover/upAgainst.ts";
 import {
 	type Film,
+	type ToRim,
 	BLOCK,
 	dunkFor,
 	finishFor,
@@ -3520,6 +3521,7 @@ const filmedKeys = (
 						who,
 						draw,
 						dunkKeysOf(anim, act.oneFoot, hungOn(act)),
+						toRimOf(tl, tr, act, act.t0 + release * ms),
 					)
 				: (finishFor(
 						anim,
@@ -3542,6 +3544,36 @@ const filmedKeys = (
 		}
 	}
 	return film;
+};
+// (A dunker's hand and the ring, as he flies in to it: see moves/finish.ts ToRim. Not him
+// as he is turned, which goes by this.)
+const toRimOf = (
+	tl: CourtTimeline,
+	tr: Track,
+	act: Act,
+	goes: number,
+): ToRim => {
+	// (Its middle: `at` is where his hands go on it.)
+	const x = endX(act.rim!.at.x < COURT_W / 2 ? 0 : 1);
+	const y = COURT_H / 2;
+	const side = act.mirror || act.oneHand === "L" ? -1 : 1;
+	const high = (t: number) => jumpZ(act, (t - act.t0) / (act.t1 - act.t0));
+	const top = high(goes);
+	return (ms, hand) => {
+		const t = goes - ms;
+		const at = spotAt(tr, t, false);
+		const way = yawTold(tl, tr, t);
+		const c = Math.cos(way);
+		const sn = Math.sin(way);
+		const s = hand.s * side;
+		return {
+			out: Math.hypot(
+				at.x + hand.f * c + s * sn - x,
+				at.y + hand.f * sn - s * c - y,
+			),
+			rose: high(t) - top,
+		};
+	};
 };
 // (How he comes in to it: his pace over this long before he leaves the
 // floor, ms.)
