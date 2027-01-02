@@ -270,9 +270,10 @@ export class Situation {
 	}
 
 	// Seconds from now to the shot, for a team that has just won the ball and any
-	// other time would shoot in about `mean` (`sd`). A fast break that is on
-	// (`fastBreak`, the seconds it takes) is finished if that is as good as
-	// playing for a shot. undefined when the end of the period has no say in it.
+	// other time would shoot in about `mean` (`sd`), or as often after so many
+	// seconds as `usual` says. A shot that is there (`goesOn`, the seconds till it)
+	// is taken if that is as good as playing for one. undefined when the end of the
+	// period has no say in it.
 	shotTime({
 		t,
 		lead,
@@ -281,7 +282,8 @@ export class Situation {
 		latest,
 		mean,
 		sd,
-		fastBreak,
+		usual: usualAt,
+		goesOn,
 	}: {
 		t: number;
 		lead: number;
@@ -290,7 +292,8 @@ export class Situation {
 		latest: number;
 		mean: number;
 		sd: number;
-		fastBreak: number | undefined;
+		usual?: (seconds: number) => number;
+		goesOn?: number;
 	}): number | undefined {
 		if (
 			t > (last ? LOOKS_AHEAD.last : LOOKS_AHEAD.other) ||
@@ -326,7 +329,8 @@ export class Situation {
 		let usual = 0;
 		let total = 0;
 		for (let seconds = soonest; seconds <= latest; seconds++) {
-			const prior = Math.exp(-(((seconds - mean) / sd) ** 2) / 2);
+			const prior =
+				usualAt?.(seconds) ?? Math.exp(-(((seconds - mean) / sd) ** 2) / 2);
 			const weight = prior * Math.exp(worth(seconds) - base);
 			usual += prior;
 			total += weight;
@@ -334,10 +338,10 @@ export class Situation {
 		}
 
 		if (
-			fastBreak !== undefined &&
-			Math.random() < (Math.exp(worth(fastBreak) - base) * usual) / total
+			goesOn !== undefined &&
+			Math.random() < (Math.exp(worth(goesOn) - base) * usual) / total
 		) {
-			return fastBreak;
+			return goesOn;
 		}
 
 		let r = Math.random() * total;

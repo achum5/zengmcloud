@@ -218,6 +218,61 @@ describe("no walking with it", () => {
 		assert.isBelow(ranIn(han, h![0], h![1]), 12);
 	});
 
+	// On the go he bounces it till he goes into what he does with it, and has it in his
+	// hands then off a bounce as long as the rest or a bit longer or shorter - a layup or a
+	// pass, and wherever in a beat of his that is.
+	test("the last of his dribble brings it up as he goes into it", () => {
+		for (const [anim, to] of [
+			["layup", { x: 88.75, y: 25, z: 10 }],
+			["passOverhead", { pid: 2 }],
+		] as const) {
+			for (const into of [3000, 3100, 3250, 3350, 3450]) {
+				const han = track(1, 0, [
+					[1000, 4000, { x: 55, y: 25 }, { x: 86, y: 25 }],
+				]);
+				han.acts.push({ t0: into, t1: into + 900, anim });
+				const mate = track(2, 0, [[0, 1, { x: 40, y: 20 }, { x: 40, y: 20 }]]);
+				const tl = timeline(
+					[han, mate],
+					[
+						{
+							kind: "hold",
+							t0: 1000,
+							pid: 1,
+							style: "dribble",
+							hand: "R",
+							rate: 2,
+						},
+						{ kind: "hold", t0: 3000, pid: 1, style: "hold" },
+						{
+							kind: "fly",
+							t0: into + 600,
+							t1: into + 1200,
+							from: { pid: 1 },
+							to,
+						} as BallSeg,
+					],
+				);
+				noCarry(tl);
+				const [h] = holds(tl, 1);
+				assert.isAtMost(Math.abs(h![0] - into), 70, `${anim} ${into}`);
+				// (Whole bounces, all the way.)
+				let at = 1000;
+				for (const s of tl.ball) {
+					if (s.kind === "hold" && s.pid === 1 && s.style === "dribble") {
+						assert.approximately(s.t0, at, 1);
+						const till = tl.ball[tl.ball.indexOf(s) + 1]!.t0;
+						const beats = ((till - s.t0) * s.rate!) / 1000;
+						assert.approximately(beats, Math.round(beats), 0.01);
+						assert.isAbove(s.rate!, 1.4);
+						assert.isBelow(s.rate!, 2.9);
+						at = till;
+					}
+				}
+			}
+		}
+	});
+
 	// Caught on the move a long way out and away in for the layup: down on
 	// the floor and up again as he goes up into it, not carried in.
 	test("caught on the run, gathered as he goes up for the layup", () => {

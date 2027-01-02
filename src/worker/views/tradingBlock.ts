@@ -6,6 +6,8 @@ import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { augmentOffers, TRADE_STATS } from "./trade.ts";
 import { addMissingAssets } from "./savedTrades.ts";
 import { ValueChangeCalculator } from "../core/team/ValueChangeCalculator.ts";
+import { askOf } from "../core/trade/makeItWork.ts";
+import { tradeTeamsOf } from "../../common/hashSavedTrade.ts";
 import type { TradeTeams } from "../../common/types.ts";
 import { player } from "../core/index.ts";
 
@@ -71,52 +73,49 @@ export default defineView({
 				const validDpids = new Set(userPicks2.map((dp) => dp.dpid));
 
 				const valueChangeCalculator = new ValueChangeCalculator();
-				const offers = await Promise.all(
-					(
-						await addMissingAssets(
-							await augmentOffers(
-								saved.offers
-									.map((offer): TradeTeams => {
-										return [
-											{
-												dpids: offer.dpidsUser ?? saved.dpids,
-												dpidsExcluded: [],
-												pids: offer.pidsUser ?? saved.pids,
-												pidsExcluded: [],
-												tid: g.get("userTid"),
-											},
-											{
-												dpids: offer.dpids,
-												dpidsExcluded: [],
-												pids: offer.pids,
-												pidsExcluded: [],
-												tid: offer.tid,
-											},
-										];
-									})
-									.filter(
-										([user]) =>
-											user.pids.every((pid) => validPids.has(pid)) &&
-											user.dpids.every((dpid) => validDpids.has(dpid)),
-									),
-							),
-						)
-					).map(async (offer) => {
-						const dv = await valueChangeCalculator.evaluate({
-							tid: offer.tid,
-							pidsAdd: offer.pidsUser,
-							pidsRemove: offer.pids,
-							dpidsAdd: offer.dpidsUser,
-							dpidsRemove: offer.dpids,
-							tradingPartnerTid: g.get("userTid"),
-						});
-						const willing = dv > 0;
-
-						return {
-							...offer,
-							willing,
-						};
+				const savedOffers = [
+					...saved.offers.map((offer): TradeTeams => {
+						return [
+							{
+								dpids: offer.dpidsUser ?? saved.dpids,
+								dpidsExcluded: [],
+								pids: offer.pidsUser ?? saved.pids,
+								pidsExcluded: [],
+								tid: g.get("userTid"),
+							},
+							{
+								dpids: offer.dpids,
+								dpidsExcluded: [],
+								pids: offer.pids,
+								pidsExcluded: [],
+								tid: offer.tid,
+							},
+						];
 					}),
+					...(saved.multiTeamOffers ?? []).map((hash) => tradeTeamsOf(hash)),
+				].filter(
+					([user]) =>
+						user.pids.every((pid) => validPids.has(pid)) &&
+						user.dpids.every((dpid) => validDpids.has(dpid)),
+				);
+				const offers = await Promise.all(
+					(await addMissingAssets(await augmentOffers(savedOffers))).map(
+						async (offer) => {
+							// Each team in it but the user's
+							const dvs = await Promise.all(
+								offer.teams
+									.slice(1)
+									.map((_, i) =>
+										valueChangeCalculator.evaluate(askOf(offer.teams, i + 1)),
+									),
+							);
+
+							return {
+								...offer,
+								willing: dvs.every((dv) => dv > 0),
+							};
+						},
+					),
 				);
 
 				savedTradingBlock = {

@@ -31,6 +31,7 @@ import {
 	type Reach,
 	type Says,
 	SEED_EACH,
+	type Steps,
 	stepsOf,
 	type Stretch,
 	TOLD_EACH,
@@ -1781,6 +1782,67 @@ const markedTill = (c: Chain, till: number): number => {
 	return n - c.marked;
 };
 
+// THE STEPS HE HAS WITH IT. The ball in both his hands and him on the go, he has the step
+// he gathers it on and one more, and if he puts it down again, that before the second -
+// and how soon it is in his hands goes by steps planned to do just that, long ones and in
+// time with the ball (see possession/footsteps.ts HE GATHERS IT ON HIS STEPS). Left to
+// his own, quicker ones he took four and five of them on his way to the rim with it. So
+// these are the steps he takes then: over so long before he comes round to them, and for so
+// long after they are his own again, ms.
+const STEPS_INTO = 700;
+const STEPS_ON = 400;
+// (Gone from them, the step he was in the middle of is that one still: till he is down on it.)
+const STEPS_STILL = 2 * FRAME_MS;
+// (Going no quicker than that, ft/s, as he has it: he stands, or turns on the one foot.)
+const STEPS_GOING = 2.5;
+const stepsOn = (
+	game: Game,
+	{ tl, tr, by }: Chain,
+	t: number,
+): Steps | undefined => {
+	const k = tl.ball.findLastIndex((s) => s.t0 <= t);
+	const has = (i: number) => {
+		const s = tl.ball[i];
+		return s?.kind === "hold" &&
+			s.pid === tr.pid &&
+			s.style === "hold" &&
+			!s.dead
+			? s
+			: undefined;
+	};
+	// (When he last had it so: one piece of his dribble may end another.)
+	let w = Number(!!has(k));
+	for (let i = k; w === 0 && i > 0; i--) {
+		const gone = t - tl.ball[i]!.t0 - STEPS_STILL;
+		if (gone >= STEPS_ON) {
+			break;
+		}
+		if (has(i - 1)) {
+			w = eased(Math.min(1, 1 - gone / STEPS_ON));
+			break;
+		}
+	}
+	for (let i = k + 1; w < 1; i++) {
+		const s = tl.ball[i];
+		if (!s || s.t0 - t >= STEPS_INTO) {
+			break;
+		}
+		if (has(i)) {
+			w = Math.max(w, eased(1 - (s.t0 - t) / STEPS_INTO));
+			break;
+		}
+	}
+	if (w <= 0) {
+		return undefined;
+	}
+	const a = game.spot(tl, tr, t - PACE_MS);
+	const [ax, ay] = [a.x, a.y];
+	const b = game.spot(tl, tr, t + PACE_MS);
+	const pace = (Math.hypot(b.x - ax, b.y - ay) * by * 500) / PACE_MS;
+	const down = pace < STEPS_GOING ? undefined : game.feet!(tl, tr.pid, t);
+	return down && { down, w };
+};
+
 // (Another man so near, hip to hip, he begins to keep to his place, and has to.)
 const NEAR_FROM = 4.5;
 const NEAR_ALL = 2.5;
@@ -2028,6 +2090,8 @@ const begun = (
 				return f && { ...f, x: X(f.x), y: Y(f.y) };
 			},
 		}),
+		...(handles(game) &&
+			game.feet && { steps: (t: number) => stepsOn(game, c, t) }),
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);

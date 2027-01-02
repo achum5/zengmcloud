@@ -150,7 +150,10 @@ export type View<Name extends ViewsKeys> = Exclude<
 >;
 
 export type AchievementWhen =
-	"afterAwards" | "afterFired" | "afterPlayoffs" | "afterRegularSeason";
+	| "afterAwards"
+	| "afterFired"
+	| "afterPlayoffs"
+	| "afterRegularSeason";
 
 export type Achievement = {
 	slug: string;
@@ -2174,7 +2177,8 @@ export type GameAttributesLeagueWithHistory = Omit<
 };
 
 export type GameAttributes =
-	GameAttributesNonLeague | GameAttributesLeagueWithHistory;
+	| GameAttributesNonLeague
+	| GameAttributesLeagueWithHistory;
 
 export type GameAttributeKey = keyof GameAttributesLeague;
 
@@ -3642,7 +3646,10 @@ export type PlayerSalaryRow = {
 
 // Rating keys from all sports, like RATINGS
 export type PlayerRatingKey =
-	RatingKeyBaseball | RatingKeyBasketball | RatingKeyFootball | RatingKeyHockey;
+	| RatingKeyBaseball
+	| RatingKeyBasketball
+	| RatingKeyFootball
+	| RatingKeyHockey;
 
 type PlayerRatingsPlus = Record<PlayerRatingKey, number> & {
 	abbrev: string;
@@ -4979,7 +4986,12 @@ export type CourtStyle = {
 	floorLines?: "picture";
 	floor?: string; // hardwood tone (hex)
 	floorPattern?:
-		"hardwood" | "parquet" | "herringbone" | "diagonal" | "chevron" | "solid";
+		| "hardwood"
+		| "parquet"
+		| "herringbone"
+		| "diagonal"
+		| "chevron"
+		| "solid";
 	lines?: string; // court line color (hex)
 	// Lines a color of their own (hex) - see courtInks.ts.
 	lineColors?: Partial<Record<CourtLineName, string>>;
@@ -5315,7 +5327,10 @@ export type NationalBroadcast = {
 // THE NBA CALENDAR'S SPECIAL NIGHTS for national TV: opening night, Christmas,
 // MLK Day and Rivals Week (the Tuesday to Saturday after MLK Day).
 export type NationalSlate =
-	"openingNight" | "christmas" | "mlkDay" | "rivalsWeek";
+	| "openingNight"
+	| "christmas"
+	| "mlkDay"
+	| "rivalsWeek";
 // A game's national network as its preview shows it: the name, and the
 // logos ready to show (if it has them).
 export type NationalTag = { network: string; logo?: string; logoDark?: string };
@@ -6512,7 +6527,8 @@ export type RealDraftRatings = (typeof REAL_DRAFT_RATINGS)[number];
 
 // Either one mode, or a weighted mixture of several
 export type RealDraftRatingsSetting =
-	RealDraftRatings | Record<RealDraftRatings, number>;
+	| RealDraftRatings
+	| Record<RealDraftRatings, number>;
 
 export type GetLeagueOptionsReal = {
 	type: "real";
@@ -6617,6 +6633,9 @@ export type SavedTradingBlock = {
 		dpidsUser?: number[];
 		pidsUser?: number[];
 	}[];
+
+	// Those with a third team in them, as trades are saved (common/hashSavedTrade.ts)
+	multiTeamOffers?: string[];
 	lookingFor?: LookingForState;
 };
 

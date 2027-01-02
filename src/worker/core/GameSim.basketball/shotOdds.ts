@@ -11,7 +11,7 @@ type Kind = "atRim" | "lowPost" | "midRange" | "threePointer";
 // NBA: 12.5% of the shots at the rim are blocked, 5.2% of the short ones, 1.8%
 // from midrange, .9% of threes. (Putbacks have their own, BACK_UP.)
 const BLOCKED: Record<Kind, number> = {
-	atRim: 2.95,
+	atRim: 2.75,
 	lowPost: 1.4,
 	midRange: 0.5,
 	threePointer: 0.19,
@@ -51,12 +51,17 @@ export const assistedOdds = (
 	type: Kind,
 	shooter: Ratings,
 	onCourt: Ratings[],
+	// (Its odds next to one from a set: see shotChoice.ts)
+	times = 1,
 ) => {
 	let usual = 0;
 	for (const p of onCourt) {
 		usual += isFound(p) / onCourt.length;
 	}
-	return withOdds(prob, Math.exp(ASSISTED[type] + isFound(shooter) - usual));
+	return withOdds(
+		prob,
+		times * Math.exp(ASSISTED[type] + isFound(shooter) - usual),
+	);
 };
 
 // A block is one of the ways to miss. A shot blocked more (or less) often than

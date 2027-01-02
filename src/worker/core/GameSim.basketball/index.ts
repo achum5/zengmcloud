@@ -104,9 +104,10 @@ export type CollegeSimTuning = {
 	// Times how fast men on the floor tire (college starters play more of a
 	// 40-minute game than the pro rate gives them).
 	fatigueScale: number;
-	// Added to how well a man finishes at the rim when settling whether he goes
-	// back up with an own board.
-	atRimShift: number;
+	// Added to how good a man is from each place inside the arc when settling
+	// which two he goes for (an own board straight back up too) and, against
+	// another school's defense, whether it goes in.
+	twoShift: Record<"atRim" | "lowPost" | "midRange", number>;
 	// Added to a player's three-point composite when deciding whether he
 	// shoots a three (not whether it goes in), so a college shooter takes
 	// threes as often as a pro who stands where he does among his peers.
@@ -360,6 +361,8 @@ class GameSim extends GameSimBase {
 	prevPossessionOutcome: PossessionOutcome | undefined;
 	possessionLength = 0;
 	lastOrbPlayer: PlayerGameSim | undefined;
+	// Who won it live (a steal, a defensive board), for an engine that asks
+	wonBy: PlayerGameSim | undefined;
 
 	ratingArrayCache: number[];
 
@@ -2157,6 +2160,7 @@ class GameSim extends GameSimBase {
 		}
 
 		const p = this.pickPlayer("stealing", this.d, 4);
+		this.wonBy = p;
 		this.recordStat(this.d, p, "stl");
 		this.playByPlay.logEvent({
 			type: "stl",
@@ -3176,6 +3180,7 @@ class GameSim extends GameSimBase {
 
 		if (this.probDrb(type) > Math.random()) {
 			p = this.pickPlayer("rebounding", this.d, 3);
+			this.wonBy = p;
 			this.recordStat(this.d, p, "drb");
 			this.playByPlay.logEvent({
 				type: "drb",
