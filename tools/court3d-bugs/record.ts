@@ -33,7 +33,6 @@ import {
 import { compileStaged } from "../../src/ui/views/LiveGame/court3d/director.ts";
 import {
 	arenaShotAt,
-	armsDrawn,
 	bodyPoint,
 	holdOf,
 	lastCut,
@@ -46,10 +45,7 @@ import {
 	rimX,
 	withEndsAt,
 } from "../../src/ui/views/LiveGame/court3d/geometry.ts";
-import {
-	clearAsDrawn,
-	handsKeptOff,
-} from "../../src/ui/views/LiveGame/court3d/handsOff.ts";
+import { bonesDrawn } from "../../src/ui/views/LiveGame/court3d/handsOff.ts";
 import { netsForTests } from "../../src/ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../src/ui/views/LiveGame/court3d/learned/load.ts";
 import {
@@ -123,6 +119,9 @@ const MAN = [
 	"u",
 	"v",
 	"tall",
+	// (How far learned movement has him off where the game sends him.)
+	"offX",
+	"offY",
 ] as const;
 const JOINTS = [
 	"pelvis",
@@ -312,13 +311,7 @@ const draw = (t: number) => {
 		const pose = poseOf(st);
 		const held: any =
 			st.holding || st.grip !== undefined ? holdOf(st, body, pose) : undefined;
-		const sk: any = clearAsDrawn(
-			handsKeptOff(armsDrawn(st, body, pose, held), st),
-			st,
-			body,
-			pose,
-			held?.ball,
-		);
+		const sk: any = bonesDrawn(st, body, pose, held);
 		men.push(
 			n,
 			st.pid,
@@ -334,6 +327,8 @@ const draw = (t: number) => {
 			st.feet ? (st.feet[1].down ? 1 : 0) : -1,
 			...on({ x: st.x, y: st.y, z: 3.2 }),
 			on({ x: st.x, y: st.y, z: 0 })[1] - on({ x: st.x, y: st.y, z: 6.5 })[1],
+			st.moved?.off.x ?? 0,
+			st.moved?.off.y ?? 0,
 		);
 		for (const v of [
 			sk.pelvis,

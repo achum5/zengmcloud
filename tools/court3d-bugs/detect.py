@@ -465,6 +465,17 @@ def _(G):
             yield a + q, [c], f"{sp[max(q - 4, 0)]:.0f} to {sp[min(q + 4, b - a - 1)]:.0f} ft/s, {G.act(c, a + q)}", dv[q]
 
 
+@bug("too_fast_man", "Runs faster than any man can", "He covers the floor at over 32 ft/s for .3 s (the quickest in the NBA touch 30).", 5,
+     "his planned way jumps and the smoothing spreads the jump out: motion joins, learned movement handed back", "bodies")
+def _(G):
+    for c, a, b in each_run(G):
+        x = G.J[a:b, c, 0, :2].astype(float)
+        sp = np.zeros(b - a)
+        sp[9:-9] = np.linalg.norm(x[18:] - x[:-18], axis=1) / (18 * DT)
+        for p, e, q in spells(sp > 32, sp, 1):
+            yield a + q, [c], f"{sp[q]:.0f} ft/s, {G.act(c, a + q)}", sp[q] / 32
+
+
 @bug("snap_arm", "Arm snaps in one frame", "A hand or elbow goes .45 ft or more further in one frame than in those round it, off his own hips.", 2,
      "evaluate.ts where one act hands over to the next; handsOff.ts", "bodies")
 def _(G):

@@ -27,9 +27,7 @@ const GATHER_SECONDS = { mean: 0.9, sd: 0.8, min: 0.4, max: 3.2 };
 
 // Played on: seconds from the board to the shot, most of them soon (a log
 // curve), till the short shot clock an own board gets.
-const ON_SECONDS = { median: 3.8, spread: 0.75, min: 0.6, max: 13.5 };
-// ... and how much likelier than usual (its odds) a quick one is a three.
-const KICK_OUT = { odds: 4.5, fades: 2.2 };
+const ON_SECONDS = { median: 4.5, spread: 0.62, min: 0.6, max: 13.5 };
 
 // The man who missed it is the likeliest to get it back from in close, and far
 // less so from out at the arc: his part of the boards, times this.
@@ -100,11 +98,11 @@ export const secondChance = (
 	};
 };
 
-// How much likelier than usual a shot this soon after an own board is a three.
-export const kickOutThree = (seconds: number) =>
-	1 + KICK_OUT.odds * Math.exp(-Math.max(0, seconds - 1) / KICK_OUT.fades);
+// The man with the board keeps it and shoots, if not straight back up, beyond his
+// part of any other shot ...
+export const keptIt = (seconds: number) => 0.62 * Math.exp(-seconds / 2);
 
-// The man with the board threw the pass himself ...
+// ... or threw the pass himself ...
 export const threwItHimself = (seconds: number) =>
 	Math.exp(-((seconds / 4.4) ** 1.6));
 // ... or it took another one or two, and somebody still found the shooter.

@@ -143,7 +143,7 @@ const playedTraits = (line: ScoutLine | undefined): ScoutRated["traits"] => {
 	return {
 		three: shrunk(line.tp, line.tpa, 0.33, 60),
 		mid: shrunk(line.fgMidRange, line.fgaMidRange, 0.38, 40),
-		rim: shrunk(line.fgAtRim, line.fgaAtRim, 0.6, 40),
+		rim: shrunk(line.fgAtRim, line.fgaAtRim, 0.65, 40),
 		post: shrunk(line.fgLowPost, line.fgaLowPost, 0.42, 40),
 		handle: used > 0 ? -line.tov! / used : undefined,
 		passing: per("ast"),
