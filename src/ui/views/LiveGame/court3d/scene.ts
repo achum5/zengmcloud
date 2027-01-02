@@ -1945,9 +1945,13 @@ const checkInState = (
 			...(into > 0 ? { from: { anim: "easy", phase: 0, w: into } } : {}),
 		};
 	}
-	// (Done there, he is as the floor has him: already turning to where he goes.)
-	if (t >= (top ? ci.strip + STRIP_MS : readyFrom(ci))) {
-		return { ...evalPlayer(tl, ci.pid, t), shown: true };
+	// (Done there, he is as the floor has him, coming round to how it has him
+	// facing by the time he goes.)
+	const done = top ? ci.strip + STRIP_MS : readyFrom(ci);
+	if (t >= done) {
+		const st = evalPlayer(tl, ci.pid, t);
+		const u = (t - done) / Math.max(1, ci.t1 - done);
+		return { ...st, shown: true, yaw: turnTo(Math.PI / 2, st.yaw, u) };
 	}
 	const still = {
 		...base,

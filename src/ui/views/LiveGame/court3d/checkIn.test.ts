@@ -87,7 +87,8 @@ test("nobody is anywhere else, or turned round, a frame later", () => {
 				continue;
 			}
 			looked += 1;
-			// (15 feet a second; 600 degrees a second.)
+			// (15 feet a second; 600 degrees a second - on the floor already, the
+			// play asking him to come round quick, twice that.)
 			assert.isBelow(
 				Math.hypot(b.x - a.x, b.y - a.y),
 				0.3,
@@ -95,8 +96,8 @@ test("nobody is anywhere else, or turned round, a frame later", () => {
 			);
 			assert.isBelow(
 				Math.abs(wrapAngle(b.yaw - a.yaw)),
-				0.18,
-				`${ci.pid} turned at ${t}`,
+				t < ci.t1 ? 0.18 : 0.35,
+				`${ci.pid} turned at ${t}, ${t - ci.t1} on`,
 			);
 		}
 	}
