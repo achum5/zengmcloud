@@ -31,6 +31,9 @@ type Kind = {
 	otherPower: number;
 	// The shooter's own part of his side's, next to a mate who rebounds as well
 	his: number;
+	// ... and his man's of the other's: out by the shooter of a long one, under the
+	// basket with him off a layup
+	hisMan: number;
 };
 const KINDS: Record<MissedFrom | "blocked", Kind> = {
 	tip: {
@@ -40,6 +43,7 @@ const KINDS: Record<MissedFrom | "blocked", Kind> = {
 		ownPower: 4.1,
 		otherPower: 3.3,
 		his: 4,
+		hisMan: 1.34,
 	},
 	rim: {
 		kept: 0.029,
@@ -48,6 +52,7 @@ const KINDS: Record<MissedFrom | "blocked", Kind> = {
 		ownPower: 7.3,
 		otherPower: 4,
 		his: 1.9,
+		hisMan: 1.45,
 	},
 	post: {
 		kept: 0.028,
@@ -56,6 +61,7 @@ const KINDS: Record<MissedFrom | "blocked", Kind> = {
 		ownPower: 6.9,
 		otherPower: 4.6,
 		his: 1.75,
+		hisMan: 1.15,
 	},
 	mid: {
 		kept: 0.025,
@@ -64,6 +70,7 @@ const KINDS: Record<MissedFrom | "blocked", Kind> = {
 		ownPower: 5.5,
 		otherPower: 3.2,
 		his: 0.8,
+		hisMan: 0.41,
 	},
 	three: {
 		kept: 0.034,
@@ -72,6 +79,7 @@ const KINDS: Record<MissedFrom | "blocked", Kind> = {
 		ownPower: 3.1,
 		otherPower: 2.5,
 		his: 0.33,
+		hisMan: 0.21,
 	},
 	ft: {
 		kept: 0.024,
@@ -80,6 +88,7 @@ const KINDS: Record<MissedFrom | "blocked", Kind> = {
 		ownPower: 3.1,
 		otherPower: 5.3,
 		his: 0.9,
+		hisMan: 1,
 	},
 	blocked: {
 		kept: 0.185,
@@ -88,6 +97,7 @@ const KINDS: Record<MissedFrom | "blocked", Kind> = {
 		ownPower: 3.7,
 		otherPower: 1.2,
 		his: 3.6,
+		hisMan: 1.45,
 	},
 };
 export const kindOf = ({ from, blocked }: Miss) =>

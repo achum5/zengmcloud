@@ -32,7 +32,9 @@ export type FgMakeNormalType =
 type FgMakeWithoutAstType = "fgPutBack" | "fgPutBackAndOne";
 type FgMakeWithDefenderType = "fgAtRimAndOne" | "fgAtRim";
 export type FgMakeType =
-	FgMakeNormalType | FgMakeWithoutAstType | FgMakeWithDefenderType;
+	| FgMakeNormalType
+	| FgMakeWithoutAstType
+	| FgMakeWithDefenderType;
 type PlayByPlayEventInputScore =
 	| {
 			type: FgMakeWithDefenderType;
@@ -238,7 +240,8 @@ type PlayByPlayEventInputNoScore =
 	  };
 
 type PlayByPlayEventInput =
-	PlayByPlayEventInputScore | PlayByPlayEventInputNoScore;
+	| PlayByPlayEventInputScore
+	| PlayByPlayEventInputNoScore;
 
 // Only add period to scoring events, since they are used for scoringSummary
 type PlayByPlayEventScore = PlayByPlayEventInputScore & { period: number };
@@ -251,9 +254,16 @@ type PlayByPlayEventScore = PlayByPlayEventInputScore & { period: number };
 // running the one on screen down to 0 with play going on.
 // thrownIn: who threw the ball in and who got it, on the first thing that happens
 // on a trip that began with a throw-in.
+// guards: who has whom on a trip, on the first thing that happens on it: the
+// defenders, in the order of the men they have by then (common/whoGuards.ts).
 export type PlayByPlayEventOutput = (
-	PlayByPlayEventScore | PlayByPlayEventInputNoScore
-) & { shotClock?: number; thrownIn?: [thrower: number, catcher: number] };
+	| PlayByPlayEventScore
+	| PlayByPlayEventInputNoScore
+) & {
+	shotClock?: number;
+	thrownIn?: [thrower: number, catcher: number];
+	guards?: number[];
+};
 
 const scoringTypes: Set<PlayByPlayEventInput["type"]> = new Set([
 	"fgAtRim",
@@ -279,8 +289,16 @@ class BasketballPlayByPlayLogger extends PlayByPlayLoggerBase<PlayByPlayEventOut
 	shotClockSource: (() => number) | undefined;
 	// The throw-in the next line is to carry
 	thrownIn: [number, number] | undefined;
+	// ... and who has whom
+	guards: number[] | undefined;
 	constructor(active: boolean) {
 		super(active);
+	}
+
+	// Nothing said of it yet
+	tripBegins() {
+		this.thrownIn = undefined;
+		this.guards = undefined;
 	}
 
 	logEvent(event: PlayByPlayEventInput) {
@@ -296,12 +314,17 @@ class BasketballPlayByPlayLogger extends PlayByPlayLoggerBase<PlayByPlayEventOut
 			this.shotClockSource && "clock" in event
 				? Math.max(0, Math.round(this.shotClockSource() * 10) / 10)
 				: undefined;
-		const added: Pick<PlayByPlayEventOutput, "shotClock" | "thrownIn"> =
-			shotClock === undefined ? {} : { shotClock };
+		const added: Pick<
+			PlayByPlayEventOutput,
+			"shotClock" | "thrownIn" | "guards"
+		> = shotClock === undefined ? {} : { shotClock };
 		if (this.thrownIn) {
 			added.thrownIn = this.thrownIn;
-			this.thrownIn = undefined;
 		}
+		if (this.guards) {
+			added.guards = this.guards;
+		}
+		this.tripBegins();
 
 		if (isScoringPlay(event)) {
 			this.playByPlay.push({

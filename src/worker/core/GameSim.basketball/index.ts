@@ -1343,13 +1343,23 @@ class GameSim extends GameSimBase {
 			return energy;
 		}
 
-		// Late in games, or in OT, fatigue matters less
-		if (this.isLateGame()) {
-			const factor = this.elamActive ? 2 : 6 - this.t / 60;
-			return (energy + factor) / (1 + factor);
-		}
+		const late = this.lateFactor();
+		return late === undefined ? energy : (energy + late) / (1 + late);
+	}
 
-		return energy;
+	// Late in games, or in OT, fatigue matters less
+	lateFactor() {
+		return this.isLateGame()
+			? this.elamActive
+				? 2
+				: 6 - this.t / 60
+			: undefined;
+	}
+
+	// (fatigue, for a lot of them at once)
+	tiredness(late: number | undefined, energy: number) {
+		const rested = Math.min(1, energy + 0.016);
+		return late === undefined ? rested : (rested + late) / (1 + late);
 	}
 
 	getFoulTroubleLimit() {
@@ -1745,6 +1755,7 @@ class GameSim extends GameSimBase {
 	 */
 	updateTeamCompositeRatings() {
 		const foulLimit = this.getFoulTroubleLimit();
+		const late = this.lateFactor();
 
 		// Scale composite ratings
 		for (const t of teamNums) {
@@ -1762,7 +1773,7 @@ class GameSim extends GameSimBase {
 			let blocking = 0;
 			for (const p of this.playersOnCourt[t]) {
 				const ratings = p.compositeRating;
-				const fatigue = this.fatigue(p.energy);
+				const fatigue = this.tiredness(late, p.energy);
 				const pf = p.stat.pf;
 				const foulLimitFactor =
 					pf === foulLimit ? 0.9 : pf > foulLimit ? 0.75 : 1;
@@ -2654,6 +2665,20 @@ class GameSim extends GameSimBase {
 		);
 	}
 
+	// Who of the defense does it: whose shot it is, is for an engine in which that
+	// matters.
+	whoBlocks(_shooter: PlayerGameSim, _type: ShotType) {
+		return this.pickPlayer("blocking", this.d, 10);
+	}
+
+	whoFouls(_shooter: PlayerGameSim) {
+		return this.pickPlayer("fouling", this.d, 1);
+	}
+
+	whoIsDunkedOn(_shooter: PlayerGameSim) {
+		return this.pickPlayer("blocking", this.d, 5);
+	}
+
 	/**
 	 * Blocked shot.
 	 *
@@ -2674,7 +2699,7 @@ class GameSim extends GameSimBase {
 			this.recordStat(this.o, p, "tpa");
 		}
 
-		const p2 = this.pickPlayer("blocking", this.d, 10);
+		const p2 = this.whoBlocks(p, type);
 		this.recordStat(this.d, p2, "blk");
 		let blockLogType: BlockType | undefined;
 		if (type === "tipIn") {
@@ -2734,7 +2759,7 @@ class GameSim extends GameSimBase {
 
 		let fouler;
 		if (andOne) {
-			fouler = this.pickPlayer("fouling", this.d, 1);
+			fouler = this.whoFouls(p);
 		}
 
 		let fgMakeLogType: FgMakeType | undefined;
@@ -2792,9 +2817,7 @@ class GameSim extends GameSimBase {
 		) {
 			// Randomly pick a name to be dunked on
 			const pidDefense =
-				fouler?.id ??
-				said?.goaltend ??
-				this.pickPlayer("blocking", this.d, 5).id;
+				fouler?.id ?? said?.goaltend ?? this.whoIsDunkedOn(p).id;
 
 			this.playByPlay.logEvent({
 				...baseLogInformation,
@@ -3280,6 +3303,7 @@ class GameSim extends GameSimBase {
 	) {
 		const foulLimit = rating === "fouling" ? this.getFoulTroubleLimit() : 0;
 		const shift = this.college[t]?.pickShift[rating] ?? 0;
+		const late = this.lateFactor();
 		let total = 0;
 
 		// Scale composite ratings
@@ -3299,7 +3323,8 @@ class GameSim extends GameSimBase {
 				}
 			}
 
-			const value = (compositeRating * this.fatigue(p.energy)) ** power;
+			const now = compositeRating * this.tiredness(late, p.energy);
+			const value = power === 1 ? now : now ** power;
 
 			array[i] = value;
 			total += value;
@@ -3333,8 +3358,8 @@ class GameSim extends GameSimBase {
 			for (const ratio of ratios) {
 				total += ratio;
 			}
-			for (const [i, ratio] of ratios.entries()) {
-				ratios[i] = counts(ratio, i, total);
+			for (let i = 0; i < ratios.length; i++) {
+				ratios[i] = counts(ratios[i]!, i, total);
 			}
 		}
 

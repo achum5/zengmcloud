@@ -23198,9 +23198,15 @@ const EASY_BLOWS = 1.6;
 // is out of him: no steps, no weight over his feet, no eyes on the ball, none of it
 // worked out only to come to nothing. (That long, ms: his arms the last of it.)
 const FALL_ALL_MS = 240;
+// (Not knocked back and still on his feet: he has steps of his own under him all the
+// way, see STRIDE_ACTS, and his hips are as high as his legs have them. At the filmed
+// man's height for the middle of it, they dropped a hand's breadth in a frame and came
+// back up in another.)
 const downAt = (tr: Track, t: number): Act | undefined => {
 	const act = actAt(tr, t);
-	return act?.fell && !plain && t >= act.t0 + FALL_ALL_MS ? act : undefined;
+	return act?.fell && act.anim !== "reel" && !plain && t >= act.t0 + FALL_ALL_MS
+		? act
+		: undefined;
 };
 const downNow = (
 	tl: CourtTimeline,

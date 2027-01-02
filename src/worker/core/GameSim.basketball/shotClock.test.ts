@@ -148,8 +148,10 @@ test("the court shows the sim's shot clock, and never 0 with the ball alive", ()
 			continue;
 		}
 		const next = lines[k + 1]?.e;
+		// (Kept off the rim out of bounds too: seen by the time the last line of
+		// the stop, a sub or a timeout, is.)
 		if (
-			e.type === "orb" &&
+			/^(orb|outOfBounds|sub|timeout)$/.test(e.type) &&
 			next !== undefined &&
 			next.clock > 0 &&
 			Math.abs(next.shotClock - (e.shotClock - (e.clock - next.clock))) > 0.5 &&

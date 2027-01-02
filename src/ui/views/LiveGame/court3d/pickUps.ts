@@ -1,3 +1,6 @@
+// (A game played by the realistic sim says who has whom itself: see
+// common/whoGuards.ts. This is for the rest.)
+//
 // WHO PICKS UP WHOM, THE BALL THEIRS NOW, as NBA teams sort it out: man for
 // man, the same man trip after trip. Coming back down the floor a defender
 // knows who he has - the man he had the last time down, or the man who has
@@ -40,19 +43,6 @@ const BY_HIM = 2;
 const BOARD = -1.8;
 // (On him already this trip.)
 const HELD = 20;
-
-const SIZE: Record<string, number> = {
-	PG: 0,
-	G: 0,
-	SG: 0,
-	GF: 0.5,
-	SF: 1,
-	F: 1,
-	PF: 1.25,
-	FC: 1.5,
-	C: 2,
-};
-export const sizeOf = (pos: string | undefined): number => SIZE[pos ?? ""] ?? 1;
 
 export type PickUpMan = {
 	pid: number;
