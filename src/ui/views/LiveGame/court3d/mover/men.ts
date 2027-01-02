@@ -1831,9 +1831,9 @@ const stepsOn = (
 	if (w <= 0) {
 		return undefined;
 	}
-	const a = game.spot(tr, t - PACE_MS);
+	const a = game.spot(tl, tr, t - PACE_MS);
 	const [ax, ay] = [a.x, a.y];
-	const b = game.spot(tr, t + PACE_MS);
+	const b = game.spot(tl, tr, t + PACE_MS);
 	const pace = (Math.hypot(b.x - ax, b.y - ay) * by * 500) / PACE_MS;
 	const down = pace < STEPS_GOING ? undefined : game.feet!(tl, tr.pid, t);
 	return down && { down, w };
