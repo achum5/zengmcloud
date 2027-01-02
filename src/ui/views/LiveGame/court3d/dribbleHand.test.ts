@@ -114,7 +114,7 @@ describe("3D dribble: the hand on the ball, the other arm, his base", () => {
 						);
 						assert.isBelow(
 							sk.armL.end.f - sk.armL.root.f,
-							0.147 * body.H,
+							0.165 * body.H,
 							`${tag}: hand out`,
 						);
 					}

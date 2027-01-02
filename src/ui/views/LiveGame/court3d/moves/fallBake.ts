@@ -9,6 +9,7 @@
 // (falls.tool.test.ts), never on the page.
 
 import {
+	footSlope,
 	footUnder,
 	type Limb,
 	type Pose,
@@ -88,7 +89,7 @@ const CLEAR_W = 5;
 const ROOT_W = 0.35;
 const THROWN_W = 2.2;
 const THROWN = 10;
-const NEAR_W = 6e-3;
+const NEAR_W = 3e-2;
 // (Where his hips are, each frame between those next to it: they are too heavy
 // to jump as a foot or a hand comes down.)
 const ROOT_NEAR_W = 5;
@@ -98,6 +99,10 @@ const LOW_W = 2;
 // man's all through it.)
 const HIPS_W = 4;
 const DOWN_W = 12;
+
+// (A frame this far off the film's is still his: bent as nobody is on his feet, and
+// put on the floor where the filmed man was after this.)
+const ROUGH = 2.5;
 
 const LEG = TYPICAL.thigh + TYPICAL.shin;
 // (The filmed man's ankle, stood on that foot: feet.)
@@ -129,7 +134,7 @@ export const fallOf = (
 	};
 	const lays = lies ? layOf(m, P) : undefined;
 	const stood = lays?.stood ?? m;
-	const { at, poses } = fittedDown(() => posesNear(stood, 1));
+	const { at, poses } = fittedDown(() => posesNear(stood, 1, ROUGH));
 	const [x0, z0, fx0, fz0] = [m.root[0]!, m.root[1]!, m.root[2]!, m.root[3]!];
 	// Every frame of the film: each touch's place (ours, feet), and whether
 	// it is down.
@@ -397,8 +402,9 @@ export const fallOf = (
 		slip: slip / Math.max(1, slips),
 	};
 };
-// How far his ankle is open, his foot down from square to his shin (radians).
-const OPENS = 55 / 57.2958;
+// How far his ankle is open, the line from it to his toes down from square to his
+// shin (radians): so far past where it is with his foot flat on the floor.
+const OPENS = 50 / 57.2958 + footSlope(TYPICAL);
 const OPENS_W = 8;
 // (Feet, one frame to the next.)
 const JUMPS = 0.1;

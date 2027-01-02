@@ -12,6 +12,7 @@ import { bodyPoint, type PlayerState, poseOf } from "./evaluate.ts";
 import {
 	type Body,
 	type HandOn,
+	HIP_OVER,
 	type HoldOn,
 	type Limb,
 	skeleton,
@@ -28,8 +29,6 @@ export type Sat = {
 		| { x0: number; x1: number; y0: number; y1: number }
 	);
 };
-// How far over the pad his hips' own joints are, of how tall they are stood.
-const HIP_OVER = 0.09;
 // A wrist this far over the table's top, lying on it, and his fingertips; and
 // his forearm's middle (feet).
 const WRIST_OVER = 0.13;
@@ -62,7 +61,9 @@ export const upOnSeat = (st: PlayerState, body: Body, sat: Sat): number =>
 		sat.up + HIP_OVER * body.hipH - skeleton(body, poseOf(st)).legR.root.u,
 	);
 
-// His hand on the table, if it would be in it: `side` the way out from him.
+// His hand on the table, if it would be in it - or is put down on it (`lies`,
+// how much: clasped with his other, sat up to it): however tall he is, that is
+// where it is. `side` the way out from him.
 const onTable = (
 	st: PlayerState,
 	body: Body,
@@ -70,6 +71,7 @@ const onTable = (
 	side: 1 | -1,
 	table: NonNullable<Sat["table"]>,
 	holds: boolean,
+	lies: number,
 ): HandOn | undefined => {
 	const wristUp = table.z + WRIST_OVER + (holds ? HELD_OVER : 0);
 	const tipUp = table.z + TIP_OVER + (holds ? HELD_OVER : 0);
@@ -87,12 +89,13 @@ const onTable = (
 				);
 	const inBy = smooth((Math.max(over(tip), over(wrist)) + 0.05) / EDGE);
 	const short = Math.max(wristUp - wrist.z, tipUp - tip.z);
-	if (inBy <= 0 || short <= 0) {
+	const laid = Math.max(0, wrist.z - wristUp) * lies;
+	if (inBy <= 0 || (short <= 0 && laid <= 0)) {
 		return undefined;
 	}
 	const at: V3 = {
 		...arm.end,
-		u: Math.max(arm.end.u, wristUp - st.z),
+		u: Math.max(arm.end.u - laid, wristUp - st.z),
 	};
 	const hand = body.handR * 2.2;
 	const way = unit({
@@ -144,7 +147,7 @@ const onTable = (
 			s: down.s * c + out.s * s,
 			u: down.u * c + out.u * s,
 		},
-		w: inBy * smooth(short / INTO),
+		w: inBy * smooth(Math.max(short, laid) / INTO),
 		...(short > FLAT && !holds ? { grip: "drape" as const } : {}),
 	};
 };
@@ -200,9 +203,10 @@ export const handsOn = (
 		const body = bodyFor(st.pid);
 		const q = poseOf(st);
 		const holds = q.inHands > 0.5;
+		const lies = holds ? 0 : q.clasp * q.seat;
 		const sk = skeleton(body, q);
 		const of = (arm: Limb, side: 1 | -1, held: HandOn | undefined) => {
-			const on = onTable(st, body, arm, side, table, holds);
+			const on = onTable(st, body, arm, side, table, holds, lies);
 			// (On his way out of whatever he has hold of, or to it: from where
 			// that has it.)
 			return on && held ? laidFrom(on, arm, held) : (on ?? held);

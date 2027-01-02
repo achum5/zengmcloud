@@ -1,3 +1,4 @@
+import { COLLEGE_MARKS, PRO_MARKS } from "../../../../common/courtMarks.ts";
 import { apart } from "./apart.ts";
 import { fastAt, shownFast, showsWhole } from "./pictureSpeed.ts";
 import { KEPT_ROUND, KEPT_SPAN, KEPT_STEP, keptStepsOf } from "./keptSteps.ts";
@@ -433,6 +434,7 @@ import {
 	shareOf,
 	shootsAt,
 } from "./mover/men.ts";
+import { shortOfLine } from "./mover/behindLine.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
 import type { Weight } from "./limbWeight.ts";
 import { isFreeThrow, laysIn, lineOf, shoots, swayAt } from "./mover/plays.ts";
@@ -11019,8 +11021,8 @@ const MEETS = new Set<AnimName>([
 ]);
 // (Where a pose has a hand from its shoulder, near enough to say how far it
 // has to go, round his shoulder: feet, an ordinary man's arm.)
-const UPPER_ARM = 1.02;
-const FOREARM = 0.84;
+const UPPER_ARM = 1.06;
+const FOREARM = 1.05;
 const handFar = (a: Pose, b: Pose, side: "N" | "F"): number => {
 	const at = (q: Pose): V3 => {
 		const sh = q[`sh${side}`] * DEG;
@@ -15125,6 +15127,22 @@ const GAME: Game = {
 	},
 	beside: (tl, tr, t) => nearestTo(tl, tr, t),
 	nearest: nearestMan,
+	line: (tl, tr, a) => {
+		const up = offFloorAt(a);
+		const rim = rimXAt(tl, tr.team, up);
+		const marks = a.behind === "college" ? COLLEGE_MARKS : PRO_MARKS;
+		return {
+			up,
+			short: (x, y, clear) =>
+				shortOfLine(
+					marks,
+					x - rim,
+					y - COURT_H / 2,
+					rim < COURT_W / 2 ? 1 : -1,
+					clear,
+				),
+		};
+	},
 	crowd: (tl, t) =>
 		standingAt(tl, t).map((m) => ({
 			...m,
@@ -18329,13 +18347,10 @@ const ownBody = (inches: number): Body => {
 	}
 	return b;
 };
-// HIS STEPS FIT HIS LEGS. The figure's legs are shorter for his height than
-// a real man's (see poses.ts ATHLETE: under half of him, against over a
-// half): stepped as a real man his height steps, every step would be too
-// long for them - his feet planted out past where his legs reach, his hips
-// sunk to get to them, his legs splayed. So his steps are planned as a real
-// man's whose legs are as long as his are (inches): a shorter man's, a
-// little quicker and each a little shorter at the pace.
+// HIS STEPS FIT HIS LEGS: planned as those of a real man whose legs are as
+// long as his are (inches) - which is as tall as he is himself, his legs a
+// real man's (see poses.ts ATHLETE). Stepped as if they were longer, his feet
+// are planted out past where his legs reach, his hips sunk to get to them.
 export const stepInchesOf = (inches: number): number =>
 	(ownBody(inches).hipH * 12) / LEG_SHARE;
 // (Where a pose has his feet, right and left, over the floor.)
@@ -23008,7 +23023,7 @@ const downNow = (
 		x: here.x + FOOTING.x,
 		y: here.y + FOOTING.y,
 		z: 0,
-		yaw: spinYawAt(tl, tr, t)!,
+		yaw: spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t),
 		anim: act.anim,
 		phase: actClock(act, u),
 		moving: here.moving,
@@ -25189,8 +25204,8 @@ const wayOf = (tr: Track, yaw: number, t: number): [number, number] => {
 // not at all.)
 // How far ahead a foot goes for a turn of his hip (feet a radian, a typical
 // man down in his stance - his hips turned the two ways at once): so much of
-// how high his legs stand his hips.
-const SLANT_REACH = 0.735 * bodyOf().hipH;
+// how long his legs are.
+const SLANT_REACH = 0.784 * (bodyOf().thigh + bodyOf().shin);
 // (Of a step out that far: how much goes ahead or back, as the turn of his
 // hip it takes, and how much less goes across.)
 const slantOf = (way: [number, number], d: number) => {

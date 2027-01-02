@@ -54,7 +54,7 @@ test("a leg is as long as it is, its knee over its toes", () => {
 	const long = (i: number, j: number) =>
 		Math.hypot(a[i]! - a[j]!, a[i + 1]! - a[j + 1]!, a[i + 2]! - a[j + 2]!);
 	assert.approximately(long(0, 3), 0.246 * TALL, 1e-6);
-	assert.approximately(long(3, 6), 0.2355 * TALL, 1e-6);
+	assert.approximately(long(3, 6), 0.255 * TALL, 1e-6);
 	assert(a[3]! > a[0]!);
 });
 

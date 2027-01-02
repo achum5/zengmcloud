@@ -25,16 +25,16 @@ const BALL_RADIUS = 0.39;
 // with the ball in live play: the top by how long the bounce took, his room
 // and pace the same (6 ft, 8 ft a second) - 2.37 ft at 0.35 s, 3.10 at 0.5,
 // 3.43 at 0.6, 3.65 at 0.7, 3.88 at 0.8, 4.12 at 0.95, 4.26 at 1.2 and
-// longer; on our men, 0.85 of a real one to the shoulder, BEAT_TOPS. His
+// longer: BEAT_TOPS, our men as tall to the shoulder as real ones. His
 // beat sets how long each bounce is - his room and his pace, each bounce
 // its own length round it: see dribbleBeat and beatOnFloor in stepper.ts -
 // and his room and pace then raise it a little more on top, as his stance
 // has them: see DRIBBLE_OPEN_UP and DRIBBLE_TOP_AHEAD in poses.ts. Theirs
 // stayed level whatever his beat - 2.5 ft on a bounce of 0.4 s, 2.9 at 0.9,
-// the NBA's 2.0 and 3.5 on our men - only a bounce long or short of the
+// the NBA's 2.4 and 4.1 - only a bounce long or short of the
 // ones round it a little higher or lower.)
 const BEAT_GAPS = [0.35, 0.5, 0.6, 0.7, 0.8, 0.95, 1.2] as const;
-const BEAT_TOPS = [2.01, 2.63, 2.91, 3.1, 3.3, 3.51, 3.62] as const;
+const BEAT_TOPS = [2.37, 3.1, 3.43, 3.65, 3.88, 4.12, 4.26] as const;
 export const topOf = (gap: number): number => {
 	if (gap <= BEAT_GAPS[0]) {
 		return BEAT_TOPS[0];
@@ -73,9 +73,6 @@ const HIGH_CAME = 0.07;
 const HIGH_GOES = 0.1;
 const HIGH_GAIN = 0.03;
 const HIGH_GAIN_MOST = 8;
-// (A real one, to the shoulder, on these men: a typical one stands 6-7, NBA
-// handlers 6-4, their shoulders 5.1 ft up and these men's, as tall, 4.8.)
-const HIGH_OURS = 0.96;
 export const highOf = (x: {
 	// Floor to floor (s).
 	gap: number;
@@ -101,13 +98,12 @@ export const highOf = (x: {
 	const at = (of: readonly number[]) => of[i]! + (of[i + 1]! - of[i]!) * u;
 	const r = smooth((x.near - HIGH_NEAR) / (HIGH_FAR - HIGH_NEAR));
 	return (
-		HIGH_OURS *
-		(at(HIGH_CLOSE) +
-			Math.max(0, at(HIGH_FREE)) * r +
-			HIGH_PACE * Math.min(HIGH_QUICK, x.pace) -
-			(x.came ? HIGH_CAME : 0) -
-			(x.goes ? HIGH_GOES : 0) -
-			HIGH_GAIN * Math.max(-HIGH_GAIN_MOST, Math.min(HIGH_GAIN_MOST, x.gain)))
+		at(HIGH_CLOSE) +
+		Math.max(0, at(HIGH_FREE)) * r +
+		HIGH_PACE * Math.min(HIGH_QUICK, x.pace) -
+		(x.came ? HIGH_CAME : 0) -
+		(x.goes ? HIGH_GOES : 0) -
+		HIGH_GAIN * Math.max(-HIGH_GAIN_MOST, Math.min(HIGH_GAIN_MOST, x.gain))
 	);
 };
 

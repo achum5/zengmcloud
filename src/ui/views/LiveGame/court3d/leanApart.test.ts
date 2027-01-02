@@ -150,7 +150,7 @@ describe("two men who would be in each other", () => {
 		const lean = leanApart();
 		assert(lean);
 		assert.isAbove(lean.y, 0);
-		assert.isBelow(Math.abs(lean.x), 0.5 * lean.y);
+		assert.isBelow(Math.abs(lean.x), 0.55 * lean.y);
 	});
 
 	test("too deep in each other to be had clear, they lean all they can", () => {
