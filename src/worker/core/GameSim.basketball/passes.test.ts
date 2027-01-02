@@ -102,7 +102,7 @@ describe("a trip", () => {
 					}).map((way) => way.length - 1),
 				),
 			);
-		assert.closeTo(passes(2), 0.5, 0.3);
+		assert.closeTo(passes(2), 0.3, 0.2);
 		assert.closeTo(passes(10), 1.9, 0.4);
 		assert.closeTo(passes(20), 3.7, 0.5);
 	});
@@ -137,6 +137,29 @@ describe("a trip", () => {
 				),
 			);
 		assert.isAbove(kept(0), 1.5 * kept(4));
+	});
+
+	test("a little better among men all alike counts for a lot", () => {
+		const first = (spread: number) => {
+			const alike = five.map((_, i) => ({
+				compositeRating: { passing: 0.55 - spread * i, rebounding: 0.5 },
+			}));
+			const ways = Array.from({ length: 2000 }, () =>
+				touchesOf({
+					won: "dead",
+					ended: { how: "alone", shot: "mid" },
+					five: alike,
+					begins: undefined,
+					endsWith: () => true,
+					seconds: 12,
+					random: Math.random,
+				}),
+			);
+			return ways.filter((way) => way[0]!.man === 0).length / ways.length;
+		};
+		// A quarter as far apart, half as sure: not a quarter
+		assert.isAbove(first(0.06), 0.33);
+		assert.closeTo(first(0.015) - 0.2, (first(0.06) - 0.2) / 2, 0.035);
 	});
 
 	test("nobody catches his own tip", () => {

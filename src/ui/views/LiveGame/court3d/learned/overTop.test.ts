@@ -75,17 +75,23 @@ describe("the way a pass goes", () => {
 	test("goes as far over a man near its way as NBA passes do", () => {
 		// 1.5 ft over the hand of one right under it, just under that of one
 		// 4-5 ft off, nothing to get over farther out.
-		expect(overRoom(0, 0.5)).toBeCloseTo(1.5, 5);
-		expect(overRoom(4.5, 0.5)).toBeCloseTo(-0.4, 5);
-		expect(overRoom(7, 0.5)).toBe(-Infinity);
+		expect(overRoom(0, 0.5, 999)).toBeCloseTo(1.5, 5);
+		expect(overRoom(4.5, 0.5, 999)).toBeCloseTo(-0.4, 5);
+		expect(overRoom(7, 0.5, 999)).toBe(-Infinity);
 		for (let off = 0; off < 6; off += 0.5) {
 			for (let u = 0.1; u < 1; u += 0.1) {
-				expect(overRoom(off, u)).toBeGreaterThanOrEqual(overRoom(off, u - 0.1));
+				expect(overRoom(off, u, 12)).toBeGreaterThanOrEqual(
+					overRoom(off, u - 0.1, 12),
+				);
 			}
 		}
+		// (Just out of the passer's hands it is not up there yet: 8.3 to 8.7 ft
+		// over a man who reaches 8.7.)
+		expect(overRoom(0, 0.5, 3.5)).toBeCloseTo(0, 0);
+		expect(overRoom(0, 0.5, 3.5)).toBeLessThan(overRoom(0, 0.5, 8));
 		// Halfway to him, from hands 7.5 ft up, over a man who reaches 8.7: most
 		// of a second in the air, as NBA passes over a man are.
-		const air = overAirFor(8.7 + overRoom(1, 0.5) - 7.5, 0.5);
+		const air = overAirFor(8.7 + overRoom(1, 0.5, 999) - 7.5, 0.5);
 		expect(air).toBeGreaterThan(750);
 		expect(air).toBeLessThan(950);
 	});

@@ -1,4 +1,5 @@
 import { realGauss, uniform } from "../../../common/random.ts";
+import { amongFive, type Rating } from "./amongFive.ts";
 
 // WHAT HAPPENS TO THE BALL (the realistic engine, realistic.ts): how it is lost,
 // when and where on the floor, who the pass was meant for - and who throws it in
@@ -281,70 +282,77 @@ const THROWS: Record<ThrowInFrom, Part> = {
 		shootingThreePointer: 2,
 	},
 };
+// (who gets it, by what he is among the five: amongFive.ts)
 const CATCHES: Record<ThrowInFrom, Part> = {
 	basket: {
-		dribbling: 3.6,
-		passing: 10.1,
-		blocking: -9.1,
-		usage: -6,
-		shootingThreePointer: -0.9,
+		dribbling: 3.2,
+		passing: 11.8,
+		blocking: -8.4,
+		usage: -7.4,
+		shootingThreePointer: -1,
 	},
 	ownEnd: {
-		dribbling: 5.5,
-		passing: 9.5,
-		blocking: -12.1,
-		usage: -6.8,
-		shootingThreePointer: -2,
+		dribbling: 4.3,
+		passing: 7.5,
+		blocking: -8.5,
+		usage: -5.2,
+		shootingThreePointer: -1.5,
 	},
 	front: {
 		dribbling: -0.1,
-		passing: 5.5,
-		blocking: -3.4,
-		usage: -1.8,
-		shootingThreePointer: -0.9,
+		passing: 5.8,
+		blocking: -2.5,
+		usage: -3.3,
+		shootingThreePointer: -1.5,
 	},
 };
-
-const suits =
-	<T extends Man>(part: Part, exempt?: T) =>
-	(p: T) => {
-		if (p === exempt) {
-			return 0;
-		}
-		let x = 0;
-		for (const [rating, per] of Object.entries(part)) {
-			x += per * p.compositeRating[rating as keyof Part];
-		}
-		return Math.exp(x);
-	};
-
-const pickFor = <T extends Man>(
-	part: Part,
-	five: readonly T[],
-	exempt?: T,
-	random?: () => number,
-): T => pick(five, suits(part, exempt), random);
 
 export const thrower = <T extends Man>(
 	from: ThrowInFrom,
 	five: readonly T[],
 	catches?: T,
 	random?: () => number,
-) => pickFor(THROWS[from], five, catches, random);
+): T =>
+	pick(
+		five,
+		(p) => {
+			if (p === catches) {
+				return 0;
+			}
+			let x = 0;
+			for (const [rating, per] of Object.entries(THROWS[from])) {
+				x += per * p.compositeRating[rating as keyof Part];
+			}
+			return Math.exp(x);
+		},
+		random,
+	);
+
+// How likely each of them is to get it
+export const mayCatch = (
+	from: ThrowInFrom,
+	five: readonly Man[],
+	throws: Man | undefined,
+): number[] => {
+	const x = five.map(() => 0);
+	for (const [rating, per] of Object.entries(CATCHES[from])) {
+		const his = amongFive(five, rating as Rating & keyof Part);
+		for (const i of x.keys()) {
+			x[i]! += per * his[i]!;
+		}
+	}
+	return five.map((p, i) => (p === throws ? 0 : Math.exp(x[i]!)));
+};
 
 export const catcher = <T extends Man>(
 	from: ThrowInFrom,
 	five: readonly T[],
 	throws: T,
 	random?: () => number,
-) => pickFor(CATCHES[from], five, throws, random);
-
-// ... how likely each of them is to be the one
-export const mayCatch = <T extends Man>(
-	from: ThrowInFrom,
-	five: readonly T[],
-	throws: T | undefined,
-) => five.map(suits(CATCHES[from], throws));
+): T => {
+	const odds = mayCatch(from, five, throws);
+	return pick(five, (p) => odds[five.indexOf(p)]!, random);
+};
 
 // Of the turnovers on trips that begin with one, these were the throw-in itself:
 // picked off, out of bounds or never thrown.

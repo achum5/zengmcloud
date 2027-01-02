@@ -7,8 +7,11 @@
 // play-by-play (see touches in PlayByPlayLogger.ts).
 //
 // Fit to 258 games the NBA's cameras tracked in 2015-16: 35,000 trips, 73,000
-// passes, with the men's own ratings of that season. Tools and numbers:
-// /mnt/project-files/threads/sim-engine.
+// passes, with the men's own ratings of that season, each by what he is beside the
+// four he is out there with (amongFive.ts). Tools and numbers:
+// /mnt/project-files/threads/sim-engine and threads/passes-nba-0102.
+
+import { amongFive } from "./amongFive.ts";
 
 export type WonBy = "basket" | "board" | "ownBoard" | "steal" | "dead";
 export type Ended =
@@ -23,28 +26,28 @@ type Man = { compositeRating: { passing: number; rebounding: number } };
 // fewer and fewer in the end: TIRED) - and of none at all. An e-fold is 2.7 times
 // as long.
 const PASSES: Record<WonBy, { more: number; longer: number; none: number }> = {
-	basket: { more: -0.39, longer: 1.65, none: -0.53 },
-	board: { more: -0.26, longer: 1.42, none: -0.61 },
-	ownBoard: { more: -0.04, longer: 0.96, none: -0.45 },
-	steal: { more: -0.04, longer: 1.28, none: -0.06 },
-	dead: { more: -0.15, longer: 1.2, none: -0.18 },
+	basket: { more: -0.38, longer: 1.65, none: -0.58 },
+	board: { more: -0.26, longer: 1.43, none: -0.63 },
+	ownBoard: { more: -0.03, longer: 0.96, none: -0.42 },
+	steal: { more: -0.04, longer: 1.29, none: -0.07 },
+	dead: { more: -0.15, longer: 1.2, none: -0.23 },
 };
 const ENDS: Record<Ended["how"], { more: number; longer: number }> = {
-	assisted: { more: 0, longer: 0.35 },
+	assisted: { more: 0, longer: 0.34 },
 	alone: { more: -0.48, longer: 0.4 },
-	lost: { more: -0.18, longer: 0.12 },
-	stopped: { more: -0.21, longer: 0.22 },
+	lost: { more: -0.18, longer: 0.13 },
+	stopped: { more: -0.21, longer: 0.23 },
 };
-const TIRED = 1.7 / 25;
+const TIRED = 1.72 / 25;
 const MOST = 13;
 
 // WHO GETS THEM, by how he passes and rebounds beside the rest of the five: the
 // first finds the guard who brings it up, the others a passer a little sooner than
 // a big man. And a passer who begins with it keeps it: no pass at all the likelier,
 // each of many the less.
-const GETS_FIRST = { passing: 5.35, rebounding: -1.36 };
-const GETS = { passing: 2.33, rebounding: 0 };
-const KEEPS = { none: 4.7, each: -1.03 };
+const GETS_FIRST = { passing: 5.68, rebounding: -1.26 };
+const GETS = { passing: 2.44, rebounding: 0 };
+const KEEPS = { none: 5.33, each: -1.12 };
 
 // FOR HOW LONG, from when it gets to him till it gets to the next. Nobody has it for
 // less than LEAST. The last man's is settled first - a catch and shoot is as quick
@@ -74,16 +77,16 @@ const LAST_OTHER: Record<"lost" | "stopped", Share> = {
 	lost: { base: -0.67, longer: -0.22, passes: -1.01, luck: 0.85 },
 	stopped: { base: -0.5, longer: -0.05, passes: -1.3, luck: 0.9 },
 };
-const HAS = { passing: 3.35, rebounding: -2.85, luck: 0.44 };
+const HAS = { passing: 3.55, rebounding: -2.83, luck: 0.44 };
 const HAS_FIRST = {
 	...HAS,
 	luck: 0.65,
 	won: {
-		basket: 0.28,
+		basket: 0.27,
 		board: -0.08,
-		ownBoard: 0.29,
-		steal: 0.07,
-		dead: 0.18,
+		ownBoard: 0.28,
+		steal: 0.06,
+		dead: 0.17,
 	} satisfies Record<WonBy, number>,
 };
 
@@ -134,22 +137,12 @@ export const touchesOf = ({
 	random: () => number;
 }): { man: number; at: number }[] => {
 	const men = five.length;
-	let passing = 0;
-	let rebounding = 0;
-	for (const { compositeRating } of five) {
-		passing += compositeRating.passing / men;
-		rebounding += compositeRating.rebounding / men;
-	}
+	const passing = amongFive(five, "passing");
+	const rebounding = amongFive(five, "rebounding");
 	const goesBy = (
 		i: number,
 		by: { passing: number; rebounding: number },
-	): number => {
-		const his = five[i]!.compositeRating;
-		return (
-			by.passing * (his.passing - passing) +
-			by.rebounding * (his.rebounding - rebounding)
-		);
-	};
+	): number => by.passing * passing[i]! + by.rebounding * rebounding[i]!;
 	const getsFirst = five.map((_, i) => Math.exp(goesBy(i, GETS_FIRST)));
 	const gets = five.map((_, i) => Math.exp(goesBy(i, GETS)));
 
@@ -177,7 +170,7 @@ export const touchesOf = ({
 			toEnd.push(five.map((_, i) => ways(n, i, gets)));
 		}
 		const from = (i: number) => {
-			const his = five[i]!.compositeRating.passing - passing;
+			const his = passing[i]!;
 			const each = more * Math.exp(KEEPS.each * his);
 			const none = off === undefined || off === thrower ? toEnd[0]![i]! : 0;
 			const odds = [none * Math.exp(trip.none + KEEPS.none * his)];

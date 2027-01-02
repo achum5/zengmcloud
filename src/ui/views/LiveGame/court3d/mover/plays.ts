@@ -434,6 +434,11 @@ const LIKE_HIGH = 0.1;
 // caught: the lowest.)
 const OVER = /^pass(Overhead|Outlet)/;
 const OVERS = 0.67;
+// UP OVER A MAN, as high as the pass was thrown to go over him (`up`): film's are let go
+// over his head with nobody in the way, most of them, their middle one so high, feet -
+// the NBA's tracking has the ball 8 ft up as it goes over the top, 8.6 with a man by its
+// way, and with film's alone ours left him at 6 and went into the man it was to go over.
+const OVERS_HIGH = 6.2;
 // (From his own lot of them - over his head or not - to another: as unlike as this.)
 const OTHER_LOT = 4;
 // (How high is only any of them: with somebody in the way, it matters this little.)
@@ -450,6 +455,8 @@ type Asked = {
 	high: number;
 	own: readonly [number, number];
 	goes?: readonly [number, number];
+	// (Over his head: this much higher than film's.)
+	higher?: number;
 };
 type Gets = {
 	spot: (tl: CourtTimeline, tr: Track, t: number) => { x: number; y: number };
@@ -460,6 +467,7 @@ const askedOf = (
 	tl: CourtTimeline,
 	tr: Track,
 	{ kind, t, act, other, there, low, to }: Play,
+	up: number | undefined,
 ): Asked => {
 	const film = kind === "throw" ? THROWN : CAUGHT;
 	const me = game.spot(tl, tr, t);
@@ -489,6 +497,7 @@ const askedOf = (
 		pace,
 		high: first + (last - first) * any * (low ? 0.5 : 1),
 		own: [first, last],
+		...(over && up !== undefined ? { higher: up - OVERS_HIGH } : {}),
 		...(kind === "throw" ? { goes: [x / far, y / far] as const } : {}),
 	};
 };
@@ -506,7 +515,7 @@ const unlike = (
 	);
 };
 const placed = (
-	{ film, me, cos, sin, goes }: Asked,
+	{ film, me, cos, sin, goes, own, higher = 0 }: Asked,
 	i: number,
 	turned: number,
 ): Place => {
@@ -520,7 +529,7 @@ const placed = (
 		dx: f * cos - s * sin,
 		dy: f * sin + s * cos,
 		...(goes ? { way: goes } : {}),
-		z: film[row + 3]! / 10,
+		z: film[row + 3]! / 10 + (i >= own[0] ? higher : 0),
 		left: hand === (turned > 0 ? 0 : 1),
 		both: hand === 2,
 	};
@@ -530,8 +539,9 @@ export const placeOf = (
 	tl: CourtTimeline,
 	tr: Track,
 	p: Play,
+	up?: number,
 ): Place => {
-	const asked = askedOf(game, tl, tr, p);
+	const asked = askedOf(game, tl, tr, p, up);
 	let best = Infinity;
 	let row = 0;
 	let turned = 1;
@@ -554,8 +564,9 @@ export const placesOf = (
 	tl: CourtTimeline,
 	tr: Track,
 	p: Play,
+	up?: number,
 ): { place: Place; unlike: number }[] => {
-	const asked = askedOf(game, tl, tr, p);
+	const asked = askedOf(game, tl, tr, p, up);
 	const n = asked.film.length / ROW;
 	const out: { place: Place; unlike: number }[] = [];
 	for (let i = 0; i < n; i++) {

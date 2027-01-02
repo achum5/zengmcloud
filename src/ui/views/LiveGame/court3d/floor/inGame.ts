@@ -5178,7 +5178,7 @@ export const spliceFloor = (
 				if (tl.tracks.get(pids[j]!)?.team !== team) {
 					const D = floorOf(j, t);
 					const off = Math.hypot(D.x - bx, D.y - by);
-					const room = overRoom(off, high);
+					const room = overRoom(off, high, Math.hypot(bx - P.x, by - P.y));
 					if (room === -Infinity) {
 						continue;
 					}
