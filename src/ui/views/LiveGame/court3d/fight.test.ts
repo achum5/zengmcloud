@@ -8,9 +8,9 @@ import {
 	handsFor,
 	LEG_LEAST,
 	looseTo,
+	meetsAt,
 	STAND_LOW,
 	standing,
-	takenBy,
 	TAP,
 } from "./fight.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
@@ -22,11 +22,11 @@ describe("3D game: misses fought for", () => {
 		const share = (his: number, most: number) => {
 			let n = 0;
 			for (let k = 0; k < 1000; k++) {
-				n += takenBy(his, (k + 0.5) / 1000) <= most ? 1 : 0;
+				n += (meetsAt(his, (k + 0.5) / 1000, 7, 0.5) ?? 0) <= most ? 1 : 0;
 			}
 			return n / 1000;
 		};
-		for (const most of [0, 5.9, 8.4]) {
+		for (const most of [0, 5.8, 7]) {
 			let last = 0;
 			for (const his of [0, 5, 8, 12, 18, 30]) {
 				const is = share(his, most);
@@ -36,7 +36,7 @@ describe("3D game: misses fought for", () => {
 		}
 		assert.closeTo(share(22, 0), 0.49, 0.02);
 		assert.closeTo(share(3, Infinity), 1, 1e-9);
-		assert.isBelow(share(3, 8.4), 0.2);
+		assert.isBelow(share(3, 7), 0.2);
 	});
 
 	test("one coming down past the top of a jump is caught standing, at a height those hands are at", () => {

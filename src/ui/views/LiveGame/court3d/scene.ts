@@ -139,6 +139,7 @@ import { reviewAt, wordAt } from "./reviews.ts";
 import { type BallDrawn, ballDrawn, ballOver } from "./ballTrue.ts";
 import { handOnIt, handsRide } from "./handsRide.ts";
 import { bonesFor, handsOffBodies, handsOffOver } from "./handsOff.ts";
+import { weightAt } from "./limbWeight.ts";
 import { SECOND_ROW_BOX } from "./farFloor.ts";
 import {
 	COUNTER_TOP,
@@ -819,6 +820,16 @@ const momentOf = (
 			swipeOnto(st, body, ball, all, teamOf);
 		if (tap) {
 			st.tap = tap;
+		}
+	}
+	if (!quick) {
+		for (const p of players) {
+			p.weight = weightAt(
+				tl,
+				p.pid,
+				t,
+				ball.holder === undefined ? ball : undefined,
+			);
 		}
 	}
 	// (Last, with his arms where all that has them: no hand inside anybody. Run

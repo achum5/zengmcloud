@@ -54,6 +54,7 @@ import {
 	type Fought,
 	handsFor,
 	LEG_LEAST,
+	meetsAt,
 	looseTo,
 	type Own,
 	ownBack,
@@ -63,7 +64,10 @@ import {
 	type Taking,
 } from "./fight.ts";
 import { boxesOut } from "./glass.ts";
-import { releaseAt } from "./poses.ts";
+import { bodyOf, releaseAt } from "./poses.ts";
+import { sameEverywhere } from "./sameMath.ts";
+import { hash01 } from "./hash01.ts";
+import { hisLeap } from "./upForIt.ts";
 
 type Pt3 = { x: number; y: number; z: number };
 
@@ -76,14 +80,24 @@ export const BOARD_UP_MS = 400;
 export const BOARD_JUMP_MS = 1100;
 export const BOARD_STRIDE_MS = 150;
 // His hands at the top of it over his feet, and out in front of him (ft).
-let boardHandsAt: { u: number; f: number } | undefined;
-export const boardHands = (): { u: number; f: number } => {
-	boardHandsAt ??= (() => {
-		const v = releaseAt("board", BOARD_UP_MS / BOARD_JUMP_MS);
-		return { u: v.u, f: v.f };
-	})();
-	return boardHandsAt;
+// A man this tall (inches, or a typical one): it is his own arms that get to it.
+const handsMemo = new Map<string, { u: number; f: number }>();
+const handsOf = (
+	anim: "board" | "rebound",
+	inches?: number,
+): { u: number; f: number } => {
+	const key = `${anim}${inches}`;
+	let v = handsMemo.get(key);
+	if (!v) {
+		const { u, f } = sameEverywhere(() =>
+			releaseAt(anim, BOARD_UP_MS / BOARD_JUMP_MS, bodyOf(inches)),
+		);
+		v = { u, f };
+		handsMemo.set(key, v);
+	}
+	return v;
 };
+export const boardHands = (inches?: number) => handsOf("board", inches);
 // Off the floor on the hop, his hands as he takes it (see director.ts
 // chaseDown): this high, out in front of him this far - the ball between
 // these heights.
@@ -97,14 +111,7 @@ export const snatchHands = (): { u: number; f: number } => {
 };
 export const SNATCH_MS: [number, number] = [200, 350];
 // A hand to it and no more ("rebound"): the same jump, the arms up.
-let tipAt: { u: number; f: number } | undefined;
-const tipHands = (): { u: number; f: number } => {
-	tipAt ??= (() => {
-		const v = releaseAt("rebound", BOARD_UP_MS / BOARD_JUMP_MS);
-		return { u: v.u, f: v.f };
-	})();
-	return tipAt;
-};
+const tipHands = (inches?: number) => handsOf("rebound", inches);
 // WHEN NO WAY OFF THE RIM GETS IT TO HIM (or only past men of theirs, flat
 // out): a man right under where it comes down - his own, or theirs - gets a
 // fingertip to it, and it is knocked out to him. Tried when the best way
@@ -168,7 +175,7 @@ const BOARD_BALL_R = 0.39;
 const FLOOR_UP = 0.7;
 const FLOOR_ON = 0.75;
 // Taken off the floor on the hop rather than in the air: as costly as this.
-const HOP_COST = 1;
+const HOP_COST = 3;
 // Taken where he stands (see fight.ts standing), each man that near it as
 // costly as this, up to so many: among them he goes up and gets it.
 const STAND_COST = 0.3;
@@ -176,9 +183,15 @@ const STAND_MOST = 3;
 // (And so much for each foot it comes over his hands or under them, drawn in
 // to them out of the air.)
 const OFF_HANDS = 1;
-// How high he goes up for it (ft off the floor, his feet): as the director
-// has it, between these.
-const PEAK = [0.3, 2.6] as const;
+// How high he goes up for it (ft off the floor, his feet), between these. He meets
+// it as high as NBA men meet theirs (see fight.ts meetsAt, upForIt.ts hisLeap): each
+// foot higher or lower than that as costly as this. (Nor a hand to it so much higher
+// than this.)
+const PEAK = [0.15, 2.6] as const;
+const HIGHER_COST = 1.5;
+const LOWER_COST = 1;
+const HOP_LET = 0.5;
+const TIP_HIGH = 1;
 // Tried this many ways (see physics.ts shotTries).
 const BOARD_TRIES = 96;
 // (And this many more like the best of those, if it is worse than this.)
@@ -251,6 +264,9 @@ export type BoardAsk = {
 	team: Side;
 	P: Pt;
 	go: number;
+	// How tall he is (inches) and how he jumps (0 to 1), if the game knows.
+	inches?: number;
+	jmp?: number;
 	// His ways to the glass with the rest, on his man, if he is on it - as
 	// he has it drawn, then others he may as well have taken: he goes for the
 	// ball off one of them, no sooner than he has to (see leaveFor).
@@ -541,7 +557,9 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 	const dir = attackDir(side);
 	// (Behind the glass: never down there off the rim in the air.)
 	const glassX = rimX(side) + dir * 1.25;
-	const hands = boardHands();
+	const hands = boardHands(ask.inches);
+	// (As much higher or lower than a typical man's they all are.)
+	const taller = hands.u - boardHands().u;
 	let seed = Math.round(ask.seed * 2 ** 31);
 	const rand = () => {
 		seed = (seed + 0x6d2b79f5) | 0;
@@ -606,6 +624,10 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		ask.team === side,
 		!!ask.fought,
 	);
+	// (Where he is to meet it, drawn too.)
+	const outs = Math.hypot(his.x - rim.x, his.y - rim.y);
+	const meets = hash01(ask.r * 41 + 13, Math.round(R));
+	const hops = meetsAt(outs, meets, hands.u, 0) === undefined;
 	let best: BoardPick | undefined;
 	const tries: FoundShot[] = [];
 	const men = theirs.concat(mine);
@@ -685,7 +707,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 				bl > 0.5 ? { x: back0.x / bl, y: back0.y / bl } : { x: -dir, y: 0 };
 			spot = { x: B.x + back.x * hands.f, y: B.y + back.y * hands.f };
 		} else if (
-			(low = e.v.z - BOARD_G * s <= 2 ? standing(B.z) : undefined) &&
+			(low = e.v.z - BOARD_G * s <= 2 ? standing(B.z - taller) : undefined) &&
 			(B.x - glassX) * -dir >= 0.4
 		) {
 			// Down to him where he stands, over his head or at his chest: his
@@ -703,7 +725,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 			}
 			cost =
 				STAND_COST * Math.min(crowd, STAND_MOST) +
-				OFF_HANDS * Math.abs(B.z - u);
+				OFF_HANDS * Math.abs(B.z - taller - u);
 		} else {
 			// Down on the floor first, and up off it into his hands on the hop.
 			const fall =
@@ -743,7 +765,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 			spot = { x: B.x + (u0.x / ul) * sn.f, y: B.y + (u0.y / ul) * sn.f };
 			hop = { F, land };
 			peak = 0;
-			cost = HOP_COST;
+			cost = hops ? 0 : HOP_COST;
 		}
 		if (!inside(spot, IN_FROM)) {
 			continue;
@@ -776,6 +798,15 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 			them = Math.min(them, Math.hypot(q.x - spot.x, q.y - spot.y));
 			const q2 = atOf(m, top);
 			onIt = Math.min(onIt, Math.hypot(q2.x - spot.x, q2.y - spot.y));
+		}
+		// (As high as men meet theirs.)
+		if (!hop) {
+			const off = Math.hypot(spot.x - rim.x, spot.y - rim.y);
+			const up = hisLeap(ask.r, R, ask.jmp, off, onIt);
+			const to = meetsAt(outs, meets, hands.u, up);
+			const d = to === undefined ? 0 : B.z - to;
+			score +=
+				to === undefined ? HOP_LET : d > 0 ? d * HIGHER_COST : -d * LOWER_COST;
 		}
 		// (A man of theirs nearer it as it comes off: he has to go round
 		// him - up over him, a little nearer.)
@@ -910,6 +941,7 @@ const tipFor = (
 				base += Math.max(0, play.decided - 1600) / 2000 + lingerCost(play);
 			}
 			const lasts = (top - t) / 1000;
+			const tooHigh = Math.max(0, peak - TIP_HIGH) * HIGHER_COST;
 			// (Where the most of them are, and for as long as there was time.)
 			let near = TIP_NEAR;
 			let who: BoardMan | undefined;
@@ -925,13 +957,20 @@ const tipFor = (
 			}
 			const score =
 				base +
+				tooHigh +
 				(fought
 					? Math.abs(lasts - fought.lasts) / LASTS_OFF -
 						Math.min(crowd, CROWD_MOST) * CROWD_WORTH
 					: 0);
 			// (Out of his own hands, and back into them.)
 			if (fought?.taps.length === 1 && lasts <= SELF_MOST) {
-				const own = ownBack(at.z, peak, lasts, tapAt(0));
+				const own = ownBack(
+					at.z,
+					peak,
+					lasts,
+					tapAt(0),
+					boardHands(ask.inches).u,
+				);
 				if (own) {
 					firsts.push({
 						f,
@@ -993,7 +1032,7 @@ const tipFor = (
 	};
 	// Back into his own hands as he comes down, or up again.
 	const again = (a: First, own: Own) => {
-		const { at, t, spot, peak } = a.tip;
+		const { at, t, spot } = a.tip;
 		const leave = leaveFor(
 			{ ...ask, top: t },
 			() => spot,
@@ -1012,7 +1051,7 @@ const tipFor = (
 				z: own.z,
 			},
 			spot,
-			peak,
+			peak: Math.max(PEAK[0], at.z - tipHands(ask.inches).u),
 			how: "board",
 			upAt: t,
 			...(own.again === undefined ? {} : { again: own.again }),
@@ -1026,14 +1065,15 @@ const tipFor = (
 		const { at, t } = by;
 		const s = (top - t) / 1000;
 		const tap = tapAt(tips.length - 1);
+		const own = boardHands(ask.inches).u;
 		const leave = leaveFor(
 			ask,
-			(q) => looseTo(at, s, q, tap, by)?.spot ?? q,
+			(q) => looseTo(at, s, q, tap, by, undefined, own)?.spot ?? q,
 			a.A,
 			boxing(a.A),
 			false,
 		);
-		const to = looseTo(at, s, leave.P, tap, by);
+		const to = looseTo(at, s, leave.P, tap, by, undefined, own);
 		if (
 			!to ||
 			leave.pace > PACE_MOST ||

@@ -730,8 +730,8 @@ const HANDS_GO = { catch: 8, throw: 12 };
 // hand's breadth over the middle of it, more with his arms all the way up - from so
 // high, over so many feet.)
 const BOTH_OVER = 0.7;
-const BOTH_ABOVE = [0.1, 0.7] as const;
-const ARMS_UP = [6.4, 1.2] as const;
+// (Told so much lower in the air, he is off the floor as high as the game has him.)
+const BOTH_UNDER = 0.15;
 const boardAt = (
 	game: Game,
 	tl: CourtTimeline,
@@ -742,18 +742,22 @@ const boardAt = (
 	const at = game.inHand!(tl, tr.pid, t + 1);
 	const { x, y } = game.spot(tl, tr, t);
 	const z = at.z * by;
-	const up = Math.max(0, Math.min(1, (z - ARMS_UP[0]) / ARMS_UP[1]));
-	// (Only off his feet for it as the game has him go up.)
-	const gets = act?.jump ? z + BOTH_ABOVE[0] + BOTH_ABOVE[1] * up : undefined;
+	const [dx, dy] = [(at.x - x) * by, (y - at.y) * by];
+	// (Only off his feet for it as the game has him go up, and as high: it is his arms
+	// that are at it, all the way up.)
+	const out = Math.min(AIR_OUT[1], Math.sqrt(dx * dx + dy * dy));
+	const gets = act?.jump
+		? offFloor(act, t) * by + airWrist(out) - BOTH_UNDER
+		: undefined;
 	return {
 		x,
 		y,
-		dx: (at.x - x) * by,
-		dy: (y - at.y) * by,
+		dx,
+		dy,
 		z: (net?.leaps ? gets : undefined) ?? z + BOTH_OVER,
 		left: false,
 		both: true,
-		...(gets === undefined ? {} : { gets }),
+		...(gets === undefined ? {} : { gets, out }),
 	};
 };
 // AT THE RIM: his wrist where the game has it as the ball goes from it (or both of them,

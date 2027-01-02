@@ -131,7 +131,13 @@ import {
 	turnsOf,
 } from "./physics.ts";
 import { floorRollAt } from "./floorRoll.ts";
-import { pow, sameCos, sameEverywhere, sameHypot } from "./sameMath.ts";
+import {
+	plainHypot,
+	pow,
+	sameCos,
+	sameEverywhere,
+	sameHypot,
+} from "./sameMath.ts";
 import {
 	LEG_SHARE,
 	type OwnGait,
@@ -434,6 +440,7 @@ import {
 	shootsAt,
 } from "./mover/men.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
+import type { Weight } from "./limbWeight.ts";
 import { isFreeThrow, lineOf, shoots, swayAt } from "./mover/plays.ts";
 import { isUpAgainst } from "./mover/upAgainst.ts";
 import {
@@ -814,6 +821,9 @@ export type PlayerState = {
 	easedOff?: boolean;
 	// (How quick his hands go by his own body, feet a second: right, left.)
 	handPace?: readonly [number, number];
+	// (What his arms and legs are on their way out of, and when this is: see
+	// limbWeight.ts.)
+	weight?: { of: Weight; t: number; ball?: Pt3 };
 	// The ball his, how far it and his hands on it go to be off the men of
 	// theirs up on him (in his own frame, in steps of KEEP_STEP feet - see
 	// keepBall.ts, keepAt).
@@ -1481,7 +1491,7 @@ export const inOnePicture = <T>(f: () => T): T => {
 	}
 	showing = true;
 	try {
-		return whileStill(() => inOneFrame(f));
+		return plainHypot(() => whileStill(() => inOneFrame(f)));
 	} finally {
 		showing = false;
 	}

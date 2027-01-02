@@ -2,6 +2,7 @@ import { GRAVITY } from "./bounce.ts";
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
 import { floorSpotOf } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
+import { CONTEST_REACH } from "./farContests.ts";
 import { isJumperAnim } from "./jumpers.ts";
 import { type AnimName, contestWith } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
@@ -296,6 +297,11 @@ const upOut = (
 	}
 	if (hand === undefined || near > HAND_FT || (!nearest && near > ON_HIM_FT)) {
 		return undefined;
+	}
+	// (Off the floor only from where he can get to it as it goes: see farContests.ts.)
+	const then = floorSpotOf(tr, release);
+	if (!then || gone(then, S) > CONTEST_REACH) {
+		leap = undefined;
 	}
 	const beat = Math.round(release / 11);
 	const off = Math.max(0, near - HAND_SURE) / (HAND_FT - HAND_SURE);
