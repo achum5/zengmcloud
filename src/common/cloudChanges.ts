@@ -11,6 +11,16 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2604,
+		date: "2027-01-02",
+		text: "When a miss goes out of bounds in a 3D game, it now always goes out off a player of the team that loses the ball. About one in four used to go off the wrong team, or change direction in the air with nobody near it.",
+	},
+	{
+		n: 2603,
+		date: "2027-01-02",
+		text: "Overtime tip-offs in 3D games look right. The referee holding the ball during the break walks out to center court with it, waits there and tosses it up. The ball used to jump across the floor to another referee, who was often still walking in when he threw it. Referees also step round players standing in their way instead of getting stuck behind them.",
+	},
+	{
 		n: 2602,
 		date: "2027-01-02",
 		text: "Players in 3D games finish around the rim more like NBA players. Layups, finger rolls and reverses are learned from 28 more real finishes: longer last steps, the knee driving up, the whole body stretched out toward the rim, and less time between the last dribble and the shot. Most are everyday finishes. The wild ones, like a double clutch or a turn in the air, show up about once every two games.",
@@ -48,7 +58,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2595,
 		date: "2027-01-02",
-		text: "Players in 3D games lose their feet as often as NBA players do, about 39 times a game instead of 5. Hard contact at the rim, on the boards or in the open floor can put a man down, and a stronger man is harder to knock over. They fall the way real men do, filmed off real games: hands and hips take the floor, and they get up at their own pace.",
+		text: "Players in 3D games lose their feet as often as NBA players do, about 38 times a game instead of 5. Hard contact at the rim, on the boards or in the open floor can put a man down, and a stronger man is harder to knock over. They fall the way real men do, filmed off real games: hands and hips take the floor, and they get up at their own pace.",
 	},
 	{
 		n: 2594,

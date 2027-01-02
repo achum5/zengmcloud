@@ -12,7 +12,8 @@ import {
 import { GRAVITY } from "./bounce.ts";
 import { carriesOn } from "./chaseDown.ts";
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
-import { runSpotOf } from "./evaluate.ts";
+import { runSpotOf, shownAt } from "./evaluate.ts";
+import { handsFor, standing, type Taking } from "./fight.ts";
 import { upAgain } from "./floor/inGame.ts";
 import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
 import {
@@ -89,10 +90,14 @@ const DROPS = new Set<AnimName>([
 
 const len = (x: number, y: number): number => Math.sqrt(x * x + y * y);
 
+// (One of the ten, not on his way off or sat down.)
+export const onTheFloor = (tl: CourtTimeline, tr: Track, t: number): boolean =>
+	tr.pid >= 0 && shownAt(tl, tr.pid, t);
+
 // A ball off the rim, each time a hand gets to it out of the air, till it is
 // somebody's or down on the floor.
 type Fly = Extract<BallSeg, { kind: "fly" }>;
-type Hand = { t: number; at: Pt3; taken: boolean; seg: Fly };
+type Hand = { t: number; at: Pt3; taken: boolean; out: boolean; seg: Fly };
 type Loose = {
 	side: Pt;
 	hands: Hand[];
@@ -165,11 +170,17 @@ const looseIn = (
 			break;
 		}
 		const at = { x: to.x, y: to.y, z: to.z };
+		const next = tl.ball[i + 1];
 		flies.push({ t0: s.t0, from: s.from });
 		hands.push({
 			t: s.t1,
 			at,
-			taken: his || tl.ball[i + 1]?.kind === "hold",
+			taken: his || next?.kind === "hold",
+			out:
+				s.by !== undefined &&
+				next?.kind === "bounce" &&
+				next.last !== undefined &&
+				tl.tracks.get(s.by)?.team === next.last,
 			seg: s,
 		});
 		if ("pid" in s.to) {
@@ -215,7 +226,7 @@ const offAndDown = (a: Act): [number, number] | undefined =>
 		a.t0 + a.jump[1] * (a.t1 - a.t0),
 	];
 
-type Chance = {
+export type Chance = {
 	tr: Track;
 	cost: number;
 	// The ball as his hand is at it, and how high he goes for it.
@@ -255,7 +266,7 @@ const busy = (tr: Track, up: number, down: number): boolean =>
 
 // The least it asks of him to have his hand at the ball at t: `sure`, on it,
 // whatever it asks.
-const chanceOf = (
+export const chanceOf = (
 	tl: CourtTimeline,
 	tr: Track,
 	ball: Pt3,
@@ -271,17 +282,19 @@ const chanceOf = (
 	S?: Pt,
 ): Chance | undefined => {
 	const here = runSpotOf(tr, t);
+	// (Too low to jump for: on his feet, his hands out in front of him to it.)
+	const feet = sure && ball.z < LOW;
 	const M = standsAt(
 		here,
 		ball,
 		S ?? { x: -99, y: -99 },
 		side,
 		APART,
-		sure ? UNDER : undefined,
+		feet ? handsFor(onFeet(ball.z)).f * FEET_IN : sure ? UNDER : undefined,
 	);
 	const off = len(M.x - ball.x, M.y - ball.y);
 	const most = sure ? mostOf(jmp) : high;
-	const peak = howFar(ball, off, tall, most);
+	const peak = feet ? 0 : howFar(ball, off, tall, most);
 	const short = Math.max(0, needsOf(ball, off, tall) - peak);
 	if (!sure && short > SHORT_MOST) {
 		return undefined;
@@ -344,6 +357,20 @@ const chanceOf = (
 	return best;
 };
 
+// A hand to it on his feet, as high as it is: how he goes about it, and how long that
+// takes him, his hands on it so much of the way through (ms).
+const onFeet = (z: number): Taking =>
+	standing(z) ??
+	(offHands("catch", z) < offHands("snatch", z) ? "catch" : "snatch");
+const offHands = (how: Taking, z: number): number =>
+	Math.abs(z - handsFor(how).u);
+// (How far up or down from there the ball is.)
+export const fromHands = (z: number): number => offHands(onFeet(z), z);
+const FEET_MS = 550;
+const FEET_AT = 0.36;
+// (In over it, not at the end of his arms.)
+const FEET_IN = 0.7;
+
 // Him, near enough for a hand on it then.
 const handsOn = (tr: Track, h: Hand): boolean => {
 	const P = runSpotOf(tr, h.t);
@@ -362,6 +389,17 @@ const reaches = (
 	sure: boolean,
 	side: Pt,
 ) => {
+	if (high <= 0) {
+		const t0 = t - FEET_AT * FEET_MS;
+		const act: Act = {
+			t0,
+			t1: t0 + FEET_MS,
+			anim: onFeet(at.z),
+			look: { x: at.x, y: at.y },
+		};
+		tr.acts = upAgain(tr.acts, act).sort((a, b) => a.t0 - b.t0);
+		return;
+	}
 	// (The hand on the side of him it is on, his face to the rim.)
 	const across = (side.x - M.x) * (at.y - M.y) - (side.y - M.y) * (at.x - M.x);
 	const act = handUp(up, down, high, across < 0, { at, t });
@@ -373,7 +411,7 @@ const reaches = (
 };
 
 // Up he goes.
-const goes = (tl: CourtTimeline, c: Chance, sure: boolean, side: Pt) => {
+export const goes = (tl: CourtTimeline, c: Chance, sure: boolean, side: Pt) => {
 	const { tr, t, at, high, M, V, U, up, down, run, on } = c;
 	layRuns(
 		tr,
@@ -438,7 +476,7 @@ export const upAtTheBoard = (
 		const laid = new Map<Track, Act>();
 		const men: Track[] = [];
 		for (const tr of tl.tracks.values()) {
-			if (tr.pid < 0) {
+			if (!onTheFloor(tl, tr, first.t)) {
 				continue;
 			}
 			const P = runSpotOf(tr, first.t);
@@ -492,6 +530,12 @@ export const upAtTheBoard = (
 		// own, bobbled: he is up for it already.)
 		for (const h of hands) {
 			if (h.taken) {
+				continue;
+			}
+			// (Out of bounds off it: who that is has been seen to, see lastTouch.ts.)
+			if (h.out) {
+				up.add(h.seg.by!);
+				out.push({ pid: h.seg.by!, t: h.t, at: h.at, tips: true, by });
 				continue;
 			}
 			const r = by === undefined ? undefined : tl.tracks.get(by);
