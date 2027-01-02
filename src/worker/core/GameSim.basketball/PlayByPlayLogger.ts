@@ -32,9 +32,7 @@ export type FgMakeNormalType =
 type FgMakeWithoutAstType = "fgPutBack" | "fgPutBackAndOne";
 type FgMakeWithDefenderType = "fgAtRimAndOne" | "fgAtRim";
 export type FgMakeType =
-	| FgMakeNormalType
-	| FgMakeWithoutAstType
-	| FgMakeWithDefenderType;
+	FgMakeNormalType | FgMakeWithoutAstType | FgMakeWithDefenderType;
 type PlayByPlayEventInputScore =
 	| {
 			type: FgMakeWithDefenderType;
@@ -240,8 +238,7 @@ type PlayByPlayEventInputNoScore =
 	  };
 
 type PlayByPlayEventInput =
-	| PlayByPlayEventInputScore
-	| PlayByPlayEventInputNoScore;
+	PlayByPlayEventInputScore | PlayByPlayEventInputNoScore;
 
 // Only add period to scoring events, since they are used for scoringSummary
 type PlayByPlayEventScore = PlayByPlayEventInputScore & { period: number };
@@ -255,8 +252,7 @@ type PlayByPlayEventScore = PlayByPlayEventInputScore & { period: number };
 // thrownIn: who threw the ball in and who got it, on the first thing that happens
 // on a trip that began with a throw-in.
 export type PlayByPlayEventOutput = (
-	| PlayByPlayEventScore
-	| PlayByPlayEventInputNoScore
+	PlayByPlayEventScore | PlayByPlayEventInputNoScore
 ) & { shotClock?: number; thrownIn?: [thrower: number, catcher: number] };
 
 const scoringTypes: Set<PlayByPlayEventInput["type"]> = new Set([

@@ -662,11 +662,14 @@ function* planning(
 			.get(pid)
 			?.acts.find((a) => a.anim === "chairDown" && a.t0 >= h.called);
 	const seatedAt = (pid: number) => downOf(pid)?.t1 ?? h.t0 + 1500;
+	// (And up out of it again: not out of an earlier one's. At the end of a
+	// period he is sat there as long as anybody sees.)
 	const upAt = (pid: number) =>
 		tl.tracks
 			.get(pid)
-			?.acts.findLast((a) => a.anim === "chairUp" && a.t1 <= h.t1 + 100)?.t1 ??
-		h.t1;
+			?.acts.findLast(
+				(a) => a.anim === "chairUp" && a.t0 >= h.called && a.t1 <= h.t1 + 100,
+			)?.t1 ?? h.t1;
 	const firstUp = Math.min(...h.seats.map((s) => upAt(s.pid)));
 	const lastDown = Math.max(...h.seats.map((s) => seatedAt(s.pid)));
 

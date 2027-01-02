@@ -210,8 +210,7 @@ export const buildClocks = (
 	let live: number | undefined;
 	// The last line that carried the sim's shot clock.
 	let anchor:
-		| { t: number; clock: number; shot: number; period: number }
-		| undefined;
+		{ t: number; clock: number; shot: number; period: number } | undefined;
 	// Whether this game's lines carry the shot clock at all (older saved
 	// replays don't, and fall back to reading it off possession).
 	let exact = false;

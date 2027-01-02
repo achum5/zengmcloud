@@ -2031,8 +2031,13 @@ class RealisticGameSim extends GameSim {
 			}
 			return this.getBoard(
 				"orb",
-				this.pickPlayer("rebounding", this.o, ownPower, undefined, (ratio, i) =>
-					this.playersOnCourt[this.o][i] === shooter ? ratio * his : ratio,
+				this.pickPlayer(
+					"rebounding",
+					this.o,
+					ownPower,
+					undefined,
+					(ratio, i) =>
+						this.playersOnCourt[this.o][i] === shooter ? ratio * his : ratio,
 				),
 			);
 		}
