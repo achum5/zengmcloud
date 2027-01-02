@@ -34,7 +34,7 @@ import type { V3 } from "../poses.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 import { readBent, readOver } from "./reader.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=14";
+export const FINISHES_URL = "/img/moves/finishes.bin?v=15";
 // (What a filmed one is: a dunk, a man running another down from behind to
 // block it - the ball "let go" as his hand gets to it - or laid in.)
 export const DUNK = "dunk";
@@ -106,9 +106,10 @@ export type Show = "pumped" | "swung";
 // WHAT A MAN DOES IT FOR. Most he lays in, one way or another: any film of a
 // man laying it in will do for those. The rest are each a thing of their own -
 // rolled in off his fingers from under, laid in back over his head from the far
-// side, pushed up soft and high from short of the big man, hooked over him - and
-// film of a man doing the one is no good for another.
-export type Sort = "roll" | "reverse" | "float" | "hook";
+// side, pushed up soft and high from short of the big man, hooked over him, tipped
+// back up off a miss with nothing in his hands till then - and film of a man doing the
+// one is no good for another.
+export type Sort = "roll" | "reverse" | "float" | "hook" | "tip";
 const SORTS = new Map<AnimName, Sort>([
 	["fingerRoll", "roll"],
 	["scoop", "roll"],
@@ -117,10 +118,14 @@ const SORTS = new Map<AnimName, Sort>([
 	["floaterKick", "float"],
 	["hook", "hook"],
 	["hookSky", "hook"],
+	["tipShot", "tip"],
 ]);
 
 // (Neither of these is laid in: no plain one will ever do for it.)
-const NOT_LAID = new Set<Sort | undefined>(["float", "hook"]);
+const NOT_LAID = new Set<Sort | undefined>(["float", "hook", "tip"]);
+
+// (And these two, which he goes up off both his feet for, or one: his play says.)
+const SAID_TWO = new Set<Sort | undefined>(["float", "hook"]);
 
 // The moments a finish turns on, in frames of its film.
 export type Marks = {
@@ -973,7 +978,7 @@ export const finishFor = (
 	const most = PLAIN.has(anim) ? HAND_ANY : HAND_OFF;
 	const sort = SORTS.get(anim);
 	const shape = shapeOfOwn(anim, own, span, false);
-	const want = NOT_LAID.has(sort) ? { ...shape, two: two === true } : shape;
+	const want = SAID_TWO.has(sort) ? { ...shape, two: two === true } : shape;
 	const fits: [Finish, number][] = [];
 	const struck: [Finish, number][] = [];
 	for (const fin of ready) {
@@ -995,10 +1000,7 @@ export const finishFor = (
 		const free =
 			fin.whole === true &&
 			(sort === undefined ? WHOLE_ANY.has(anim) : fin.sort === sort);
-		if (
-			s.two !== want.two &&
-			((!free && !fin.hit) || (sort !== undefined && NOT_LAID.has(sort)))
-		) {
+		if (s.two !== want.two && ((!free && !fin.hit) || SAID_TWO.has(sort))) {
 			continue;
 		}
 		let d = 0;

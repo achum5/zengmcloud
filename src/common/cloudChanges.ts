@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2642,
+		n: 2644,
 		date: "2027-01-02",
 		text: "The game clock in 3D games runs at real speed far more of the time. It used to slow down or hurry about 30 times a game to keep up with the play, mostly around rebounds, steals and balls out of bounds, and now does it about 8 times. Late in a game, shots after a throw-in from the far end also take about a second longer, as they do in the NBA.",
+	},
+	{
+		n: 2643,
+		date: "2027-01-02",
+		text: "Players picking the ball up off the floor in 3D games now bend over to it and come back up with it at a real man's pace. Before, they dropped onto their heels and popped back up in a blink.",
+	},
+	{
+		n: 2642,
+		date: "2027-01-02",
+		text: "Tip-ins in 3D games now look like tip-ins. Players learned them from real NBA ones: up in the crowd, one hand on the ball for a blink at the rim, and back in off the glass or the iron. Before, most of them were drawn as a rebound and then a new shot.",
 	},
 	{
 		n: 2641,

@@ -31,6 +31,7 @@ import type { Finish } from "../../../../common/liveGameWording.basketball.ts";
 import type { BallSeg, Fx } from "./director.ts";
 import {
 	type FoundShot,
+	kindOf,
 	lingerCost,
 	missStyleOf,
 	type MissStyle,
@@ -68,6 +69,14 @@ import { bodyOf, releaseAt } from "./poses.ts";
 import { sameEverywhere } from "./sameMath.ts";
 import { hash01 } from "./hash01.ts";
 import { hisLeap } from "./upForIt.ts";
+import {
+	clearOfIt,
+	tipLeap,
+	tipReach,
+	tipsAt,
+	tipsFrom,
+	upForGrabs,
+} from "./tipIn.ts";
 
 type Pt3 = { x: number; y: number; z: number };
 
@@ -278,6 +287,8 @@ export type BoardAsk = {
 	// with it, and how far off that he may be as he comes down with it and
 	// still be there for it (ft).
 	up?: { how: BackUp; at: Pt; far: number };
+	// (Tipped: the way the director had it come off to him, as good as any.)
+	had?: FoundShot;
 	// Knocked away off him, or lost off him, soon after: where he has it as it
 	// goes, and how far off that he may come down with it and be there by then.
 	lost?: { at: Pt; far: number };
@@ -633,7 +644,14 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 	const men = theirs.concat(mine);
 	// (Tried again, half as many again a little wider, if none got there.)
 	const wide: [number, number] = [ask.flight[0] * 0.95, ask.flight[1] * 1.05];
+	// (Tipped back up, it is his as soon as it is off the iron: see tipIn.ts.)
+	const tips = ask.up?.how === "tip";
+	const reach = tipReach(ask.inches);
+	const leaps = tipLeap(ask.r, R, ask.jmp);
 	const passes = function* () {
+		if (tips && ask.had) {
+			yield ask.had;
+		}
 		yield* shotTries(side, ask.from, ask.flight, want, rand, BOARD_TRIES);
 		// (A shade off the best of them, if it is not near what was drawn.)
 		if (best && best.score > BOARD_GOOD) {
@@ -681,21 +699,30 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		}
 		tries.push(f);
 		const A = R + f.handoff;
-		const out = A + play.end.t;
+		const e = tips ? clearOfIt(play) : play.end;
+		const out = A + e.t;
 		const s = (top - out) / 1000;
-		if (s < LEAST_OFF) {
+		if (s < (tips ? 0 : LEAST_OFF)) {
 			continue;
 		}
-		const e = play.end;
 		let B = after(e.p, e.v, s);
 		let hop: BoardPick["hop"];
 		let cost = 0;
 		let low: Taking | undefined;
 		let spot: Pt;
 		let peak = B.z - hands.u;
+		const tipped = tips
+			? tipsAt(side, B, e.v.z - BOARD_G * s, reach, leaps)
+			: undefined;
+		if (tips && tipped === undefined) {
+			continue;
+		}
 		// (Coming down into his hands, up as high as a man goes - not under
 		// the glass, nor off the floor.)
-		if (
+		if (tipped !== undefined) {
+			peak = tipped;
+			spot = tipsFrom(side, B);
+		} else if (
 			e.v.z - BOARD_G * s <= 2 &&
 			peak >= PEAK[0] &&
 			peak <= PEAK[1] &&
@@ -800,7 +827,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 			onIt = Math.min(onIt, Math.hypot(q2.x - spot.x, q2.y - spot.y));
 		}
 		// (As high as men meet theirs.)
-		if (!hop) {
+		if (!hop && !tips) {
 			const off = Math.hypot(spot.x - rim.x, spot.y - rim.y);
 			const up = hisLeap(ask.r, R, ask.jmp, off, onIt);
 			const to = meetsAt(outs, meets, hands.u, up);
@@ -854,14 +881,18 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 			};
 		}
 	}
-	if (!best || best.score > TIP_OVER) {
+	// (No way of it to his hand up there: as the director had it.)
+	if (!best && tips) {
+		return undefined;
+	}
+	if ((!best || best.score > TIP_OVER) && !tips) {
 		const tip = tipFor(ask, tries, men, atOf, boxing, drawn);
 		if (tip && (!best || tip.score < best.score)) {
 			best = tip;
 		}
 	}
 	if (best) {
-		picked(side, best.found);
+		best.found = tips ? upForGrabs(side, best.found) : picked(side, best.found);
 	}
 	return best;
 };
@@ -1174,6 +1205,7 @@ export type BoardBall = {
 	from: Pt3;
 	flight: [number, number];
 	play: ShotPlay;
+	had: FoundShot;
 };
 // (Over this high (ft) it is off a hand, not the floor.)
 const HAND_OVER = 3;
@@ -1263,6 +1295,19 @@ export const boardBall = (
 		from,
 		flight: [T * 950, T * 1050],
 		play,
+		had: {
+			aim: {
+				x: from.x + v.x * T,
+				y: from.y + v.y * T,
+				z: from.z + vz0 * T - 0.5 * BOARD_G * T * T,
+			},
+			flight: T * 1000,
+			handoff: tau * 1000,
+			p,
+			v,
+			play,
+			kind: kindOf(play),
+		},
 	};
 };
 

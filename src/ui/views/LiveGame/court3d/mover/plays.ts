@@ -53,7 +53,9 @@ const actAt = (tr: Track | undefined, t: number, is: RegExp) =>
 	tr?.acts.find((a) => a.t0 <= t && a.t1 >= t && is.test(baseOf(a.anim)));
 // UP TO THE RIM WITH IT: laid in, or thrown down - off the floor on his way there,
 // through whoever is in it, with the ball in his hands or up for it off a lob.
-const LAID = /^(layup|fingerRoll|powerLayup|scoop|reverseLayup|floater|hook)$/;
+// (Or tipped back in: see tipIn.ts.)
+const LAID =
+	/^(layup|fingerRoll|powerLayup|scoop|reverseLayup|floater|hook|tipShot)$/;
 export const finishes = (a: Act): boolean =>
 	!a.flash &&
 	!a.quiet &&
@@ -172,9 +174,9 @@ const offLob = (a: Act): boolean =>
 	a.lobbed !== undefined || a.thrownUp === true;
 // TIPPED BACK UP: up for a ball off the rim, and it is gone off his hand again within
 // so long, ms.
-const TIPPED = 120;
+const TIPPED = 200;
 const tips = (a: Act, s: BallSeg | undefined, gone: number): boolean =>
-	a.anim === "rebound" &&
+	a.anim === "tipShot" &&
 	a.jump !== undefined &&
 	!a.quiet &&
 	s !== undefined &&
@@ -253,7 +255,7 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 						(a) =>
 							a.t0 <= s.t0 &&
 							a.t1 >= s.t0 &&
-							(finishes(a) || shoots(a) || tips(a, was, s.t0)),
+							(finishes(a) || shoots(a)),
 					)
 			: undefined;
 	};
@@ -276,11 +278,11 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 					act,
 					other: pid,
 					there: s.t1,
-					...(finishes(act) || shoots(act)
-						? offLob(act)
+					...(tips(act, was, s.t0)
+						? { up: "tip" as const }
+						: offLob(act)
 							? { up: "lob" as const }
-							: {}
-						: { up: "tip" as const }),
+							: {}),
 					...dribbles(pid, k - 1, -1),
 				});
 				continue;
@@ -325,7 +327,7 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 		const up =
 			met === undefined
 				? undefined
-				: !finishes(met) && !shoots(met)
+				: met.anim === "tipShot"
 					? ("tip" as const)
 					: offLob(met)
 						? ("lob" as const)

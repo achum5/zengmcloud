@@ -4583,7 +4583,18 @@ const backUpOf = (
 		next?.kind !== "fly" ||
 		!("pid" in next.from) ||
 		next.from.pid !== tr.pid ||
-		next.t0 > top + BACK_UP_BY ||
+		next.t0 > top + BACK_UP_BY
+	) {
+		return undefined;
+	}
+	// (Tipped: gone again off the jump he went up for it with.)
+	const tip = tr.acts.find(
+		(a) => a.anim === "tipShot" && a.t0 < top && a.t1 > next.t0,
+	);
+	if (tip) {
+		return { t: next.t0, at: runSpotOf(tr, next.t0), how: "tip", act: tip };
+	}
+	if (
 		!tl.beats.some(
 			(b) =>
 				PUT_BACK.test(b.type) &&
@@ -4597,15 +4608,7 @@ const backUpOf = (
 		(a) => (a.jump || a.rim) && a.t0 > top && a.t0 <= next.t0 && a.t1 > next.t0,
 	);
 	const t = Math.min(next.t0, (act && airOf(act)?.[0]) ?? next.t0);
-	// (Tipped: gone again off the jump he went up for it with.)
-	const tip = act
-		? undefined
-		: tr.acts.find((a) => a.anim === "rebound" && a.t0 < top && a.t1 > next.t0);
-	return {
-		t,
-		at: runSpotOf(tr, t),
-		...(tip ? { how: "tip", act: tip } : { how: "gather" }),
-	};
+	return { t, at: runSpotOf(tr, t), how: "gather" };
 };
 // KNOCKED AWAY OFF HIM: when the ball the man who has a board at `top` has is
 // put out of his hands onto the floor - poked away, off his own foot - and where
@@ -5929,6 +5932,7 @@ export const spliceFloor = (
 					R,
 					from: bb.from,
 					flight: bb.flight,
+					had: bb.had,
 					kind: kindOf(bb.play),
 					...(finish ? { finish } : {}),
 					style: missStyleOf(win.team, bb.from, bb.play),
@@ -5990,6 +5994,7 @@ export const spliceFloor = (
 							!(
 								(a.anim === "board" ||
 									a.anim === "rebound" ||
+									a.anim === "tipShot" ||
 									a.anim === "catch" ||
 									a.anim === "catchHigh" ||
 									a.anim === "snatch" ||
