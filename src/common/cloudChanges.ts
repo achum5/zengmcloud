@@ -11,6 +11,21 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2614,
+		date: "2027-01-02",
+		text: "Passes in 3D games go around defenders now, not through them. Players look for the open man the way NBA players do, and throw fewer passes across the whole floor. Players also stay out of each other better: heads and shoulders overlap about half as often when they crowd together.",
+	},
+	{
+		n: 2613,
+		date: "2027-01-02",
+		text: "Spin moves in 3D games turn all the way round like a real player's now. Before, most of them flipped the body round in a frame or two, and some never got all the way round. The ball stays in his hand through the spin, and he comes out of it dribbling into his other hand.",
+	},
+	{
+		n: 2612,
+		date: "2027-01-02",
+		text: "Turnovers now say what happened, about as often as in the NBA: a pass picked off or thrown away, the ball poked loose, a travel, a charge, an illegal screen, a step out of bounds, over and back, three seconds or the shot clock. 3D games show that same play, near the spot where it happened, and throw-ins go to the players an NBA team would use. Charges and illegal screens also count as fouls on the player. How often each player turns it over hasn't changed.",
+	},
+	{
 		n: 2611,
 		date: "2027-01-02",
 		text: "Players in 3D games push up off the floor for a rebound, a shot or a contest the way real ones do, rolling up onto their toes. About nine times a game, one used to be lifted 2 to 5 inches in a single frame as he left the floor.",

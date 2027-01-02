@@ -16,7 +16,10 @@ game runs it, `learned/whole.ts`. Here is what its file is made from:
   the game and in the teaching. What a touch costs goes by how long it is; what a pass
   costs by how far it goes and by how near a defender is to the way of it (without
   that, 16 in 100 went 30 ft or more where the NBA's 5 do, and four times as many went
-  by a defender's chest); all fitted so that whole plays come out with the NBA's:
+  by a defender's chest) - and on whose half of the way he is: a man with a defender in
+  front of him is thrown to far less often than one is thrown to past the thrower's own
+  (one cost for both, and 5 in 100 went by a defender within 2 ft near the catcher, the
+  NBA's 2.4); all fitted so that whole plays come out with the NBA's:
   **after any change of the network, fit it again** (3 minutes).
   (`LATE` went from the fitted 1.81 to 1.21 after that by hand, as the game's passes
   over a defender stay up longer since: `overRoom` in `learned/overTop.ts`.)

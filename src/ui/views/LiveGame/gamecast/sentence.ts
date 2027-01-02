@@ -33,6 +33,21 @@ const shotKind = (attempt: Event | undefined, finish: string | undefined) => {
 	}
 };
 
+// How the ball was lost, when the engine says (worker's turnovers.ts)
+const LOST: Record<string, string | undefined> = {
+	badPass: "bad pass",
+	lostBall: "lost ball",
+	travel: "traveling",
+	charge: "charge",
+	screen: "illegal screen",
+	stepOut: "stepped out of bounds",
+	backcourt: "backcourt",
+	threeSeconds: "three-second",
+	doubleDribble: "double dribble",
+	shotClock: "shot clock",
+	fiveSeconds: "five-second",
+};
+
 export const playSentence = ({
 	events,
 	finish,
@@ -98,12 +113,12 @@ export const playSentence = ({
 			return who ? `${who} defensive rebound` : undefined;
 		case "tov":
 			return who
-				? `${who} ${result.outOfBounds ? "out of bounds" : "lost ball"} turnover`
+				? `${who} ${LOST[result.kind] ?? (result.outOfBounds ? "out of bounds" : "lost ball")} turnover`
 				: undefined;
 		case "stl": {
 			const lost = name(result.pidTov);
 			return who && lost
-				? `${lost} ${result.outOfBounds ? "knocked out of bounds" : "lost ball"} turnover (${who} steals)`
+				? `${lost} ${result.outOfBounds ? "knocked out of bounds" : (LOST[result.kind] ?? "lost ball")} turnover (${who} steals)`
 				: undefined;
 		}
 		case "pfNonShooting":

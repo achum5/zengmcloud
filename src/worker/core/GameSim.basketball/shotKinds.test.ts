@@ -43,7 +43,7 @@ describe("the shots a game has, by what they are", () => {
 				if (!next || String(next.type).startsWith("pf")) {
 					continue;
 				}
-				if (e.kind !== undefined) {
+				if (e.kind !== undefined && /^fga/.test(e.type)) {
 					if (/^fgaTp/.test(e.type)) {
 						expect(["stepBack", "jumper"]).toContain(e.kind);
 						const own = !/^tp/.test(next.type)
