@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2598,
+		n: 2599,
 		date: "2027-01-02",
 		text: "Rebounds in the Realistic sim depend on the miss, like the NBA's. The offense gets back over a third of missed layups and two in five blocked shots, about a quarter of missed threes and one in nine missed free throws. It used to be about a quarter of everything. Shooters at the rim grab far more of their own misses, the ball takes an NBA moment to come down, and the shot clock goes to 14 after an offensive rebound. Good players are as good as before, and the Original sim is unchanged.",
+	},
+	{
+		n: 2598,
+		date: "2027-01-02",
+		text: "The game clock in 3D games slows down far less on fast breaks and put-backs: players are off up the floor as early as NBA players, and go right up with a pass caught near the rim. Passes travel at NBA speed, go up over a defender in the way instead of past his chest, and far fewer are thrown all the way across the floor.",
 	},
 	{
 		n: 2597,

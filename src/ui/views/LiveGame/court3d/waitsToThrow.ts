@@ -116,7 +116,9 @@ const putOff = (
 		const t1 = Math.max(
 			ends,
 			t0 +
-				(s.kind === "hold"
+				// (Across into the other hand in a bounce as long as it was: no
+				// bounce left to it, it is there in no time.)
+				(s.kind === "hold" && s.style !== "cross"
 					? Math.min(
 							own,
 							throwOf(tl, ball[k + 1])?.anim === "passOverhead"
@@ -249,6 +251,12 @@ export const waitsToThrow = (tl: CourtTimeline, from = -Infinity): number => {
 			if (out >= OUT_BY + OUT_STRIDE * Math.max(0, pace)) {
 				break;
 			}
+		}
+		// (Never over the line in all that time, it is no throw-in of his: the
+		// pass up the floor to begin a break, say. Held on to, it went off the
+		// floor at a spot his man had long run on from.)
+		if (most <= 0) {
+			continue;
 		}
 		// (Not all of that to spare: as much of it as there is.)
 		if (throwWaits(tl, j, by) > 0) {
