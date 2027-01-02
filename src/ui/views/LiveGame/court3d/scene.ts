@@ -232,6 +232,7 @@ import {
 	benchLife,
 	type BenchPose,
 	type BenchSeat,
+	benchWatching,
 	benchWorn,
 	underEase,
 } from "./benchLife.ts";
@@ -2159,12 +2160,24 @@ type Greet = {
 	pid: number;
 	team: Side;
 	t: number;
+	// Those in on it with him.
+	with: readonly number[];
+	// (All of them sat down again by then, at the latest.)
+	end: number;
+	// How it goes: asked for only where it is drawn. It goes by which way he faces
+	// as he gets there - a man drawn in full at a moment of its own, which takes
+	// tens of milliseconds and, nothing else there worked out, a second and more -
+	// and all that whether the rest are free to do anything else goes by is who is
+	// in on it, and when.
+	how: () => Greeting;
+};
+type Greeting = {
 	// The way he faces as he gets there.
 	yaw: number;
 	// How long he takes turning round to the first (ms).
 	turn: number;
 	seat: Pt;
-	greeters: Greeter[];
+	greeters: readonly Greeter[];
 	end: number;
 };
 // (Each worked out as the play comes to it. All of a game's were at once, and
@@ -2306,38 +2319,58 @@ const greetAt = (
 	if (greeters.length === 0) {
 		return undefined;
 	}
-	// The one he is facing more nearly first - round to him at the pace
-	// he turns, the slap once he is. (From the way he is drawn facing as he
-	// gets there, not the way he was sent in: a big turn in a small one's
-	// time spun him round.)
-	const cameIn = evalPlayer(tl, sd.pid, sd.t - 1).yaw;
-	const round = (g: Greeter) => Math.abs(turnTo(cameIn, g.face, 1) - cameIn);
-	greeters.sort((a, b) => round(a) - round(b));
-	const turn = Math.max(
-		GREET_TURN * 0.6,
-		(round(greeters[0]!) / (Math.PI / 2)) * GREET_TURN,
-	);
-	// (And not out in front of the bench in his way as he comes in: out
-	// once he is at his chair.)
-	const first = Math.max(
-		GREET_FIRST,
-		turn - 100,
-		greeters[0]!.walk + GREET_TURN + 50,
-	);
-	greeters.forEach((g, k) => {
-		g.slap = sd.t + first + k * GREET_SLAP;
-	});
-	const last = greeters.at(-1)!;
+	const begun = { pid: sd.pid, team, t: sd.t, seat };
+	let made: Greeting | undefined;
 	return {
 		pid: sd.pid,
 		team,
 		t: sd.t,
-		yaw: cameIn,
+		with: greeters.map((g) => g.pid),
+		end: greetEnd(sd.t, greeters, GREET_TURN_MOST),
+		how: () => (made ??= greetingOf(tl, begun, greeters)),
+	};
+};
+// (Right round to the first of them.)
+const GREET_TURN_MOST = 2 * GREET_TURN;
+// (The slap of the first of them, so long after he is at his chair: not out in
+// front of the bench in his way as he comes in, out once he is there.)
+const firstSlap = (turn: number, first: Greeter) =>
+	Math.max(GREET_FIRST, turn - 100, first.walk + GREET_TURN + 50);
+// (When they are all sat down again, whichever of them is first.)
+const greetEnd = (t: number, greeters: readonly Greeter[], turn: number) => {
+	const walk = Math.max(...greeters.map((g) => g.walk));
+	const first = Math.max(...greeters.map((g) => firstSlap(turn, g)));
+	return (
+		t + first + greeters.length * GREET_SLAP + Math.max(0, walk) + BENCH_EASE
+	);
+};
+const greetingOf = (
+	tl: CourtTimeline,
+	{ pid, t, seat }: { pid: number; t: number; seat: Pt },
+	them: readonly Greeter[],
+): Greeting => {
+	// The one he is facing more nearly first - round to him at the pace
+	// he turns, the slap once he is. (From the way he is drawn facing as he
+	// gets there, not the way he was sent in: a big turn in a small one's
+	// time spun him round.)
+	const yaw = evalPlayer(tl, pid, t - 1).yaw;
+	const round = (g: Greeter) => Math.abs(turnTo(yaw, g.face, 1) - yaw);
+	const greeters = them.toSorted((a, b) => round(a) - round(b));
+	const turn = Math.max(
+		GREET_TURN * 0.6,
+		(round(greeters[0]!) / (Math.PI / 2)) * GREET_TURN,
+	);
+	const first = firstSlap(turn, greeters[0]!);
+	for (const [k, g] of greeters.entries()) {
+		g.slap = t + first + k * GREET_SLAP;
+	}
+	return {
+		yaw,
 		turn,
 		seat,
 		greeters,
 		end: Math.max(
-			last.slap + GREET_SLAP + BENCH_EASE,
+			greeters.at(-1)!.slap + GREET_SLAP + BENCH_EASE,
 			...greeters.map((g) => g.slap + GREET_SLAP + g.walk + BENCH_EASE),
 		),
 	};
@@ -2354,7 +2387,7 @@ const inGreet = (
 	g.team === team &&
 	b >= g.t - GREET_BEFORE &&
 	a < g.end &&
-	(g.pid === pid || g.greeters.some((x) => x.pid === pid));
+	(g.pid === pid || g.with.includes(pid));
 // A man in on a greeting at t - the man coming off, or a man greeting him -
 // or undefined.
 const greetState = (
@@ -2368,6 +2401,14 @@ const greetState = (
 ): PlayerState | undefined => {
 	for (const g of greets.near(t, t)) {
 		if (!inGreet(g, pid, team, t, t)) {
+			continue;
+		}
+		// (None of them up out of his chair any sooner.)
+		if (t < (pid === g.pid ? g.t : g.t - BENCH_EASE)) {
+			return undefined;
+		}
+		const how = g.how();
+		if (t >= how.end) {
 			continue;
 		}
 		const base = { pid, team, shown: true, z: 0 };
@@ -2408,41 +2449,38 @@ const greetState = (
 			};
 		};
 		if (pid === g.pid) {
-			if (t < g.t) {
-				return undefined;
-			}
 			// Back at his chair: round to the first of them, a slap; round to
 			// the next, another; then sat down.
-			const done = g.greeters.at(-1)!.slap + GREET_SLAP;
+			const done = how.greeters.at(-1)!.slap + GREET_SLAP;
 			if (t >= done) {
-				const last = g.greeters.at(-1)!.face;
-				return sit(g.seat, last, 1 - (t - done) / BENCH_EASE);
+				const last = how.greeters.at(-1)!.face;
+				return sit(how.seat, last, 1 - (t - done) / BENCH_EASE);
 			}
 			const k = Math.min(
-				g.greeters.length - 1,
-				Math.max(0, Math.floor((t - g.greeters[0]!.slap) / GREET_SLAP)),
+				how.greeters.length - 1,
+				Math.max(0, Math.floor((t - how.greeters[0]!.slap) / GREET_SLAP)),
 			);
-			const gr = g.greeters[k]!;
+			const gr = how.greeters[k]!;
 			// (Turned to the next as his hand comes down from the last.)
-			const next = g.greeters[k + 1];
+			const next = how.greeters[k + 1];
 			const after = gr.slap + GREET_SLAP - GREET_TURN;
 			const yaw = next
 				? t < after
-					? turnTo(k === 0 ? g.yaw : gr.face, gr.face, (t - g.t) / g.turn)
+					? turnTo(k === 0 ? how.yaw : gr.face, gr.face, (t - g.t) / how.turn)
 					: turnTo(gr.face, next.face, (t - after) / GREET_TURN)
 				: k === 0
-					? turnTo(g.yaw, gr.face, (t - g.t) / g.turn)
+					? turnTo(how.yaw, gr.face, (t - g.t) / how.turn)
 					: gr.face;
 			const arrive = 1 - (t - g.t) / 250;
 			const was = arrive > 0 ? evalPlayer(tl, pid, g.t - 1) : undefined;
 			return stood(
-				standSpot(g.seat),
+				standSpot(how.seat),
 				yaw,
 				was ? { anim: was.anim, phase: was.phase, w: arrive } : undefined,
 				{ t0: gr.slap, mirror: false },
 			);
 		}
-		const gr = g.greeters.find((x) => x.pid === pid);
+		const gr = how.greeters.find((x) => x.pid === pid);
 		if (!gr) {
 			continue;
 		}
@@ -2578,10 +2616,48 @@ const sitDownState = (
 };
 
 export type BenchMan = { st: PlayerState; warm: boolean };
+// THE BENCH AS THE GAME IS RUN THROUGH (see lapse.ts): each man sat in his chair
+// watching, on the picture's own clock, and nothing else of it. What they do
+// there goes by what went on round them - who was sat with whom all through it,
+// who came off and how he was drawn coming in -, and a frame of this is a second
+// or two of the game on from the last: every greeting of a quarter was worked
+// out on the way past it, a man drawn in full for each at a moment nothing else
+// of was worked out. That held the picture for 0.4 to 3 seconds at a time.
+const benchRunThrough = (f: BenchFrame, onFloor: Set<number>): BenchMan[] => {
+	const t = f.moment.t;
+	const now = f.now ?? t;
+	const chairs = chairsFor(f.tl, f.roster, onFloor);
+	const out: BenchMan[] = [];
+	for (const { pid, team } of f.roster) {
+		const i = onFloor.has(pid) ? undefined : chairs.at(pid, t);
+		if (i === undefined) {
+			continue;
+		}
+		const pose = benchWatching(pid, now, now);
+		out.push({
+			st: {
+				pid,
+				team,
+				shown: true,
+				...atChair(seatSpot(team, i), pose),
+				z: 0,
+				yaw: Math.PI / 2,
+				...pose,
+				moving: false,
+				...(benchWorn(f.tl, pid, t) ? { towel: true } : {}),
+			},
+			warm: inWarmup(f.tl, pid, t),
+		});
+	}
+	return out;
+};
 export const benchStates = (
 	f: BenchFrame,
 	onFloor: Set<number>,
 ): BenchMan[] => {
+	if (f.moment.lapse) {
+		return benchRunThrough(f, onFloor);
+	}
 	const out: BenchMan[] = [];
 	const t = f.moment.t;
 	const now = f.now ?? t;

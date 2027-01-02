@@ -140,7 +140,7 @@ const TeamList = ({
 		"hideTeamRatings",
 	]);
 	const coarseRules = useCoarseRules();
-	// (Not for this device's own team: its players are shown exact.)
+	// (Not for a team whose players are shown exact.)
 	const coarseTeam = (tid: number) =>
 		coarseOn &&
 		coarseAtLevel(coarseRules.level, college ? "college" : "pro") &&

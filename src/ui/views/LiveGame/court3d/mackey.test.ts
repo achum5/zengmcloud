@@ -274,3 +274,38 @@ test("Mackey lane marks face opposite ends beside the free throw lines", () => {
 	}
 	expect(mackeyFloor.baseline).toBe("BOILERMAKERS");
 });
+
+test("Mackey conference cloth clears the corner screens and distinguishes tournament wins", async () => {
+	const { mackeyConference } = await import("./mackeyBanners.ts");
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const { parseBanners } = await import("./bannerData.ts");
+	const cloth = parseBanners(
+		Uint8Array.from(fs.readFileSync("public/img/arena/banners.bin")).buffer,
+	).shapes.find(s => s.shape === "long")!;
+	const faces = mackeyConference();
+	expect(faces).toHaveLength(28);
+	const wins: string[] = [];
+	for (const [i, face] of faces.entries()) {
+		const lines: string[] = [];
+		face.paint({
+			scale() {}, fillRect() {},
+			fillText(text: string) { lines.push(text); },
+		} as unknown as Parameters<typeof face.paint>[0], 1);
+		wins.push(lines.slice(5).join(" "));
+		const m = face.mount!;
+		const half = cloth.w * face.scale / 2;
+		// Distance along the screen width axis at the nearest diagonal.
+		const side = Math.sign(m.yaw);
+		const lateral = ((m.x - 47) + side * (m.y - 25)) / Math.SQRT2;
+		expect(Math.abs(lateral) - half).toBeGreaterThan(10.5);
+		for (const other of faces.slice(0, i)) {
+			const n = other.mount!;
+			if (Math.abs(m.z - n.z) < cloth.h * face.scale) {
+				expect(Math.hypot(m.x - n.x, m.y - n.y)).toBeGreaterThan(2 * half);
+			}
+		}
+	}
+	expect(new Set(wins).size).toBe(28);
+	expect(wins.filter(w => w.includes("TOURNAMENT"))).toEqual(["2009 TOURNAMENT", "2023 TOURNAMENT"]);
+	expect(wins.slice(-3)).toEqual(["2023", "2023 TOURNAMENT", "2024"]);
+});

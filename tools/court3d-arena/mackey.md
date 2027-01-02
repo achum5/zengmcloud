@@ -313,3 +313,30 @@ The lettering, path contours and 44 ft width limit are visual estimates.
 Only the dated preview was readable, not continuous playback.
 The floor SVG is rasterized at runtime, independent of the bowl and
 centerhung lightmaps. Keep both v4 bakes and the existing WLA gate.
+
+### Big Ten honors at the start of 2025–26
+
+Use the men's row in [Purdue's championship table](https://purduesports.com/big-ten-championships)
+for 26 regular-season titles from 1911 through 2024. The older headline
+mentions 25. The [2023 tournament recap](https://purduesports.com/news/2023/03/12/5-purdue-wins-big-ten-tournament-title-for-first-time-since-2009)
+supports two separate tournament honors through opening night, 2009 and
+2023. Both 2023 wins belong on display. No postseason 2026 results apply.
+
+The [WBAA photograph of the 2019 unveiling](https://www.wbaa.org/purdue-news/2019-11-06/purdue-men-defend-home-court-on-banner-night-79-57)
+shows four black cloths over three, gold headers and dates, white titles
+and a light tournament tab. The upper cloths are about 83 by 210 px
+in the 1290 px image, consistent with the 2.6 aspect of the existing
+Blender long cloth. The [Indiana game](https://purduesports.com/news/2026/02/21/7-purdue-rolls-past-in-state-rival-indiana-at-mackey-arena)
+has a Getty Images Indiana v Purdue floor angle of Braden Smith driving
+on February 20, 2026. It shows two tiers on either side of a corner
+screen but does not resolve every date or the full sequence.
+
+Use four groups of seven as a visual approximation. Mount the 6 ft
+sleeve at 55% scale, 3.9 ft apart, at 68 and 58 ft on a 135 ft radius.
+These are model fits, not surveyed coordinates. Fixed mounts use
+banners.py cloth and the shipped banners.bin v4 without displacing
+simulation honors or changing the shared bowl bake. Test the projected
+clearance from both 21 ft cabinets, separation between cloths and the
+28 distinct inscriptions. The rafter camera looks from (47,25,14)
+toward (142,-70,59). Exact lettering, panel order and hardware remain
+estimates. No additional video playback was available to resolve them.

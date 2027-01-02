@@ -1598,6 +1598,8 @@ export type GameAttributesLeague = {
 	// league is connected to its cloud room, with the second one on.
 	hideRatingsOnesDigitExceptUserTeam: boolean;
 	hideRatingsOnesDigitUserTeamCloudOnly: boolean;
+	// ...and every team a person runs, on every device, while it's connected.
+	hideRatingsOnesDigitAllUserTeams: boolean;
 	// Device-local (never synced): this device has put its own team back on the
 	// tens digit, for a screenshot.
 	hideRatingsOnesDigitUserTeamToo: boolean;
