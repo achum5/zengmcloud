@@ -14528,6 +14528,15 @@ const plainNow = (
 		st.x += mv.off.x;
 		st.y += mv.off.y;
 		st.yaw += mv.off.yaw;
+		// (Leant off a man the way that man is not, however he is turned himself:
+		// told the way the game has him face, he went the other way for it, his hips
+		// a third of a foot over in the frame his arms were his own again.)
+		if (st.apart && mv.off.yaw !== 0) {
+			const [on, by] = st.apart;
+			const c = Math.cos(mv.off.yaw);
+			const s = Math.sin(mv.off.yaw);
+			st.apart = [on * c - by * s, by * c + on * s];
+		}
 		st.look = Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look));
 		st.moved = mv;
 		st.z *= 1 - mv.w;

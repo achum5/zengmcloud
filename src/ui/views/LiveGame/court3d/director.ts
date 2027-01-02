@@ -474,6 +474,7 @@ import {
 	runTo,
 	upPace,
 } from "./runOut.ts";
+import { keepsMomentum } from "./momentum.ts";
 import { throwsHisWeight } from "./moves/thrown.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
 import { clipTill, PUT_MS } from "./withinShot.ts";
@@ -45091,6 +45092,9 @@ const playedOut = (
 		// (And what they all say to each other through it: see signals.ts.)
 		talkThroughout(tl, level, from);
 		meetAtJoins(tl);
+		// (No harder a push, a stop or a turn in any of it than his shoes give
+		// him: see momentum.ts.)
+		keepsMomentum(tl, from);
 		// (And each man's weight where he is, not his hips.)
 		sitBack(tl, from);
 		// (The ball into his hands where he is, whatever has put him there.)
