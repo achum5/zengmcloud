@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2639,
+		date: "2027-01-02",
+		text: "Simming is about 12% faster, in every league on the realistic sim.",
+	},
+	{
 		n: 2638,
 		date: "2027-01-02",
 		text: "Hook shots, push shots and floaters in 3D games now look like real ones. Players learned them from 12 ordinary NBA hooks and 6 floaters: up off one foot on the run, off both feet after a turn or a stop, and a soft flip with the hand away from the defender.",

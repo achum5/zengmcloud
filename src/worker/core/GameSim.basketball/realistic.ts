@@ -2079,7 +2079,7 @@ class RealisticGameSim extends GameSim {
 		});
 		this.rightOffTheThrowIn(p, passer);
 		const shot = MISSED_FROM[type];
-		if (shot !== "tip" && shot !== "ft") {
+		if (shot !== "tip") {
 			this.sayTouches(
 				{ how: passer ? "assisted" : "alone", shot },
 				(p2) => p2 === p,

@@ -172,7 +172,7 @@ export const touchesOf = ({
 	// passes from him on that end like this, and from[i][n], how much there is of
 	// a trip he begins with it and n passes in all.
 	const allWays = (ends: (i: number) => boolean, off: number | undefined) => {
-		const toEnd = [five.map((_, i) => (ends(i) ? 1 : 0))];
+		const toEnd: number[][] = [five.map((_, i) => (ends(i) ? 1 : 0))];
 		const ways = (n: number, i: number, to: readonly number[]) =>
 			n === 1 && off !== undefined && off !== i
 				? 0
