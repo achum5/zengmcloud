@@ -1,3 +1,4 @@
+import { COLLEGE_MARKS, PRO_MARKS } from "../../../../common/courtMarks.ts";
 import { apart } from "./apart.ts";
 import { fastAt, shownFast, showsWhole } from "./pictureSpeed.ts";
 import { KEPT_ROUND, KEPT_SPAN, KEPT_STEP, keptStepsOf } from "./keptSteps.ts";
@@ -441,6 +442,7 @@ import {
 	shareOf,
 	shootsAt,
 } from "./mover/men.ts";
+import { shortOfLine } from "./mover/behindLine.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
 import type { Weight } from "./limbWeight.ts";
 import { isFreeThrow, laysIn, lineOf, shoots, swayAt } from "./mover/plays.ts";
@@ -837,7 +839,7 @@ export type PlayerState = {
 	handPace?: readonly [number, number];
 	// (What his arms and legs are on their way out of, and when this is: see
 	// limbWeight.ts.)
-	weight?: { of: Weight; t: number; ball?: Pt3 };
+	weight?: { of: Weight; t: number; ball?: Pt3; held?: boolean };
 	// The ball his, how far it and his hands on it go to be off the men of
 	// theirs up on him (in his own frame, in steps of KEEP_STEP feet - see
 	// keepBall.ts, keepAt).
@@ -15145,6 +15147,22 @@ const GAME: Game = {
 	},
 	beside: (tl, tr, t) => nearestTo(tl, tr, t),
 	nearest: nearestMan,
+	line: (tl, tr, a) => {
+		const up = offFloorAt(a);
+		const rim = rimXAt(tl, tr.team, up);
+		const marks = a.behind === "college" ? COLLEGE_MARKS : PRO_MARKS;
+		return {
+			up,
+			short: (x, y, clear) =>
+				shortOfLine(
+					marks,
+					x - rim,
+					y - COURT_H / 2,
+					rim < COURT_W / 2 ? 1 : -1,
+					clear,
+				),
+		};
+	},
 	crowd: (tl, t) =>
 		standingAt(tl, t).map((m) => ({
 			...m,
@@ -30670,6 +30688,14 @@ const ironOf = (
 		hangs: !st.dunk || (oneOnRim(st) && !his) ? 0 : st.dunk.grip,
 		lip: slamsWith(st, side) ? (st.slam?.lip ?? 0) : 0,
 	};
+};
+// (How much that hand is on it, either way.)
+export const ironOn = (st: PlayerState, hand: Hand): number => {
+	if (!st.dunk) {
+		return 0;
+	}
+	const { hangs, lip } = ironOf(st, hand === "L" ? 1 : -1);
+	return Math.max(hangs, lip);
 };
 // (Where round the front of it: one hand alone in the middle of it, two of them
 // each to its own side.)

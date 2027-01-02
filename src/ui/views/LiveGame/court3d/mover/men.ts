@@ -48,6 +48,7 @@ import {
 	windowsLeft,
 	windowStep,
 } from "./mover.ts";
+import type { FromBehind } from "./behindLine.ts";
 import { CLEAR, clearOf, type InWay, nearestBy } from "./clearWay.ts";
 import { FRAMES, type Net } from "./net.ts";
 import { roundHimself } from "./roundHimself.ts";
@@ -120,6 +121,8 @@ export type Game = {
 		tr: Track,
 		t: number,
 	) => { x: number; y: number } | undefined;
+	// (The line he shoots a three from behind, his act: see behindLine.ts.)
+	line?: (tl: CourtTimeline, tr: Track, a: Act) => FromBehind | undefined;
 	// (Who that is.)
 	nearest?: (tl: CourtTimeline, tr: Track, t: number) => Track | undefined;
 	// (Everybody on the floor then: where he is, and how high the top of his head.)
@@ -2123,6 +2126,24 @@ const begun = (
 		}
 		return all.sort((a, b) => a.t - b.t);
 	};
+	const threesTo = (t0: number, t1: number): FromBehind[] =>
+		c.tr.acts.flatMap((a) => {
+			const line =
+				a.behind && a.t1 > t0 && a.t0 < t1 ? game.line!(tl, tr, a) : undefined;
+			return !line || line.up < t0 || line.up >= t1
+				? []
+				: {
+						up: line.up,
+						short: (x: number, y: number, clear: number) => {
+							const [dx, dy] = line.short(
+								x / by + MID.x,
+								MID.y - y / by,
+								clear,
+							);
+							return [dx * by, -dy * by] as const;
+						},
+					};
+		});
 	const meetsTo = (t0: number, t1: number): Contact[] =>
 		c.tr.acts
 			.filter((a) => isUpAgainst(a) && a.t1 >= t0 && a.t0 <= t1)
@@ -2240,6 +2261,7 @@ const begun = (
 		}),
 		...(handles(game) &&
 			game.feet && { steps: (t: number) => stepsOn(game, c, t) }),
+		...(game.line && { threes: threesTo }),
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);

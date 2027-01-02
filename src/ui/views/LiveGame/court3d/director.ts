@@ -715,6 +715,8 @@ export type Act = {
 	// Or leaning off balance to his left or right, away from a hand right up
 	// at it.
 	lean?: "L" | "R";
+	// A three: from behind which line, his feet and all (see mover/behindLine.ts).
+	behind?: "pro" | "college";
 	// A chest pass thrown instead up over his head off the chin, as the man
 	// who came down with a board throws the outlet (see passOutlet) - the
 	// same act, at the same moments: only the picture of it differs.
@@ -21461,6 +21463,9 @@ class Director {
 					jump,
 					...(reverse && offLeft ? { mirror: true as const } : {}),
 					...(lean ? { lean } : {}),
+					...(zone === "three" && !heave
+						? { behind: this.floorLines.college ? "college" : "pro" }
+						: {}),
 					...(library ? { form: jumperAnim(library) } : {}),
 				});
 				onItsOwn(() => {

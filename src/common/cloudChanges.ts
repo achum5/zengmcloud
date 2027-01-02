@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2605,
+		n: 2607,
 		date: "2027-01-02",
 		text: "Dunkers in 3D games get their hands on the rim again. They throw it down, grab the iron and let go as quickly as NBA players do, and now and then one hangs on it for a moment. Before, most of them came down hardly touching it.",
+	},
+	{
+		n: 2606,
+		date: "2027-01-02",
+		text: "Three-pointers in 3D games are taken from behind the line now, both feet, in the NBA and in college. Before, about one in thirteen went up with a toe on it or inside it.",
+	},
+	{
+		n: 2605,
+		date: "2027-01-02",
+		text: "Arms and legs in 3D games jump to another spot in a single frame only about a third as often as before. Every hand, elbow, foot and knee now has weight: it swings over to where it is going the way a real one does, also when a player grabs the ball, lets go of it, lands, or bumps into somebody.",
 	},
 	{
 		n: 2604,
