@@ -145,6 +145,38 @@ describe("3D: there for it", () => {
 		}
 	});
 
+	test("down out of the net far from him, it bounces up for him till he is there", () => {
+		const grab: Act = { t0: 4800, t1: 5350, anim: "snatch" };
+		const tr = man({ x: 88, y: 25 }, [grab]);
+		const from = { x: 89, y: 25, z: 0.39 };
+		const tl = game(tr, [
+			{
+				kind: "path",
+				t0: 4300,
+				t1: 4860,
+				pts: [88.75, 25, 10.1, 88.9, 25, 8, 89, 25, 0.39],
+			},
+			{ kind: "fly", t0: 4860, t1: 5000, from, to: { pid: 1 } },
+			{ kind: "hold", t0: 5000, pid: 1, style: "hold" },
+			{ kind: "fly", t0: 5500, t1: 6200, from: { pid: 1 }, to: { pid: 2 } },
+		] as unknown as BallSeg[]);
+		const picks = pickUpsOf(tl);
+		assert.lengthOf(picks, 1);
+		tr.start = { x: 72, y: 25 };
+		tr.moves = [{ ...tr.moves[0]!, from: tr.start, to: tr.start }];
+		forgetTurns([tr]);
+		thereToPickUp(tl, picks, Infinity, 4250);
+		const { t0 } = tl.ball[2]!;
+		assert(t0 > 5150 && t0 <= 5250, `had at ${t0}`);
+		const up = tl.ball[1]!;
+		assert(up.kind === "fly" && up.t1 === t0);
+		assert.isBelow(gap(runSpotOf(tr, t0), from), 2);
+		for (let t = 1000; t < 8000; t += 50) {
+			const v = gap(runSpotOf(tr, t), runSpotOf(tr, t + 50)) / 0.05;
+			assert.isBelow(v, 32, `${t}`);
+		}
+	});
+
 	// (The floor has him `back` ft short of where the director has him, till 3.5 s.)
 	const loose = (to: Pt, back: number) => {
 		const bend: Act = { t0: 4700, t1: 5200, anim: "pickup" };
