@@ -21,7 +21,7 @@ import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { buildClocks, gameClockAt } from "./clock.ts";
 import { reviewAt } from "./reviews.ts";
-import { compile, playedGame, gidOf, playedCourt } from "./testGame.ts";
+import { compileStepped, fakeGame, gidOf, inParts } from "./testGame.ts";
 
 const AWAY = {
 	region: "Golden State",
@@ -89,8 +89,6 @@ const overtimeGame = (gid: number, more = 0) => {
 	);
 	return { events, players, gid };
 };
-// (In one piece, as highlights are staged: a man brings the ball out to the
-// official. In parts, as games are, he has it already - see below.)
 const overtime = () => {
 	const input = overtimeGame(5);
 	return { events: input.events, tl: compileCourt(input) };
@@ -98,7 +96,7 @@ const overtime = () => {
 
 // A game and everyone working it.
 const working = (seed: string) => {
-	const { events, tl } = compile(seed);
+	const { events, tl } = compileStepped(seed);
 	return { events, tl, crew: crewFor(gidOf(seed), AWAY, HOME) };
 };
 
@@ -339,7 +337,7 @@ describe("3D crew", () => {
 		let ends = 0;
 		let late = 0;
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { events, players } = playedGame(seed, 150);
+			const { events, players } = fakeGame(seed, 150);
 			// (Every period run out with five seconds left after its last line.)
 			events.forEach((e, end) => {
 				if (e.type === "endOfPeriod") {
@@ -350,7 +348,7 @@ describe("3D crew", () => {
 					events[k]!.clock = 5;
 				}
 			});
-			const tl = playedCourt({ events, players, gid: gidOf(seed) });
+			const tl = compileCourt({ events, players, gid: gidOf(seed) });
 			const crew = crewFor(gidOf(seed), AWAY, HOME);
 			const clocks = buildClocks(tl, events);
 			const cuts = cameraCuts(tl);
@@ -588,7 +586,7 @@ describe("3D crew", () => {
 		for (const more of [0, 1, 2, 3, 4, 5]) {
 			const gid = 5;
 			const input = overtimeGame(gid, more);
-			const tl = playedCourt(input);
+			const tl = inParts(input) as unknown as ReturnType<typeof compileCourt>;
 			const beat = tl.beats.findLast(
 				(b) => input.events[b.i]?.type === "jumpBall",
 			)!;
@@ -627,7 +625,7 @@ describe("3D crew", () => {
 	}, 120_000);
 
 	test("the sideline reporter sits in her own seat through the game, clear of the bench, watching it", () => {
-		const { tl } = compile("crew-reporter", 60);
+		const { tl } = compileStepped("crew-reporter", 60);
 		const crew = crewFor(gidOf("crew-reporter"), AWAY, HOME);
 		const m = crew.find((x) => x.role === "staff" && x.dress.outfit?.mic)!;
 		// (Nobody else's: no fan put in it.)
@@ -655,7 +653,7 @@ describe("3D crew", () => {
 	}, 240_000);
 
 	test("the reporter goes out for the interview and back without a jump", () => {
-		const { tl } = compile("interview-a", 150);
+		const { tl } = compileStepped("interview-a", 150);
 		const iv = tl.interview!;
 		const crew = crewFor(gidOf("interview-a"), AWAY, HOME);
 		const m = crew.find((x) => x.role === "staff" && x.dress.outfit?.mic)!;

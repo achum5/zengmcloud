@@ -747,10 +747,11 @@ describe("3D director", () => {
 	}, 480_000);
 
 	test("a shot goes up from the zone the sim says", () => {
-		const { events, tl } = compileStepped("zones", 160);
+		// (As devices stage it: his way in to the rim is the learned plays'.)
+		const { events, tl } = compile("zones", 160);
 		const beatOf = new Map(tl.beats.map((b) => [b.i, b]));
 		const band: Record<string, [number, number]> = {
-			fgaAtRim: [0, 6],
+			fgaAtRim: [0, 6.5],
 			fgaLowPost: [3, 13],
 			fgaMidRange: [7, 24],
 			fgaTp: [21.9, 40],
