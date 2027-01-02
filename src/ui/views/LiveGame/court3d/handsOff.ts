@@ -48,8 +48,7 @@ import {
 	armStopped,
 	bonesOwn,
 	heldOwn,
-	offOn,
-	offRests,
+	legsKept,
 	type Stood,
 	stoodAt,
 	stoodBefore,
@@ -2027,7 +2026,9 @@ const outOfThem = (
 			const last = him?.arms[i];
 			const by = armOff(
 				p,
-				arm,
+				// (His hand as it is drawn, no further round than his wrist gives:
+				// told from it as it was before that, his fingertips were in them.)
+				wristGives(arm),
 				them,
 				own,
 				keptShare(p, i === 0 ? "R" : "L", bodyPoint(p, arm.end), body, ball) *
@@ -2096,9 +2097,8 @@ const asQuick = (o: V3, a: V3, b: V3, most: number): number => {
 };
 const away = (a: V3, b: V3) => Math.hypot(a.f - b.f, a.s - b.s, a.u - b.u);
 
-// (His toes so far off the floor stood on them, a man of TALL; a foot this far
-// up is in the air, all of it by that much more.)
-const TOES_UP = 0.155;
+// (A foot this far up off the floor, his toes and his heel, is in the air, all of
+// it by that much more.)
 const IN_AIR = [0.02, 0.15] as const;
 const SWUNG_MS = 120;
 // (How quick a foot swings by, feet a second, from how far it goes over how long:
@@ -2128,7 +2128,7 @@ const legsOffBodies = (
 					bodyPoint(p, end),
 					bodyPoint(p, tip ?? end),
 				] as const;
-				const up = Math.min(at[2].z - body.ankleH, at[3].z - TOES_UP * size);
+				const up = Math.min(at[2].z - body.ankleH, at[3].z - body.ankleR);
 				// (Swung through low, its toes all but along the floor, it is as
 				// free: so long after it came up, before it comes down.)
 				const { swing = 0, swingMs = 0, takes } = p.feet?.[k] ?? {};
@@ -2192,13 +2192,7 @@ const legsOffBodies = (
 		const s = Math.sin(p.yaw);
 		for (let k = 0; k < 2; k++) {
 			const { by } = two[k]!;
-			if (
-				by[0] === 0 &&
-				by[1] === 0 &&
-				by[2] === 0 &&
-				by[3] === 0 &&
-				(!p.weight || offRests(p.weight, k === 0 ? 0 : 1))
-			) {
+			if (by[0] === 0 && by[1] === 0 && by[2] === 0 && by[3] === 0) {
 				continue;
 			}
 			const v = [
@@ -2209,10 +2203,6 @@ const legsOffBodies = (
 				by[2] * s - by[3] * c,
 				0,
 			];
-			// (With his leg's own weight.)
-			if (p.weight) {
-				offOn(p.weight, k === 0 ? 0 : 1, v);
-			}
 			const v0 = Math.round(v[0]! / LEGS_OFF_STEP);
 			const v1 = Math.round(v[1]! / LEGS_OFF_STEP);
 			const v2 = Math.round(v[3]! / LEGS_OFF_STEP);
@@ -2321,7 +2311,7 @@ export const bonesDrawn = (
 	held: { sk: Skeleton; ball: V3 } | undefined,
 ): Skeleton =>
 	clearAsDrawn(
-		armsKept(handsKeptOff(bonesOwn(st, body, q, held), st), st),
+		legsKept(armsKept(handsKeptOff(bonesOwn(st, body, q, held), st), st), st),
 		st,
 		body,
 		q,

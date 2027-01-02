@@ -90,6 +90,7 @@ import type { FingersOn } from "./handRig.ts";
 import {
 	bodyOf,
 	gripOf,
+	handBy,
 	JUMPER,
 	MESH_BUILD,
 	underPalm,
@@ -3370,10 +3371,13 @@ export const legMasses = (
 		shoeGroup,
 		side,
 	);
-	const collar = lerpV(limb.end, tip, 0.25);
+	// (Round his ankle from a little under the joint of it: a shoe's collar
+	// comes up to the bones of it, not over them.)
+	const ankle = addV(limb.end, shinDir, body.ankleR);
+	const collar = lerpV(ankle, tip, 0.25);
 	add(
-		lerpV(limb.end, tip, -0.12),
-		v3(collar.f, collar.s, limb.end.u - body.ankleR * 0.2),
+		lerpV(ankle, tip, -0.12),
+		v3(collar.f, collar.s, ankle.u - body.ankleR * 0.2),
 		[
 			[0, body.ankleR * b.collar[0]],
 			[1, body.ankleR * b.collar[1]],
@@ -3384,10 +3388,10 @@ export const legMasses = (
 	);
 	if (b.instep) {
 		const [from, to, over, r0, r1] = b.instep;
-		const A = lerpV(limb.end, tip, from);
-		const B = lerpV(limb.end, tip, to);
+		const A = lerpV(ankle, tip, from);
+		const B = lerpV(ankle, tip, to);
 		add(
-			v3(A.f, A.s, limb.end.u + body.ankleR * 0.1),
+			v3(A.f, A.s, ankle.u + body.ankleR * 0.1),
 			v3(
 				B.f,
 				B.s,
@@ -3407,8 +3411,8 @@ export const legMasses = (
 		const [up, r0, r1] = b.high;
 		const shinLen = lenV(subV(limb.mid, limb.end)) || 1;
 		add(
-			limb.end,
-			lerpV(limb.end, limb.mid, Math.min(0.45, (body.ankleR * up) / shinLen)),
+			ankle,
+			addV(ankle, shinDir, -Math.min(shinLen * 0.45, body.ankleR * up)),
 			[
 				[0, body.ankleR * r0],
 				[1, body.ankleR * r1],
@@ -3644,6 +3648,8 @@ export const build = (
 	const sw = body.shoulderW;
 	const dp = body.depth;
 	const H = body.H;
+	// (His hands' own: see handBy.)
+	const handH = handBy(body);
 	const pel = sk.pelvis;
 	// His torso as it would stand untwisted, up his spine from his hips (see
 	// torsoOf).
@@ -3731,7 +3737,7 @@ export const build = (
 		sk.head.u - body.headR * 0.45,
 	);
 	const micWay = (wrist: V3, h: V3) => {
-		const fist = addV(wrist, h, H * MIC_FIST);
+		const fist = addV(wrist, h, handH * MIC_FIST);
 		const toMouth = subV(mouth, fist);
 		const far = lenV(toMouth) > MIC_OWN;
 		const at = far ? unit(MIC_OUT) : unit(toMouth, upV);
@@ -3824,8 +3830,8 @@ export const build = (
 				: undefined;
 		const meets =
 			loose !== undefined &&
-			lenV(subV(loose, addV(wrist, h, H * 0.062))) <
-				HELD_BALL_R + H * MEET_REACH;
+			lenV(subV(loose, addV(wrist, h, handH * 0.062))) <
+				HELD_BALL_R + handH * MEET_REACH;
 		const grip: Grip = mic
 			? "fist"
 			: touch > 0
@@ -3901,8 +3907,8 @@ export const build = (
 				// offFingers - over them that far along: his hand under it as
 				// his move points it, not turned to keep it on his palm.)
 				const far = shooting && !filmed ? dotV(v, h0) : 0;
-				rolling = far > H * ROLLING;
-				const c = Math.min(PALM_COS_MOST, Math.max(H * PALM_AT, far) / L);
+				rolling = far > handH * ROLLING;
+				const c = Math.min(PALM_COS_MOST, Math.max(handH * PALM_AT, far) / L);
 				h = unit(
 					addV(v3(vh.f * c, vh.s * c, vh.u * c), w, Math.sqrt(1 - c * c)),
 					h,
@@ -3974,7 +3980,7 @@ export const build = (
 		if (atFace > 0 || atHeart > 0) {
 			const onto =
 				atFace > atHeart
-					? subV(sk.head, addV(wrist, h, H * PALM_AT))
+					? subV(sk.head, addV(wrist, h, handH * PALM_AT))
 					: cross(subV(sk.chest, sk.pelvis), subV(sk.armL.root, sk.armR.root));
 			palmN = unit(
 				square(
@@ -4070,10 +4076,13 @@ export const build = (
 		const a = set.h;
 		const n = set.cup
 			? v3(-f.f, -f.s, -f.u)
-			: unit(subV(addV(limb.end, a, H * PALM_MID), c), v3(-f.f, -f.s, -f.u));
+			: unit(
+					subV(addV(limb.end, a, handH * PALM_MID), c),
+					v3(-f.f, -f.s, -f.u),
+				);
 		// (His palm, and his wrist and the end of his forearm.)
 		const out = Math.max(
-			palmClear(limb.end, a, f, side ? -1 : 1, H, c, HELD_BALL_R, n),
+			palmClear(limb.end, a, f, side ? -1 : 1, handH, c, HELD_BALL_R, n),
 			rodClear(
 				lerpV(limb.mid, limb.end, 1 - WRIST_ROD),
 				limb.end,
@@ -4161,7 +4170,7 @@ export const build = (
 										return true;
 									},
 								}
-							: hisOwn(side, addV(wrist, h, H * PALM_AT))),
+							: hisOwn(side, addV(wrist, h, handH * PALM_AT))),
 					grip:
 						onto?.grip && onto.w > 0.5
 							? onto.grip
@@ -4183,7 +4192,7 @@ export const build = (
 		const ball = touch > 0 && touch < 0.5 ? undefined : cup;
 		const made = handMasses({
 			add,
-			H,
+			H: handH,
 			kMid,
 			wrist,
 			h,
@@ -4399,9 +4408,9 @@ export const build = (
 		const h = hd[0];
 		const way = micWay(sk.armR.end, h);
 		const grip = addV(
-			addV(knuckleAt[0] ?? sk.armR.end, pn[0], H * MIC_IN),
+			addV(knuckleAt[0] ?? sk.armR.end, pn[0], handH * MIC_IN),
 			h,
-			-H * MIC_BACK,
+			-handH * MIC_BACK,
 		);
 		const toward = way.far
 			? unit(addV(way.across, way.at, MIC_TIP), way.at)
@@ -4470,7 +4479,7 @@ export const build = (
 		braceUp: sockUpOf(BRACE_TOP, body),
 		hem: MESH_UNDER_HEM + hemOf(look) - HEM_TODAY,
 		sole: body.ankleR * 0.6,
-		shoeTop: body.ankleH + body.ankleR * 1.4,
+		shoeTop: H * 0.06,
 		hipStripe: body.hipW + body.thighR * 0.8,
 		open: T * 0.46,
 	};
@@ -4532,7 +4541,7 @@ export const build = (
 // (gearEra.ts SOCK_TOP, of his height). Up to a crew sock's, as high as on a
 // real man: as much of them over his shoes. Higher, more and more under it,
 // so that a sock to under a real man's knee is as far up ours, most of the
-// way (our men's legs being shorter for their height than real ones).
+// way.
 const UNDER_KNEE = 0.82;
 export const sockUpOf = (
 	top: number,
@@ -6233,7 +6242,7 @@ export const sculpt = (
 					t < TAPE.to &&
 					(finger === THUMB ||
 						Math.hypot(fc.B.f - fc.A.f, fc.B.s - fc.A.s, fc.B.u - fc.A.u) >
-							body.H * HAND_L * FINGER_LENS[finger]! * TAPED_BONE)
+							handBy(body) * HAND_L * FINGER_LENS[finger]! * TAPED_BONE)
 				) {
 					ink.r = pal.tapeColor[0];
 					ink.g = pal.tapeColor[1];

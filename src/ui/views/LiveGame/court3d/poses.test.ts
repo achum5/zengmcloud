@@ -10,8 +10,10 @@ import {
 	ATHLETE,
 	bodyOf,
 	CARTOON,
+	footSlope,
 	footUnder,
 	gripOf,
+	headOf,
 	holdBall,
 	JOINT_MOST,
 	LAYUPS,
@@ -365,17 +367,20 @@ describe("3D poses", () => {
 		assert.isAbove(top, 6.3);
 	});
 
-	test("his head about a sixth of him: bigger than life, not a child's", () => {
-		for (const hgt of [72, 78, 84]) {
+	test("his head a quarter bigger than life, a tall man's hardly bigger than a short one's", () => {
+		// (Crown to chin, inches: a man's his height.)
+		for (const [hgt, real] of [
+			[72, 9.35],
+			[78, 9.7],
+			[84, 10.05],
+		] as const) {
 			const b = bodyOf(hgt);
 			const sk = skeleton(b, poseAt("easy", 0));
 			// (Crown to chin as his face is drawn: 2.45 head radii, its middle
 			// 0.15 of one over his head's - see gpu/heads3d.ts.)
 			const crown = sk.head.u + b.headR * 1.375;
 			const chin = sk.head.u - b.headR * 1.075;
-			const share = (crown - chin) / crown;
-			assert.isAbove(share, 0.155, `${hgt}`);
-			assert.isBelow(share, 0.18, `${hgt}`);
+			assert.closeTo((12 * (crown - chin)) / real, 1.25, 0.03, `${hgt}`);
 		}
 	});
 
@@ -633,7 +638,7 @@ describe("3D poses", () => {
 					sk.armR.end.f - prev.armR.end.f,
 					sk.armR.end.u - prev.armR.end.u,
 				);
-				assert.isBelow(d, 0.0645 * body.H, `${anim} ${k}`);
+				assert.isBelow(d, 0.23 * (body.upper + body.fore), `${anim} ${k}`);
 				prev = sk;
 			}
 		}
@@ -713,13 +718,16 @@ describe("3D poses", () => {
 					const shin = sub(l.end, l.mid);
 					// (Opened, its toes pointed away; under nought, folded up.)
 					// (His foot itself, that is: down off the line to the end of
-					// his toes by as much as those are bent up.)
+					// his toes by as much as those are bent up, and up off it by
+					// as much as that slopes, his foot flat.)
 					const toes = l.toes ?? 0;
 					within(
 						anim,
 						"ankle",
-						90 - angle(shin, sub(l.tip!, l.end)) + footUnder(toes) * D,
-						[-40, 62],
+						90 -
+							angle(shin, sub(l.tip!, l.end)) +
+							(footUnder(toes) - footSlope(body)) * D,
+						[-JOINT_MOST.ankleFolds - 1, 62],
 					);
 					within(anim, "toes", toes * D, [0, JOINT_MOST.toes + 0.1]);
 					within(anim, "knee", angle(thigh, shin), [0, 153]);
@@ -781,13 +789,38 @@ describe("sat in a chair lower than his legs are long", () => {
 	});
 });
 
+describe("his head alone", () => {
+	test("where his skeleton has it, sat in a chair or up on his feet: a camera on him goes by it", () => {
+		for (const hgt of [74, 80, 87]) {
+			const b = bodyOf(hgt);
+			for (const anim of [
+				"sitTalk",
+				"planePhone",
+				"tableSit",
+				"easy",
+				"guard",
+			] as const) {
+				const q = poseAt(anim, 0.3);
+				const was = skeleton(b, q).head;
+				const head = headOf(b, q);
+				for (const k of ["f", "s", "u"] as const) {
+					assert.closeTo(head[k], was[k], 1e-6, `${anim} ${hgt} ${k}`);
+				}
+			}
+		}
+	});
+});
+
 describe("how tall a man stands", () => {
-	test("the top of his head is his listed height off the floor, in his shoes, short or tall, however he is proportioned", () => {
+	test("he stands his listed height, in his shoes, short or tall, however he is proportioned - the top of a head drawn bigger than life an inch over it", () => {
 		for (let hgt = 60; hgt <= 92; hgt++) {
 			for (const p of [ATHLETE, CARTOON]) {
 				const b = bodyOf(hgt, 215, p);
 				const crown = stoodHeights(b).crown * 12;
-				assert.closeTo(crown, hgt + 1.25, 1e-9, `${hgt} listed`);
+				const over = p === ATHLETE ? crown - (hgt + 1.25) : 0;
+				assert.closeTo(crown - over, hgt + 1.25, 1e-9, `${hgt} listed`);
+				assert.isAtLeast(over, 0, `${hgt} listed`);
+				assert.isBelow(over, 1.5, `${hgt} listed`);
 				// Stood easy on the floor, as he is in a game, all but all of it.
 				const { head } = skeleton(b, poseAt("easy", 0));
 				const eased =

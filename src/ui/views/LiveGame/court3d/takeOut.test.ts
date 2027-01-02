@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { takeOutTimes, takesOutAt } from "./takeOut.ts";
+import { COURT_H } from "./geometry.ts";
+import { byTheGlass, takeOutTimes, takesOutAt } from "./takeOut.ts";
 
 const DRAWS = Array.from({ length: 49 }, (_, i) => (i + 0.5) / 49);
 const middle = (list: number[]) =>
@@ -47,4 +48,21 @@ test("in by when the clock has it in, if that can be done", () => {
 			dwell: 0,
 		});
 	}
+});
+
+test("thrown far across the floor, from where the glass is not in the way of it", () => {
+	const GLASS = 4;
+	const at = (out: { x: number; y: number }, to: { x: number; y: number }) =>
+		Math.abs(
+			out.y + ((to.y - out.y) * (GLASS - out.x)) / (to.x - out.x) - COURT_H / 2,
+		);
+	const far = { x: 25, y: 41.5 };
+	const out = { x: -2.2, y: 19.7 };
+	expect(at(out, far)).toBeLessThan(3);
+	const by = byTheGlass(out, far, GLASS);
+	expect(at(by, far)).toBeGreaterThan(3.5);
+	expect(Math.abs(by.y - out.y)).toBeLessThan(6);
+	// A short one goes in under it, and one up his own side by it, from there.
+	expect(byTheGlass(out, { x: 9, y: 33 }, GLASS)).toBe(out);
+	expect(byTheGlass(out, { x: 25, y: 8 }, GLASS)).toBe(out);
 });
