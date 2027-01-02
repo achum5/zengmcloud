@@ -8,6 +8,7 @@ import { PHASE } from "../../../common/constants.ts";
 import type { GameAttributesLeague } from "../../../common/types.ts";
 import { player, team } from "../index.ts";
 import { createGameSim } from "../GameSim.ts";
+import type { PlayerGameSim } from "./index.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { createRandomPlayers } from "../league/create/createRandomPlayers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
@@ -49,6 +50,7 @@ export const simRealGame = async (
 		rules,
 		options,
 		less = 0,
+		inOrder = false,
 	}: {
 		playByPlay?: boolean;
 		engine?: GameAttributesLeague["gameSimEngine"];
@@ -58,6 +60,8 @@ export const simRealGame = async (
 		options?: object;
 		// Every man's ratings but his height this much lower.
 		less?: number;
+		// Rosters in order, the best men starting, as a league's teams have them.
+		inOrder?: boolean;
 	} = {},
 ): Promise<{ events: any[]; players: any[]; result: any }> => {
 	const realRandom = Math.random;
@@ -121,6 +125,13 @@ export const simRealGame = async (
 			return processTeam(t!, ts!, ps);
 		};
 		const sides = [await load(0), await load(1)];
+		if (inOrder) {
+			for (const side of sides) {
+				side.player.sort(
+					(a: PlayerGameSim, b: PlayerGameSim) => b.valueNoPot - a.valueNoPot,
+				);
+			}
+		}
 		const result: any = createGameSim({
 			gid: 1,
 			day: 1,

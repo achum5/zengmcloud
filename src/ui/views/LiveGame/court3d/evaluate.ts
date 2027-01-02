@@ -24938,35 +24938,15 @@ const ballSpot = (tl: CourtTimeline, t: number): Pt | undefined => {
 	const z = seg.kind === "fly" ? endAt(seg.to, seg.t1) : seg.to;
 	return a && z ? { x: a.x + (z.x - a.x) * u, y: a.y + (z.y - a.y) * u } : a;
 };
-// How far into a huddle - a timeout, the break between periods, and on
-// through the calls made in it - he is at t (0 to 1, eased in and out).
-const huddles = new WeakMap<CourtTimeline, [number, number][]>();
+// How far into a huddle - a timeout, the break between periods - they are at t,
+// till the last of them is up out of it (0 to 1, eased in and out).
 const huddledAt = (tl: CourtTimeline, t: number): number => {
-	let spans = huddles.get(tl);
-	if (!spans) {
-		spans = [];
-		tl.beats.forEach((b, i) => {
-			if (!HUDDLES.has(b.type)) {
-				return;
-			}
-			let end = b.end;
-			for (
-				let k = i + 1;
-				k < tl.beats.length && STILL_HUDDLED.has(tl.beats[k]!.type);
-				k++
-			) {
-				end = Math.max(end, tl.beats[k]!.end);
-			}
-			spans!.push([b.actionStart, end]);
-		});
-		huddles.set(tl, spans);
-	}
 	let most = 0;
-	for (const [a, b] of spans) {
-		if (t > a && t < b) {
+	for (const { called, t1 } of tl.huddles ?? []) {
+		if (t > called && t < t1) {
 			most = Math.max(
 				most,
-				Math.min(1, (t - a) / LOOK_EASE, (b - t) / LOOK_EASE),
+				Math.min(1, (t - called) / LOOK_EASE, (t1 - t) / LOOK_EASE),
 			);
 		}
 	}

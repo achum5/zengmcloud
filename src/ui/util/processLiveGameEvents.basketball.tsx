@@ -280,9 +280,11 @@ const getText = (
 		texts = [`Elam Ending activated! First team to ${event.target} wins.`];
 	} else if (event.type === "timeout") {
 		texts = [
-			`Timeout (${event.numLeft} remaining)${
-				event.advancesBall ? ", the ball is advanced to half court" : ""
-			}`,
+			event.official
+				? "TV timeout"
+				: `Timeout (${event.numLeft} remaining)${
+						event.advancesBall ? ", the ball is advanced to half court" : ""
+					}`,
 		];
 	} else if (event.type === "endOfPeriod") {
 		if (event.reason === "runOutClock") {
@@ -575,7 +577,8 @@ const processLiveGameEvents = ({
 			}
 		} else if (e.type !== "init") {
 			text = getText(e, boxScore);
-			t = eventT;
+			// (Television's timeout is neither team's.)
+			t = eAny.official ? undefined : eventT;
 			textOnly =
 				e.type === "gameOver" ||
 				e.type === "period" ||

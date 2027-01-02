@@ -69,9 +69,9 @@ const nameText = (text: string, t: CustomBugTeam | undefined) =>
 		.replaceAll("{poll}", t?.top25 === undefined ? "" : String(t.top25));
 
 const MAX_TIMEOUTS = 7;
-// The timeouts a team has on TV: basketball's seven, where the game keeps
-// only the last two (see STARTING_NUM_TIMEOUTS) - the five before them
-// shown still up, until two minutes are left in the last period: from then
+// The timeouts a team has on TV: basketball's seven. A game that keeps only the
+// last two (the original sim's: see STARTING_NUM_TIMEOUTS) has the five before
+// them shown still up, until two minutes are left in the last period: from then
 // on only two can be used, and an overtime has two of its own, so the bug
 // shows the game's own count. Always in seven places, the way TV keeps its
 // marks where they are.
@@ -910,8 +910,8 @@ export const CustomScoreBug = ({
 				break;
 			case "awayTimeouts":
 			case "homeTimeouts": {
-				// (A bug with its own count - college's four - shows that many,
-				// less those the game has used.)
+				// (A bug with its own count - college's four - shows that many, less
+				// those used of a game's that has no more.)
 				const total =
 					style.timeouts !== undefined
 						? style.timeouts
@@ -922,9 +922,10 @@ export const CustomScoreBug = ({
 					t?.timeouts === undefined
 						? undefined
 						: style.timeouts !== undefined
-							? Math.max(
-									0,
-									style.timeouts - ((totalTimeouts ?? 0) - t.timeouts),
+							? Math.min(
+									style.timeouts,
+									t.timeouts +
+										Math.max(0, style.timeouts - (totalTimeouts ?? 0)),
 								)
 							: late || quarter.endsWith("OT")
 								? t.timeouts

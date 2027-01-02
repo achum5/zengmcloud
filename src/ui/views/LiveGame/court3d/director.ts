@@ -27826,7 +27826,20 @@ class Director {
 							? this.playOutClock(e, d ?? this.offense, gap, true)
 							: { at: T, still: T };
 					const at = played.at;
-					this.effect("whistle", at, { call: "stop", team: this.offense });
+					// Whose ball it is after.
+					const phase = this.phase;
+					const gets = this.nextAttack(i) ?? this.offense;
+					// (A timeout is the side's that called it - a TV timeout
+					// nobody's: the side with the ball next.)
+					this.effect("whistle", at, {
+						call: "stop",
+						team:
+							type !== "timeout"
+								? this.offense
+								: e.official
+									? gets
+									: (d ?? gets),
+					});
 					// (A timeout: everybody stops where he has got to - back down
 					// the floor after a basket, say - and goes from there.)
 					if (type === "timeout") {
@@ -27834,17 +27847,41 @@ class Director {
 							this.stopRun(pid, at);
 						}
 					}
-					// (Where play stopped: where it comes back in from.)
+					// Where it comes back in from: the advanced ball, on the side of
+					// the front court; off a basket, behind the baseline, beside it;
+					// dead already, where it was to come in from; else out to the
+					// side from where play stopped.
 					const ballX = (
 						this.holder !== undefined
 							? this.posAt(this.holder, at)
 							: this.ballAt
 					).x;
-					const team = this.offense;
+					const spot0: Pt =
+						type === "timeout" && phase === "inboundBase"
+							? {
+									x:
+										attackDir(gets) === 1
+											? -THROWS_FROM
+											: COURT_W + THROWS_FROM,
+									y:
+										COURT_H / 2 +
+										takesOutAt(
+											this.ballAt.y - COURT_H / 2,
+											this.rng(),
+											this.rng(),
+										).wide,
+								}
+							: type === "timeout" &&
+								  phase === "inboundSide" &&
+								  this.inboundAt !== undefined
+								? this.inboundAt
+								: { x: Math.min(COURT_W - 4, Math.max(4, ballX)), y: -1.4 };
 					const inAt =
-						type === "timeout" && e.advancesBall
-							? { x: COURT_W / 2 + attackDir(team) * 19, y: -1.4 }
-							: { x: Math.min(COURT_W - 4, Math.max(4, ballX)), y: -1.4 };
+						type === "timeout" &&
+						e.advancesBall &&
+						this.inBackcourt(gets, spot0)
+							? { x: COURT_W / 2 + attackDir(gets) * 19, y: -1.4 }
+							: spot0;
 					// The ball goes to the huddle with a man of the side that has it
 					// after the timeout - handed to him there and then, or picked up
 					// - or, at the end of a period, with whoever has it: not left
@@ -27852,13 +27889,22 @@ class Director {
 					// tosses it to an official by the table on his way, and has it
 					// back from him after: see toHuddles.)
 					const B = this.ballPoint();
-					// (Off a basket, that is the other side: the one taking it out.)
-					const gets =
-						this.phase === "inboundBase" ? other(this.offense) : this.offense;
+					// (One who is back out there after it, if anybody is.)
+					const off = new Set<unknown>();
+					for (const { e: x } of this.peek(i, 4)) {
+						if (x.type !== "sub" && x.type !== "timeouts") {
+							break;
+						}
+						for (const pid of (x.type === "sub" && x.pidsOff) || []) {
+							off.add(pid);
+						}
+					}
 					const taker =
 						type === "timeout"
 							? [...this.slots(gets)].sort(
-									(a, b) => dist(this.posOf(a), B) - dist(this.posOf(b), B),
+									(a, b) =>
+										Number(off.has(a)) - Number(off.has(b)) ||
+										dist(this.posOf(a), B) - dist(this.posOf(b), B),
 								)[0]
 							: undefined;
 					const over = this.toHuddles(
@@ -27871,7 +27917,9 @@ class Director {
 					this.beat(i, type, at, Math.max(over, played.still));
 					this.lookAtBreak(i, e, at, over);
 					this.inboundAt = inAt;
-					this.phase = type === "timeout" ? "inboundSide" : "dead";
+					// (With free throws to come, those still are.)
+					this.phase =
+						type !== "timeout" ? "dead" : phase === "ft" ? "ft" : "inboundSide";
 				});
 				break;
 			}

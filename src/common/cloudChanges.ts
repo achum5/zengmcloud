@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2588,
+		date: "2027-01-02",
+		text: "Substitutions and timeouts now go like the NBA's. Players get real turns on the floor, about seven minutes at a time, instead of somebody changing at nearly every whistle, and the starters open both halves together. Each team has seven timeouts: coaches call one to stop a run, and there are TV timeouts too. College teams have four, with TV timeouts on top. How good everybody is hasn't changed.",
+	},
+	{
 		n: 2587,
 		date: "2027-01-02",
 		text: 'On the Trade page, "Make it fit the salary cap" is now a small $ on the right side of the "What would make this deal work?" button. Press the $ and it finds what gets the CPU teams to say yes and fits the salary cap, all in one click, with a third team if it takes one. Between league mates, the $ makes the trade fair and fits it under the cap.',
