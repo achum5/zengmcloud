@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2627,
+		n: 2628,
 		date: "2027-01-02",
 		text: "Fouls and turnovers now come as often as in the NBA. A game has about 5 fewer turnovers and 5 fewer free throws between the two teams, and far fewer and-ones. There are also loose-ball fouls on rebounds, goaltending, kicked balls and held balls with a jump ball, and 3D games show each of them. Scoring and who is good at what haven't changed.",
+	},
+	{
+		n: 2627,
+		date: "2027-01-02",
+		text: "Players who block a shot or tip a rebound in 3D games jump as high as they need to, and their hand is on the ball. Before, their height counted twice: shorter players flew up too high and dropped back too fast, and big men hardly left the floor.",
 	},
 	{
 		n: 2626,
