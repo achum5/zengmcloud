@@ -101,9 +101,12 @@ export type CollegeSimTuning = {
 	// spread the stat between them as pros who stand where they do among
 	// their peers would.
 	pickShift: Partial<Record<CompositeRating, number>>;
-	// Times how fast men on the floor tire (college starters play more of a
-	// 40-minute game than the pro rate gives them).
+	// Times how fast men on the floor tire.
 	fatigueScale: number;
+	// Times how much more a coach plays the better man (GameSim.basketball/
+	// coach.ts): a school's best stands far further above its bench than a pro
+	// team's, and doesn't play the whole game for it.
+	playsTheBest: number;
 	// Added to how good a man is from each place inside the arc when settling
 	// which two he goes for (an own board straight back up too) and, against
 	// another school's defense, whether it goes in.
@@ -233,7 +236,7 @@ const getSortedIndexes = (ovrs: number[]) => {
 // In garbage time, starters fully rest. So do the reserves in the rest of a normal rotation, partly, and more for the top reserves, so the end of the bench plays most of the minutes. This is the rest for the top reserve, decreasing linearly to 0 after the last key reserve.
 const KEY_RESERVE_MAX_REST = 0.75;
 
-const getGarbageTimeRest = (
+export const getGarbageTimeRest = (
 	isStarter: boolean,
 	reserveIndex: number,
 	numKeyReserves: number,
@@ -279,6 +282,9 @@ class GameSim extends GameSimBase {
 	// between possessions.
 	possessionStart: number | undefined;
 	possessionInbound = 0;
+	// How much of it is in the men's minutes already, changes having been made in
+	// the middle of it
+	minutesIn = 0;
 
 	// Each team's rotation plan, already reduced to what can be followed, or
 	// undefined for a team the coach runs himself. See plannedLineup.
@@ -1229,7 +1235,8 @@ class GameSim extends GameSimBase {
 		}
 
 		const possessionTime = dtInbound + this.possessionLength;
-		this.updatePlayingTime(possessionTime);
+		this.updatePlayingTime(possessionTime - this.minutesIn);
+		this.minutesIn = 0;
 		this.possessionStart = undefined;
 
 		// Nobody can get hurt if no time elapsed, otherwise a player could be injured immediately after subbing in, with 0 minutes played
@@ -1381,6 +1388,25 @@ class GameSim extends GameSimBase {
 		return 1;
 	}
 
+	// Who goes in for whom, where a team's own coach says (none does here).
+	coachChanges(
+		t: TeamNum,
+		now: {
+			foulLimit: number;
+			lateGame: boolean;
+			// A rotation plan is in charge
+			planned: boolean;
+			recordStarters: boolean;
+			restLevel: number;
+			shooter: PlayerGameSim | undefined;
+		},
+	): { pids: number[]; pidsOff: number[] } | undefined {
+		return undefined;
+	}
+
+	// Before each free throw of a trip to the line
+	beforeFreeThrow(shooter: PlayerGameSim, i: number, amount: number) {}
+
 	/**
 	 * Perform appropriate substitutions.
 	 *
@@ -1424,6 +1450,29 @@ class GameSim extends GameSimBase {
 				restLevel > 0 || closeEndgame ? undefined : this.plannedLineup(t);
 
 			const players = this.team[t].player;
+
+			// (An engine whose teams have a coach of their own: see realistic.ts.)
+			const changes = this.coachChanges(t, {
+				foulLimit,
+				lateGame,
+				planned: plannedNow !== undefined,
+				recordStarters,
+				restLevel,
+				shooter,
+			});
+			if (changes) {
+				if (changes.pids.length > 0) {
+					substitutions = true;
+					this.playByPlay.logEvent({
+						type: "sub",
+						t,
+						pids: changes.pids,
+						pidsOff: changes.pidsOff,
+						clock: this.t,
+					});
+				}
+				continue;
+			}
 
 			const getOvrs = (includeFouledOut: boolean) => {
 				// Overall values scaled by fatigue, etc. Same order as players, which is faster than a Map keyed by pid.
@@ -3033,6 +3082,7 @@ class GameSim extends GameSimBase {
 		let outcome: PossessionOutcome | undefined;
 
 		for (let i = 0; i < amount; i++) {
+			this.beforeFreeThrow(p, i, amount);
 			this.recordStat(this.o, p, "fta");
 
 			const onPurpose = i === amount - 1 && this.missesFtOnPurpose();

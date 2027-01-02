@@ -255,8 +255,19 @@ def flow(G):
                 far = np.linalg.norm(G["xy"][x[2] - 1, x[0]] - G["xy"][y[1], y[0]])
                 if far < 6:
                     continue
-                put("pass, seconds in the air", "6 to 15 ft" if far < 15 else "15 to 30 ft" if far < 30 else "30 ft and out", T)
+                long = "6 to 15 ft" if far < 15 else "15 to 30 ft" if far < 30 else "30 ft and out"
+                put("pass, seconds in the air", long, T)
                 put("pass, how far (ft)", "all", far)
+                put("passes of 30 ft and out (share)", "all", far >= 30)
+                fly = np.arange(x[2], y[1])
+                if len(fly):
+                    put("pass, its highest (ft)", long, G["ball"][fly, 2].max())
+                    # (Past a defender: not the one on the passer or the catcher.)
+                    B = G["ball"][fly, :2]
+                    ends = np.minimum(np.linalg.norm(B - G["xy"][x[2] - 1, x[0]], axis=1), np.linalg.norm(B - G["xy"][y[1], y[0]], axis=1))
+                    by = np.linalg.norm(G["xy"][fly][:, d] - B[:, None], axis=-1).min(1)
+                    low = (ends > 3) & (by < 3) & (G["ball"][fly, 2] < 8)
+                    put("passes within 3 ft of a defender and 8 ft of the floor (share)", long, low.any())
     # How often a half court possession swings: ball movement overall.
     hc = G["HCL"]
     if hc.sum() > 50:

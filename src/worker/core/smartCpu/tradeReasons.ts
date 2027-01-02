@@ -23,6 +23,7 @@ import {
 	type SynergySkills,
 } from "../GameSim.basketball/synergy.ts";
 import { biddersNow } from "./rumors.ts";
+import type { DealSide } from "./thirdTeam.ts";
 import type { Holdings, SmartView } from "./worth.ts";
 
 // WHY EACH TEAM MADE A TRADE (owner, 2026-12-29: "some explanation by each of
@@ -204,10 +205,7 @@ const tidy = <T extends object>(x: T): T => {
 
 const sideOf = async (
 	view: SmartView,
-	tid: number,
-	partner: number,
-	give: Holdings,
-	get: Holdings,
+	{ tid, partner, give, get }: DealSide,
 	leagueRanks: ReadonlyMap<number, number>,
 	why?: TradeReasons["why"],
 ): Promise<TradeReasons> => {
@@ -336,42 +334,25 @@ const sideOf = async (
 	});
 };
 
-// Both sides' reasons for a deal about to be made, the first team giving
-// `giveA` for `giveB`; none for a side in `not`. The view must have read every
-// team (SmartView.prime).
+// Each side's reasons for a deal about to be made, in their order. The view must
+// have read every team (SmartView.prime).
 export const tradeReasons = async (
 	view: SmartView,
-	tidA: number,
-	tidB: number,
-	giveA: Holdings,
-	giveB: Holdings,
-	{
-		whyA,
-		only,
-	}: {
-		// Why the first team made it, if not for what came back.
-		whyA?: TradeReasons["why"];
-		only?: number;
-	} = {},
-): Promise<[TradeReasons | undefined, TradeReasons | undefined]> => {
+	sides: readonly DealSide[],
+	// Why the first team made it, if not for what came back.
+	{ why }: { why?: TradeReasons["why"] } = {},
+): Promise<TradeReasons[]> => {
 	const leagueRanks = new Map(
 		[...view.outlook.teams.keys()]
 			.flatMap((tid) => view.heldNow(tid).players)
 			.sort(byValue)
 			.map((p, i) => [p.pid, i + 1]),
 	);
-	const side = (
-		tid: number,
-		partner: number,
-		give: Holdings,
-		get: Holdings,
-		why?: TradeReasons["why"],
-	) =>
-		only === undefined || only === tid
-			? sideOf(view, tid, partner, give, get, leagueRanks, why)
-			: undefined;
-	return [
-		await side(tidA, tidB, giveA, giveB, whyA),
-		await side(tidB, tidA, giveB, giveA),
-	];
+	const reasons: TradeReasons[] = [];
+	for (const [i, side] of sides.entries()) {
+		reasons.push(
+			await sideOf(view, side, leagueRanks, i === 0 ? why : undefined),
+		);
+	}
+	return reasons;
 };

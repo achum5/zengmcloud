@@ -59,7 +59,8 @@ test(
 	async () => {
 		const { compile, whenOf } = await import("./testGame.ts");
 		const { evalPlayer } = await import("./evaluate.ts");
-		const { tl } = compile("fall86", 10);
+		// (A game where nobody stands in his way under the rim.)
+		const { tl } = compile("fall24", 10);
 		const [finish] = [...tl.tracks.values()].flatMap((tr) =>
 			tr.acts
 				.filter((a) => a.rim?.grip.length === 0)

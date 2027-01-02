@@ -713,20 +713,42 @@ type Valued = {
 	settledIn?: number;
 };
 
+// Who a team deals with: one team, or in a trade of three or more the one each
+// piece comes from or goes to.
+export type Partner = number | ((x: Player | DraftPick) => number);
+const partnerFor = (partner: Partner, x: Player | DraftPick) =>
+	typeof partner === "number" ? partner : partner(x);
+
+// The teams whose bids for a package's pieces don't count, or whose for each.
+type NotBidding =
+	| readonly number[]
+	| ((x: Player | DraftPick) => readonly number[]);
+
+// Who makes no bid for what a team gives up: it, and the team it goes to.
+const notBiddingOut = (tid: number, partner: Partner): NotBidding =>
+	typeof partner === "number"
+		? [tid, partner]
+		: (x: Player | DraftPick) => [tid, partner(x)];
+
 // Who makes no bid for what a team gets in a deal: it, who it deals with, and
 // any other team that is giving some of it up there (a trade of three teams or
 // more). Bid on by the team sending him, at his use to it and with no salary to
 // send back, a player was worth more to the next one than the same player
 // straight from the one it deals with.
-const notBidding = (tid: number, partner: number, inn: Holdings) => [
+const notBidding = (tid: number, partner: Partner, inn: Holdings) => [
 	...new Set([
 		tid,
-		partner,
+		...(typeof partner === "number"
+			? [partner]
+			: [...inn.players, ...inn.picks].map(partner)),
 		...[...inn.players, ...inn.picks]
 			.map((piece) => piece.tid)
 			.filter((holder) => holder >= 0),
 	]),
 ];
+
+// A piece's worth to a team, in parts (partsNear).
+export type NearParts = { use: number; past: number; coming: number };
 
 // What the league looks like to the GM, for as long as the outlook it was
 // made with: every team's holdings, read afresh from the league each time
@@ -2057,13 +2079,13 @@ export class SmartView {
 	// 23. Without `left`, about what he would add to the roster it has, to rank by.
 	private comingGot(
 		tid: number,
-		partner: number,
+		partner: Partner,
 		inn: Holdings,
 		left?: Holdings,
 	): Coming {
 		let picks = 0;
 		for (const dp of inn.picks) {
-			picks += this.upsideOf(dp, tid, partner);
+			picks += this.upsideOf(dp, tid, partnerFor(partner, dp));
 		}
 		let players = 0;
 		for (const p of inn.players) {
@@ -2084,11 +2106,11 @@ export class SmartView {
 		return { players, picks };
 	}
 	// And of what it gives.
-	private comingGiven(tid: number, partner: number, out: Holdings): Coming {
+	private comingGiven(tid: number, partner: Partner, out: Holdings): Coming {
 		const sum = (pieces: readonly (Player | DraftPick)[]) => {
 			let all = 0;
 			for (const x of pieces) {
-				all += this.upsideOf(x, tid, partner);
+				all += this.upsideOf(x, tid, partnerFor(partner, x));
 			}
 			return all;
 		};
@@ -2131,6 +2153,43 @@ export class SmartView {
 				this.pickPriceNear(x, tid, partner),
 			)
 		);
+	}
+	// The same in parts, for a deal to be added up from its pieces (thirdTeam.ts):
+	// what it does for the team that has it and the one that gets it, what of its
+	// price is past that, and what of it is still to come. `plays`: a player the
+	// team getting him would play (the scan's first look).
+	partsNear(
+		from: number,
+		to: number,
+		x: Player | DraftPick,
+		plays: boolean,
+	): { given: NearParts; got: NearParts } {
+		const a = oneOf(x);
+		const price = this.piecePriceNow(a, [from, to]);
+		const past = (use: number) =>
+			Number.isFinite(price) ? Math.max(0, price - use) : 0;
+		if ("pid" in x) {
+			const has = this.usesOf(from, this.heldNow(from)).get(x.pid) ?? 0;
+			const use = plays ? this.roughUseOfNow(to, a) : 0;
+			const share = stillToCome(x);
+			const kept =
+				contractOf(x).exp <= g.get("season") ? this.keptChanceNow(from, x) : 1;
+			return {
+				given: {
+					use: has,
+					past: kept * past(has),
+					coming: share * Math.max(0, has),
+				},
+				got: { use, past: past(use), coming: share * Math.max(0, use) },
+			};
+		}
+		const has = this.roughUseOfNow(from, a);
+		const use = this.pickUseNear(to, x);
+		const coming = this.upsideOf(x, from, to);
+		return {
+			given: { use: has, past: past(has), coming },
+			got: { use, past: past(use), coming },
+		};
 	}
 	private pickPriceNear(dp: DraftPick, a: number, b: number) {
 		const price = this.piecePriceNow({ players: [], picks: [dp] }, [a, b]);
@@ -2581,7 +2640,7 @@ export class SmartView {
 	// sureWorthNow).
 	dealWorthNow(
 		tid: number,
-		partner: number,
+		partner: Partner,
 		out: Holdings,
 		inn: Holdings,
 		h = this.heldNow(tid),
@@ -2645,7 +2704,7 @@ export class SmartView {
 	// gives, and the cost of flipping.
 	dealPartsNow(
 		tid: number,
-		partner: number,
+		partner: Partner,
 		out: Holdings,
 		inn: Holdings,
 		h = this.heldNow(tid),
@@ -2655,14 +2714,15 @@ export class SmartView {
 		const [cut, owed] = this.afterCuts(tid, after, [], gone);
 		const goal = this.raw(tid, cut, owed, gone) - this.value(tid, h);
 		const kept = new Set(cut.players);
+		const fromATeam = typeof partner !== "number" || partner >= 0;
 		const keptIn = {
 			players:
-				smartSettings.boughtAtUse && partner >= 0
+				smartSettings.boughtAtUse && fromATeam
 					? []
 					: inn.players.filter((p) => kept.has(p)),
 			picks: inn.picks,
 		};
-		const not = [tid, partner];
+		const not = notBiddingOut(tid, partner);
 		const notFor = notBidding(tid, partner, inn);
 		// Title chances as they stand given up, as far as the seasons it is
 		// building toward make them good: worked out where they're asked for
@@ -2693,7 +2753,7 @@ export class SmartView {
 		if (
 			smartSettings.valueForValue &&
 			smartSettings.boughtAtUse &&
-			partner >= 0 &&
+			fromATeam &&
 			given > got
 		) {
 			const players = inn.players.filter((p) => kept.has(p));
@@ -2726,7 +2786,7 @@ export class SmartView {
 	// (smartSettings.builtRealized).
 	sureWorthNow(
 		tid: number,
-		partner: number,
+		partner: Partner,
 		out: Holdings,
 		inn: Holdings,
 		h = this.heldNow(tid),
@@ -2747,7 +2807,7 @@ export class SmartView {
 		);
 	}
 
-	async sureWorth(tid: number, partner: number, out: Holdings, inn: Holdings) {
+	async sureWorth(tid: number, partner: Partner, out: Holdings, inn: Holdings) {
 		await this.dealWorth(tid, partner, out, inn);
 		return this.sureWorthNow(tid, partner, out, inn);
 	}
@@ -2772,24 +2832,22 @@ export class SmartView {
 	packagePriceNow(
 		tid: number,
 		x: Holdings,
-		not: readonly number[],
+		not: NotBidding,
 		h = this.heldNow(tid),
 	) {
 		let sum = 0;
 		for (const one of piecesOf(x)) {
-			const each = this.piecePriceNow(one, not);
+			const each = this.piecePriceNow(
+				one,
+				typeof not === "function" ? not(one.players[0] ?? one.picks[0]!) : not,
+			);
 			sum +=
 				each > Number.NEGATIVE_INFINITY ? each : this.useOfNow(tid, one, h);
 		}
 		return sum;
 	}
 
-	private premiumNow(
-		tid: number,
-		a: Holdings,
-		not: readonly number[],
-		h: Holdings,
-	) {
+	private premiumNow(tid: number, a: Holdings, not: NotBidding, h: Holdings) {
 		const over = (x: Holdings) =>
 			Math.max(
 				0,
@@ -2852,11 +2910,11 @@ export class SmartView {
 		return (stay * halves.filter((d) => !d.gone).length) / halves.length;
 	}
 
-	async dealWorth(tid: number, partner: number, out: Holdings, inn: Holdings) {
+	async dealWorth(tid: number, partner: Partner, out: Holdings, inn: Holdings) {
 		await ensureRetention(this.outlook, inn.players, tid);
 		await this.holdingsOf(tid);
 		await this.price(inn, notBidding(tid, partner, inn));
-		await this.price(out, [tid, partner]);
+		await this.price(out, typeof partner === "number" ? [tid, partner] : [tid]);
 		return this.dealWorthNow(tid, partner, out, inn);
 	}
 
@@ -3203,9 +3261,13 @@ export class SmartView {
 				filled = first.gains ? first.offer : (filled ?? first.offer);
 			}
 			if (!filled) {
+				this.tried = offer;
 				offerStats.cantMatch += 1;
 				lap("offer: greedy", m2);
 				return undefined;
+			}
+			if (!gains(filled)) {
+				this.tried = offer;
 			}
 			offer = filled;
 			if (!gains(offer)) {
@@ -3369,10 +3431,10 @@ export class SmartView {
 		const most = async (w: Holdings) => {
 			const all = await this.dealWorth(seller, buyer, out, w);
 			if (!(all > 0)) {
-				this.fellShort = Math.max(
-					this.fellShort ?? Number.NEGATIVE_INFINITY,
-					all,
-				);
+				if (!(all <= this.fellShort!)) {
+					this.fellShort = all;
+					this.tried = w;
+				}
 				return undefined;
 			}
 			const chain = cutBack(w);
@@ -3658,6 +3720,7 @@ export class SmartView {
 		takes?: OfferClears,
 	) {
 		this.fellShort = undefined;
+		this.tried = undefined;
 		const made = await this.offerFrom(
 			buyer,
 			seller,
@@ -3682,11 +3745,15 @@ export class SmartView {
 			out: made?.out ?? out,
 			worth: worth ?? pays,
 			pays,
+			tried: made?.offer ?? this.tried,
 		};
 	}
 	// What all a buyer could give was worth to the seller, where that wasn't
 	// enough (clearingOffer).
 	private fellShort: number | undefined;
+	// What a buyer with no offer to make would have paid with: not enough for the
+	// seller, or more than the rules on salary let it (thirdTeam.ts).
+	private tried: Holdings | undefined;
 
 	// What a team says to a deal: how far it comes out ahead (> 0 is yes) -
 	// by its worth, and not below the best real offer elsewhere for what it

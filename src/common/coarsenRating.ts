@@ -60,7 +60,8 @@ export const ratingsRowLevel = (
 		: "pro";
 
 // Who the coarse display spares, besides retired players: the league's two
-// exemptions and this device's own team. One object, built in one place on each
+// exemptions and this device's own team (or every team a person runs, where the
+// league shows those to everybody: userTeamsExact). One object, built in one place on each
 // side (the worker's util/proCollege.ts coarseRules, the UI's
 // util/coarseLevel.ts), so no page can ask the question with half the answer.
 export type CoarseRules = {
@@ -69,7 +70,8 @@ export type CoarseRules = {
 	// The level(s) shown coarse, by where he is now ("both" where the page
 	// decides the level itself: atAnyLevel).
 	level: CoarseRatingsLevel;
-	// Teams whose players are shown exact on this device (userExactTids).
+	// Teams whose players are shown exact: on this device (userExactTids), or to
+	// the whole league (userTeamsExact).
 	exactTids: readonly number[];
 };
 
@@ -78,35 +80,61 @@ export const atAnyLevel = (rules: CoarseRules): CoarseRules => ({
 	level: "both",
 });
 
+// The teams "All user teams" shows exact to EVERYBODY in the league: every team
+// a person runs (userTids: the ones picked in Multi Team Mode, each league
+// mate's among them) and every school one coaches. A synced list, so each
+// device has the same one, and a team is on it only as long as it is somebody's.
+//
+// Only while the league is in its cloud room: a copy of it is where trades get
+// tried out, and nobody else's numbers belong there. (A league that was never
+// online has only this device's person, who has "Your team exempt".)
+export const userTeamsExact = (s: {
+	exceptUserTeam: boolean;
+	allUserTeams: boolean;
+	connected: boolean;
+	userTids: readonly number[];
+	collegeUserSids: readonly number[] | undefined;
+}): number[] =>
+	s.exceptUserTeam && s.allUserTeams && s.connected
+		? [
+				...s.userTids,
+				...(s.collegeUserSids ?? []).map((sid) => SCHOOL_TID_OFFSET + sid),
+			]
+		: [];
+
 // The teams "Your team exempt" shows exact on THIS device: its own team, and
 // the school it coaches. Only its own - in a cloud league userTids holds every
-// league mate's team, and each of them sees their own.
+// league mate's team, and each of them sees their own - unless the league has
+// "All user teams" on (userTeamsExact).
 //
 // None when the league waits for the cloud and isn't connected to it. A clone,
 // or the league opened offline, is where trades get tried out, and a player
 // traded onto your team there must not show what he really is. None either
 // while this device has put its own team back on the tens digit (for a
 // screenshot), or when it has no team of its own (spectating).
-export const userExactTids = (s: {
-	exceptUserTeam: boolean;
-	cloudOnly: boolean;
-	connected: boolean;
-	userTeamToo: boolean;
-	spectator: boolean;
-	userTid: number | undefined;
-	userSid: number | undefined;
-}): number[] => {
+export const userExactTids = (
+	s: {
+		cloudOnly: boolean;
+		userTeamToo: boolean;
+		spectator: boolean;
+		userTid: number | undefined;
+		userSid: number | undefined;
+	} & Parameters<typeof userTeamsExact>[0],
+): number[] => {
 	if (!s.exceptUserTeam || s.userTeamToo || (s.cloudOnly && !s.connected)) {
 		return [];
 	}
-	const tids: number[] = [];
+	const tids = new Set<number>();
 	if (!s.spectator && s.userTid !== undefined) {
-		tids.push(s.userTid);
+		tids.add(s.userTid);
 	}
 	if (s.userSid !== undefined) {
-		tids.push(SCHOOL_TID_OFFSET + s.userSid);
+		tids.add(SCHOOL_TID_OFFSET + s.userSid);
 	}
-	return tids;
+	for (const tid of userTeamsExact(s)) {
+		tids.add(tid);
+	}
+	return [...tids];
 };
 
 // Is this player spared the coarse display RIGHT NOW?

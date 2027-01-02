@@ -11,6 +11,26 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2592,
+		date: "2027-01-02",
+		text: "Substitutions and timeouts now go like the NBA's. Players get real turns on the floor, about seven minutes at a time, instead of somebody changing at nearly every whistle, and the starters open both halves together. Each team has seven timeouts: coaches call one to stop a run, and there are TV timeouts too. College teams have four, with TV timeouts on top. How good everybody is hasn't changed.",
+	},
+	{
+		n: 2591,
+		date: "2027-01-02",
+		text: "Key Plays in 3D fast forward from one play to the next far more smoothly on phones. The picture used to freeze on the way, for up to three seconds at worst, while the bench was worked out in full detail for every substitution it passed. And where the next play starts is made ready sooner.",
+	},
+	{
+		n: 2590,
+		date: "2027-01-02",
+		text: "Dunkers in 3D games land like real ones. The jump carries them on under the rim and past it, they come down on the move and take the steps NBA players take after a dunk or a layup, and the ball drops out of the net beside them instead of through them.",
+	},
+	{
+		n: 2589,
+		date: "2027-01-02",
+		text: "CPU teams now make three-team trades with each other. When the team that wants a player most can't buy him, because the salary cap won't let it or it has nothing his team wants, it can bring in a third team that can help. All three have to come out better, as in any other trade, so expect a few a season. The Trade Summary has all three teams' reasons.",
+	},
+	{
 		n: 2588,
 		date: "2027-01-02",
 		text: "After a basket in 3D games, the player who takes the ball out of the net no longer jumps across the floor to get there in time. The throw-in waits until he has run over and picked the ball up.",
