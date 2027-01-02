@@ -27,9 +27,9 @@ import {
 // shade off the last, and the one that plays out the way the sim says is the
 // one that is shown (see findShot).
 
-const GRAVITY = 32.2;
+export const GRAVITY = 32.2;
 // A basketball is 9.4 inches across.
-const BALL_R = 0.39;
+export const BALL_R = 0.39;
 // The step the ball is moved on by (seconds), and how often where it is gets
 // written down (ms).
 const STEP = 0.002;
@@ -204,6 +204,8 @@ export type ShotPlay = {
 	decided: number;
 	// When, and how hard (feet a second into it), it hit the rim or the glass.
 	touches: Touch[];
+	// When it was last against either (a roll along the iron is one touch).
+	last?: number;
 	// Up into the net from under the hoop: never a way a shot is played.
 	underNet: boolean;
 	// Where it is, how fast it is going and how it spins at the end: off
@@ -359,6 +361,7 @@ const playOut = (
 	let underNet = false;
 	let decided: number | undefined;
 	let lastTouch = -Infinity;
+	let last: number | undefined;
 	let onIron = 0;
 	let near = 0;
 	let lingers = 0;
@@ -420,6 +423,7 @@ const playOut = (
 					onIron += t - lastTouch;
 				}
 				lastTouch = t;
+				last = t;
 			}
 			x = qx + nx * TOUCH;
 			y = qy + ny * TOUCH;
@@ -453,6 +457,7 @@ const playOut = (
 						rim: false,
 						hard: -vn,
 					});
+					last = t;
 				}
 				x = bx + nx * BALL_R;
 				y = edgeY + ny * BALL_R;
@@ -548,6 +553,7 @@ const playOut = (
 		made,
 		decided: decided ?? t,
 		touches,
+		...(last === undefined ? {} : { last }),
 		...(spinChanges ? { spinChanges } : {}),
 		...(impacts ? { impacts } : {}),
 		underNet,
@@ -679,6 +685,9 @@ export type ShotWant = {
 	// How a miss misses, if it matters (see missStyleOf): tried for along
 	// with the kind.
 	miss?: MissStyle;
+	// It is tipped back up off there: played as far as it comes off the iron, and
+	// no further (see tipIn.ts).
+	tipped?: true;
 };
 
 // Where a miss first meets the rim, along the line of the shot: short off
@@ -966,6 +975,14 @@ export function* shotTries(
 				break;
 			}
 			tau = q;
+		}
+		// (Out of his hands some of the way, at least: right by the iron, its first
+		// moment, so long as that is clear of it at all.)
+		if (tau === 0) {
+			tau = SAMPLE_MS / 1000;
+			if (gapIn(tau) <= 0) {
+				continue;
+			}
 		}
 		const p: Pt3 = {
 			x: from.x + vx * tau,

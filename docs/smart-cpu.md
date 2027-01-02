@@ -4282,3 +4282,47 @@ NBA's trades about one in six has three teams or more. A round of trades takes
 about 2 s longer, 7% of a trade day. On draft night (`smartCpuDraftTrades`) no
 third team is looked for: over a whole draft it found nothing, and the draft took 280
 to 330 s instead of 220.
+
+## Second rounders: what each spot is worth, and the last ones dearest (2027-01-02)
+
+The owner's league had a rule of its own: nobody gets more than 3 second
+rounders in a trade, because CPU teams "hand them out like candy". The rule can
+go; the fix is in vanilla's trade value (`team/ValueChangeCalculator.ts`), for
+every basketball league.
+
+- **Why it happened.** Whatever a CPU team came out ahead by, a person could ask
+  back in second rounders, the smallest change there is. Nearly every prospect
+  after the 1st round looked worse than `MIN_PICK_VALUE`, so the 31st pick cost
+  the same 0.1 as the 60th, this year's the same as one six years off, and a
+  team's last one the same as one of ten. Of 189 swaps CPU teams took as put in,
+  they went on giving away seconds till their last one in 57.
+- **Measured.** 24 drafts of the owner's league, by spot, in trade value (nobody
+  counted over 20), on average over the three years after: picks 31-35 0.60,
+  36-45 0.16, 46-60 0.03. What a prospect becomes lands about as far from what he
+  looks like as players differ from each other. So a late pick is worth the
+  average over that spread, with the ones who don't make it cut for nothing
+  (`getLatePickTradeValue`). Leagues of made-up players, whose prospects change
+  less, would say less.
+- **Where it lands.** Second rounders go through the same chances of each spot as
+  firsts (`getSlotProbs`), and a CPU team reads its own as earlier when it deals
+  with a person, as it always did with firsts: a good team's second some years off
+  costs about what an early one does (the owner: "they COULD be really high
+  2nds"). Before, all of that made no difference, at one price for every spot.
+- **The last picks of the 1st round** are never worth less than the 31st. A
+  person's late first buys a few more players from the end of a bench for it (51 to
+  54 in a league whose players average 50), and nobody better; what a person gets a
+  CPU team's first for hasn't changed (290 of 1368 asks before, 287 after).
+- **The last ones dearest** (`addLatePickScarcity`). With `n` others left, one
+  costs (an average team's number) / (n + 2) times its value, never less than
+  its value; one more is worth that much to a team that gets it, never more than
+  its value and never less than half. Between two people picks are worth what
+  they're worth (`neutral`).
+
+On a copy of the league, its three people going for seconds in 20 trades a year for
+four years, two runs each: they end with 32 and 33% of all second rounders and it
+levels off there (before: 57 and 60%, still rising; with the rule of 3: 48 and
+52%), and 10 and 12 of the next draft's 30 (24 and 22). The NBA's three richest teams had
+about a quarter in July 2024. CPU teams still took the same 37 of 70 one-for-one
+swaps as put in, "What would make this work?" found the same 57, and a person's
+seconds alone still buy 38 of 54 role players. CPU teams' trades with each other go
+by their own reads (`worth.ts`), which this leaves alone.

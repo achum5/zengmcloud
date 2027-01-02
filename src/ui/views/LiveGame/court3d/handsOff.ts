@@ -48,7 +48,11 @@ import {
 	armStopped,
 	bonesOwn,
 	heldOwn,
+	legsGo,
+	legsEased,
 	legsKept,
+	legStopped,
+	legsWere,
 	type Stood,
 	stoodAt,
 	stoodBefore,
@@ -2114,8 +2118,75 @@ const SWUNG_MS = 120;
 const SWUNG_BY = 30_000;
 // (Two men with nothing of their legs near each other: feet, middle to middle.)
 const LEGS_NEAR = 4.5;
+const legsNear = (p: PlayerState, q: PlayerState): boolean => {
+	const dx = p.x - q.x;
+	const dy = p.y - q.y;
+	const d = dx * dx + dy * dy;
+	return d < LEGS_NEAR * LEGS_NEAR && d > 0.01;
+};
 // (Told in steps of this, feet.)
 const LEGS_OFF_STEP = 0.01;
+const LEGS_AGAIN = 2;
+// (No more of it than this at once, as it is drawn: feet a frame, of a man of TALL.)
+const LEGS_STOP = 0.12;
+// (How much of the way over to where it is to be a leg held off it goes a second.)
+const COMES_OVER = 22;
+// His two legs, right and left, as `sk` has them, out on the floor.
+const legsHere = (
+	p: PlayerState,
+	body: Body,
+	sk: Skeleton,
+): [LegHere, LegHere] => {
+	const size = body.H / TALL;
+	const c = Math.cos(p.yaw);
+	const s = Math.sin(p.yaw);
+	// (As bodyPoint, the way he faces worked out once.)
+	const out = (v: V3): Pt3 => ({
+		x: p.x + v.f * c + v.s * s,
+		y: p.y + v.f * s - v.s * c,
+		z: p.z + v.u,
+	});
+	const one = ({ root, mid, end, tip }: Limb, k: 0 | 1): LegHere => {
+		const at = [out(root), out(mid), out(end), out(tip ?? end)] as const;
+		const up = Math.min(at[2].z - body.ankleH, at[3].z - body.ankleR);
+		// (Swung through low, its toes all but along the floor, it is as
+		// free: so long after it came up, before it comes down.)
+		const { swing = 0, swingMs = 0, takes } = p.feet?.[k] ?? {};
+		const since = Math.min(swing, 1 - swing) * swingMs;
+		const goes =
+			swingMs > 0
+				? (SWUNG_BY * swing * swing * (1 - swing) * (1 - swing)) / swingMs
+				: 0;
+		return {
+			was: at,
+			at,
+			size,
+			free: smooth01((up - IN_AIR[0]) / IN_AIR[1]),
+			low: smooth01(since / SWUNG_MS),
+			v: takes ? [takes[0] * goes, takes[1] * goes] : undefined,
+			by: [0, 0, 0, 0],
+		};
+	};
+	return [one(sk.legR, 0), one(sk.legL, 1)];
+};
+// (A foot his steps have swinging is down all the same while it goes nowhere: he moves by
+// himself, and stands on it yet. Feet a second.)
+const SWINGS = [0.5, 1.5] as const;
+const legsFree = (
+	two: [LegHere, LegHere],
+	goes?: readonly Float64Array[],
+): void => {
+	for (let k: 0 | 1 = 0; k < 2; k++) {
+		const leg = two[k]!;
+		const go = goes?.[k];
+		const quick = go ? Math.sqrt(go[4]! * go[4]! + go[5]! * go[5]!) : Infinity;
+		leg.goes = go;
+		leg.free = Math.max(
+			leg.free,
+			leg.low * smooth01((quick - SWINGS[0]) / SWINGS[1]),
+		);
+	}
+};
 // Each man's legs off the others' (`legsOff` on his state, in his own frame).
 const legsOffBodies = (
 	players: readonly PlayerState[],
@@ -2127,37 +2198,7 @@ const legsOffBodies = (
 		let l = legs.get(p);
 		if (!l) {
 			const body = bodyFor(p.pid);
-			const sk = p.weight ? bonesOwn(p, body) : bonesOf(p);
-			const size = body.H / TALL;
-			const one = ({ root, mid, end, tip }: Limb, k: 0 | 1): LegHere => {
-				const at = [
-					bodyPoint(p, root),
-					bodyPoint(p, mid),
-					bodyPoint(p, end),
-					bodyPoint(p, tip ?? end),
-				] as const;
-				const up = Math.min(at[2].z - body.ankleH, at[3].z - body.ankleR);
-				// (Swung through low, its toes all but along the floor, it is as
-				// free: so long after it came up, before it comes down.)
-				const { swing = 0, swingMs = 0, takes } = p.feet?.[k] ?? {};
-				const since = Math.min(swing, 1 - swing) * swingMs;
-				const goes =
-					swingMs > 0
-						? (SWUNG_BY * swing * swing * (1 - swing) * (1 - swing)) / swingMs
-						: 0;
-				return {
-					was: at,
-					at,
-					size,
-					free: Math.max(
-						smooth01((up - IN_AIR[0]) / IN_AIR[1]),
-						smooth01(since / SWUNG_MS),
-					),
-					v: takes ? [takes[0] * goes, takes[1] * goes] : undefined,
-					by: [0, 0, 0, 0],
-				};
-			};
-			l = [one(sk.legR, 0), one(sk.legL, 1)];
+			l = legsHere(p, body, p.weight ? bonesOwn(p, body) : bonesOf(p));
 			legs.set(p, l);
 		}
 		return l;
@@ -2165,64 +2206,157 @@ const legsOffBodies = (
 	// (His own two first, and then the others' round them.)
 	for (const p of players) {
 		const two = legsOf(p);
+		legsFree(two, p.weight && legsGo(p.weight, [two[0].at, two[1].at]));
 		for (let go = 0; go < 2 && legsOwn(two); go++) {
 			for (const leg of two) {
 				legMoved(leg);
 			}
 		}
 	}
-	const near: [[LegHere, LegHere], [LegHere, LegHere], number, number][] = [];
+	const near: [PlayerState, PlayerState, number, number][] = [];
+	const in1: typeof near = [];
+	let from = 0;
+	const apart = ([p, q, x, y]: (typeof near)[number]) => {
+		const on = p.weight && q.weight ? legsWere(p.weight, q.pid) : undefined;
+		return legsApart(
+			legsOf(p),
+			legsOf(q),
+			x,
+			y,
+			on?.was,
+			on?.now,
+			on?.ms,
+			from,
+		);
+	};
 	for (const [i, p] of players.entries()) {
 		for (let j = i + 1; j < players.length; j++) {
 			const q = players[j]!;
-			const dx = p.x - q.x;
-			const dy = p.y - q.y;
-			const d = Math.hypot(dx, dy);
-			if (d < LEGS_NEAR && d > 0.1) {
-				const a = legsOf(p);
-				const b = legsOf(q);
-				if (legsApart(a, b, dx / d, dy / d)) {
-					near.push([a, b, dx / d, dy / d]);
+			if (legsNear(p, q)) {
+				const dx = p.x - q.x;
+				const dy = p.y - q.y;
+				const d = Math.sqrt(dx * dx + dy * dy);
+				const two: (typeof near)[number] = [p, q, dx / d, dy / d];
+				const how = apart(two);
+				if (how > 0) {
+					near.push(two);
+				}
+				if (how > 1) {
+					in1.push(two);
 				}
 			}
 		}
 	}
-	// (And once more from where that has them: a knee over a foot that is down
-	// goes only so far, and the rest of it is the other man's.)
-	for (const [a, b, x, y] of near) {
-		for (const leg of [...a, ...b]) {
-			legMoved(leg);
+	const again = (pairs: typeof near) => {
+		const men = new Set(pairs.flatMap(([p, q]) => [p, q]));
+		for (const p of men) {
+			for (const leg of legsOf(p)) {
+				legMoved(leg);
+			}
 		}
-		legsApart(a, b, x, y);
+		for (const two of pairs) {
+			apart(two);
+		}
+	};
+	// (And again from where that has them: a knee over a foot that is down goes only
+	// so far, and the rest of it is the other man's; off one leg, he may be in another.)
+	for (let go = 0; go < LEGS_AGAIN && in1.length > 0; go++) {
+		again(in1);
 	}
 	for (const [p, two] of legs) {
-		const c = Math.cos(p.yaw);
-		const s = Math.sin(p.yaw);
+		if (p.weight) {
+			legsEased(p.weight, two[0].by, two[1].by, two[0].size);
+		}
 		for (let k = 0; k < 2; k++) {
-			const { by } = two[k]!;
-			if (by[0] === 0 && by[1] === 0 && by[2] === 0 && by[3] === 0) {
-				continue;
-			}
-			const v = [
-				by[0] * c + by[1] * s,
-				by[0] * s - by[1] * c,
-				0,
-				by[2] * c + by[3] * s,
-				by[2] * s - by[3] * c,
-				0,
-			];
-			const v0 = Math.round(v[0]! / LEGS_OFF_STEP);
-			const v1 = Math.round(v[1]! / LEGS_OFF_STEP);
-			const v2 = Math.round(v[3]! / LEGS_OFF_STEP);
-			const v3 = Math.round(v[4]! / LEGS_OFF_STEP);
-			if (v0 !== 0 || v1 !== 0 || v2 !== 0 || v3 !== 0) {
-				p.legsOff = {
-					...p.legsOff,
-					[k === 0 ? "R" : "L"]: [v0, v1, v2, v3],
-				};
+			const v = inHis(p, two[k]!.by);
+			if (v) {
+				p.legsOff = { ...p.legsOff, [k === 0 ? "R" : "L"]: v };
 			}
 		}
 	}
+
+	// AND AS THEY ARE DRAWN. A leg comes over to there with a weight of its own (see
+	// limbWeight.ts), and had gone through the other by then, or went back into it: so
+	// once more, from where that has it, and it goes on from there.
+	legs.clear();
+	from = 12;
+	const kept = new Map<PlayerState, [Limb, Limb]>();
+	for (const p of new Set(near.flatMap(([p, q]) => [p, q]))) {
+		// (Done already, asked for the same moment again.)
+		if (!p.weight || p.weight.of.stands === p.weight.t) {
+			continue;
+		}
+		const body = bodyFor(p.pid);
+		const to = handsKeptOff(bonesOwn(p, body), p);
+		const sk = legsKept(to, p);
+		kept.set(p, [to.legR, to.legL]);
+		const two = legsHere(p, body, sk);
+		legsFree(two, p.weight.of.paces);
+		// (On its way over to where it is to be, on top of how that goes.)
+		for (let k: 0 | 1 = 0; k < 2; k++) {
+			const { root, mid, end, tip } = k === 0 ? to.legR : to.legL;
+			const was = p.weight.of.paces![k]!;
+			const go = (two[k]!.goes = p.weight.of.paces![k + 2]!);
+			for (let i = 0; i < 4; i++) {
+				const a = bodyPoint(
+					p,
+					i === 0 ? root : i === 1 ? mid : i === 2 ? end : (tip ?? end),
+				);
+				const b = two[k]!.at[i]!;
+				go[i * 2] = was[i * 2]! + (a.x - b.x) * COMES_OVER;
+				go[i * 2 + 1] = was[i * 2 + 1]! + (a.y - b.y) * COMES_OVER;
+			}
+		}
+		legs.set(p, two);
+		if (legsOwn(two)) {
+			for (const leg of two) {
+				legMoved(leg);
+			}
+		}
+	}
+	const drawn = near.filter(
+		(two) => legs.has(two[0]) && legs.has(two[1]) && apart(two) > 1,
+	);
+	if (drawn.length > 0) {
+		again(drawn);
+	}
+	for (const [p, two] of legs) {
+		const { of } = p.weight!;
+		const as = [of.legs![0], of.legs![1]];
+		const most = (LEGS_STOP * two[0].size * of.ms * 60) / 1000;
+		for (let k: 0 | 1 = 0; k < 2; k++) {
+			const { by } = two[k]!;
+			const far = Math.max(Math.hypot(by[0], by[1]), Math.hypot(by[2], by[3]));
+			if (far > most) {
+				for (let c = 0; c < 4; c++) {
+					by[c] = (by[c]! * most) / far;
+				}
+			}
+			const v = inHis(p, by);
+			if (v) {
+				legStopped(of, k as 0 | 1, kept.get(p)![k]!, legOff(as[k]!, v), p);
+			}
+		}
+	}
+};
+// (A leg as it is kept off others `by`, over the floor, in his own frame, in steps of
+// LEGS_OFF_STEP. None: not at all.)
+const inHis = (
+	p: PlayerState,
+	by: LegHere["by"],
+): [number, number, number, number] | undefined => {
+	if (by[0] === 0 && by[1] === 0 && by[2] === 0 && by[3] === 0) {
+		return undefined;
+	}
+	const c = Math.cos(p.yaw);
+	const s = Math.sin(p.yaw);
+	const v0 = Math.round((by[0] * c + by[1] * s) / LEGS_OFF_STEP);
+	const v1 = Math.round((by[0] * s - by[1] * c) / LEGS_OFF_STEP);
+	const v2 = Math.round((by[2] * c + by[3] * s) / LEGS_OFF_STEP);
+	const v3 = Math.round((by[2] * s - by[3] * c) / LEGS_OFF_STEP);
+	return v0 !== 0 || v1 !== 0 || v2 !== 0 || v3 !== 0
+		? [v0, v1, v2, v3]
+		: undefined;
 };
 const legOff = (l: Limb, v: ArrayLike<number> | undefined): Limb => {
 	const q = LEGS_OFF_STEP;
