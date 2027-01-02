@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2579,
+		n: 2580,
 		date: "2027-01-02",
 		text: "CPU teams can bring in a third team when they make you an offer. On the Trading Block, if the salary cap won't let a team pay what it would for your player, it can send part of its side to another team, which pays you instead. You see who gets what, every team stays under the cap rules, and it only shows up when it gets you more than any one team could. Mostly that's for your best players. Trade Proposals can have them too.",
+	},
+	{
+		n: 2579,
+		date: "2027-01-02",
+		text: "Players in 3D games travel far less. About 26 times a game someone ran four or five steps with the ball in his hands before a shot or a pass. Now he keeps dribbling until he goes up with it or throws it, and takes the steps the NBA allows, so it is down to about 5 a game.",
 	},
 	{
 		n: 2578,

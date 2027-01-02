@@ -1,6 +1,13 @@
 import { rateOf } from "./dribbleClock.ts";
 import type { BallSeg, CourtTimeline } from "./director.ts";
-import { bodyPoint, evalPlayer, poseOf } from "./evaluate.ts";
+import {
+	bodyPoint,
+	evalPlayer,
+	poseOf,
+	selvesAhead,
+	shownAt,
+	stageStarts,
+} from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import { type Body, skeleton } from "./poses.ts";
 
@@ -32,7 +39,45 @@ const STOPPED = 250;
 const isHeld = (s: BallSeg | undefined): s is Hold =>
 	s?.kind === "hold" && (s.style === "hold" || s.style === undefined);
 
+// (A foot off the floor or on it as it is drawn, where he moves by himself: its sole this
+// high, feet, and no longer on its way, ft/s - and up again no lower than that, so a foot
+// that only brushes by is not a step of his.)
+const SOLE_DOWN = 0.12;
+const SOLE_UP = 0.3;
+const SOLE_STILL = 3;
+// (The ankle of a foot flat on the floor and the ball of one up on its toes are this far up
+// off it at the most, feet, less that.)
+const ANKLE = 0.21;
+const TOE = 0.05;
+// (So much his own, he is drawn by it - and each way he stands is this long after the one
+// before, in looks: no telling what he did quicker than that.)
+const HIS_OWN = 0.5;
+const HIS_FRAME = 4;
+
 type Foot = Pt & { down: boolean; planted: boolean };
+
+// The men as the court has them, as far as it has come: made ahead a little at a time, as
+// its own frames have them made (see courtFrames.ts).
+const AHEAD = 80;
+const shownTo = (tl: CourtTimeline, from: number) => {
+	const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
+	let at = Math.floor(from / AHEAD);
+	let cut = true;
+	stageStarts(tl);
+	return (t: number) => {
+		for (; at * AHEAD <= t; at++) {
+			const now = at * AHEAD;
+			const here = pids.filter((pid) => shownAt(tl, pid, now));
+			// (A court has some frames to each.)
+			for (let k = 0; k < 4; k++) {
+				for (const bit of selvesAhead(tl, here, now, cut)) {
+					bit();
+				}
+			}
+			cut = false;
+		}
+	};
+};
 
 // What he does wrong with his feet from t0, when he has it, to t1, when he lets
 // go of it: when, and how.
@@ -44,22 +89,42 @@ const wrongStep = (
 	t1: number,
 	gathered: boolean,
 	dribbles: boolean,
+	shown: (t: number) => void,
 ): { t: number; say: string } | undefined => {
 	const times: number[] = [];
 	const hips: Pt[] = [];
 	const feet: [Foot, Foot][] = [];
+	let own = 0;
 	const before = 12;
 	for (let k = -before; t0 + k * LOOK < t1; k++) {
 		const t = t0 + k * LOOK;
+		shown(t);
 		const st = evalPlayer(tl, pid, t);
 		if (!st.shown) {
 			return undefined;
 		}
 		const sk = skeleton(body, poseOf(st));
+		own += Number((st.moved?.w ?? 0) >= HIS_OWN);
 		times.push(t);
 		hips.push({ x: st.x, y: st.y });
 		feet.push(
 			([sk.legR, sk.legL] as const).map((leg, s): Foot => {
+				if (st.moved && st.moved.w > 0) {
+					const a = bodyPoint(st, leg.end);
+					const b = bodyPoint(st, leg.tip ?? leg.end);
+					const sole = Math.min(a.z - ANKLE, b.z - TOE);
+					const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+					const was = feet.at(-1)?.[s as 0 | 1];
+					const still =
+						!was ||
+						Math.hypot(x - was.x, y - was.y) < (SOLE_STILL * LOOK) / 1000;
+					return {
+						x,
+						y,
+						down: was?.down ? sole < SOLE_UP : sole < SOLE_DOWN && still,
+						planted: false,
+					};
+				}
 				const f = st.feet?.[s as 0 | 1];
 				if (f?.down && (f.w ?? 1) >= 0.5) {
 					return { x: f.x, y: f.y, down: true, planted: true };
@@ -80,6 +145,8 @@ const wrongStep = (
 		return undefined;
 	}
 	const down = (i: number, s: 0 | 1) => feet[i]![s].down;
+	const [grace, late] =
+		own > times.length / 2 ? [HIS_FRAME, HIS_FRAME] : [GRACE, 0];
 	const c = Math.min(a + 6, b);
 	const v =
 		Math.hypot(hips[c]!.x - hips[a - 6]!.x, hips[c]!.y - hips[a - 6]!.y) /
@@ -93,7 +160,7 @@ const wrongStep = (
 			if (!down(i, s) && down(i - 1, s)) {
 				lifts.push({ i, s });
 			}
-			if (i < a + GRACE || !down(i, s) || down(i - 1, s)) {
+			if (i < a + grace || i > b - late || !down(i, s) || down(i - 1, s)) {
 				continue;
 			}
 			const last = steps.at(-1);
@@ -224,6 +291,7 @@ export const travels = (
 	call: (t: number, pid: number, say: string) => void,
 ) => {
 	const { ball } = tl;
+	const shown = shownTo(tl, Math.max(0, from));
 	for (let j = 1; j + 1 < ball.length; j++) {
 		const s = ball[j]!;
 		const was = ball[j - 1]!;
@@ -256,6 +324,7 @@ export const travels = (
 			t1,
 			was.kind === "hold" && was.pid === s.pid,
 			dribbles,
+			shown,
 		);
 		if (wrong) {
 			call(wrong.t, s.pid, wrong.say);
