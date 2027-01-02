@@ -9502,6 +9502,9 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 // how quick he goes.
 // (His middle ahead of his hips, ft, leaning as he does.)
 const HIPS_BACK = 0.27;
+// (And his hand further out than the network has it: his arms are a pro's, two
+// inches longer than those of the men it learned from.)
+const HAND_OUT = 0.35;
 // (And with nobody near him, that far round: 63 degrees.)
 const BALL_ALONE = 1.1;
 const offHisMan = (
@@ -9552,7 +9555,7 @@ const offHisMan = (
 		}
 	}
 	const { ahead, side } = ballFrom(far, front, pace);
-	const out = ahead + HIPS_BACK;
+	const out = ahead + HIPS_BACK - HAND_OUT;
 	const wide = hand === "L" ? side : -side;
 	return {
 		x: f.x * out + f.y * wide,
