@@ -3,6 +3,7 @@ import { g, helpers } from "../util/index.ts";
 import type { TradeTeams } from "../../common/types.ts";
 import { tradeTeamsOf } from "../../common/hashSavedTrade.ts";
 import {
+	agreedTo,
 	getOffers as getOffersBetweenGms,
 	offerEndsAt,
 } from "../core/trade/offers.ts";
@@ -150,15 +151,14 @@ const getOffers = async (seed: number) => {
 
 type AugmentedOffer = Awaited<ReturnType<typeof augmentOffers>>[number];
 
-// offer.summary.teams[number].trade only has basic player info, but offer.players and offer.playersUser also have age, ratings, and stats, so add those to the summary for display
+// offer.summary.teams[number].gets.trade only has basic player info, but offer.sides also has age, ratings, and stats, so add those to the summary for display
 export const addInlinePlayerInfo = <T extends AugmentedOffer>(offer: T) => {
-	const addToTeam = (
-		t: T["summary"]["teams"][number],
-		playersWithInfo: T["players"],
-	) => {
-		return {
-			...t,
-			trade: t.trade.map((p) => {
+	const playersWithInfo = offer.sides.flatMap(({ players }) => players);
+	const [first, second, ...others] = offer.summary.teams.map((t) => ({
+		...t,
+		gets: {
+			...t.gets,
+			trade: t.gets.trade.map((p) => {
 				const p2 = playersWithInfo.find((p2) => p2.pid === p.pid);
 				if (!p2) {
 					// Should never happen, since summary and augmentOffers get players the same way
@@ -172,17 +172,14 @@ export const addInlinePlayerInfo = <T extends AugmentedOffer>(offer: T) => {
 					stats: p2.stats,
 				};
 			}),
-		};
-	};
+		},
+	}));
 
 	return {
 		...offer,
 		summary: {
 			...offer.summary,
-			teams: [
-				addToTeam(offer.summary.teams[0], offer.playersUser),
-				addToTeam(offer.summary.teams[1], offer.players),
-			] as const,
+			teams: [first!, second!, ...others] as const,
 		},
 	};
 };
@@ -196,17 +193,25 @@ const getGmOffers = async () => {
 			hash: offer.hash,
 			endsAt: offerEndsAt(offer),
 			teams: tradeTeamsOf(offer.hash),
+			yours: agreedTo(offer).includes(userTid),
 		}))
 		.filter(({ teams }) => teams.some(({ tid }) => tid === userTid))
 		.reverse();
 	const augmented = await augmentOffers(
-		mine.map(({ teams: [a, b] }) => (a.tid === userTid ? [a, b] : [b, a])),
+		mine.map(({ teams }) => {
+			// This one's first
+			const [first, second, ...others] = [
+				...teams.filter(({ tid }) => tid === userTid),
+				...teams.filter(({ tid }) => tid !== userTid),
+			];
+			return [first!, second!, ...others];
+		}),
 	);
 	return augmented.map((offer, i) => ({
 		...addInlinePlayerInfo(offer),
 		hash: mine[i]!.hash,
 		endsAt: mine[i]!.endsAt,
-		yours: mine[i]!.teams[0].tid === userTid,
+		yours: mine[i]!.yours,
 	}));
 };
 

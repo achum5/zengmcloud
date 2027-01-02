@@ -17,11 +17,9 @@ import { proDaysToCollegeDay } from "../core/collegeLevel/season.ts";
 type TradeForOptions = {
 	dpid?: number;
 	pid?: number;
-	otherDpids?: number[];
-	otherPids?: number[];
 	tid?: number;
-	userDpids?: number[];
-	userPids?: number[];
+	// The whole of it, the user's team first.
+	teams?: TradeTeams;
 };
 
 const tradeFor = async (arg: TradeForOptions, conditions: Conditions) => {
@@ -75,30 +73,9 @@ const tradeFor = async (arg: TradeForOptions, conditions: Conditions) => {
 				dpidsExcluded: [],
 			},
 		];
-	} else if (
-		arg.userPids &&
-		arg.userDpids &&
-		arg.otherPids &&
-		arg.otherDpids &&
-		arg.tid !== undefined
-	) {
+	} else if (arg.teams) {
 		// Start a new trade with everything specified, from the trading block
-		teams = [
-			{
-				tid: g.get("userTid"),
-				pids: arg.userPids,
-				pidsExcluded: [],
-				dpids: arg.userDpids,
-				dpidsExcluded: [],
-			},
-			{
-				tid: arg.tid,
-				pids: arg.otherPids,
-				pidsExcluded: [],
-				dpids: arg.otherDpids,
-				dpidsExcluded: [],
-			},
-		];
+		teams = arg.teams;
 	} else if (arg.tid !== undefined) {
 		// Start trade with team, like from League Finances
 		teams = [

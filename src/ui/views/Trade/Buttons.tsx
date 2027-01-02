@@ -15,7 +15,10 @@ const Buttons = ({
 	handleClickPropose,
 	humanPartner,
 	numAssets,
-	teamNames,
+	// The other team, or teams
+	otherName,
+	showAsk,
+	userName,
 }: {
 	asking: boolean;
 	enablePropose: boolean;
@@ -28,7 +31,9 @@ const Buttons = ({
 	handleClickPropose: () => void;
 	humanPartner: boolean;
 	numAssets: number;
-	teamNames: [string, string];
+	otherName: string;
+	showAsk: boolean;
+	userName: string;
 }) => {
 	const { godMode } = useLocal(["godMode"]);
 
@@ -59,19 +64,21 @@ const Buttons = ({
 					</label>
 				</div>
 			) : null}
-			<div className="mb-2">
-				<ActionButton
-					type="submit"
-					variant="secondary"
-					disabled={numAssets === 0}
-					processing={asking}
-					onClick={handleClickAsk}
-				>
-					{humanPartner
-						? "Make it fair for both teams"
-						: "What would make this deal work?"}
-				</ActionButton>
-			</div>
+			{showAsk ? (
+				<div className="mb-2">
+					<ActionButton
+						type="submit"
+						variant="secondary"
+						disabled={numAssets === 0}
+						processing={asking}
+						onClick={handleClickAsk}
+					>
+						{humanPartner
+							? "Make it fair for both teams"
+							: "What would make this deal work?"}
+					</ActionButton>
+				</div>
+			) : null}
 			<div className="d-flex justify-content-center gap-2">
 				<button
 					type="submit"
@@ -91,10 +98,10 @@ const Buttons = ({
 						All{defaultType === "all" ? " (default)" : null}
 					</Dropdown.Item>
 					<Dropdown.Item onClick={onClick("other")}>
-						{teamNames[0]} only{defaultType === "other" ? " (default)" : null}
+						{otherName} only{defaultType === "other" ? " (default)" : null}
 					</Dropdown.Item>
 					<Dropdown.Item onClick={onClick("user")}>
-						{teamNames[1]} only{defaultType === "user" ? " (default)" : null}
+						{userName} only{defaultType === "user" ? " (default)" : null}
 					</Dropdown.Item>
 					<Dropdown.Item onClick={onClick("keepUntradeable")}>
 						Keep untradeable

@@ -9,18 +9,7 @@ export const SaveTrade = memo(
 		tradeTeams,
 	}: {
 		className?: string;
-		tradeTeams: [
-			{
-				tid: number;
-				pids: number[];
-				dpids: number[];
-			},
-			{
-				tid: number;
-				pids: number[];
-				dpids: number[];
-			},
-		];
+		tradeTeams: Parameters<typeof hashSavedTrade>[0];
 	}) => {
 		const [saved, setSaved] = useState<number | undefined>();
 

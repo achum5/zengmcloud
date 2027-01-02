@@ -118,12 +118,16 @@ export type SmartGuard = (
 			message: string;
 	  }
 ) & {
-	// Title chances this season and next, before and after, for explaining.
+	// Title chances this season and next, before and after, for explaining:
+	// the CPU team's, and the rival's it won't help.
 	cpu?: [number, number];
 	human?: [number, number];
 	// The deal's worth to the CPU team by its own read (titles), when asked.
 	worth?: number;
 };
+
+// A team's whole side of a deal.
+type Side = { tid: number; gives: Assets; gets: Assets };
 
 const ownReadOn = () => humanTradeSettings.ownRead && tradeDifficulty() >= 0;
 
@@ -133,18 +137,20 @@ export const smartGuardOffer = (
 	// What the CPU team gives and gets.
 	out: Assets,
 	inn: Assets,
-) => timed("human offers", () => guardNow(cpuTid, humanTid, out, inn));
+	others?: readonly Side[],
+) => timed("human offers", () => guardNow(cpuTid, humanTid, out, inn, others));
 
 const guardNow = async (
 	cpuTid: number,
 	humanTid: number,
 	out: Assets,
 	inn: Assets,
+	others?: readonly Side[],
 ) => {
 	const outlook = await currentOutlook();
 	const view = viewFor(outlook);
 	await view.prime();
-	return guardWith(view, outlook, cpuTid, humanTid, out, inn);
+	return guardWith(view, outlook, cpuTid, humanTid, out, inn, others);
 };
 
 // Why a CPU team took a person's offer, for its Trade Summary - read before
@@ -177,6 +183,9 @@ export const guardWith = async (
 	humanTid: number,
 	out: Assets,
 	inn: Assets,
+	// The side of every other team in the deal. Of two teams: the human's, all
+	// of this one's.
+	others: readonly Side[] = [{ tid: humanTid, gives: inn, gets: out }],
 ): Promise<SmartGuard> => {
 	const o = await view.assetsOf(out);
 	const i = await view.assetsOf(inn);
@@ -184,7 +193,6 @@ export const guardWith = async (
 		await ensureRetention(outlook, [...o.players, ...i.players], tid);
 	}
 	const cpuHeld = await view.holdingsOf(cpuTid);
-	const humanHeld = await view.holdingsOf(humanTid);
 	const cpuGets = view.swappedFrom(cpuHeld, o, i);
 	const gone = tradedAwayCount(o.players);
 	const cpuAfter = nearOf(view.seasonsNow(cpuTid, cpuGets, gone).odds);
@@ -232,25 +240,31 @@ export const guardWith = async (
 		}
 	}
 	if (cpuNear >= CONTENDER) {
-		const humanBefore = view.seasonsNow(humanTid, humanHeld).odds;
-		if (nearOf(humanBefore) >= CONTENDER) {
-			const humanAfter = view.seasonsNow(
-				humanTid,
-				view.swappedFrom(humanHeld, i, o),
-				tradedAwayCount(i.players),
-			).odds;
-			const humanGain = nearOf(humanAfter) - nearOf(humanBefore);
+		for (const { tid, gives, gets } of others) {
+			const held = await view.holdingsOf(tid);
+			const before = nearOf(view.seasonsNow(tid, held).odds);
+			if (!(before >= CONTENDER)) {
+				continue;
+			}
+			const given = await view.assetsOf(gives);
+			const got = await view.assetsOf(gets);
+			await ensureRetention(outlook, [...given.players, ...got.players], tid);
+			const after = nearOf(
+				view.seasonsNow(
+					tid,
+					view.swappedFrom(held, given, got),
+					tradedAwayCount(given.players),
+				).odds,
+			);
+			const gain = after - before;
 			const cpuGain = cpuAfter - cpuNear;
-			if (
-				humanGain > RIVAL_FLOOR &&
-				humanGain > RIVAL_RATIO * Math.max(0, cpuGain)
-			) {
+			if (gain > RIVAL_FLOOR && gain > RIVAL_RATIO * Math.max(0, cpuGain)) {
 				return {
 					ok: false,
 					reason: "rival",
 					message: 'Trade rejected! "I\'m not helping a rival contender."',
 					cpu,
-					human: [nearOf(humanBefore), nearOf(humanAfter)],
+					human: [before, after],
 				};
 			}
 		}

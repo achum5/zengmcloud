@@ -326,6 +326,13 @@ export const spreadAt = (
 		(p) => ({ f: p.f, r: left ? p.s : -p.s }),
 	);
 };
+// And how high off the floor his hips are then (feet, a typical man's).
+export const hipsAt = (fell: Fell, ms: number): number => {
+	const film = fallNamed(TAKES[fell.take].film);
+	const row = rowAt(film, frameAt(fell, ms));
+	const up = row[FIT.length + 3]!;
+	return up + skeleton(TYPICAL, poseOfRow(row)).pelvis.u;
+};
 // HIS POSES THROUGH IT, as an act's own keys are: each at its fraction of
 // it.
 const KEY_MS = 34;

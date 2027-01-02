@@ -1869,8 +1869,8 @@ const describeTradesFromEvents = async (
 			e &&
 			e.type === "trade" &&
 			Array.isArray(e.tids) &&
-			e.tids.length === 2 &&
-			Array.isArray(e.teams),
+			Array.isArray(e.teams) &&
+			e.teams.length === e.tids.length,
 	);
 	if (events.length === 0) {
 		return [];
