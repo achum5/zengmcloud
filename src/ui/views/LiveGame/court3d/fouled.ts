@@ -20,6 +20,7 @@ import {
 	type Level,
 } from "./poster.ts";
 import { hash01 } from "./hash01.ts";
+import { laysIn } from "./mover/plays.ts";
 import { STEP_MS } from "./stepper.ts";
 
 // FOULED GOING UP. A man fouled on his shot is really hit: the two of them
@@ -39,8 +40,12 @@ import { STEP_MS } from "./stepper.ts";
 
 // How far apart their middles are, touching (feet).
 const TOUCH = 1.3;
-// Met no sooner than this before he lets it go, nor later than this after
-// (ms); and no later than this before he is down.
+// WHEN. A man going in to the rim is met as he goes up: on film the bodies come
+// together within a tenth of a second of his leaving the floor, a quarter to nearly
+// half a second before the ball goes, and he finishes through it. A jump shooter is
+// run into as he lets it go: no sooner than BEFORE that, nor later than AFTER (ms).
+// And either no later than so long before he is down.
+const GOING_UP = 120;
 const BEFORE = 170;
 const AFTER = 200;
 const DOWN_LEAST = 90;
@@ -48,8 +53,7 @@ const DOWN_LEAST = 90;
 // more for each foot of it).
 const STEP_MOST = 2.3;
 const STEP_TIME: [number, number] = [340, 220];
-// Worth so many feet of step: a tenth of a second off the moment he lets it
-// go, to be stood in front of him for it, and each ft/s they come together at.
+// Worth so many feet of step: a tenth of a second off when they ought to meet, to be stood in front of him for it, and each ft/s they come together at.
 const LATE_COST = 0.35;
 const FRONT_WORTH = 0.5;
 const HARD_WORTH = 0.06;
@@ -216,8 +220,10 @@ const stepMs = (m: Meet): number => STEP_TIME[0] + STEP_TIME[1] * m.far;
 const meetOf = (f: Foul, from: number): Meet | undefined => {
 	let best: Meet | undefined;
 	let least = Infinity;
+	const going = laysIn(f.act);
+	const due = going ? f.up : f.let;
 	for (
-		let t = Math.max(f.up + 40, f.let - BEFORE);
+		let t = going ? f.up - GOING_UP : Math.max(f.up + 40, f.let - BEFORE);
 		t <= Math.min(f.let + AFTER, f.down - DOWN_LEAST);
 		t += 40
 	) {
@@ -246,7 +252,7 @@ const meetOf = (f: Foul, from: number): Meet | undefined => {
 		const weigh = (m: Meet, more: number) => {
 			const cost =
 				m.far +
-				(Math.abs(f.let - t) / 100) * LATE_COST -
+				(Math.abs(due - t) / 100) * LATE_COST -
 				m.close * HARD_WORTH +
 				more;
 			if (m.far <= STEP_MOST && m.close >= CLOSE_LEAST && cost < least) {
@@ -434,8 +440,9 @@ export const takesTheHit = (
 	return out;
 };
 
-// THE SHOOTER, gone from his hand: off the line he was on by what he has been
-// hit by, till he is down - and what he comes down on, if not his feet.
+// THE SHOOTER, off the line he was on by what he has been hit by, from when they meet
+// (on the floor still, from as he leaves it: his shoes hold him till then) till he is
+// down - and what he comes down on, if not his feet.
 const knockedOff = (
 	tl: CourtTimeline,
 	f: Foul,
@@ -446,7 +453,7 @@ const knockedOff = (
 ): Falling["bad"] | undefined => {
 	const { by, on } = f;
 	const beat = beatOf(f);
-	const t1 = Math.max(hit, f.let);
+	const t1 = Math.max(hit, f.up);
 	const K = { x: -n.x * knock, y: -n.y * knock };
 	const wasOn: Track = { ...on, moves: on.moves };
 	const offLine = (t: number): Pt => {

@@ -3508,6 +3508,7 @@ const filmedKeys = (
 				Math.hypot(then.x - was.x, then.y - was.y) / (FINISH_PACE_MS / 1000);
 			const draw = hash01(tr.pid + 0.25, act.t0 / 1000);
 			const who = hash01(tr.pid, 23.7);
+			const hit = dunk ? undefined : hitAs(tl, tr, act);
 			if (dunk) {
 				upTo = [act.t0 + release * ms - BACK_FROM, air[1]];
 			}
@@ -3526,6 +3527,12 @@ const filmedKeys = (
 						pace,
 						draw,
 						act.anim === "chaseDown" ? BLOCK : undefined,
+						hit && !hit.over
+							? {
+									ms: hit.t - air[0],
+									way: [hit.going[0], hit.right ? -hit.going[1] : hit.going[1]],
+								}
+							: undefined,
 					) ??
 					// (A floater, a hook: none of a man's own on film he could do it as.)
 					(MADE.has(act.anim)
@@ -13402,6 +13409,10 @@ const bumpsHim = (
 		if (!hit || t <= hit.t) {
 			continue;
 		}
+		// (A man on film who was hit the same way: it is how he goes already.)
+		if (filmedKeys(tl, tr, a, actAnimOf(tl, tr.pid, a))?.struck) {
+			return undefined;
+		}
 		const up = airOf(a)!;
 		const b = bumpedAt(hit.going, t - hit.t, t - up[0], up[1] - up[0]);
 		return (
@@ -23029,7 +23040,7 @@ const downNow = (
 		x: here.x + FOOTING.x,
 		y: here.y + FOOTING.y,
 		z: 0,
-		yaw: spinYawAt(tl, tr, t)!,
+		yaw: spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t),
 		anim: act.anim,
 		phase: actClock(act, u),
 		moving: here.moving,

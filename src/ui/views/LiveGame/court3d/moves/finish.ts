@@ -33,7 +33,7 @@ import type { V3 } from "../poses.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 import { readBent, readOver } from "./reader.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=10";
+export const FINISHES_URL = "/img/moves/finishes.bin?v=11";
 // (What a filmed one is: a dunk, a man running another down from behind to
 // block it - the ball "let go" as his hand gets to it - or laid in.)
 export const DUNK = "dunk";
@@ -54,6 +54,9 @@ export type Film = {
 	// evaluate.ts comesDown).
 	tail?: Keys;
 	round?: number;
+	// (He was hit on his way up in it, as this one is: what that did to him is in
+	// it already - see Finish's hit.)
+	struck?: true;
 };
 // OVER THE RIM. The game sends a man up at the rim where his own way of it
 // has the ball over it as he throws it down; the filmed man had his arm his
@@ -143,6 +146,9 @@ export type Finish = {
 	rare?: number;
 	// (A layup or such: one of its own sort - see SORTS. None, laid in plain.)
 	sort?: Sort;
+	// (Met by a body as he went up: the frame, and which way that sent him - ahead
+	// the way he went in, and to his left, a length of one. See suitsHit.)
+	hit?: { at: number; way: readonly [number, number] };
 	// (Read by a reader that has him as he was, his lean on the floor and all:
 	// nothing to put right - see readRight.)
 	sure?: true;
@@ -771,6 +777,9 @@ const laidOver = (fin: Finish, span: Span, anim: AnimName, own: Keys): Film => {
 		if (!fin.whole) {
 			film = balancedAs(film, own);
 		}
+		if (fin.hit) {
+			film.struck = true;
+		}
 	}
 	laid.delete(id);
 	laid.set(id, film);
@@ -867,6 +876,29 @@ const drawn = (
 	return last;
 };
 const oddsOf = (fin: Finish): number => fin.rare ?? fin.odds ?? 1;
+
+// HIT ON HIS WAY UP. A man who meets a body as he goes up finishes as men do who were
+// met the same way: his chest back off it or over away from it, the ball out past the
+// man and up late, a leg out to hold him level, down wherever that leaves him. So it is
+// one of those he is drawn as, all of him - how long after he left the floor he was hit
+// (ms; before, less than none), and which way it sent him (ahead, and to his left: any
+// length), his right hand the one he lays it in with.
+export type Struck = { ms: number; way: readonly [number, number] };
+// (So much sooner or later, or so much further round, is as unlike it as the other -
+// ms, radians - and none any further off it than that altogether.)
+const HIT_WHEN = 170;
+const HIT_ROUND = 0.9;
+const HIT_LIKE = 2.6;
+const offHit = (fin: Finish, hit: Struck): number => {
+	const {
+		at,
+		way: [f, l],
+	} = fin.hit!;
+	const ms = ((at - fin.marks.off) * 1000) / fin.fps;
+	const [f0, l0] = hit.way;
+	const round = Math.atan2(f * l0 - l * f0, f * f0 + l * l0);
+	return ((hit.ms - ms) / HIT_WHEN) ** 2 + (round / HIT_ROUND) ** 2;
+};
 // A finish of his (its anim, as it is drawn - his own way of it) over
 // `span`, come in at `pace`; `draw` (0-1) his luck of the draw, the same
 // every time this one of his is drawn. Undefined: none, its own keys. (A dunk:
@@ -877,6 +909,7 @@ export const finishFor = (
 	pace: number,
 	draw: number,
 	kind?: typeof BLOCK,
+	hit?: Struck,
 ): Film | undefined => {
 	const own = ownKeysOf(anim);
 	if (!own || ready.length === 0) {
@@ -892,10 +925,13 @@ export const finishFor = (
 	const sort = SORTS.get(anim);
 	const want = shapeOfOwn(anim, own, span, false);
 	const fits: [Finish, number][] = [];
+	const struck: [Finish, number][] = [];
 	for (const fin of ready) {
+		const met = fin.hit && hit ? offHit(fin, hit) : 0;
 		if (
 			fin.kind === BLOCK ||
 			fin.kind === DUNK ||
+			(fin.hit && (!hit || met > HIT_LIKE || sort === "reverse")) ||
 			(fin.sort !== sort && (fin.sort !== undefined || NOT_LAID.has(sort))) ||
 			(fin.whole === true && Math.abs(pace - fin.pace) > WHOLE_PACE_OFF)
 		) {
@@ -907,7 +943,7 @@ export const finishFor = (
 		const free =
 			fin.whole === true &&
 			(sort === undefined ? WHOLE_ANY.has(anim) : fin.sort === sort);
-		if (s.two !== want.two && !free) {
+		if (s.two !== want.two && !free && !fin.hit) {
 			continue;
 		}
 		let d = 0;
@@ -915,13 +951,14 @@ export const finishFor = (
 			d += (s.hand[k]! - want.hand[k]!) ** 2;
 		}
 		const off = Math.sqrt(d / s.hand.length);
-		if (off > most && !free) {
+		if (off > most && !free && !fin.hit) {
 			continue;
 		}
 		const odds =
 			oddsOf(fin) *
 			Math.exp(
 				-((off / most) ** 2) -
+					met -
 					((pace - fin.pace) / (fin.whole ? WHOLE_PACE_FOR : PACE_FOR)) ** 2 -
 					(fin.whole ? offTime(fin, span) : 0) -
 					(s.two !== want.two
@@ -930,9 +967,9 @@ export const finishFor = (
 							? 0
 							: INSIDE_FOOT),
 			);
-		fits.push([fin, odds]);
+		(fin.hit ? struck : fits).push([fin, odds]);
 	}
-	const fin = drawn(fits, draw);
+	const fin = drawn(struck.length > 0 ? struck : fits, draw);
 	return fin && laidOver(fin, span, anim, own);
 };
 
@@ -1125,8 +1162,9 @@ export const madeFor = (
 			fin.kind === DUNK ||
 			fin.kind === BLOCK ||
 			fin.sort !== undefined ||
-			// (His own every time: not one seen twice a year.)
+			// (His own every time: not one seen twice a year, nor one he was hit in.)
 			fin.rare !== undefined ||
+			fin.hit !== undefined ||
 			Math.abs(pace - fin.pace) > WHOLE_PACE_OFF
 		) {
 			return [];

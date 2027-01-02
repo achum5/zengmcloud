@@ -710,7 +710,7 @@ export const intoAt = (tr: Track, t0: number, t1: number): number => {
 export const COMES_UP_TO_HIM = 140;
 // (When he has it in his hands from by, going into this.)
 export const hasItFrom = (a: Act): number =>
-	a.t0 + (finishes({ ...a, knock: undefined }) ? COMES_UP_TO_HIM : 0);
+	a.t0 + (finishes(a) ? COMES_UP_TO_HIM : 0);
 
 // How far he goes between t0 and t1 (feet).
 const pathOf = (P: Pt[], T: number[], t0: number, t1: number): number => {
