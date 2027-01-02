@@ -686,8 +686,7 @@ const run = async (
 	await sleep(10_000);
 	await clearNotes(page);
 	// (--simmed N: that many weeks simmed on this very page first, as its user
-	// does of an evening - what that leaves is there as the 3D comes up. Then a
-	// look round of 20 s.)
+	// does of an evening - what that leaves is there as the 3D comes up.)
 	const simmed = Number(opt("simmed", "0"));
 	for (let w = 0; w < simmed; w++) {
 		await playTill(page, /^one week/i);
@@ -696,7 +695,18 @@ const run = async (
 		);
 	}
 	if (simmed > 0) {
-		await sleep(20_000);
+		await sleep(12_000);
+		// (To the day it is now, as by the game's own links: on the same page.)
+		for (const to of ["standings", "daily_schedule"]) {
+			await page.evaluate((href) => {
+				const a = document.createElement("a");
+				a.href = href;
+				document.querySelector("#content")!.append(a);
+				a.click();
+				a.remove();
+			}, `/l/1/${to}`);
+			await sleep(4000);
+		}
 		await clearNotes(page);
 	}
 	await keepsCopies(page, false);
