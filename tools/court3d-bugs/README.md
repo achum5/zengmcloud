@@ -80,6 +80,12 @@ Real ones to hold against: `nba.json` (21 SportVU games; `nba.py --real DIR`
 makes it anew when a measure changes) and `real.json` (33 minutes of men read
 off film; `film.py DATA.pkl`).
 
+`backward_sprint` in there is not that film's: two of them in 33 minutes said
+nothing (39 a game). A whole game's broadcast, hips read 24,494 times
+(`../court3d-facing`), says what part of their time over 13 ft/s men go with their
+hips more than 75 degrees off it: 3.6% at our mix of paces, the misread ones taken
+off, ours 2.1%. So 140 a game: put it back after a new `film.py`.
+
 ## The ranking
 
 Score = a game, in the viewer's eye (near the ball 1, farther less, in a sped-up

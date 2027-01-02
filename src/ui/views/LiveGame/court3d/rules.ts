@@ -338,9 +338,13 @@ export const keepOver = (
 // after a basket he throws it from where it was given to him, his feet about
 // there till it is gone.
 const LONG = 94;
-const OUT_BY = 2.5;
+const OUT_BY = 2;
 const OUT_FAR = 9;
 const OUT_HURRY = 0.8;
+// (After a basket he is on his way out with it as he gets it: so much on top, and
+// one in ten NBA men have thrown it in by then - 0.4 s after getting it a foot from
+// the line, 1 s from 5 ft, 1.3 s from 7; 800 of them, SportVU.)
+const BACK_OUT = 1.25;
 const HIS_SPOT = 1.5;
 export const throwsFromOut = (
 	way: Way,
@@ -376,7 +380,7 @@ export const throwsFromOut = (
 	if (short <= 0) {
 		return true;
 	}
-	if (!inTime(short, k)) {
+	if (!inTime(short, k, made)) {
 		return false;
 	}
 	const set = Math.max(1, k - 2);
@@ -390,12 +394,12 @@ export const throwsFromOut = (
 };
 // (So far short of it, by k: sped up and slowed again over it, half as fast again
 // at the most.)
-const inTime = (short: number, k: number): boolean =>
-	short <= OUT_FAR && k >= outBy(short);
-const outBy = (short: number): number =>
-	Math.max(3, Math.ceil(2 + (1.5 * short) / OUT_HURRY));
+const inTime = (short: number, k: number, made: boolean): boolean =>
+	short <= OUT_FAR && k >= outBy(short, made);
+const outBy = (short: number, made: boolean): number =>
+	Math.max(3, Math.ceil(2 + (1.5 * short) / (made ? BACK_OUT : OUT_HURRY)));
 // (After a basket, the soonest he throws it in, of where he has it, tenths.)
-export const throwsBy = (x: number): number => outBy(OUT_BY - (x - LONG));
+export const throwsBy = (x: number): number => outBy(OUT_BY - (x - LONG), true);
 // After a basket, when he can throw it in from out there, from k on till `last`,
 // the way he goes: not before he has had the time to get there.
 export const outThere = (
@@ -406,7 +410,7 @@ export const outThere = (
 ): number | undefined => {
 	for (let j = k; j <= last; j++) {
 		const short = OUT_BY - (way[j]![2 * m]! - LONG);
-		if (short <= 0 || inTime(short, j)) {
+		if (short <= 0 || inTime(short, j, true)) {
 			return j;
 		}
 	}

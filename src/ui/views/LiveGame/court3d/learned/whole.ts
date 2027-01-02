@@ -862,6 +862,14 @@ export const playWhole = (
 				2,
 				Math.round(passAirMs("straight", ft, 0.5) / 100),
 			);
+			// (Whose it is the net says each fifth of a second: he had it a little
+			// before the first of his and after the last, as far as the pass
+			// leaves it. Cut off at them, one man in ten had it two tenths.)
+			if (!(start.takesOut && k === 1)) {
+				const over = q.a - p.b - least;
+				q.a -= over > 0 ? 1 : 0;
+				p.b += over > 1 ? 1 : 0;
+			}
 			// (The first of them maybe has had it a while.)
 			const had = k > 1 ? 0 : (start.held ?? HELD);
 			const held = Math.max(
