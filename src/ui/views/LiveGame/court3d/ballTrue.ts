@@ -508,8 +508,10 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 					: undefined;
 			stop({
 				t: seg.t0,
-				p:
-					real && slams(seg) ? real : () => letGoOf(tl, seg, prev, bodyFor),
+				p: () =>
+					real && slams(seg) && "pid" in seg.from
+						? ballOfGame(tl, seg.from.pid, seg.t0 - 1)
+						: letGoOf(tl, seg, prev, bodyFor),
 				...(real ? { real } : {}),
 				pid:
 					seg.kind === "fly" && "pid" in seg.from
@@ -789,7 +791,11 @@ const spanOf = (way: Way, n: number): Span => {
 	if (downs.length === 0 && (from.real || to.real)) {
 		// (His hands go with it, as far as that is from where they had it: see giveAt.)
 		const [a0, b0] = [a, b];
-		for (let w = ROUND_IT; w <= 1 && !aroundRim(from, to, a, b); w += ROUND_IT) {
+		for (
+			let w = ROUND_IT;
+			w <= 1 && !aroundRim(from, to, a, b);
+			w += ROUND_IT
+		) {
 			a = from.real ? between3(a0, from.real, w) : a0;
 			b = to.real ? between3(b0, to.real, w) : b0;
 		}
@@ -1683,7 +1689,9 @@ const spellAt = (
 		came: came.turn,
 		goes: goes.turn,
 		floor: goes.floor,
-		...(slams(tl.ball[ballIndexAt(tl, goes.t)]) ? { slams: true as const } : {}),
+		...(slams(tl.ball[ballIndexAt(tl, goes.t)])
+			? { slams: true as const }
+			: {}),
 		step: long / Math.max(1, Math.round(long / STEP)),
 		own: new Map(),
 		clear: new Map(),

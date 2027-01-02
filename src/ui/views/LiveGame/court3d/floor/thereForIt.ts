@@ -21,6 +21,8 @@ import { shotSince } from "../withinShot.ts";
 
 // (Nothing to make up, no farther off it than this as it goes, ft.)
 const NEAR = 1;
+// (Nor than this for one he bends down for: he stands as far off it as he can reach.)
+const NEAR_IT = 0.3;
 // His run as the director has it, kept from this long before he lets it go to
 // this long after (ms) - his gather this long before it at the least.
 const FROM = 1500;
@@ -82,6 +84,7 @@ export const thereForIt = (
 	run: HisRun,
 	since: number,
 	latest = run.gather,
+	near = NEAR,
 ): boolean => {
 	const tr = tl.tracks.get(pid);
 	if (!tr) {
@@ -104,7 +107,7 @@ export const thereForIt = (
 	let G = off(run.gather);
 	const E = off(R);
 	const gap = Math.max(Math.hypot(G.x, G.y), Math.hypot(E.x, E.y));
-	if (gap <= NEAR) {
+	if (gap <= near) {
 		return false;
 	}
 	// (Not before he has it off the floor or the glass, there where it is.)
@@ -385,6 +388,8 @@ export const thereToPickUp = (
 				t + late,
 				{ ...run, t0: run.t0 + late, gather: run.gather + late },
 				since,
+				undefined,
+				NEAR_IT,
 			);
 		}
 	}

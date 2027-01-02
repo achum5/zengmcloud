@@ -4741,9 +4741,14 @@ type Phase =
 	| "dead"
 	| "shootout";
 
+// Play dead and the ball to be fetched, there is no hurry: he walks right up to it, this
+// near (ft), and bends for it there, this long after (ms). (It was in his hands as he
+// came, 3 and 4 feet off it.)
+const PICKUP_OVER = 1.5;
+const PICKUP_STILL = 250;
 // Missed as he is fouled: the ball free on the floor this long at most (ms), and an
 // official has it.
-const FOULED_ROLLS = 1700;
+const FOULED_ROLLS = 1300;
 type ShotPlan = {
 	kind: "make" | "miss" | "block" | "foul";
 	assist?: number;
@@ -9781,6 +9786,8 @@ class Director {
 		speed: number,
 		style: "hold" | "dribble" = "hold",
 		effort = 1,
+		// (Stood over it this long first, ms: see PICKUP_STILL.)
+		still = 0,
 	): number {
 		if (this.official) {
 			const got = this.fromOfficial(pid, t);
@@ -9793,12 +9800,13 @@ class Director {
 		const from = this.posOf(pid);
 		this.ownRun(pid, t);
 		// (Off the floor for it if that is where it is.)
+		const reach = still > 0 ? PICKUP_OVER : PICKUP_REACH;
 		const stop =
-			dist(from, b) > PICKUP_REACH
+			dist(from, b) > reach
 				? (() => {
 						const u = unitVec(from, b);
-						const x = b.x - u.x * PICKUP_REACH;
-						const y = b.y - u.y * PICKUP_REACH;
+						const x = b.x - u.x * reach;
+						const y = b.y - u.y * reach;
 						return {
 							x: Math.min(COURT_W + OUT_CAP, Math.max(-OUT_CAP, x)),
 							y: Math.min(COURT_H + OUT_CAP, Math.max(-OUT_CAP, y)),
@@ -9809,7 +9817,7 @@ class Director {
 		// is still getting up off the floor himself.)
 		const last = this.ball.at(-1);
 		const got = Math.max(
-			this.go(pid, stop, t, speed, "run", undefined, { effort }),
+			this.go(pid, stop, t, speed, "run", undefined, { effort }) + still,
 			last?.kind === "rest" ? last.t0 - 150 : -Infinity,
 			...(this.track(pid)?.acts ?? [])
 				.filter((a) => FLOORED.has(a.anim) && a.t1 > t - 200)
@@ -10322,7 +10330,7 @@ class Director {
 		if (near === undefined) {
 			return t;
 		}
-		const got = this.pickUp(near, t, JOG);
+		const got = this.pickUp(near, t, JOG, "hold", 1, PICKUP_STILL);
 		return near === pid
 			? got + 300
 			: this.passTo(near, pid, got + 400, "chest", true);
@@ -10416,7 +10424,7 @@ class Director {
 		)[0];
 		if (near !== undefined) {
 			// Nowhere with it, nor rid of it, till he has it.
-			const got = this.pickUp(near, t, JOG);
+			const got = this.pickUp(near, t, JOG, "hold", 1, PICKUP_STILL);
 			this.free.set(near, Math.max(this.free.get(near) ?? 0, got + 300));
 		}
 	}
@@ -10455,7 +10463,7 @@ class Director {
 				this.official = { ...to };
 				return t0 + 650;
 			}
-			start = this.pickUp(pid, t, JOG) + 350;
+			start = this.pickUp(pid, t, JOG, "hold", 1, PICKUP_STILL) + 350;
 		}
 		start = Math.max(start, this.free.get(pid) ?? 0);
 		// (On his way somewhere, he throws it from wherever he has got to by
