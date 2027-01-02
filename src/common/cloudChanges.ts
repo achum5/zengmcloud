@@ -11,6 +11,36 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2626,
+		date: "2027-01-02",
+		text: "Players in 3D games finish through contact like NBA players. A man who is bumped or fouled on his way up leans back off the defender, gets the ball round him with a leg out for balance and comes down off balance, learned from real NBA finishes. Fouls on layups land as he takes off now. Before, about half of them came after the ball had already left his hand.",
+	},
+	{
+		n: 2625,
+		date: "2027-01-02",
+		text: "Low fives and high fives in 3D games land palm on palm now, whatever the two players' sizes. Before, several times a game their hands went past each other, up to three quarters of a foot apart, most often between free throws.",
+	},
+	{
+		n: 2624,
+		date: "2027-01-02",
+		text: "At the end of a quarter in 3D games, the five men who sit down in front of their coach have chairs under them again. Before, if there had been a timeout earlier in the game, the chairs were carried straight back to the bench and they sat on nothing. And you hear it again when a player falls to the floor.",
+	},
+	{
+		n: 2623,
+		date: "2027-01-02",
+		text: "Dunkers in 3D games bring the ball up in front of the rim and throw it down over the top, the way NBA players do. Before, about six times a game the ball came up through the hoop from underneath before it was slammed.",
+	},
+	{
+		n: 2622,
+		date: "2027-01-02",
+		text: "After a college game in 3D, everybody goes through the whole handshake line again. Now and then a player walked slowly across the floor instead and only joined at the end of it, past nearly all of the other team.",
+	},
+	{
+		n: 2621,
+		date: "2027-01-02",
+		text: "Players in 3D games go after loose balls the way NBA players do. When a ball is knocked loose or comes off the rim onto the floor, those with a real chance at it run for it, hustlers more often than others, and pull up if somebody else gets there first. Before, nobody moved for nearly half of them.",
+	},
+	{
 		n: 2620,
 		date: "2027-01-02",
 		text: "In 3D games players now get to each kind of shot the way NBA players do. Floaters come at the end of a drive, on the move, where about one in five used to go up from a standstill. Hooks start from a slower move near the basket, fadeaways drift away from it, and layups have a real run to the rim.",

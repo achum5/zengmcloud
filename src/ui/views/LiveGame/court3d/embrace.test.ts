@@ -3,6 +3,7 @@ import { outFrom, torsoShape } from "./bodyShape.ts";
 import { holdOn } from "./embrace.ts";
 import { bodyPoint, type PlayerState, poseOf } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
+import { acrossFrom, standsFor } from "./mingle.ts";
 import {
 	type AnimName,
 	type Body,
@@ -424,6 +425,51 @@ describe("two men dapping each other up", () => {
 					}
 					was = now;
 				}
+			}
+		}
+	});
+});
+
+describe("two men slapping hands", () => {
+	const MEN = [
+		[73, 73],
+		[79, 79],
+		[86, 73],
+		[74, 84],
+		[86, 86],
+	] as const;
+	const palm = (st: PlayerState, b: Body) => {
+		const { end, tip } = skeleton(b, poseOf(st)).armR;
+		const [p, q] = [end, tip ?? end].map((v) => bodyPoint(st, v));
+		return {
+			x: (p!.x + q!.x) / 2,
+			y: (p!.y + q!.y) / 2,
+			z: (p!.z + q!.z) / 2,
+		};
+	};
+	test("palm to palm, whatever the two men's sizes", () => {
+		for (const [ha, hb] of MEN) {
+			const a = bodyOf(ha);
+			const b = bodyOf(hb);
+			for (const anim of ["lowFive", "highFive"] as const) {
+				const Q = acrossFrom(
+					{ x: 0, y: 0 },
+					{ x: 1, y: 0 },
+					standsFor(anim, a, b),
+				);
+				const two = holdOn(
+					[at(1, 0, 0, 0, anim, 0.5), at(2, Q.x, Q.y, Math.PI, anim, 0.5)],
+					(pid) => (pid === 1 ? a : b),
+				);
+				const A = palm(two[0]!, a);
+				const B = palm(two[1]!, b);
+				assert.isBelow(
+					Math.hypot(A.x - B.x, A.y - B.y, A.z - B.z),
+					0.2,
+					`${anim} ${ha} ${hb}`,
+				);
+				// (Not chest to chest for it.)
+				assert.isAbove(Q.x, 1.9, `${anim} ${ha} ${hb}`);
 			}
 		}
 	});
