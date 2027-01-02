@@ -9,17 +9,24 @@ import {
 	tvBreaks,
 	type BreakRules,
 } from "./breaks.ts";
+import {
+	boardSeconds,
+	FLIGHT,
+	goesOut,
+	kindOf,
+	ownBoardOdds,
+	type Miss,
+	type MissedFrom,
+} from "./boards.ts";
 import { Coach } from "./coach.ts";
 import type { TeamNum } from "../../../common/types.ts";
 import type { FgaType, FgMissType } from "./PlayByPlayLogger.ts";
 import {
 	foundInTime,
 	keptIt,
-	OWN_MISS,
 	secondChance,
 	shotsOffTheGlass,
 	threwItHimself,
-	type MissedFrom,
 	type SecondChance,
 } from "./secondChance.ts";
 import {
@@ -92,16 +99,20 @@ const THREES = 0.765;
 const scaleHighThree = (rating: number) =>
 	rating > 0.55 ? 0.55 + (rating - 0.55) * (0.3 / 0.45) : rating;
 
-const missedFrom = (type: ShotType): MissedFrom =>
-	type === "ft"
-		? "ft"
-		: type === "threePointer"
-			? "three"
-			: type === "midRange"
-				? "mid"
-				: type === "lowPost"
-					? "post"
-					: "rim";
+const MISSED_FROM: Record<ShotType, MissedFrom> = {
+	atRim: "rim",
+	lowPost: "post",
+	midRange: "mid",
+	threePointer: "three",
+	putBack: "tip",
+	tipIn: "tip",
+	ft: "ft",
+};
+
+// The shot clock after a miss of theirs that got to the rim, or a foul with less
+// than that on it [seconds]: the NBA's and the colleges'.
+const AGAIN = { nba: 14, college: 20 };
+const COLLEGE_CLOCK = 30;
 
 // How fast men tire on the floor and recover on the bench, next to the original,
 // where they come and go every two minutes: turns here are an NBA team's, seven
@@ -141,8 +152,15 @@ class RealisticGameSim extends GameSim {
 	// wipe that.)
 	declare offTheGlass: [number[], number[]];
 
-	// Where the last shot rebounded by the offense was taken from
-	lastOrbFrom: MissedFrom | undefined;
+	// The miss the last trip ended with, if it did
+	missed: Miss | undefined;
+
+	// The ball has been over half court on this trip
+	overHalf = false;
+
+	// What the shot clock starts from: a new trip, and the same team's again
+	fullShotClock: number;
+	shotClockAgain: number;
 
 	// Each team's coach, and whether he is sending out his five for a new half.
 	// (Made in the middle of setting the game up too, if it is picked up partway.)
@@ -162,6 +180,11 @@ class RealisticGameSim extends GameSim {
 
 	constructor(options: ConstructorParameters<typeof GameSim>[0]) {
 		super(options);
+		this.fullShotClock = this.shotClock;
+		this.shotClockAgain = Math.min(
+			this.shotClock,
+			this.shotClock >= COLLEGE_CLOCK ? AGAIN.college : AGAIN.nba,
+		);
 		this.hireCoaches();
 		this.breakRules =
 			(this.college[0] ?? this.college[1]) ? COLLEGE_BREAKS : NBA_BREAKS;
@@ -263,6 +286,30 @@ class RealisticGameSim extends GameSim {
 	override startPeriod() {
 		super.startPeriod();
 		this.prevPossessionOutcome = undefined;
+	}
+
+	// What is on the shot clock: as much as was left if the ball never got to the
+	// rim or there was a whistle, never less than another good look after one, and
+	// all of it for a team that has just won it.
+	override startTrip() {
+		const left = Math.max(0, this.shotClock - this.possessionLength);
+		switch (this.prevPossessionOutcome) {
+			case "orb":
+				this.shotClock = this.missed?.blocked ? left : this.shotClockAgain;
+				break;
+			case "outOfBoundsDefense":
+				this.shotClock =
+					this.missed?.blocked === false ? this.shotClockAgain : left;
+				break;
+			case "nonShootingFoul":
+				this.shotClock = Math.max(left, this.shotClockAgain);
+				break;
+			case "timeout":
+				this.shotClock = left;
+				break;
+			default:
+				this.shotClock = this.fullShotClock;
+		}
 	}
 
 	override simRegulation() {
@@ -610,6 +657,7 @@ class RealisticGameSim extends GameSim {
 		const tipInFromOutOfBounds =
 			this.t <= TIP_IN_ONLY_LIMIT && this.sideOutOfBounds();
 		const again = this.afterOwnBoard();
+		this.missed = undefined;
 		if (again?.up) {
 			return this.takeShot(
 				this.lastOrbPlayer!,
@@ -647,7 +695,9 @@ class RealisticGameSim extends GameSim {
 		const possessionStartsInFrontcourt =
 			this.prevPossessionOutcome === "orb" ||
 			this.prevPossessionOutcome === "nonShootingFoul" ||
+			(this.prevPossessionOutcome === "outOfBoundsDefense" && this.overHalf) ||
 			(this.prevPossessionOutcome === "timeout" && timeoutAdvancesBall);
+		this.overHalf = possessionStartsInFrontcourt;
 
 		if (
 			!possessionStartsInFrontcourt &&
@@ -906,7 +956,7 @@ class RealisticGameSim extends GameSim {
 				(this.college[this.o]?.twoShift.atRim ?? 0),
 			this.t,
 			Math.min(this.shotClock, this.t - 0.1),
-			this.lastOrbFrom,
+			this.missed,
 		);
 	}
 
@@ -1325,8 +1375,8 @@ class RealisticGameSim extends GameSim {
 			// Less than 1 second left
 			dt = uniform(0.2, upperLimit);
 		} else if (lowerLimit > upperLimit) {
-			// Less than 2 seconds left
-			dt = uniform(0.5, upperLimit);
+			// Less than 2 seconds left, on the shot clock if not in the period
+			dt = uniform(Math.min(0.5, upperLimit / 2), upperLimit);
 		} else if (upperLimit - lowerLimit < 4) {
 			// Due to being near the end of the quarter, upperLimit and lowerLimit are close
 			dt = uniform(lowerLimit, upperLimit);
@@ -1339,6 +1389,7 @@ class RealisticGameSim extends GameSim {
 			);
 		}
 		this.advanceClockSeconds(dt);
+		this.overHalf = true;
 
 		// Turnovers for possessions that start in the frontcourt only (other turnovers are already handled above for the entire possession, although I guess it'd be better to do it here)
 		if (possessionStartsInFrontcourt && !up) {
@@ -1417,18 +1468,8 @@ class RealisticGameSim extends GameSim {
 				return;
 			}
 
-			// Time between the shot being released and the shot being decided (either make or miss, not including time to rebound)
-			this.advanceClockSeconds(
-				uniform(
-					...((type === "atRim" || type === "tipIn" || type === "putBack"
-						? [0.2, 0.5]
-						: type === "lowPost"
-							? [0.7, 1.1]
-							: type === "midRange"
-								? [0.9, 1.3]
-								: [1.2, 1.9]) as [number, number]),
-				),
-			);
+			// From his hand to the rim: in, or off it (the board comes later)
+			this.advanceClockSeconds(uniform(...FLIGHT[MISSED_FROM[type]]));
 		};
 
 		// Make
@@ -1537,23 +1578,49 @@ class RealisticGameSim extends GameSim {
 		);
 	}
 
-	override probDrb(type: ShotType) {
-		const probDrb = super.probDrb(type);
-		const read = type === "ft" ? undefined : this.readSituation();
-		return read?.last
-			? 1 - (1 - probDrb) * read.situation.crash(this.t, read.lead)
-			: probDrb;
+	// Whose board it is, by the miss (see boards.ts), and who gets it
+	override doReb(shooter: PlayerGameSim, type: ShotType, blocked = false) {
+		if (this.t === 0) {
+			return "endOfPeriod";
+		}
+
+		const miss = { from: MISSED_FROM[type], blocked };
+		const probOwn = this.probOwnBoard(miss);
+		this.missed = miss;
+		this.advanceClockSeconds(boardSeconds(miss));
+		if (this.t === 0) {
+			return "endOfPeriod";
+		}
+
+		// (Blocked, it never got to the rim: the shot clock may be out by now.)
+		const late = blocked && this.possessionLength >= this.shotClock;
+		const out = goesOut(miss);
+		if (out) {
+			return this.doOutOfBounds(out === "kept" && !late ? 1 : 0);
+		}
+
+		const { ownPower, otherPower, his } = kindOf(miss);
+		if (Math.random() < probOwn) {
+			if (late) {
+				return this.doOutOfBounds(0);
+			}
+			return this.getBoard(
+				"orb",
+				this.pickPlayer("rebounding", this.o, ownPower, undefined, (ratio, i) =>
+					this.playersOnCourt[this.o][i] === shooter ? ratio * his : ratio,
+				),
+			);
+		}
+		return this.getBoard(
+			"drb",
+			this.pickPlayer("rebounding", this.d, otherPower),
+		);
 	}
 
-	// He gets his own miss more or less often than the others, by where he was
-	override pickOffensiveRebounder(shooter: PlayerGameSim, type: ShotType) {
-		const from = missedFrom(type);
-		this.lastOrbFrom = from;
-		return this.pickPlayer("rebounding", this.o, 5, undefined, (ratio, i) =>
-			this.playersOnCourt[this.o][i] === shooter
-				? ratio * OWN_MISS[from]
-				: ratio,
-		);
+	probOwnBoard(miss: Miss) {
+		const prob = ownBoardOdds(1 - this.probDrb(), miss, this.look());
+		const read = miss.from === "ft" ? undefined : this.readSituation();
+		return read?.last ? prob * read.situation.crash(this.t, read.lead) : prob;
 	}
 }
 

@@ -95,6 +95,17 @@ const at = (row: readonly number[], u: number): number => {
 // What the man who gets it does with it, his own side's miss: tips it back
 // up, or gathers it and goes back up.
 export type BackUp = keyof typeof FAR_UP;
+// And no farther than he had it so soon before he went up with it: nine in ten
+// of them, the ball in his hands so long (s), within so far of the rim (ft) -
+// 47 of the 21 games' up inside .65 s. Caught 12 ft out, he had it back up
+// there a second and a half later, whatever the clock said.
+const UP_SOON = [0.2, 0.5, 0.8, 1.25, 2];
+const UP_SOON_FAR = [3.6, 6.3, 7.5, 10, 15];
+export const upSoonFar = (soon: number): number => {
+	const [k, f] = between(UP_SOON, soon);
+	const a = UP_SOON_FAR[k]!;
+	return a + (UP_SOON_FAR[Math.min(k + 1, UP_SOON.length - 1)]! - a) * f;
+};
 
 export type Carom = {
 	// From the rim's middle (ft).

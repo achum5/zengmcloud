@@ -7,10 +7,10 @@ import {
 	type RawEvent,
 	type Stakes,
 } from "./director.ts";
-import { whereIs } from "./evaluate.ts";
+import { bodyPoint, poseOf } from "./evaluate.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
 import { mobSpot } from "./mob.ts";
-import { bodyOf } from "./poses.ts";
+import { bodyOf, skeleton } from "./poses.ts";
 import { closeUpAim, momentAt } from "./scene.ts";
 
 // A game won by `pts` in its last seconds: on the horn's own shot, or not.
@@ -61,8 +61,16 @@ describe("after the horn", () => {
 				at,
 			);
 			if (buzzer) {
-				assert.strictEqual(cuts[0]!.what, "joy", at);
+				// (Two of the champions in each other's arms, a title.)
+				assert.isTrue(
+					cuts[0]!.pids.every((pid) => pid < 100),
+					at,
+				);
 				assert.strictEqual(cuts[1]!.what, "beaten", at);
+				assert.isAbove(cuts[1]!.pids[0]!, 100, at);
+				// (And back to the winners, the bench in on it by then.)
+				assert.strictEqual(cuts[2]!.what, "joy", at);
+				assert.isAtLeast(cuts[2]!.pids.length, 9, at);
 			}
 			let last = horn;
 			for (const c of cuts) {
@@ -94,18 +102,22 @@ describe("after the horn", () => {
 					assert.strictEqual(aim.from, c.t0);
 					const cam = makeCamera(aim.shot, w, h, aim.rig);
 					for (const pid of c.pids) {
-						// (A mob's own come in from wherever they were; two for a hug
-						// come together, and go.)
+						// (A mob's own come in from wherever they were: all there by
+						// the last it is seen; two for a hug come together, and go.)
 						const mid = (c.t0 + c.t1) / 2;
+						if (
+							c.what === "joy" &&
+							c !== cuts.findLast((x) => x.what === "joy")
+						) {
+							continue;
+						}
 						if (c.what === "joy" ? t < mid : c.what === "hug" && t !== mid) {
 							continue;
 						}
-						const at = whereIs(tl, pid, t);
-						// (Down in a crouch, his head is lower.)
-						const down = ["crouch", "overcome"].includes(
-							m.players.find((q) => q.pid === pid)?.anim ?? "",
-						);
-						const p = project(cam, { ...at, z: down ? 3.4 : 5.5 });
+						// (His head, bent over his knees or stood, where it is drawn.)
+						const him = m.players.find((q) => q.pid === pid)!;
+						const { head } = skeleton(bodyOf(), poseOf(him));
+						const p = project(cam, bodyPoint(him, head));
 						assert.isTrue(
 							p.x > w * 0.1 && p.x < w * 0.9 && p.y > 0 && p.y < h * 0.7,
 							`${c.what} ${pid} ${p.x} ${p.y}`,

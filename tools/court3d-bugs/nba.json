@@ -325,16 +325,16 @@
 			]
 		},
 		"wrong_way_after_change": {
-			"n": 1313,
+			"n": 251,
 			"base": 973.8133333333334,
 			"unit": "live10",
 			"title": "Keeps running the old way after the ball changes hands",
-			"what": "1.5 s after his team gets the ball (or loses it) in live play, a man still going 6 ft/s+ toward the end he just left behind, 10 ft+ from both rims.",
+			"what": "1.5 s after his team gets the ball (or loses it) for good in live play (each team had it 1.5 s), a man still going 6 ft/s+ toward the end he just left behind, 10 ft+ from both rims.",
 			"live_min": 973.8133333333334,
 			"games": [
-				1.97169, 0.68097, 0.55806, 0.98312, 0.64488, 2.02845, 2.01023, 2.1307,
-				1.99423, 3.19328, 0.65431, 0.87035, 1.69649, 0.55038, 0.67086, 1.09917,
-				1.05296, 2.3695, 0.17962, 1.01091, 1.8053
+				0.33608, 0.29509, 0.04293, 0.29791, 0.06449, 0.23243, 0.55017, 0.31334,
+				0.32872, 0.56723, 0.02111, 0.12185, 0.15626, 0.08467, 0.12579, 0.31108,
+				0.33695, 0.38218, 0.02245, 0.55141, 0.3088
 			]
 		},
 		"under_backboard": {
