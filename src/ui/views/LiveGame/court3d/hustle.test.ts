@@ -25,7 +25,7 @@ const MATE = 3;
 const RIVAL = 4;
 const FREE = 1500;
 const OUT = 3100;
-const STOPS = 3900;
+const STOPS = 3650;
 const END = 20_000;
 const stood = (p: Pt): Move[] => [
 	{ t0: 0, t1: END, from: p, to: p, anim: "walk" },

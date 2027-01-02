@@ -126,7 +126,13 @@ import {
 	turnAt,
 	turnsOf,
 } from "./physics.ts";
-import { floorRollAt } from "./floorRoll.ts";
+import {
+	floorRollAt,
+	hopsAlong,
+	hopsDown,
+	hopsUp,
+	liesAfter,
+} from "./floorRoll.ts";
 import {
 	plainHypot,
 	pow,
@@ -3883,7 +3889,12 @@ const ballNear = (tl: CourtTimeline, t: number): Pt => {
 				y: seg.from.y + seg.free.uy * along,
 			};
 		}
-		const u = clamp01((t - seg.t0) / (seg.t1 - seg.t0));
+		const u = hopsAlong(
+			hopsDown(seg, seg.from.z).downs,
+			seg.t1 - seg.t0,
+			liesAfter(tl.ball[ballIndexAt(tl, t) + 1]),
+			t - seg.t0,
+		);
 		return {
 			x: seg.from.x + (seg.to.x - seg.from.x) * u,
 			y: seg.from.y + (seg.to.y - seg.from.y) * u,
@@ -33060,9 +33071,6 @@ const onDribble = (
 		: at;
 };
 
-// A bounce with no time left for its hops has this much of them still (s).
-export const LEAST_HOPS = 0.05;
-
 const ballOn = (
 	tl: CourtTimeline,
 	i: number,
@@ -33242,52 +33250,19 @@ const ballOn = (
 				: prev?.kind === "fly" && prev.t1 === seg.t0 && "pid" in prev.to
 					? resolve(prev.to, prev.t1)
 					: seg.from;
-		const u = clamp01((t - seg.t0) / (seg.t1 - seg.t0));
-		const drop = Math.max(0, from.z - BALL_R);
-		// Each fall and hop takes the time gravity gives it - squeezed only
-		// if the bounce has less (then it rolls the rest of the way).
-		// (Off the floor already, it goes straight up into its first hop.)
-		const fall = (h: number) => Math.sqrt((2 * Math.max(0.01, h)) / GRAVITY);
-		const span = Math.max(0.001, ((seg.t1 - seg.t0) / 1000) * 0.85);
-		// With less time than its hops take, it hops lower - it never falls
-		// faster than it would (only, with no time for even the drop, is that
-		// hurried, and it hardly hops).
-		const dropT = drop > 0.005 ? fall(drop) : 0;
-		let hopsT = 0;
-		for (let i = 0; i < seg.hops; i++) {
-			hopsT += 2 * fall(seg.h0 * pow(0.42, i));
-		}
-		const room = span - dropT;
-		const low =
-			dropT + hopsT <= span || hopsT <= 0
-				? 1
-				: (Math.max(LEAST_HOPS, room) / hopsT) ** 2;
-		const h0 = seg.h0 * low;
-		const hops = drop > 0.005 ? [dropT] : [];
-		const first = hops.length;
-		for (let i = 0; i < seg.hops; i++) {
-			hops.push(2 * fall(h0 * pow(0.42, i)));
-		}
-		const real = hops.reduce((s, h) => s + h, 0);
-		let w = (u * (seg.t1 - seg.t0) * Math.max(1, real / span)) / 1000;
-		let z = 0;
-		for (let i = 0; i < hops.length; i++) {
-			if (w <= hops[i]!) {
-				const v = w / hops[i]!;
-				z =
-					i < first
-						? drop * (1 - v * v)
-						: 4 * h0 * pow(0.42, i - first) * v * (1 - v);
-				break;
-			}
-			w -= hops[i]!;
-		}
-		const roll = 1 - pow(1 - Math.min(1, u / 0.85), 1.5);
+		// (Each fall and hop takes the time gravity gives it: see floorRoll.ts hopsDown.)
+		const ms = Math.max(0, Math.min(t, seg.t1) - seg.t0);
+		const roll = hopsAlong(
+			hopsDown(seg, from.z).downs,
+			seg.t1 - seg.t0,
+			liesAfter(tl.ball[i + 1]),
+			ms,
+		);
 		const along = Math.hypot(seg.to.x - from.x, seg.to.y - from.y) * roll;
 		return {
 			x: from.x + (seg.to.x - from.x) * roll,
 			y: from.y + (seg.to.y - from.y) * roll,
-			z: BALL_R + z,
+			z: BALL_R + hopsUp(seg, from.z, ms),
 			roll: (along / BALL_R) * (Math.sign(seg.to.x - from.x) || 1),
 		};
 	}

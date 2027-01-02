@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import { upAtTheBoard } from "./boardJumps.ts";
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
 import { runSpotOf } from "./evaluate.ts";
+import { hopsDown, hopsWhen } from "./floorRoll.ts";
 import type { Pt } from "./geometry.ts";
 import { lastTouches } from "./lastTouch.ts";
 import { compile } from "./testGame.ts";
@@ -105,7 +106,8 @@ describe("a miss out of bounds", () => {
 		const over = (s: BallSeg, hi: number) => {
 			assert(s.kind === "bounce");
 			const w = (hi - s.from.y) / (s.to.y - s.from.y);
-			return s.t0 + 0.85 * (1 - (1 - w) ** (2 / 3)) * (s.t1 - s.t0);
+			const { downs } = hopsDown(s, s.from.z);
+			return s.t0 + hopsWhen(downs, s.t1 - s.t0, true, w);
 		};
 		const a = miss([{ team: 1, at: { x: 60, y: 10 } }]);
 		const b = miss([{ team: 1, at: { x: 83.5, y: 26.5 } }]);

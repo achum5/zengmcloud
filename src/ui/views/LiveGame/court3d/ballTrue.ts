@@ -48,11 +48,10 @@ import {
 	stepOf,
 	toBody,
 	withBody,
-	LEAST_HOPS,
 } from "./evaluate.ts";
 import { smooth01 } from "./crewSense.ts";
 import { FOREARMS } from "./film/throw.ts";
-import { floorRollAt } from "./floorRoll.ts";
+import { floorRollAt, hopsAlong, hopsDown, liesAfter } from "./floorRoll.ts";
 import { isJumperAnim } from "./jumpers.ts";
 import type { Pt3 } from "./geometry.ts";
 import {
@@ -312,7 +311,6 @@ const slams = (seg: BallSeg | undefined): seg is FlySeg =>
 	seg.to.z > RIM_Z &&
 	Math.hypot(seg.to.x - ringX(seg.to.x), seg.to.y - COURT_H / 2) < SLAM_BY;
 const ringX = (x: number): number => endX(x < COURT_W / 2 ? 0 : 1);
-type BounceSeg = Extract<BallSeg, { kind: "bounce" }>;
 // When it first and last touches anything in a play at the rim (ms into it), and
 // each time after that it is on the floor.
 const touchesOf = (
@@ -376,29 +374,6 @@ const touchesOf = (
 	};
 	return { first: near(hits[0]!, 1), last: near(hits.at(-1)!, -1), floor };
 };
-// The hops of a loose ball somebody is after, as the director has them (see
-// evaluate.ts ballOn): when each comes down (ms into it), then it rolls.
-const hopsDown = (seg: BounceSeg, z: number): number[] => {
-	const fall = (h: number) => Math.sqrt((2 * Math.max(0.01, h)) / GRAVITY);
-	const drop = Math.max(0, z - BALL_R);
-	const span = Math.max(0.001, ((seg.t1 - seg.t0) / 1000) * 0.85);
-	const dropT = drop > 0.005 ? fall(drop) : 0;
-	const hops: number[] = [];
-	for (let k = 0; k < seg.hops; k++) {
-		hops.push(2 * fall(seg.h0 * 0.42 ** k));
-	}
-	const all = hops.reduce((s, h) => s + h, 0);
-	const room = span - dropT;
-	const low =
-		dropT + all <= span || all <= 0 ? 1 : Math.max(LEAST_HOPS, room) / all;
-	const out = [dropT];
-	for (const h of hops) {
-		out.push(out.at(-1)! + h * low);
-	}
-	const quick = Math.max(1, out.at(-1)! / span);
-	return out.map((s) => (s * 1000) / quick);
-};
-
 const isFree = (
 	s: BallSeg | undefined,
 ): s is Exclude<BallSeg, { kind: "hold" }> =>
@@ -647,7 +622,15 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 			const from = stops.at(-1);
 			const z =
 				from && Math.abs(from.t - seg.t0) < 1 ? pointOf(from).z : seg.from.z;
-			const down = hopsDown(seg, z);
+			const { downs: down } = hopsDown(seg, z);
+			const along = (ms: number) => {
+				const w = hopsAlong(down, seg.t1 - seg.t0, liesAfter(next), ms);
+				return {
+					x: seg.from.x + (seg.to.x - seg.from.x) * w,
+					y: seg.from.y + (seg.to.y - seg.from.y) * w,
+					z: BALL_R,
+				};
+			};
 			for (const [n, ms] of down.entries()) {
 				const t = seg.t0 + ms;
 				if (t >= end - 1) {
@@ -659,7 +642,7 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 				const last = n === down.length - 1;
 				stop({
 					t,
-					p: () => ({ ...evalSpot(seg, ms), z: BALL_R }),
+					p: () => along(ms),
 					floor: true,
 					...(last ? { rolls: true as const } : {}),
 				});
@@ -709,16 +692,6 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 	kept.set(first, way);
 	return way;
 };
-// (Along the floor, where the director has it by then.)
-const evalSpot = (seg: BounceSeg, ms: number): { x: number; y: number } => {
-	const u = ms / Math.max(1, seg.t1 - seg.t0);
-	const w = 1 - (1 - Math.min(1, u / 0.85)) ** 1.5;
-	return {
-		x: seg.from.x + (seg.to.x - seg.from.x) * w,
-		y: seg.from.y + (seg.to.y - seg.from.y) * w,
-	};
-};
-
 // OFF THE FLOOR, on the way from one thing to the next. Straight on the way it was
 // going, a little slower for each time it touches it - skidding into a roll the first,
 // rolling already after (see floorRoll.ts) - and back up with most of the speed it

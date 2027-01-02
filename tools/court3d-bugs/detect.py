@@ -907,6 +907,21 @@ def _(G):
             yield G.f(x["t"]), [c] + ([who] if who is not None else []), f"{x['call']}, {best:.1f} ft of air", best
 
 
+@bug("whistle_early", "Whistle before the ball is out", "Out of bounds is called with the ball still loose inside the lines, and it goes over one in the second after that, more than .05 s later.", 3, "floorRoll.ts hopsWhen; director.ts knockOut, lastTouch.ts", "whistles")
+def _(G):
+    for x in G.fx:
+        if x["kind"] != "whistle" or x.get("call") != "out" or not G.here(x["t"], 0.05):
+            continue
+        f = G.f(x["t"])
+        if G.holder[f] >= 0:
+            continue
+        b = G.ball[f : f + 60]
+        over = np.maximum.reduce([-b[:, 0], b[:, 0] - 94, -b[:, 1], b[:, 1] - 50]) > 0
+        late = int(np.argmax(over)) / 60
+        if over.any() and late > 0.05:
+            yield f, [], f"{late:.2f} s too soon", late * 3
+
+
 @bug("block_no_hand", "Shot blocked by nobody's hand", "A block with the blocker's hands .8 ft or more from the ball all through it.", 4, "blocks.ts", "whistles")
 def _(G):
     for x in G.fx:
