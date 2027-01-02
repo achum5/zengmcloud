@@ -22,6 +22,7 @@ import {
 	shownCoarseLevel,
 	shownRatingOrder,
 	userExactTids,
+	userTeamsExact,
 } from "./coarsenRating.ts";
 
 const rules = (
@@ -587,7 +588,37 @@ describe("userExactTids", () => {
 		spectator: false,
 		userTid: 4,
 		userSid: undefined,
+		allUserTeams: false,
+		userTids: [4, 9],
+		collegeUserSids: undefined,
 	};
+
+	test("all user teams: every team a person runs, while connected", () => {
+		const all = { ...base, allUserTeams: true };
+		// A copy or offline: its own team alone, as without it.
+		assert.deepStrictEqual(userExactTids(all), [4]);
+		assert.deepStrictEqual(userTeamsExact(all), []);
+		const online = { ...all, connected: true };
+		assert.deepStrictEqual(userExactTids(online), [4, 9]);
+		assert.deepStrictEqual(userTeamsExact(online), [4, 9]);
+		// Everybody sees the same ones, whoever has no team too.
+		assert.deepStrictEqual(
+			userExactTids({ ...online, spectator: true }),
+			[4, 9],
+		);
+		// The schools people coach.
+		assert.deepStrictEqual(
+			userExactTids({ ...online, userSid: 7, collegeUserSids: [7, 8] }),
+			[4, 100007, 9, 100008],
+		);
+		// For a screenshot: nobody, on this device alone.
+		assert.deepStrictEqual(userExactTids({ ...online, userTeamToo: true }), []);
+		// Under "Your team exempt": off with it.
+		assert.deepStrictEqual(
+			userExactTids({ ...online, exceptUserTeam: false }),
+			[],
+		);
+	});
 
 	test("off: nobody", () => {
 		assert.deepStrictEqual(

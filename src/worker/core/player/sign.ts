@@ -1,4 +1,4 @@
-import { coarseRatingsAt } from "../../util/proCollege.ts";
+import { coarseRatingsAt, leagueCoarseRules } from "../../util/proCollege.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, local, logEvent } from "../../util/index.ts";
@@ -12,7 +12,10 @@ import type {
 import fuzzRating from "./fuzzRating.ts";
 import genJerseyNumber from "./genJerseyNumber.ts";
 import setJerseyNumber from "./setJerseyNumber.ts";
-import { coarsenRating } from "../../../common/coarsenRating.ts";
+import {
+	coarsenRating,
+	exemptFromCoarseRatings,
+} from "../../../common/coarsenRating.ts";
 import { collegeFinalSeason, proStatsRows } from "../../../common/college.ts";
 import { revertBefore } from "./revertSnapshot.ts";
 import { addContract, createContract } from "../contract/index.ts";
@@ -51,9 +54,11 @@ export const HIGH_UPSIDE_POT = 60;
 // No prospect exemption here. That one is about the scouting report on a player
 // who has not been drafted, and this fires only when somebody joins a roster
 // from free agency - by the time it runs he is on a team, so the exemption
-// could never apply.
+// could never apply. Signing with a user team does, where the league shows those
+// in full to everybody: the league's rule, as every league mate gets this.
 export const highUpsideSigningPot = (
 	ratings: { pot: number; fuzz: number } | undefined,
+	tid?: number,
 ): number | undefined => {
 	if (!ratings || g.get("challengeNoRatings")) {
 		return undefined;
@@ -62,7 +67,10 @@ export const highUpsideSigningPot = (
 	if (pot < HIGH_UPSIDE_POT) {
 		return undefined;
 	}
-	return coarseRatingsAt("pro") ? coarsenRating(pot) : pot;
+	return coarseRatingsAt("pro") &&
+		!exemptFromCoarseRatings(tid, leagueCoarseRules())
+		? coarsenRating(pot)
+		: pot;
 };
 
 const sign = async (
@@ -208,7 +216,7 @@ const sign = async (
 		// transaction.
 		const pot = g.get("college")
 			? undefined
-			: highUpsideSigningPot(p.ratings.at(-1));
+			: highUpsideSigningPot(p.ratings.at(-1), tid);
 		if (pot !== undefined) {
 			const t = g.get("teamInfoCache")[tid];
 			logEvent({
