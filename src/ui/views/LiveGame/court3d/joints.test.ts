@@ -10,6 +10,7 @@ import {
 } from "./evaluate.ts";
 import {
 	bodyOf,
+	footSlope,
 	footUnder,
 	JOINT_MOST,
 	skeleton,
@@ -119,7 +120,8 @@ test("his joints go where a man's go", () => {
 				// (Nor an ankle past what an ankle does, however his foot is
 				// planned: see JOINT_MOST. Under nought, folded up. His foot
 				// itself, that is, down off the line to the end of his toes by
-				// as much as they are bent up. Nor those past what toes do.)
+				// as much as they are bent up, and up off it by as much as that
+				// slopes. Nor those past what toes do.)
 				for (const { mid, end, tip, toes = 0 } of [
 					sk.legR,
 					sk.legL,
@@ -132,8 +134,9 @@ test("his joints go where a man's go", () => {
 							(end.s - mid.s) * (tip!.s - end.s) +
 							(end.u - mid.u) * (tip!.u - end.u)) /
 						(len(mid, end) * len(end, tip!));
-					const opens = (Math.asin(along) + footUnder(toes)) * D;
-					if (opens > 61 || opens < -40) {
+					const opens =
+						(Math.asin(along) + footUnder(toes) - footSlope(body)) * D;
+					if (opens > 61 || opens < -JOINT_MOST.ankleFolds - 1) {
 						note("ankle past an ankle's", `${at} ${opens.toFixed(0)}`);
 					}
 				}
@@ -256,9 +259,9 @@ test("easing onto planned feet, a leg's bones keep their length, and his trunk i
 			const st = him;
 			const sk = own;
 			// (Nor do his knees go through each other: round, a touch between
-			// them - see kneesApart.)
+			// them - see kneesApart. As deep in each other as they are round.)
 			seen++;
-			if (len(sk.legR.mid, sk.legL.mid) < 0.2) {
+			if (len(sk.legR.mid, sk.legL.mid) < body.kneeR * 0.9) {
 				through++;
 			}
 			for (const l of [sk.legR, sk.legL]) {

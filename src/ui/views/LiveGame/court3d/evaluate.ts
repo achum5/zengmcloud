@@ -181,7 +181,8 @@ import {
 	pastGlass,
 	ringBy,
 	slamHand,
-	SLAM_MS,
+	slamOver,
+	SLAM_DOWN,
 } from "./ironHands.ts";
 import { type Torso, torsoShape } from "./bodyShape.ts";
 import { degreesToMeet, leanOnto, PUSH } from "./press.ts";
@@ -437,6 +438,7 @@ import {
 	passesHimself,
 	selfAt,
 	sentOf,
+	slamsOf,
 	shareOf,
 	shootsAt,
 } from "./mover/men.ts";
@@ -867,6 +869,10 @@ export type PlayerState = {
 		rim: Pt3;
 		grip: number;
 		one?: boolean;
+		// (How long he has hold of it, ms: see dunkHolds.)
+		holds?: number;
+		// (Moving by himself: the hand he throws it down with, or both.)
+		own?: "L" | "R" | "both";
 	};
 	// Throwing it down: the ball, his hand still on it, and how much the hand
 	// or hands he threw it down with are on the iron (0 to 1) - see slammed.
@@ -10264,6 +10270,7 @@ const doingNow = (
 					leap: Math.max(...act.zKeys.map((k) => k[1])),
 					rim: act.rim.at,
 					grip: keyAt(act.rim.grip, clamp01(u)),
+					holds: act.rim.how?.holds,
 					...(act.rim.one ? { one: true } : {}),
 				};
 			}
@@ -11027,8 +11034,8 @@ const MEETS = new Set<AnimName>([
 ]);
 // (Where a pose has a hand from its shoulder, near enough to say how far it
 // has to go, round his shoulder: feet, an ordinary man's arm.)
-const UPPER_ARM = 1.02;
-const FOREARM = 0.84;
+const UPPER_ARM = 1.06;
+const FOREARM = 1.05;
 const handFar = (a: Pose, b: Pose, side: "N" | "F"): number => {
 	const at = (q: Pose): V3 => {
 		const sh = q[`sh${side}`] * DEG;
@@ -14910,6 +14917,16 @@ const byHimself = (
 	if (tap) {
 		st.tap = tap;
 	}
+	const slams = slamsOf(GAME, tl, pid, t);
+	if (slams) {
+		st.dunk = {
+			leap: 0,
+			rim: slams.rim,
+			holds: slams.holds,
+			grip: 0,
+			own: slams.hand ?? "both",
+		};
+	}
 	const round = roundIt(tl, pid, t);
 	if (round !== undefined) {
 		st.grip = round;
@@ -18359,13 +18376,10 @@ const ownBody = (inches: number): Body => {
 	}
 	return b;
 };
-// HIS STEPS FIT HIS LEGS. The figure's legs are shorter for his height than
-// a real man's (see poses.ts ATHLETE: under half of him, against over a
-// half): stepped as a real man his height steps, every step would be too
-// long for them - his feet planted out past where his legs reach, his hips
-// sunk to get to them, his legs splayed. So his steps are planned as a real
-// man's whose legs are as long as his are (inches): a shorter man's, a
-// little quicker and each a little shorter at the pace.
+// HIS STEPS FIT HIS LEGS: planned as those of a real man whose legs are as
+// long as his are (inches) - which is as tall as he is himself, his legs a
+// real man's (see poses.ts ATHLETE). Stepped as if they were longer, his feet
+// are planted out past where his legs reach, his hips sunk to get to them.
 export const stepInchesOf = (inches: number): number =>
 	(ownBody(inches).hipH * 12) / LEG_SHARE;
 // (Where a pose has his feet, right and left, over the floor.)
@@ -23038,7 +23052,7 @@ const downNow = (
 		x: here.x + FOOTING.x,
 		y: here.y + FOOTING.y,
 		z: 0,
-		yaw: spinYawAt(tl, tr, t)!,
+		yaw: spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t),
 		anim: act.anim,
 		phase: actClock(act, u),
 		moving: here.moving,
@@ -25219,8 +25233,8 @@ const wayOf = (tr: Track, yaw: number, t: number): [number, number] => {
 // not at all.)
 // How far ahead a foot goes for a turn of his hip (feet a radian, a typical
 // man down in his stance - his hips turned the two ways at once): so much of
-// how high his legs stand his hips.
-const SLANT_REACH = 0.735 * bodyOf().hipH;
+// how long his legs are.
+const SLANT_REACH = 0.784 * (bodyOf().thigh + bodyOf().shin);
 // (Of a step out that far: how much goes ahead or back, as the turn of his
 // hip it takes, and how much less goes across.)
 const slantOf = (way: [number, number], d: number) => {
@@ -30672,6 +30686,12 @@ export const onRim = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 };
 const HUNG_ON = 0.45;
 // (How much a hand of his is on the iron: hanging on it, and through the slam.)
+// (The hand or hands he throws it down with.)
+const slamsBoth = (st: PlayerState): boolean =>
+	st.dunk?.own ? st.dunk.own === "both" : gripOf(st.anim) === "two";
+export const slamsWith = (st: PlayerState, side: 1 | -1): boolean =>
+	slamsBoth(st) ||
+	(st.dunk?.own ? st.dunk.own === "L" : st.mirror === true) === (side === 1);
 const ironOf = (
 	st: PlayerState,
 	side: 1 | -1,
@@ -30679,15 +30699,23 @@ const ironOf = (
 	const his = side === (st.mirror ? 1 : -1);
 	return {
 		hangs: !st.dunk || (oneOnRim(st) && !his) ? 0 : st.dunk.grip,
-		lip: his || gripOf(st.anim) === "two" ? (st.slam?.lip ?? 0) : 0,
+		lip: slamsWith(st, side) ? (st.slam?.lip ?? 0) : 0,
 	};
+};
+// (How much that hand is on it, either way.)
+export const ironOn = (st: PlayerState, hand: Hand): number => {
+	if (!st.dunk) {
+		return 0;
+	}
+	const { hangs, lip } = ironOf(st, hand === "L" ? 1 : -1);
+	return Math.max(hangs, lip);
 };
 // (Where round the front of it: one hand alone in the middle of it, two of them
 // each to its own side.)
 const bothOn = (st: PlayerState, side: 1 | -1): 1 | 0 | -1 =>
 	oneOnRim(st) ? 0 : side;
 const lipSide = (st: PlayerState, side: 1 | -1): 1 | 0 | -1 =>
-	gripOf(st.anim) === "two" ? side : 0;
+	slamsBoth(st) ? side : 0;
 // THROUGH THE SLAM. The game has the ball out of his hands as he starts it down;
 // his hand goes down with it into the ring, and from there onto the front of the
 // iron, before his arm comes down out of it (see ironHands.ts). For the picture:
@@ -30712,17 +30740,18 @@ export const slammed = (
 			continue;
 		}
 		const ms = t - seg.t0;
+		const down = Math.min(SLAM_DOWN, seg.t1 - seg.t0);
 		// (Not one a man of theirs has a hand on.)
 		if (
 			seg.from.pid !== st.pid ||
 			ms < 0 ||
-			ms > SLAM_MS ||
+			ms > slamOver(down, st.dunk.holds) ||
 			"pid" in seg.to ||
 			tl.ball[i + 1]?.kind !== "path"
 		) {
 			return undefined;
 		}
-		const { ball, lip } = slamHand(ms, Math.min(SLAM_DOWN, seg.t1 - seg.t0));
+		const { ball, lip } = slamHand(ms, down, st.dunk.holds);
 		if (ball <= 0) {
 			return { slam: { lip }, grip: undefined, withBall: undefined };
 		}
@@ -30738,7 +30767,6 @@ export const slammed = (
 	}
 	return undefined;
 };
-const SLAM_DOWN = 40;
 
 // NOBODY'S ARM UP THROUGH THE RING, or through the glass (see ironHands.ts): his
 // arms as they are, out of it - but for a hand going down into it with the ball.
@@ -32749,6 +32777,9 @@ const onDribble = (
 		: at;
 };
 
+// A bounce with no time left for its hops has this much of them still (s).
+export const LEAST_HOPS = 0.05;
+
 const ballOn = (
 	tl: CourtTimeline,
 	i: number,
@@ -32936,8 +32967,8 @@ const ballOn = (
 		const fall = (h: number) => Math.sqrt((2 * Math.max(0.01, h)) / GRAVITY);
 		const span = Math.max(0.001, ((seg.t1 - seg.t0) / 1000) * 0.85);
 		// With less time than its hops take, it hops lower - it never falls
-		// faster than it would (only, with no time for even the drop, is the
-		// whole of it hurried).
+		// faster than it would (only, with no time for even the drop, is that
+		// hurried, and it hardly hops).
 		const dropT = drop > 0.005 ? fall(drop) : 0;
 		let hopsT = 0;
 		for (let i = 0; i < seg.hops; i++) {
@@ -32947,9 +32978,7 @@ const ballOn = (
 		const low =
 			dropT + hopsT <= span || hopsT <= 0
 				? 1
-				: room > 0.05
-					? (room / hopsT) ** 2
-					: 1;
+				: (Math.max(LEAST_HOPS, room) / hopsT) ** 2;
 		const h0 = seg.h0 * low;
 		const hops = drop > 0.005 ? [dropT] : [];
 		const first = hops.length;

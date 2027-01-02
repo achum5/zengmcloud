@@ -162,7 +162,10 @@ describe("run down from behind", () => {
 			const sk = armsDrawn(st, body);
 			const wrist = bodyPoint(st, (mirror ? sk.armL : sk.armR).end);
 			const off = Math.hypot(wrist.x - at.x, wrist.y - at.y, wrist.z - at.z);
-			assert.approximately(off, 0.54, 0.04, `${inches} in`);
+			// (Its surface is .39 from its middle: his wrist no nearer, the ball in his
+			// hand.)
+			assert.isAbove(off, 0.39, `${inches} in`);
+			assert.isBelow(off, 0.58, `${inches} in`);
 		}
 	});
 

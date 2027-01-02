@@ -12,6 +12,10 @@
 //
 // Measured with the tools in /mnt/project-files/threads/casual-inbounds/.
 
+import { GRAVITY } from "./bounce.ts";
+import { BALL_R, COURT_H } from "./geometry.ts";
+import { passAirMs } from "./learned/passAir.ts";
+import { BOARD_HALF, BOARD_LOW } from "./physics.ts";
 import { readAt } from "./runOut.ts";
 
 const AT = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95] as const;
@@ -42,6 +46,35 @@ export const takesOutAt = (
 	wide: wide + (wide < 0 ? -1 : 1) * read(DRIFT, u),
 	deep: read(DEEP, v) + STRIDE,
 });
+
+// THE GLASS IN HIS WAY. Thrown so far that it is still going up as it gets to
+// the board (`glass`, where that is along the floor), a pass from behind the
+// basket goes into the back of it. So he takes it out to one side, the nearer,
+// from where he can throw it by the edge of it: this far from it (feet).
+const BY_GLASS = 0.9;
+// (Up over his head as it leaves his hands, feet; and as slow as men throw
+// one that far.)
+const LETS_GO = 7;
+const SLOW = 0.1;
+type Pt = { x: number; y: number };
+export const byTheGlass = (out: Pt, to: Pt, glass: number): Pt => {
+	const along = (glass - out.x) / (to.x - out.x);
+	if (!(along > 0 && along < 1)) {
+		return out;
+	}
+	const s =
+		passAirMs("over", Math.hypot(to.x - out.x, to.y - out.y), SLOW) / 1000;
+	const up = LETS_GO + (GRAVITY / 2) * s * s * along * (1 - along);
+	const wide = out.y + (to.y - out.y) * along - COURT_H / 2;
+	const clear = BOARD_HALF + BY_GLASS;
+	if (up < BOARD_LOW - BALL_R || Math.abs(wide) >= clear) {
+		return out;
+	}
+	const [a, b] = [-clear, clear].map(
+		(edge) => (COURT_H / 2 + edge - to.y * along) / (1 - along),
+	) as [number, number];
+	return { x: out.x, y: Math.abs(a - out.y) < Math.abs(b - out.y) ? a : b };
+};
 
 // How long (ms) he takes to go `feet` with it and how long he has it out there,
 // by two draws - in a hurry, as the quicker half of them. With `within` ms for

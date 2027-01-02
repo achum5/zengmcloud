@@ -1263,8 +1263,8 @@ export const hugCamOf = (
 	const man = e.him !== "embrace";
 	// (His head, in his own frame - see HOLD and MAN_HOLD.)
 	const head = man
-		? { f: 0.66, s: -0.37, u: 5.6 }
-		: { f: 1.08, s: -0.39, u: 5.39 };
+		? { f: 0.66, s: -0.37, u: 5.77 }
+		: { f: 1.08, s: -0.39, u: 5.56 };
 	const c = Math.cos(yaw);
 	const sn = Math.sin(yaw);
 	const pt = (f: number, s: number) => ({
@@ -1292,7 +1292,7 @@ const AISLE_EYES = 0.29;
 // bar along the bottom of it.
 const EYES_AT = 0.35;
 // (The commissioner's, stood at the podium.)
-const COMM_EYES = STAGE.z + 5.45;
+const COMM_EYES = STAGE.z + 5.6;
 // The picture of the two of them: wide first, then in on them (ms into it).
 const IN_ON_THEM_MS = 1500;
 
