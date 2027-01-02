@@ -32929,6 +32929,12 @@ class Director {
 					onto: last ? (waits ? 0 : LINE_PACE) : JOIN_PACE,
 				});
 			}
+			// (Into his place in it, and back past all of theirs: not a corner to cut,
+			// straight on to the far end of it - see mark's straighten.)
+			const into = this.track(m.pid)?.moves.at(-1);
+			if (into) {
+				this.detours.add(into);
+			}
 			if (on - t > LINE_WAITS) {
 				this.act(m.pid, "easy", t, on, { look: downLine(m.team, to) });
 			}
