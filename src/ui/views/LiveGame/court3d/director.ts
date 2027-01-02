@@ -462,7 +462,17 @@ import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarBumps, noFarContests, noSwipesAtNothing } from "./farContests.ts";
-import { takesTheHit } from "./fouled.ts";
+import { handsOnFouled, takesTheHit } from "./fouled.ts";
+import {
+	CALLED,
+	DRIBBLED_AGAIN,
+	howLost,
+	IN_LANE_MS,
+	IN_SETS,
+	OVER_LINE,
+	OVER_MOST,
+	TO_IT,
+} from "./howLost.ts";
 import { goesAfterIt } from "./hustle.ts";
 import { losesBalance } from "./topples.ts";
 import { backToTheBasket } from "./postGame.ts";
@@ -737,6 +747,9 @@ export type Act = {
 	// Up at a ball that is nobody's, that hand to it: where the ball is, and
 	// when his hand is there.
 	handTo?: { at: Pt3; t: number };
+	// A foul: a hand of his is on this man, from then (ms - see feelNow in
+	// evaluate.ts).
+	onto?: { pid: number; t: number };
 	// Only for show, and in a stretch the picture runs through too fast to
 	// see more than a frame or two of it: left out of the picture (see
 	// flashes).
@@ -1076,8 +1089,8 @@ export type FxKind =
 	| "confetti";
 // What a whistle was for, for the officials to signal: a foul (on a shot,
 // or through one that counts), a travel, an offensive foul, the ball out of
-// bounds, the shot clock or five seconds, or play stopped - or, no whistle,
-// a shot let go after the horn waved off.
+// bounds, the shot clock or five seconds, some other violation, or play
+// stopped - or, no whistle, a shot let go after the horn waved off.
 export type Call =
 	| "foul"
 	| "shootingFoul"
@@ -1086,6 +1099,7 @@ export type Call =
 	| "offensive"
 	| "out"
 	| "clock"
+	| "violation"
 	| "stop"
 	| "noBasket";
 // `big` marks a dunk worth a replay: on somebody, off a lob, or through
@@ -1112,7 +1126,7 @@ export type Fx = {
 	// touchHeard). Unsaid: the iron, as hard as a shot comes.
 	glass?: true;
 	hard?: number;
-	// A foul on a shot: whom it was on (`pid`: who fouled him).
+	// A foul: whom it was on (`pid`: who fouled him).
 	// A dunk's: the man he went up into and through (see poster.ts), and how
 	// long there is to see of it after it goes down (ms) - him on the floor,
 	// the man who did it stood over him - before it is shown again.
@@ -2847,6 +2861,22 @@ const TITLE_MEN = 15;
 // The game's opening tip: the picture stays with the man who has won it this
 // long (ms) before it goes to the game's own camera.
 const TIP_WON_MS = 900;
+// The man the game has take the ball out after a basket does, unless somebody
+// else has it in his hands this much sooner (ms).
+const TAKES_OUT_SLACK = { quick: 350, usual: 1300 };
+// Into the man up on him this many feet on, a charge only seconds into a trip.
+const CHARGE_SOON = 7;
+// A screen for the man with the ball, as he comes up with it (see loseItOwn).
+const OWN_SCREEN: PlayAction[] = [
+	{
+		type: "screen",
+		who: [0],
+		for: 1,
+		at: ["top"],
+		kind: "drag",
+		double: false,
+	},
+];
 // Lost with no set run: how far off him (feet) the man he means the pass
 // for most likely is (see loseItOwn).
 const PASS_MEANT = 18;
@@ -5244,8 +5274,15 @@ class Director {
 		// does not pull up at the end of it. (`lane`: how much of
 		// the way out to his lane he goes, the ball brought up over half
 		// court - see below; all of it if it is not said. `off`: the pace he
-		// sets off on it at, if who sends him has kept count - see carried.)
-		how: { effort?: number; onto?: number; lane?: number; off?: number } = {},
+		// sets off on it at, if who sends him has kept count - see carried.
+		// `back`: back over half court with it, and called for it.)
+		how: {
+			effort?: number;
+			onto?: number;
+			lane?: number;
+			off?: number;
+			back?: true;
+		} = {},
 	): number {
 		const tr = this.track(pid);
 		if (!tr) {
@@ -5254,7 +5291,7 @@ class Director {
 		const from = this.posOf(pid);
 		// Over half court with it, he may not take it back (rules.ts): as far
 		// back out as he can still have both feet and the ball over it.
-		if (anim === "dribble" || anim === "dribbleWalk") {
+		if ((anim === "dribble" || anim === "dribbleWalk") && !how.back) {
 			const team = this.teamOf(pid);
 			const out = Math.max(OVER_HALF, depthOf(team, from));
 			if (out < OVER_HALF_BY && depthOf(team, to) > out) {
@@ -9912,10 +9949,27 @@ class Director {
 		);
 	}
 
-	// After a basket: the ball out of the net, the nearest of his teammates
-	// takes it out of bounds behind the baseline and inbounds it to the point
-	// guard, who comes back for it - while the rest head up the floor and the
-	// team that scored gets back. Returns when the point guard has it.
+	// Who the game has throw the ball in on this trip, and to whom, if it says.
+	private thrownIn(
+		team: Side,
+	): { thrower: number; catcher: number } | undefined {
+		const [thrower, catcher] = (this.events[this.onLine]?.thrownIn ??
+			[]) as number[];
+		const off = this.slots(team);
+		return thrower !== undefined &&
+			catcher !== undefined &&
+			thrower !== catcher &&
+			off.includes(thrower) &&
+			off.includes(catcher)
+			? { thrower, catcher }
+			: undefined;
+	}
+
+	// After a basket: the ball out of the net, one of his teammates takes it
+	// out of bounds behind the baseline and inbounds it - the men the game says
+	// (see thrownIn), or the nearest, to the point guard - to a man who comes
+	// back for it, while the rest head up the floor and the team that scored
+	// gets back. Returns when he has it.
 	private inboundAfterMake(
 		team: Side,
 		t: number,
@@ -9933,7 +9987,11 @@ class Director {
 		const dir = attackDir(team);
 		const off = this.slots(team);
 		const def = this.slots(other(team));
-		const pg = buzzer !== undefined && off.includes(buzzer) ? buzzer : off[0]!;
+		const said = this.thrownIn(team);
+		const pg =
+			buzzer !== undefined && off.includes(buzzer)
+				? buzzer
+				: (said?.catcher ?? off[0]!);
 		const have =
 			catchBy === undefined
 				? Infinity
@@ -9992,10 +10050,20 @@ class Director {
 		);
 		const soonest = (men: number[]) =>
 			men.sort((a, c) => hasItBy.get(a)! - hasItBy.get(c)!)[0];
-		const inb =
+		const first =
 			soonest(off.filter((p) => p !== pg && p !== not)) ??
 			soonest(off.filter((p) => p !== pg)) ??
 			pg;
+		// (The man the game has take it out, if he is there about as soon.)
+		const his = said?.thrower;
+		const inb =
+			his !== undefined &&
+			his !== pg &&
+			his !== not &&
+			hasItBy.get(his)! - hasItBy.get(first)! <=
+				(quick ? TAKES_OUT_SLACK.quick : TAKES_OUT_SLACK.usual)
+				? his
+				: first;
 		const on = readyAt(inb, scored + 150, t);
 		const onNet = netAt(inb);
 		const had =
@@ -10448,9 +10516,12 @@ class Director {
 		const h0 = this.holder;
 		const takes =
 			h0 !== undefined && off.includes(h0) && h0 !== to?.pid && h0 !== not;
-		const receiver =
-			to?.pid ?? (takes && h0 === off[0] ? (off[1] ?? off[0]!) : off[0]!);
-		const takers = [off[2], off[1], off.at(-1), off[0]].filter(
+		const said = this.thrownIn(team);
+		const gets0 = [said?.catcher, off[0], off[1]].find(
+			(pid) => pid !== undefined && !(takes && h0 === pid),
+		);
+		const receiver = to?.pid ?? gets0 ?? off[0]!;
+		const takers = [said?.thrower, off[2], off[1], off.at(-1), off[0]].filter(
 			(pid): pid is number => pid !== undefined && pid !== receiver,
 		);
 		const inbounder =
@@ -26511,7 +26582,8 @@ class Director {
 						// out of bounds had one 3.5 ft off them, half of them;
 						// never one left all alone - Alex 2026-12-09.)
 						...(e.type === "outOfBounds" ||
-						(e.type === "tov" && e.outOfBounds === true)
+						(e.type === "tov" &&
+							(e.outOfBounds === true || e.kind === "charge"))
 							? { press: true }
 							: {}),
 						...form,
@@ -27032,8 +27104,16 @@ class Director {
 						hit,
 						at: vp,
 						how,
+						on,
 					} = this.stageFoul(fouler, team, t, victim, deliberate);
-					this.effect("whistle", hit, { call: "foul", at: vp, team, how });
+					this.effect("whistle", hit, {
+						call: "foul",
+						at: vp,
+						team,
+						how,
+						pid: fouler,
+						on,
+					});
 					this.beat(i, type, hit, hit + 900);
 					if (type === "pfBonus" && !deliberate) {
 						this.wordWith(this.goingInto(i, e), fouler, hit);
@@ -29025,7 +29105,7 @@ class Director {
 		t: number,
 		victim: number | undefined,
 		deliberate: boolean,
-	): { hit: number; at: Pt; how: FoulHow } {
+	): { hit: number; at: Pt; how: FoulHow; on: number } {
 		const dir = attackDir(team);
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const manOf = this.slots(team).find((p) => this.defenderOf(p) === fouler);
@@ -29071,15 +29151,18 @@ class Director {
 			const V = this.posOf(v);
 			const F = this.posOf(fouler);
 			const face = (V.x >= F.x ? 1 : -1) as 1 | -1;
+			const onto = { pid: v, t: hit };
 			if (how === "hit" && free(fouler, hit - 180, hit + HACK_MS)) {
 				this.act(fouler, "hack", hit - 180, hit - 180 + HACK_MS, {
 					face,
 					look: { ...V },
+					onto,
 				});
 			} else {
 				this.act(fouler, "reach", hit - 140, hit + 320, {
 					face,
 					look: { ...V },
+					onto,
 				});
 			}
 			if (this.holder !== undefined) {
@@ -29098,7 +29181,7 @@ class Director {
 					look: { ...F },
 				});
 			}
-			return { hit, at: V, how };
+			return { hit, at: V, how, on: v };
 		};
 		const start = (pid: number) => Math.max(t, this.free.get(pid) ?? 0);
 
@@ -29286,23 +29369,26 @@ class Director {
 		const team = this.teamOf(victim);
 		const gap = this.clockGap(e);
 		const oob = e.outOfBounds === true;
-		// How it gets lost, in the shares the NBA loses it: a steal is a pass
-		// picked off or the ball stripped; without one, it goes out of bounds
-		// or a whistle stops it - a travel, the shot clock. Never an offensive
-		// foul (a charge, a moving screen): the sim's turnovers are no fouls -
-		// nobody is charged with one - and the line says only that he turned
-		// it over (Alex 2026-12-01).
-		const kinds: Partial<Record<TurnoverKind, number>> = stl
-			? oob
-				? { lost: 0.6, pass: 0.4 }
-				: { pass: 0.62, lost: 0.38 }
-			: oob
-				? { pass: 0.59, lost: 0.41 }
-				: {
-						travel: 0.35,
-						fiveSeconds: 0.03,
-						shotClock: gap !== undefined && gap >= 20 ? 2 : 0,
-					};
+		// How it gets lost: as the game says (see howLost.ts). Or, where it
+		// doesn't, in the shares the NBA loses it: a steal is a pass picked off
+		// or the ball stripped; without one, it goes out of bounds or a whistle
+		// stops it - a travel, the shot clock. Never an offensive foul then:
+		// that game charges nobody with one, and its line says only that he
+		// turned it over (Alex 2026-12-01).
+		const how = howLost(e);
+		const kinds: Partial<Record<TurnoverKind, number>> = how
+			? (IN_SETS[how.kind] ?? { [how.kind]: 1 })
+			: stl
+				? oob
+					? { lost: 0.6, pass: 0.4 }
+					: { pass: 0.62, lost: 0.38 }
+				: oob
+					? { pass: 0.59, lost: 0.41 }
+					: {
+							travel: 0.35,
+							fiveSeconds: 0.03,
+							shotClock: gap !== undefined && gap >= 20 ? 2 : 0,
+						};
 		const dev = this.develop(
 			team,
 			T,
@@ -29319,7 +29405,10 @@ class Director {
 			undefined,
 			false,
 			undefined,
-			victim,
+			// (Called for a screen, or stood in the lane, he hasn't got the ball.)
+			how?.kind === "screen" || how?.kind === "threeSeconds"
+				? undefined
+				: victim,
 		);
 		const run = dev.run;
 		let t = dev.t;
@@ -29330,6 +29419,18 @@ class Director {
 			// it, if there is a lane the thief can jump with no waiting on
 			// him: see loseIt's `quick`.)
 			if (stl && this.loseItOwn(e, i, t, victim, stl, oob, true)) {
+				return;
+			}
+			// (A foul of his, or over the line with it: that takes no longer. And
+			// stood in the lane too long, he hasn't got the ball.)
+			if (
+				how &&
+				(how.kind === "screen" ||
+					how.kind === "charge" ||
+					how.kind === "stepOut" ||
+					how.kind === "threeSeconds") &&
+				this.loseItOwn(e, i, t, victim, stl, oob)
+			) {
 				return;
 			}
 			// (Out of bounds off him, no steal: a pass to a man of his that
@@ -29344,7 +29445,8 @@ class Director {
 			}
 		} else if (run?.risk) {
 			t = this.runSteps(run, t, run.from, run.risk.step - 1);
-			if (this.loseIt(run, run.risk, e, i, t)) {
+			const risk = how ? { ...run.risk, kind: how.kind } : run.risk;
+			if (this.loseIt(run, risk, e, i, t)) {
 				return;
 			}
 		} else if (this.loseItOwn(e, i, t, victim, stl, oob)) {
@@ -29548,19 +29650,23 @@ class Director {
 				this.hold(victim, t, "hold");
 				t += CAUGHT_WALKS;
 			}
-			this.bounce(
-				t,
-				t + 700,
-				{ x: vp.x, y: vp.y, z: 2.5 },
-				clampPt({
-					x: vp.x + dir * this.rand(2, 5),
-					y: vp.y + this.rand(-3, 3),
-				}),
-				2,
-				1.2,
-			);
+			if (how) {
+				this.hold(victim, t, "hold");
+			} else {
+				this.bounce(
+					t,
+					t + 700,
+					{ x: vp.x, y: vp.y, z: 2.5 },
+					clampPt({
+						x: vp.x + dir * this.rand(2, 5),
+						y: vp.y + this.rand(-3, 3),
+					}),
+					2,
+					1.2,
+				);
+			}
 			this.effect("whistle", t + 300, {
-				call: "travel",
+				call: (how && CALLED[how.kind]) ?? "travel",
 				at: vp,
 				team: other(team),
 			});
@@ -29599,19 +29705,22 @@ class Director {
 		// (At once, where he is, no steal: off him and out, the man of
 		// theirs up on him with a hand at it - there is no time to get a
 		// pass away to anybody.)
-		const kind: TurnoverKind = stl
-			? oob
-				? r < 0.6
-					? "lost"
-					: "pass"
-				: r < 0.6
-					? "pass"
-					: "lost"
-			: oob
-				? r < 0.6 && !here
-					? "pass"
-					: "lost"
-				: "travel";
+		const how = howLost(e);
+		const kind: TurnoverKind = how
+			? how.kind
+			: stl
+				? oob
+					? r < 0.6
+						? "lost"
+						: "pass"
+					: r < 0.6
+						? "pass"
+						: "lost"
+				: oob
+					? r < 0.6 && !here
+						? "pass"
+						: "lost"
+					: "travel";
 		// The man he would mean it for first: a pass's length off him - and,
 		// thrown away, one out by a line it can go on out over, up the floor
 		// from him as NBA ones mostly were (into the paint, to a cutter, a
@@ -29628,18 +29737,32 @@ class Director {
 		};
 		const mates = this.slots(team)
 			.filter((p) => p !== victim)
-			.sort((a, b) => score(a) - score(b));
+			.sort(
+				(a, b) =>
+					Number(b === how?.to) - Number(a === how?.to) || score(a) - score(b),
+			);
 		if (mates.length === 0 || (quick && kind !== "pass")) {
 			return false;
 		}
+		// (A screen that moves: for whoever has it, where he is.)
+		const screens = kind === "screen";
+		if (screens && this.holder === victim) {
+			t = this.passTo(victim, mates[0]!, t);
+		}
+		const roles = [
+			victim,
+			...(screens && this.holder !== undefined
+				? [this.holder, ...mates.filter((p) => p !== this.holder)]
+				: mates),
+		];
 		const play: Play = {
 			id: "own",
 			cat: "half",
 			use: 0,
 			start: [],
-			ball: 0,
+			ball: screens ? 1 : 0,
 			needs: [],
-			steps: [[]],
+			steps: [screens ? OWN_SCREEN : []],
 			options: [],
 			risks: [],
 		};
@@ -29647,7 +29770,7 @@ class Director {
 			{
 				play,
 				team,
-				roles: [victim, ...mates],
+				roles,
 				mirror: 1,
 				from: 0,
 				jitter: new Map(),
@@ -29857,6 +29980,9 @@ class Director {
 		const victim = run.roles[risk.who]!;
 		const thief = e.type === "stl" ? (e.pid as number) : undefined;
 		const oob = e.outOfBounds === true;
+		// (As the game has it, if it says: who it was meant for, and where.)
+		const how = howLost(e);
+		const lostAt = how?.spot && spot(team, how.spot[0], how.spot[1]);
 		const acts = play.steps[risk.step] ?? [];
 		const failAt = acts.findIndex((a) =>
 			risk.kind === "pass"
@@ -29882,6 +30008,9 @@ class Director {
 		if (risk.kind === "shotClock") {
 			// The whole set and nothing came of it: the clock runs out on him.
 			t = this.runSteps(run, t, risk.step, play.steps.length - 1);
+			if (how && this.holder !== undefined && this.holder !== victim) {
+				t = this.passTo(this.holder, victim, t);
+			}
 			const h = this.holder ?? victim;
 			this.hold(h, t, "dribble");
 			const tw = t + 700;
@@ -29910,6 +30039,30 @@ class Director {
 		if (lead.length > 0) {
 			// Everyone's part of the step runs on around it.
 			this.runStep(run, lead, t, undefined, risk.step);
+		}
+		if (risk.kind === "threeSeconds") {
+			// Stood in the lane with the ball somewhere else, till it is called.
+			if (this.holder === victim) {
+				const mate = run.roles.find((p) => p !== victim);
+				if (mate === undefined) {
+					return false;
+				}
+				t = this.passTo(victim, mate, t);
+			}
+			const L = lostAt ?? spot(team, 8, COURT_H / 2);
+			const go = Math.max(t, this.free.get(victim) ?? 0);
+			this.dropFrom(victim, go);
+			const there = this.go(victim, L, go, RUN * 0.7, "run");
+			this.lookAt(victim, there, this.ballPoint());
+			const tw = there + IN_LANE_MS;
+			this.effect("whistle", tw, {
+				call: CALLED[risk.kind]!,
+				at: L,
+				team: other(team),
+			});
+			this.turnOver(team, L);
+			this.beat(i, e.type, tw, tw + 900);
+			return true;
 		}
 		if (risk.kind === "screen") {
 			if (!fail || fail.type !== "screen") {
@@ -30001,6 +30154,7 @@ class Director {
 				}
 				this.act(victim, "reach", hit - 160, hit + 300, {
 					look: this.posOf(user),
+					...(ud === undefined ? {} : { onto: { pid: ud, t: hit } }),
 				});
 				if (this.holder !== undefined) {
 					this.hold(this.holder, hit, "hold");
@@ -30009,6 +30163,8 @@ class Director {
 					call: "offensive",
 					at: S,
 					team: other(team),
+					pid: victim,
+					...(ud === undefined ? {} : { on: ud }),
 				});
 				this.turnOver(team, S);
 				this.beat(i, e.type, hit + 80, hit + 950);
@@ -30042,10 +30198,18 @@ class Director {
 			if (this.holder !== victim) {
 				t = this.passTo(this.holder ?? victim, victim, t);
 			}
-			let to =
-				fail && (fail.type === "pass" || fail.type === "handoff")
-					? run.roles[fail.to]!
+			if (lostAt && !quick && this.tempo?.until === undefined) {
+				t = this.takeItTo(victim, lostAt, t);
+			}
+			const meant =
+				how?.to !== undefined && run.roles.includes(how.to)
+					? how.to
 					: undefined;
+			let to =
+				meant ??
+				(fail && (fail.type === "pass" || fail.type === "handoff")
+					? run.roles[fail.to]!
+					: undefined);
 			if (to === undefined || to === victim) {
 				to = run.roles.find((p) => p !== victim);
 			}
@@ -30216,6 +30380,7 @@ class Director {
 			// gone and stood in the lane for, the ball thrown into his hands.
 			onItsOwn(() => {
 				if (
+					(meant === undefined || !thrown.lane || thrown.lane.late) &&
 					hisMan !== undefined &&
 					hisMan !== receiver &&
 					!(oob && !settled(hisMan))
@@ -30476,36 +30641,50 @@ class Director {
 		if (this.holder !== victim) {
 			t = this.passTo(this.holder ?? victim, victim, t);
 		}
+		if (
+			risk.kind === "stepOut" ||
+			risk.kind === "backcourt" ||
+			risk.kind === "doubleDribble"
+		) {
+			return this.walksOff(risk.kind, victim, lostAt, e, i, t);
+		}
 		const A = this.posOf(victim);
 		// (Still on his way up the floor with it, a long way out: where a few
 		// strides on take him - see WAY_UP_FROM.)
 		const wayUp = !fail && dist(A, rim) > WAY_UP_FROM;
-		const D = here
-			? A
-			: fail && (fail.type === "dribble" || fail.type === "move")
-				? fail.to === "rim"
-					? this.nearRim(team, A)
-					: this.at(run, fail.to)
-				: wayUp
-					? (() => {
-							// (The man who takes it off him a long way up the floor
-							// still, on up it to meet him: they come together
-							// between, each at his own pace.)
-							const u = unitVec(A, rim);
-							const taker = thief ?? this.defenderOf(victim);
-							const on =
-								kind === "lost" && taker !== undefined
-									? Math.min(
-											WAY_UP_MOST,
-											Math.max(
-												WAY_UP_ON,
-												dist(A, this.posOf(taker)) * WAY_UP_MEET,
-											),
-										)
-									: WAY_UP_ON;
-							return clampPt({ x: A.x + u.x * on, y: A.y + u.y * on });
-						})()
-					: this.nearRim(team, A, 6);
+		// (Where the game has him lose it, if that is somewhere for him to go.)
+		const toIt =
+			!here && this.tempo?.until === undefined
+				? this.onHisWay(team, A, lostAt)
+				: undefined;
+		const D = toIt
+			? toIt
+			: here
+				? A
+				: fail && (fail.type === "dribble" || fail.type === "move")
+					? fail.to === "rim"
+						? this.nearRim(team, A)
+						: this.at(run, fail.to)
+					: wayUp
+						? (() => {
+								// (The man who takes it off him a long way up the floor
+								// still, on up it to meet him: they come together
+								// between, each at his own pace.)
+								const u = unitVec(A, rim);
+								const taker = thief ?? this.defenderOf(victim);
+								const on =
+									kind === "lost" && taker !== undefined
+										? Math.min(
+												WAY_UP_MOST,
+												Math.max(
+													WAY_UP_ON,
+													dist(A, this.posOf(taker)) * WAY_UP_MEET,
+												),
+											)
+										: WAY_UP_ON;
+								return clampPt({ x: A.x + u.x * on, y: A.y + u.y * on });
+							})()
+						: this.nearRim(team, A, 6);
 		const start = Math.max(t, this.free.get(victim) ?? 0);
 		this.hold(victim, start, "dribble");
 		if (kind === "lost") {
@@ -30525,6 +30704,9 @@ class Director {
 			const help = who !== undefined && who !== mine;
 			const uAD = unitVec(A, D);
 			const along = (() => {
+				if (toIt) {
+					return 1;
+				}
 				if (!help) {
 					return 0.55;
 				}
@@ -30689,15 +30871,23 @@ class Director {
 			return true;
 		}
 		if (risk.kind === "charge") {
-			// A help man beats him to the spot and takes it in the chest.
+			// A help man beats him to the spot and takes it in the chest. (Only
+			// seconds in, there is no help yet: whoever is up on him, a few strides
+			// on.)
+			const soon = this.tempo?.until !== undefined;
+			const part = soon
+				? Math.min(0.85, CHARGE_SOON / Math.max(1, dist(A, D)))
+				: toIt
+					? 1
+					: 0.85;
 			const E = clampPt({
-				x: A.x + (D.x - A.x) * 0.85,
-				y: A.y + (D.y - A.y) * 0.85,
+				x: A.x + (D.x - A.x) * part,
+				y: A.y + (D.y - A.y) * part,
 			});
 			const mine = this.defenderOf(victim);
 			const helper =
 				this.slots(other(team))
-					.filter((p) => p !== mine)
+					.filter((p) => soon || p !== mine)
 					.sort((a, b) => dist(this.posOf(a), E) - dist(this.posOf(b), E))[0] ??
 				mine;
 			if (helper === undefined) {
@@ -30772,6 +30962,8 @@ class Director {
 					call: "offensive",
 					at: E,
 					team: other(team),
+					pid: victim,
+					on: helper,
 				});
 				this.turnOver(team, E);
 				this.beat(i, e.type, hit + 120, up - 300);
@@ -30803,6 +30995,93 @@ class Director {
 		});
 		this.turnOver(team, G);
 		this.beat(i, e.type, tt + 100, tt + 900);
+		return true;
+	}
+
+	// Where the game has him lose it, for a man with the ball here: on his way
+	// there, no farther than he would go with it - or undefined: he is there as
+	// it is, or it is back over half court behind him.
+	private onHisWay(team: Side, A: Pt, at: Pt | undefined): Pt | undefined {
+		if (!at || (this.inBackcourt(team, at) && !this.inBackcourt(team, A))) {
+			return;
+		}
+		const d = dist(A, at);
+		if (d < TO_IT.least) {
+			return;
+		}
+		const k = Math.min(1, TO_IT.most / d);
+		return offHalf(
+			clampPt({ x: A.x + (at.x - A.x) * k, y: A.y + (at.y - A.y) * k }),
+			attackDir(team),
+		);
+	}
+
+	// ... and he takes it there.
+	private takeItTo(pid: number, at: Pt, t: number): number {
+		const team = this.teamOf(pid);
+		const P = this.onHisWay(team, this.posOf(pid), at);
+		if (!P) {
+			return t;
+		}
+		const go = Math.max(t, this.free.get(pid) ?? 0);
+		this.hold(pid, go, "dribble");
+		return this.go(pid, P, go, DRIBBLE * 0.8, "dribble", attackDir(team));
+	}
+
+	// HIS OWN DOING, off the dribble, with nobody's hand on it: over the sideline
+	// with it, back over half court, or dribbled again once he had picked it up.
+	private walksOff(
+		kind: "stepOut" | "backcourt" | "doubleDribble",
+		victim: number,
+		at: Pt | undefined,
+		e: RawEvent,
+		i: number,
+		t: number,
+	): boolean {
+		const team = this.teamOf(victim);
+		const dir = attackDir(team);
+		const A = this.posOf(victim);
+		const start = Math.max(t, this.free.get(victim) ?? 0);
+		let D: Pt;
+		if (kind === "stepOut") {
+			// (Over the sideline nearest him, by where it was.)
+			const near = at ?? A;
+			D = {
+				x: Math.min(A.x + 12, Math.max(A.x - 12, near.x)),
+				y: A.y < COURT_H / 2 ? -OVER_LINE.by : COURT_H + OVER_LINE.by,
+			};
+		} else if (kind === "backcourt") {
+			D = { x: COURT_W / 2 - dir * 2.5, y: A.y };
+			if (this.inBackcourt(team, A) || dist(A, D) > OVER_MOST) {
+				return false;
+			}
+		} else {
+			D = this.onHisWay(team, A, at) ?? this.nearRim(team, A, 12);
+		}
+		this.hold(victim, start, "dribble");
+		let tw = this.go(
+			victim,
+			D,
+			start,
+			DRIBBLE * 0.8,
+			"dribble",
+			kind === "backcourt" ? (-dir as 1 | -1) : dir,
+			kind === "backcourt" ? { back: true, lane: 0 } : {},
+		);
+		if (kind === "doubleDribble") {
+			const again = this.hold(victim, tw, "hold") + DRIBBLED_AGAIN.held;
+			this.hold(victim, again, "dribble");
+			tw = again + DRIBBLED_AGAIN.on;
+		}
+		this.hold(victim, tw, "hold");
+		const called = tw + OVER_LINE.seen;
+		this.effect("whistle", called, {
+			call: CALLED[kind]!,
+			at: D,
+			team: other(team),
+		});
+		this.turnOver(team, D);
+		this.beat(i, e.type, called, tw + 900);
 		return true;
 	}
 
@@ -43383,7 +43662,7 @@ class Director {
 					pid,
 					whistle?.call === "offensive"
 						? "offensive"
-						: whistle?.call === "travel"
+						: whistle?.call === "travel" || whistle?.call === "violation"
 							? "travel"
 							: "threwAway",
 					i,
@@ -45383,6 +45662,7 @@ const playedOut = (
 		dunkedOn(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever is fouled as he goes up, hit: he and the man who did it.)
 		takesTheHit(tl, level, from, laid.goesOn ? tl.end : undefined);
+		handsOnFouled(tl, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever leaves his feet for a ball he can't get to on them.)
 		goesAfterIt(tl, level, from);
 		// (And whoever is run into harder than his feet can take.)

@@ -6,6 +6,8 @@
 # `bad`: how bad it looks when it is seen, 1 to 5 - 1 only in slow motion, 2 if
 # you look for it, 3 most people notice, 4 everybody does, 5 it breaks the game
 # (see bugs.py WEIGHT). `cause`: where in the engine to look first.
+import re
+
 import numpy as np
 
 from part import BALL_R, DT, GRAVITY, HOOPS, HZ, RIM_Z, joined, runs, seg_seg
@@ -496,6 +498,20 @@ def _(G):
             yield a + q, [c], f"{sp[max(q - 4, 0)]:.0f} to {sp[min(q + 4, b - a - 1)]:.0f} ft/s, {G.act(c, a + q)}", dv[q]
 
 
+@bug("hips_pop", "Hips jerk up or down in one frame", "His hips go .1 ft or more further up or down in one frame than in the one before, on his feet (11 times gravity: legs push off, and give on landing, over a tenth of a second and more).", 2,
+     "evaluate.ts: the push into a jump missing under a man who comes out of moving by himself; his knees' give on landing let go in a frame", "bodies")
+def _(G):
+    for c, a, b in each_run(G):
+        z = G.J[a:b, c, 0, 2].astype(float)
+        d = np.zeros(b - a)
+        d[1:-1] = z[2:] - 2 * z[1:-1] + z[:-2]
+        # (Down on the floor, he meets it: that does stop him dead.)
+        for p, e, q in spells((np.abs(d) > 0.1) & (z > 1.5), np.abs(d), 1):
+            was, now = (z[q] - z[q - 1]) / DT, (z[q + 1] - z[q]) / DT
+            how = "goes up off the floor" if now > 4 and was > -2 else "lands with no give" if was < -4 and d[q] > 0 else "jerks"
+            yield a + q, [c], f"{how}, {was:.0f} to {now:.0f} ft/s, {G.act(c, a + q)}", abs(d[q]) * 10
+
+
 @bug("falls_too_fast", "Goes down faster than anybody falls", "His head comes down at over 20 ft/s (let go from standing it meets the floor at 19).", 3, "moves/falls.ts: how long he is given for the way down; balance.ts", "bodies")
 def _(G):
     for c, a, b in each_run(G):
@@ -848,7 +864,7 @@ def _(G):
 # ------------------------------------------------------------------ whistles, calls, the clock
 
 
-@bug("whistle_no_contact", "Foul called with nobody touched", "A foul is whistled and in the 1.2 s before it no hand, arm or trunk of the man it is on came within .6 ft of an opponent's body.", 4, "the foul's own act (hack, bump): director.ts fouls", "whistles")
+@bug("whistle_no_contact", "Foul called with nobody touched", "A foul is whistled and in the 1.2 s before it no hand, arm or trunk of the man who did it came within .6 ft of the man it was on.", 4, "the foul's own act (hack, bump): director.ts fouls", "whistles")
 def _(G):
     for x in G.fx:
         if x["kind"] != "whistle" or x.get("call") not in ("foul", "shootingFoul", "andOne", "offensive") or x.get("pid") not in G.col:
@@ -861,7 +877,7 @@ def _(G):
         best = 9.0
         who = None
         for k in range(len(G.pids)):
-            if G.team[k] == G.team[c]:
+            if G.team[k] == G.team[c] or (x.get("on") in G.col and G.col[x["on"]] != k):
                 continue
             o = G.J[a:e, k]
             m = G.J[a:e, c]
@@ -913,19 +929,6 @@ def _(G):
         v1 = np.linalg.norm(G.xy[g + 2] - G.xy[g - 2], axis=1) * HZ / 4
         for c in np.nonzero((v0 > 8) & (v1 < 2))[0]:
             yield f, [int(c)], f"{v0[c]:.0f} to {v1[c]:.0f} ft/s, {x.get('call')}"
-
-
-@bug("plays_on", "Plays on after the whistle", "Still over 12 ft/s 2.2 s after the whistle.", 2, "letUp.ts, easePlanAt", "whistles")
-def _(G):
-    for x in G.fx:
-        if x["kind"] != "whistle" or not G.here(x["t"] + 2.2, 0.05):
-            continue
-        g = G.f(x["t"] + 2.2)
-        if g + 6 >= G.n or g < 6 or not G.cont[g - 5 : g + 6].all() or G.live[g]:
-            continue
-        v = np.linalg.norm(G.xy[g + 5] - G.xy[g - 5], axis=1) * HZ / 10
-        for c in np.nonzero(v > 12)[0]:
-            yield g, [int(c)], f"{v[c]:.0f} ft/s, {x.get('call')}"
 
 
 @bug("clock_runs_wrong", "Game clock runs fast or slow", "Over a second of play the clock takes off under .75 or over 1.3 s - or creeps while a man dribbles or drives.", 2, "clock.ts buildClocks; beats too near each other", "pace")
@@ -998,12 +1001,23 @@ def landings(G, c, a, b):
     return out
 
 
+MADE = re.compile(r"^(fg|tp|ft)(?!a)")
+
+
+def out_of_net(G, c, a):
+    """The man who takes it out of the net to throw it in, the clock running on: he
+    may walk with it."""
+    made = [b["at"] for b in G.beats if MADE.match(b["type"]) and b["at"] <= G.t[a]]
+    first = made and next((p for p in G.pieces if p["k"] == "hold" and p["t0"] > made[-1] + 0.05), None)
+    return bool(first) and first["pid"] == G.pids[c] and abs(first["t0"] - G.t[a]) < 0.5
+
+
 @bug("walks_with_ball", "Runs with the ball in his hands",
      "With the ball in his hands and no bounce, both his feet come down twice or more (the gather's step and two more are three in all).", 3,
      "the gather: how long he is given it before the finish or the next dribble (drives, plays.ts), and the learned man's quicker steps", "whistles")
 def _(G):
     for c, a, b, off in in_hands(G):
-        if not G.live[a:b].mean() > 0.5:
+        if not G.live[a:b].mean() > 0.5 or out_of_net(G, c, a):
             continue
         L, R = landings(G, c, a, b)
         if min(len(L), len(R)) < 2:

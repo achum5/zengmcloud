@@ -94,6 +94,9 @@ export type Game = {
 	spot: (tl: CourtTimeline, tr: Track, t: number) => { x: number; y: number };
 	yaw: (tl: CourtTimeline, tr: Track, t: number) => number;
 	ball: (tl: CourtTimeline, t: number) => { x: number; y: number } | undefined;
+	// (So much more of him made, from when to when: whatever was looked up of him there
+	// before was the game's own man.)
+	made?: (tl: CourtTimeline, tr: Track, from: number, to: number) => void;
 	// (The ball dead, run through quick, or a break: when, in order.)
 	off: (tl: CourtTimeline) => readonly (readonly [number, number])[];
 	// Him as the game itself has him: a typical man's bones, how long his own
@@ -119,6 +122,9 @@ export type Game = {
 		pid: number,
 		t: number,
 	) => readonly [boolean, boolean] | undefined;
+	// (Which way the game's own man faces then, right round in a spin of his and all:
+	// `yaw` is only the way he means to.)
+	faces?: (tl: CourtTimeline, tr: Track, t: number) => number;
 	// How far off him the nearest other man on the floor is (feet).
 	apart: (tl: CourtTimeline, tr: Track, t: number) => number;
 	// (And where that man is.)
@@ -306,10 +312,13 @@ let busy = new WeakMap<Track, Map<number, Span[]>>();
 // on gravity alone till he is back on it and gives (Net leaps) - he goes up in the
 // shooter's way at the rim himself, and at a ball he does not get.
 // (Or one out at a ball that is another man's, or on its way to him: taught to have a hand
-// anywhere, at a throw, a catch, on his dribble, he puts it there himself.)
+// anywhere, at a throw, a catch, on his dribble, he puts it there himself. And on the
+// man he fouls.)
 const SWIPES = /^(reach|poke)/;
 const swipes = (a: Act): boolean =>
-	passesHimself() && a.look !== undefined && SWIPES.test(a.anim);
+	passesHimself() &&
+	a.look !== undefined &&
+	(a.onto !== undefined || SWIPES.test(a.anim));
 const reachesIn = (a: Act): boolean =>
 	net?.reaches === true &&
 	(a.aim !== undefined ||
@@ -563,14 +572,15 @@ const swipeAt = (
 	a: Act,
 	by: number,
 ): Told => {
-	const t = a.t0 + SWIPE_AT * (a.t1 - a.t0);
+	const t = a.onto?.t ?? a.t0 + SWIPE_AT * (a.t1 - a.t0);
 	const me = game.spot(tl, tr, t);
-	const at = game.ball(tl, t) ?? a.look!;
+	const on = a.onto && tl.tracks.get(a.onto.pid);
+	const at = on ? game.spot(tl, on, t) : (game.ball(tl, t) ?? a.look!);
 	const far = Math.hypot(at.x - me.x, at.y - me.y);
 	const k = Math.min(1, SWIPE_OUT / by / Math.max(1e-3, far));
 	const s = tl.ball[tl.ball.findLastIndex((b) => b.t0 <= t)];
 	const [low, mid, high] = SWIPE_HIGH;
-	const z = s?.kind === "hold" ? game.inHand!(tl, s.pid, t).z * by : mid;
+	const z = !on && s?.kind === "hold" ? game.inHand!(tl, s.pid, t).z * by : mid;
 	return {
 		t,
 		left: a.mirror === true,
@@ -1440,8 +1450,10 @@ type Chain = {
 	tr: Track;
 	st: Stretch;
 	seed: number;
-	// How far on it is: frames of the game's own put in, then steps of a window.
-	put: number;
+	// How far on it is: which of its ends have the game's own frames in them (none,
+	// the first, both), how many of the next one's are, then steps of a window.
+	put: 0 | 1 | 2;
+	nth: number;
 	// (Which of the game's own frames he is told: see toldAt.)
 	told: readonly number[];
 	k: number;
@@ -1711,11 +1723,40 @@ const TOLD_SLOW = [
 ] as const;
 const SLOW = 2.5;
 const TOLDS = TOLD[0].length;
+// (Turning that much from one of them to the next, each of his points on its way straight
+// from where the one has it to where the other does goes through the middle of him: half
+// round in a spin he was drawn together to nothing, and out of it the other way about.
+// Every one of them, then. Radians.)
+const TOLD_ROUND = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+const ROUND_MOST = 0.9;
+export const roundBetween = (
+	told: readonly number[],
+	faces: (i: number) => number,
+): boolean => {
+	let was = faces(0);
+	let round = 0;
+	for (let i = 1; i < PAST; i++) {
+		const is = faces(i);
+		round += Math.atan2(Math.sin(is - was), Math.cos(is - was));
+		was = is;
+		if (Math.abs(round) > ROUND_MOST) {
+			return true;
+		}
+		if (told.includes(i)) {
+			round = 0;
+		}
+	}
+	return false;
+};
 const toldAt = (game: Game, c: Chain, end: 0 | 1): readonly number[] => {
 	const t = c.st.t0 + (end ? c.st.most - PAST : 0) * FRAME_MS;
 	const { x, y } = game.spot(c.tl, c.tr, t);
 	const s = game.spot(c.tl, c.tr, t + (PAST - 1) * FRAME_MS);
-	return (Math.hypot(s.x - x, s.y - y) < SLOW ? TOLD_SLOW : TOLD)[end];
+	const told = (Math.hypot(s.x - x, s.y - y) < SLOW ? TOLD_SLOW : TOLD)[end];
+	return game.faces &&
+		roundBetween(told, (i) => game.faces!(c.tl, c.tr, t + i * FRAME_MS))
+		? TOLD_ROUND
+		: told;
 };
 // (HIS FEET GO BY HIS STEPS, though: at a run he takes one in less time than there is
 // between two of those. Left to go from where the one has them to where the next does,
@@ -2322,6 +2363,7 @@ const begun = (
 		st,
 		seed: says.seed,
 		put: 0,
+		nth: 0,
 		told: TOLD[0],
 		k: 0,
 		sooner: handles(game) ? 1 : 0,
@@ -2429,22 +2471,29 @@ const goesOn = (game: Game, c: Chain): void => {
 };
 const bit = (game: Game, c: Chain): void => {
 	const { st } = c;
-	if (c.put === TOLDS && c.k === 0) {
+	if (c.put === 1 && c.nth === 0 && c.k === 0) {
 		goesOn(game, c);
 	}
 	// (The first of the game's own frames, then - before the last window - the
 	// last.)
-	if (c.put < TOLDS || (c.put < 2 * TOLDS && c.k === 0 && lastNext(st))) {
-		const end = c.put < TOLDS ? 0 : 1;
-		if (c.put === end * TOLDS) {
+	if (c.put === 0 || (c.put === 1 && c.k === 0 && lastNext(st))) {
+		const end = c.put;
+		if (c.nth === 0) {
 			c.told = toldAt(game, c, end);
 		}
-		const i = c.told[c.put - end * TOLDS]!;
-		c.put++;
-		if (!put(game, c, end ? st.most - PAST + i : i)) {
-			letGo(c);
-		} else if (i === PAST - 1) {
-			c.put = (end + 1) * TOLDS;
+		// (As many bits as is counted on, however many there are: see bitsTill.)
+		const upTo = c.nth + Math.ceil(c.told.length / TOLDS);
+		while (c.nth < Math.min(upTo, c.told.length)) {
+			const i = c.told[c.nth]!;
+			c.nth++;
+			if (!put(game, c, end ? st.most - PAST + i : i)) {
+				letGo(c);
+				return;
+			}
+		}
+		if (c.nth === c.told.length) {
+			c.put = end ? 2 : 1;
+			c.nth = 0;
 			between(game, c, end);
 			if (end) {
 				st.lands = landsOf(game, c);
@@ -2479,6 +2528,12 @@ const bit = (game: Game, c: Chain): void => {
 			legsBy(c, made, to);
 			armsOwn(c, made, to);
 		}
+		game.made?.(
+			c.tl,
+			c.tr,
+			Math.max(st.t0 + (made - 3) * FRAME_MS, c.shown + 4 * STEP_MS),
+			st.t0 + st.n * FRAME_MS,
+		);
 	}
 };
 // (Those frames as he goes on from them, too.)
@@ -2842,7 +2897,10 @@ export const selfAt = (
 
 // WORKED OUT AHEAD. How far ahead of the picture each is begun and kept (ms),
 // and the shortest stretch worth it.
-const LEAD = 1500;
+// (Before anybody is asked after - REACH, below - and time to make him in: begun no
+// sooner than that, one in ten of those steps had the game's own man in his place, and
+// the men round him leant off somebody who was not there.)
+const LEAD = 2700;
 const SHORT = 1000;
 // (So much of the game at a time, and the most bits that go into it: ten men
 // free at once, as the ball is put in play, are each begun as there is time.)
@@ -2853,12 +2911,16 @@ const SOON = 160;
 // frontAhead, everybody at a step REACH on from the picture: not there by then, the
 // game's own man is worked out in his place, at three times what it takes to look him
 // up, for the men round him to keep their heads and hands off a man who is never seen.
-// It is the same work, only sooner: what is short of it made up over REACH_STEPS, no
-// more than REACH_BITS a step. How far on at the most, past LEAD, FURTHER.)
+// It is the same work, only sooner: no more than REACH_BITS a step for it. How far on
+// at the most, past LEAD, FURTHER.)
 const REACH = 1760;
-const REACH_STEPS = 3;
 const REACH_BITS = 10;
 const FURTHER = 600;
+// (Of the game's own frames at the end he is at, those not in yet.)
+const leftOf = ({ nth, told }: Chain): number =>
+	nth === 0
+		? TOLDS
+		: Math.ceil((told.length - nth) / Math.ceil(told.length / TOLDS));
 // How many bits till all of him that is wanted by `t` is made.
 const bitsTill = (game: Game, c: Chain, t: number): number => {
 	const { st } = c;
@@ -2870,8 +2932,8 @@ const bitsTill = (game: Game, c: Chain, t: number): number => {
 	const ends = windows >= windowsLeft(st);
 	const does = doesTill(game, c, t + (FRAMES - PAST) * FRAME_MS);
 	return (
-		Math.max(0, TOLDS - c.put) +
-		(ends ? 2 * TOLDS - Math.max(TOLDS, c.put) : 0) +
+		(c.put === 0 ? leftOf(c) : 0) +
+		(ends && c.put < 2 ? (c.put === 1 ? leftOf(c) : TOLDS) : 0) +
 		windows * stepsOf(net!) -
 		c.k +
 		(c.marks.length > 0 ? markedTill(c, t + (FRAMES - PAST) * FRAME_MS) : 0) +
@@ -3015,16 +3077,15 @@ export const moverAhead = (
 		bits = list.reduce((n, c) => n + bitsTill(game, c, t + STEP_MS * 7), 0);
 	} else {
 		let n = 0;
+		let soon = 0;
 		for (const c of list) {
 			n += bitsTill(game, c, till);
-			const steps = Math.max(1, (doneAt(c) - needs(c) - t) / STEP_MS - 1);
-			bits = Math.max(bits, Math.ceil(n / steps));
+			const on = (by: number) =>
+				Math.ceil(n / Math.max(1, (doneAt(c) - by - t) / STEP_MS - 1));
+			bits = Math.max(bits, on(needs(c)));
+			soon = Math.max(soon, on(REACH));
 		}
-		const short = list.reduce((n, c) => n + bitsTill(game, c, t + REACH), 0);
-		bits = Math.min(
-			BITS_MOST,
-			Math.max(bits, Math.min(REACH_BITS, Math.ceil(short / REACH_STEPS))),
-		);
+		bits = Math.min(BITS_MOST, Math.max(bits, Math.min(REACH_BITS, soon)));
 	}
 	return Array.from({ length: bits }, () => () => {
 		if (!net) {
