@@ -15,7 +15,7 @@ import {
 	handsOffBodies,
 	torsoOf,
 } from "./handsOff.ts";
-import { offOn, weightAt } from "./limbWeight.ts";
+import { weightAt } from "./limbWeight.ts";
 import { type AnimName, bodyOf, type Skeleton, type V3 } from "./poses.ts";
 
 const FRAME = 1000 / 60;
@@ -24,11 +24,11 @@ const gap = (a: V3, b: V3) => Math.hypot(a.f - b.f, a.s - b.s, a.u - b.u);
 
 // A man at one thing after another, a frame each: as he is posed, and as drawn.
 const play = (
-	frames: { anim: AnimName; holding?: boolean; ms?: number }[],
+	frames: { anim: AnimName; holding?: boolean; ms?: number; phase?: number }[],
 ): { raw: Skeleton; drawn: Skeleton }[] => {
 	const tl = {} as CourtTimeline;
 	let t = 1000;
-	return frames.map(({ anim, holding = false, ms = FRAME }) => {
+	return frames.map(({ anim, holding = false, ms = FRAME, phase = 0.5 }) => {
 		t += ms;
 		const st: PlayerState = {
 			pid: 1,
@@ -41,7 +41,7 @@ const play = (
 			moving: false,
 			holding,
 			anim,
-			phase: 0.5,
+			phase,
 		};
 		const q = poseOf(st);
 		const held = holding ? holdOf(st, body, q) : undefined;
@@ -101,6 +101,52 @@ describe("a limb has weight", () => {
 		}
 	});
 
+	test("a hand put on the ball in a frame comes to it in several, and is on it then", () => {
+		const men = play([
+			...times(4, { anim: "cheer" as const }),
+			...times(30, { anim: "triple" as const, holding: true }),
+		]);
+		for (const arm of ["armR", "armL"] as const) {
+			const moved = gap(men[3]!.raw[arm].end, men[4]!.raw[arm].end);
+			assert.isAbove(moved, 0.5, "the ball is not where his hand was");
+			const steps = men
+				.slice(1)
+				.map(({ drawn }, i) => gap(drawn[arm].end, men[i]!.drawn[arm].end));
+			assert.isBelow(Math.max(...steps), moved * 0.6);
+			const { raw, drawn } = men.at(-1)!;
+			assert.isBelow(gap(raw[arm].end, drawn[arm].end), 0.01);
+		}
+	});
+
+	test("a foot put elsewhere in a frame gets there in several, and no elbow or knee whips round", () => {
+		const men = play([
+			...times(4, { anim: "run" as const, phase: 0.1 }),
+			...times(20, { anim: "run" as const, phase: 0.6 }),
+			...times(20, { anim: "cheer" as const }),
+		]);
+		for (const limb of ["armR", "armL", "legR", "legL"] as const) {
+			for (const joint of ["mid", "end"] as const) {
+				const goes = men.slice(1).map(({ drawn }, i) =>
+					gap(
+						{
+							f: drawn[limb][joint].f - drawn.pelvis.f,
+							s: drawn[limb][joint].s - drawn.pelvis.s,
+							u: drawn[limb][joint].u - drawn.pelvis.u,
+						},
+						{
+							f: men[i]!.drawn[limb][joint].f - men[i]!.drawn.pelvis.f,
+							s: men[i]!.drawn[limb][joint].s - men[i]!.drawn.pelvis.s,
+							u: men[i]!.drawn[limb][joint].u - men[i]!.drawn.pelvis.u,
+						},
+					),
+				);
+				for (const [i, g] of goes.slice(1).entries()) {
+					assert.isBelow(g - goes[i]!, 0.475, `${limb} ${joint} ${i + 2}`);
+				}
+			}
+		}
+	});
+
 	test("after a cut he is as he is then", () => {
 		const men = play([
 			...times(4, { anim: "ready" as const }),
@@ -110,40 +156,38 @@ describe("a limb has weight", () => {
 		assert.strictEqual(JSON.stringify(drawn), JSON.stringify(raw));
 	});
 
-	test("kept off somebody in a frame, it comes off him in several", () => {
-		const made = () => {
-			const tl = {} as CourtTimeline;
-			const body = bodyOf();
-			let t = 1000;
-			return Array.from({ length: 20 }, (_, i) => {
-				t += FRAME;
-				const st: PlayerState = {
-					pid: 1,
-					team: 0,
-					shown: true,
-					x: 50,
-					y: 25,
-					z: 0,
-					yaw: 0,
-					moving: false,
-					holding: false,
-					anim: "ready",
-					phase: 0.5,
-					weight: weightAt(tl, 1, t),
-				};
-				bonesDrawn(st, body, poseOf(st), undefined);
-				const v = [0, 0, 0, i < 4 ? 0 : 1, 0, 0];
-				offOn(st.weight!, 0, v);
-				return v[3]!;
-			});
-		};
-		const eased = made();
-		assert.strictEqual(eased[3], 0);
-		assert.isBelow(eased[4]!, 0.4);
-		assert.closeTo(eased.at(-1)!, 1, 0.02);
-		for (const [i, x] of eased.slice(1).entries()) {
-			assert.isBelow(Math.abs(x - eased[i]!), 0.5);
-		}
+	test("a leg kept off somebody in a frame comes off him in several", () => {
+		const tl = {} as CourtTimeline;
+		let t = 1000;
+		const ankles = Array.from({ length: 40 }, (_, i) => {
+			t += FRAME;
+			const st: PlayerState = {
+				pid: 1,
+				team: 0,
+				shown: true,
+				x: 50,
+				y: 25,
+				z: 0,
+				yaw: 0,
+				moving: false,
+				holding: false,
+				anim: "ready",
+				phase: 0.5,
+				weight: weightAt(tl, 1, t),
+				...(i < 4 ? {} : { legsOff: { R: [0, 0, 80, 0] } }),
+			};
+			const q = poseOf(st);
+			return {
+				is: bonesDrawn(st, body, q, undefined).legR.end,
+				to: handsKeptOff(armsDrawn(st, body, q), st).legR.end,
+			};
+		});
+		const goes = ankles.slice(1).map(({ is }, i) => gap(is, ankles[i]!.is));
+		assert.strictEqual(goes[2], 0);
+		assert.isBelow(Math.max(...goes), 0.35);
+		const { is, to } = ankles.at(-1)!;
+		assert.isAbove(gap(to, ankles[0]!.is), 0.5);
+		assert.isBelow(gap(is, to), 0.02);
 	});
 
 	test("coming over with a man in the way it is stopped by him, and is as quick about it as before", () => {
