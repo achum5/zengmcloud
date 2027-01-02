@@ -32,7 +32,7 @@ static inline float hsum(V v){ return wasm_f32x4_extract_lane(v,0)+wasm_f32x4_ex
 static inline V vexp(V x){ x=wasm_f32x4_max(x,sp(-80.f)); V n=wasm_f32x4_nearest(mul(x,sp(1.44269504f))),r=sub(x,mul(n,sp(0.693147181f))),p=sp(1.f/120); p=mad(p,r,sp(1.f/24)); p=mad(p,r,sp(1.f/6)); p=mad(p,r,sp(.5f)); p=mad(p,r,sp(1.f)); p=mad(p,r,sp(1.f)); return mul(p,wasm_i32x4_shl(wasm_i32x4_add(wasm_i32x4_trunc_sat_f32x4(n),wasm_i32x4_splat(127)),23)); }
 // ---- weights: a matrix with n columns out, k in: panels of 16 columns, each k/2 rows of 16 pairs of 8 bits
 typedef struct { const int8_t*w; const float*s,*b; int k,n; } Mat;
-static int H[8],D,HD,DH,ML,L; static Mat mats[8*6+8]; static const float *PW,*PB,*TAU,*TT,*GT,*ONW,*ONB,*EO,*ED; static int NSTEP; static float TS[17]; static float *Scale; static int16_t*XQ;
+static int H[8],D,HD,DH,ML,L; static Mat mats[8*6+8]; static const float *PW,*PB,*TAU,*TT,*GT,*ONW,*ONB,*EO,*ED,*AS; static int NSTEP; static float TS[17]; static float *Scale; static int16_t*XQ;
 static const uint8_t*cur; static const void* take(uint32_t n){ const void*p=cur; cur+=UP(n,16); return p; }
 static void takem(Mat*m,int k,int n){ m->k=k; m->n=n; m->w=take((uint32_t)k*n); m->s=take(n*4); m->b=take(n*4); }
 static int MAXT;
@@ -82,7 +82,7 @@ static void silu(float*x,int n){ for(int i=0;i<n;i+=4){ V v=ld(x+i); st(x+i,wasm
 static int NM,NG;
 int EXP(open)(const uint8_t*blob,int maxT){ const int32_t*h=(const int32_t*)blob; cur=blob+32; D=h[0];HD=h[1];ML=h[2];L=h[3];NM=h[4];NG=h[5];NSTEP=h[6]; int TM=h[7]; DH=D/HD; MAXT=maxT; const float*ts=take(17*4); for(int i=0;i<17;i++) TS[i]=ts[i];
   Mat*m=mats; takem(m++,UP(NM,16),D); takem(m++,UP(NG,16),D); takem(m++,D,D); for(int l=0;l<L;l++){ takem(m++,D,3*D); takem(m++,D,D); takem(m++,D,3*D); takem(m++,D,D); takem(m++,D,ML); takem(m++,ML,D); takem(m++,D,9*D); } takem(m++,D,16); 
-  PW=take(L*HD*NF*4); PB=take(L*HD*4); TAU=take(HD*4); TT=take(TM*D*4); GT=take(NSTEP*D*4); ONW=take(D*4); ONB=take(D*4); EO=take(31*D*4); ED=take(31*D*4);
+  PW=take(L*HD*NF*4); PB=take(L*HD*4); TAU=take(HD*4); TT=take(TM*D*4); GT=take(NSTEP*D*4); ONW=take(D*4); ONB=take(D*4); EO=take(31*D*4); ED=take(31*D*4); AS=take((6*12+12+12*2+2+3)*4);
   int mx=3*D>ML?3*D:ML; Scale=room((maxT*A+8)*4); XQ=room((uint32_t)(maxT*A+8)*UP(mx,16)*2); return cur-blob; }
 // what one run is told and gives: all f32, laid by whole.ts
 typedef struct { int M,known; float*x,*ball,*G,*att,*onat,*hason; int*Q; int to,td; float*z,*hn; float*ox,*oh; int mode,lo,hi; } Job;     // mode 1: noise afresh each step (z,hn: a lot for each); lo,hi: thrown in, caught between these two frames (ball.h)
@@ -145,8 +145,19 @@ static void pin(const Job*j,float*o){ const float*G=j->G; int w=-1,v=-1,aft=G[11
 static void round_(const Job*j,float*o){ int M=j->M,kn=j->known,end=-1,ast=-1,s0=-1; const float*G=j->G; uint32_t mk=top; float*x=room(M*A*8),*h=room(M*A*8); int*w=(int*)room(M*4); way(j,o,NO,x); for(int i=0;i<M*A;i++) h[i*2]=o[i*NO+2];
   for(int a=0;a<A/2;a++){ if(kn>0&&j->ball[((kn-1)*A+a)*2]>0) s0=a; if(G[0]+G[1]+G[2]+G[3]>0){ if(j->att[a*22+2]>0) end=a; if(j->att[a*22+3]>0) ast=a; } } if(end<0) ast=-1; balls(M,h,x,kn,s0,end,ast,j->lo,j->hi,w);
   for(int m=kn;m<M;m++) for(int a=0;a<A;a++){ float*q=o+(m*A+a)*NO; float b=w[m]==a?1.f:-1.f; q[3]=b>0&&q[3]>0?1.f:-1.f; q[2]=b; } top=mk; }
+// two men about to go through each other step round each other, as much as the NBA's do: how far, for how long and which of them more is learned (aside.py, fitaside.py). The passes lay a man only as near as the noise of the last lets them see
+static float ex1(float v){ float o[4]; st(o,vexp(sp(v))); return o[0]; }
+static void aside(const Job*j,float*x,const float*h){ int M=j->M,kn=j->known,fix[A],sh=-1,on=-1,aft=j->G[11]+j->G[12]+j->G[13]>0; uint32_t mk=top; float*d=room(M*A*8); zero(d,M*A*8); const float*wa=AS,*ba=wa+72,*wb=ba+12,*bb=wb+24,*wc=bb+2;
+  for(int a=0;a<A;a++){ fix[a]=0; if(j->hason[a]>0) on=a; if(j->att[a*22+2]>0) sh=a; } if(!aft&&sh>=0) fix[sh]=1; if(on>=0&&(!aft||!(j->G[12]>0))) fix[on]=1;
+  for(int m=kn>1?kn:1;m<M;m++){ const float*p=x+m*2*A,*q=p-2*A; for(int a=0;a<A;a++) for(int b=a+1;b<A;b++){ float ax=q[a*2]-q[b*2],ay=q[a*2+1]-q[b*2+1],ux=p[a*2]-p[b*2]-ax,uy=p[a*2+1]-p[b*2+1]-ay,l=ux*ux+uy*uy+1e-3f,u=-(ax*ux+ay*uy)/l; if(!(u>0&&u<=1)) continue;
+      float rx=ax+u*ux,ry=ay+u*uy,n=__builtin_sqrtf(rx*rx+ry*ry+1e-6f); if(!(n<6)) continue; float v[2],rel=__builtin_sqrtf(l)/.2f; for(int e=0;e<2;e++){ int i=e?b:a; float gx=p[i*2]-q[i*2],gy=p[i*2+1]-q[i*2+1]; v[e]=__builtin_sqrtf(gx*gx+gy*gy+1e-4f)/.2f; }
+      float ha=h[(m*A+a)*2]>0,hb=h[(m*A+b)*2]>0,dv=v[0]-v[1],f[6]={n/3,rel/15,(v[0]+v[1])/20,(dv<0?-dv:dv)/10,(a<A/2)==(b<A/2),ha+hb},o0=bb[0],o1=bb[1];
+      for(int k=0;k<12;k++){ float s=ba[k]; for(int e=0;e<6;e++) s+=wa[k*6+e]*f[e]; s/=1+ex1(-s); o0+=wb[k]*s; o1+=wb[12+k]*s; }
+      float far=o0*o0*rel/(rel+2),tau=.25f+.6f/(1+ex1(-o1)),w=1/(1+ex1(-(wc[0]*dv/10+wc[1]*(ha-hb)+wc[2]*((a<A/2)-(b<A/2))))),c=m-1+u; rx/=n; ry/=n;
+      for(int k=m-21>kn?m-21:kn;k<M&&k<m+21;k++){ float t=(k-c)*.2f/tau,g=far*ex1(-.5f*t*t); d[(k*A+a)*2]+=w*g*rx; d[(k*A+a)*2+1]+=w*g*ry; d[(k*A+b)*2]-=(1-w)*g*rx; d[(k*A+b)*2+1]-=(1-w)*g*ry; } } }
+  for(int m=kn;m<M;m++){ float a0=(m-kn+1)/2.5f,a1=(M-1-m)/2.5f,r=1-ex1(-a0*a0),q=1-ex1(-a1*a1); for(int a=0;a<A;a++) for(int c=0;c<2;c++) x[(m*A+a)*2+c]+=d[(m*A+a)*2+c]*(fix[a]?r*q:r); } top=mk; }
 // (who has the ball is settled by the second pass: from then on the men are laid round the ball as it goes)
 int EXP(play)(const Job*j){ int M=j->M,kn=j->known,n=M*A*2; uint32_t mk=top; float*z=room(n*4),*h=room(n*4),*x=room(n*4),*o=room(n/2*NO*4); cpy(z,j->z,n*4); cpy(h,j->hn,n*4); zero(z,kn*A*8); cpy(h,j->ball,kn*A*8); what(M-kn);
   for(int s=0;s<NSTEP;s++){ float t=TS[s],e=TS[s+1]; way(j,z,2,x); net(j,z,x,h,s,t,o); fuse(j,z,x,t,o); int all=j->mode==1&&s>=2; if(all) for(int i=kn*A;i<M*A;i++) for(int c=0;c<2;c++) o[i*NO+2+c]=h[i*2+c]; if(j->mode==1){ pin(j,o); round_(j,o); } for(int i=kn*A;i<M*A;i++) for(int c=0;c<2;c++){ float p=o[i*NO+c],q=o[i*NO+2+c]; if(j->mode==1&&e>0){ z[i*2+c]=(1-e)*p+e*j->z[(s+1)*n+i*2+c]; h[i*2+c]=s>=1?q:(1-e)*q+e*j->hn[(s+1)*n+i*2+c]; } else { float a=(e-t)/t; z[i*2+c]+=a*(z[i*2+c]-p); h[i*2+c]+=a*(h[i*2+c]-q); } } }
-  way(j,z,2,j->ox); cpy(j->oh,h,n*4); top=mk; return 0; }
+  way(j,z,2,j->ox); aside(j,j->ox,h); cpy(j->oh,h,n*4); top=mk; return 0; }
 void EXP(once)(const Job*j,int s,float*o){ int n=j->M*A*2; uint32_t mk=top; float*x=room(n*4); way(j,j->z,2,x); net(j,j->z,x,j->hn,s,TS[s],o); top=mk; }
