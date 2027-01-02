@@ -1,6 +1,7 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { ballDrawn } from "./ballTrue.ts";
-import type { CourtTimeline } from "./director.ts";
+import { compileCourt, type CourtTimeline } from "./director.ts";
+import { bodyPoint, evalPlayer, poseOf } from "./evaluate.ts";
 import {
 	BALL_R,
 	COURT_H,
@@ -9,12 +10,14 @@ import {
 	RIM_Z,
 	withEndsAt,
 } from "./geometry.ts";
+import { netsForTests } from "./learned/forTests.ts";
+import { setNets } from "./learned/load.ts";
 import { readNet } from "./mover/net.ts";
 import { setNet } from "./mover/men.ts";
 import { setFinishes, unpackFinishes } from "./moves/finish.ts";
 import { RING } from "./physics.ts";
-import { bodyOf } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { bodyOf, headOf } from "./poses.ts";
+import { compile, fakeGame, gidOf } from "./testGame.ts";
 
 // A dunk goes over the rim: with the filmed men and the learned one, as every
 // device has them, nobody brings the ball up through the ring from under it.
@@ -29,6 +32,8 @@ const body = bodyOf();
 // (So long before he throws it down, ms; and so far into the iron nobody sees.)
 const BEFORE = 420;
 const UNSEEN = 0.15;
+// (Brushed by no deeper than this, feet.)
+const GRAZES = 0.25;
 
 // (Every ball thrown down through the ring: whose, and when.)
 const dunksOf = (tl: CourtTimeline): { pid: number; t: number }[] =>
@@ -55,6 +60,7 @@ describe("3D: a dunk goes over the rim", () => {
 		setNet(readNet(await shipped("mover.bin")));
 	});
 	afterAll(() => {
+		setNets(undefined);
 		setFinishes([]);
 		setNet(undefined);
 	});
@@ -92,4 +98,54 @@ describe("3D: a dunk goes over the rim", () => {
 		assert.isAbove(dunks, 8);
 		assert.deepEqual(wrong, []);
 	});
+
+	// (Staged with the learned plays, as every device has them. No NBA dunker on film
+	// has it come down out of the net on his head, or his head in the net behind it: he
+	// goes by beside the ring.)
+	test(
+		"down out of the net beside him, not on his head",
+		{
+			timeout: 240_000,
+		},
+		async () => {
+			setNets(await netsForTests());
+			const wrong: string[] = [];
+			let dunks = 0;
+			for (const seed of ["a", "b", "c", "d"]) {
+				const { events, players } = fakeGame(seed, 60);
+				const tl = compileCourt({
+					events,
+					players,
+					gid: gidOf(seed),
+					step: true,
+					possession: true,
+					learned: true,
+				});
+				for (const { pid, t } of dunksOf(tl)) {
+					dunks += 1;
+					let nearest = Infinity;
+					for (let ms = 50; ms <= 700; ms += 1000 / 60) {
+						const [p, head] = withEndsAt(tl, t + ms, () => {
+							const st = evalPlayer(tl, pid, t + ms);
+							return [
+								ballDrawn(tl, t + ms, () => body),
+								bodyPoint(st, headOf(body, poseOf(st))),
+							];
+						});
+						nearest = Math.min(
+							nearest,
+							Math.hypot(p.x - head.x, p.y - head.y, p.z - head.z),
+						);
+					}
+					if (nearest < BALL_R + body.headR - GRAZES) {
+						wrong.push(
+							`${seed}: ${nearest.toFixed(2)} ft from ${pid}'s head after ${Math.round(t)}`,
+						);
+					}
+				}
+			}
+			assert.isAbove(dunks, 5);
+			assert.deepEqual(wrong, []);
+		},
+	);
 });

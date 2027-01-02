@@ -9405,8 +9405,8 @@ export const spliceFloor = (
 						act.anim = "dunk";
 						// (Both of them down there with it, so both on the rim.)
 						if (act.rim) {
-							const { at, grip } = act.rim;
-							act.rim = { at, grip };
+							const { at, grip, how } = act.rim;
+							act.rim = { at, grip, ...(how ? { how } : {}) };
 						}
 					}
 					// (Up as high as that one of his has to be: his hands over the rim in

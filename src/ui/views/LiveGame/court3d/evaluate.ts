@@ -3527,6 +3527,7 @@ const filmedKeys = (
 						draw,
 						dunkKeysOf(anim, act.oneFoot, hungOn(act)),
 						toRimOf(tl, tr, act, act.t0 + release * ms),
+						act.rim!.how?.wide,
 					)
 				: (finishFor(
 						anim,
