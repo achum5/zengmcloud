@@ -18,6 +18,8 @@ game runs it, `learned/whole.ts`. Here is what its file is made from:
   that, 16 in 100 went 30 ft or more where the NBA's 5 do, and four times as many went
   by a defender's chest); all fitted so that whole plays come out with the NBA's:
   **after any change of the network, fit it again** (3 minutes).
+  (`LATE` went from the fitted 1.81 to 1.21 after that by hand, as the game's passes
+  over a defender stay up longer since: `overRoom` in `learned/overTop.ts`.)
 - `wm.py`: the network, what it is told, what it is taught by at first (a play blurred
   by some noise, and out of it the play again).
 - `prior.py`: the plainest men there are, whose random ways are that noise.

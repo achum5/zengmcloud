@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2593,
+		date: "2027-01-02",
+		text: "The game clock in 3D games slows down far less on fast breaks and put-backs: players are off up the floor as early as NBA players, and go right up with a pass caught near the rim. Passes travel at NBA speed, go up over a defender in the way instead of past his chest, and far fewer are thrown all the way across the floor.",
+	},
+	{
 		n: 2592,
 		date: "2027-01-02",
 		text: "Substitutions and timeouts now go like the NBA's. Players get real turns on the floor, about seven minutes at a time, instead of somebody changing at nearly every whistle, and the starters open both halves together. Each team has seven timeouts: coaches call one to stop a run, and there are TV timeouts too. College teams have four, with TV timeouts on top. How good everybody is hasn't changed.",
