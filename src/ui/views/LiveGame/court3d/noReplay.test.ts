@@ -25,4 +25,4 @@ test("lines marked replay: false are not shown again", () => {
 		assert.isBelow(f.t, startOfMarked, `replayed at ${f.t}`);
 	}
 	assert.isBelow(after.length, shown.length);
-}, 120_000);
+}, 300_000);

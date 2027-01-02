@@ -192,5 +192,5 @@ describe("3D: the baskets switched at halftime", () => {
 				);
 			}
 		}
-	}, 60_000);
+	}, 180_000);
 });

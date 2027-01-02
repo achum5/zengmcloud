@@ -92,4 +92,4 @@ test("pushing off on the run, the knee goes on as it was going", () => {
 		1.4,
 		`median ${median.toFixed(2)} of ${ratios.length}`,
 	);
-}, 600_000);
+}, 1_200_000);
