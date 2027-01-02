@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2609,
+		date: "2027-01-02",
+		text: "Passes in 3D games no longer go through a defender. Players look for the open man the way NBA players do, and throw fewer passes across the whole floor. Players also stay out of each other better: heads and shoulders overlap about half as often when they crowd together.",
+	},
+	{
 		n: 2608,
 		date: "2027-01-02",
 		text: "A defender in a 3D game no longer disappears for a second or two after a shooter bumps him back. He rocks back on his heels and stays in the play.",
