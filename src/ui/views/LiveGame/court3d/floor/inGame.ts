@@ -87,6 +87,7 @@ import {
 	ownWay,
 } from "../poses.ts";
 import {
+	type HisRun,
 	hisRunTo,
 	pickUpsOf,
 	thereForIt,
@@ -618,6 +619,7 @@ const gameSoFar = (tl: CourtTimeline, events: readonly RawEvent[]) => {
 	};
 };
 
+type ShortShot = { shooter: number; on?: number; release: number };
 // The shots the floor could play up to, each from the earliest moment it
 // can have it.
 export const shotWindows = (
@@ -628,6 +630,9 @@ export const shotWindows = (
 	// the man who blocks or fouls him on him as it goes up.)
 	cut = false,
 	least = LEAST,
+	// (Those too soon after whatever was before them for the floor to play: who
+	// takes each, who fouls him on it or blocks it, and when he lets it go.)
+	short?: ShortShot[],
 ): ShotWindow[] => {
 	const out: ShotWindow[] = [];
 	const beats = tl.beats;
@@ -645,7 +650,9 @@ export const shotWindows = (
 				: e?.kind === "floater"
 					? "post"
 					: KIND[b.type];
-		if (!kind || !e || typeof e.pid !== "number") {
+		// (Back up with a board: too soon after it, always.)
+		const again = short !== undefined && b.type === "fgaPutBack";
+		if ((!kind && !again) || !e || typeof e.pid !== "number") {
 			continue;
 		}
 		const shooter = e.pid;
@@ -726,8 +733,11 @@ export const shotWindows = (
 		if (sideAt(tl, release - 1) !== team) {
 			continue;
 		}
-		const ta = firstStart(tl, live, team, lo, release - least, lead);
-		if (ta === undefined) {
+		const ta = kind
+			? firstStart(tl, live, team, lo, release - least, lead)
+			: undefined;
+		if (!kind || ta === undefined) {
+			short?.push({ shooter, release, ...(on === undefined ? {} : { on }) });
 			continue;
 		}
 		const chinned = after.chinned && ta === after.lo;
@@ -9748,10 +9758,11 @@ export const withFloor = (
 			);
 		};
 	const lead = nets && isWhole(nets) ? TRIP_LEAD : LEARNED_LEAD;
+	const short: ShortShot[] = [];
 	const wins = (
 		nets
 			? [
-					...shotWindows(tl, events, lead, true, LEARNED_LEAST),
+					...shotWindows(tl, events, lead, true, LEARNED_LEAST, short),
 					...lossWindows(tl, events, lead, LEARNED_LEAST, true).filter(
 						learnedLoss,
 					),
@@ -9787,15 +9798,36 @@ export const withFloor = (
 	};
 	// (Each of the shots as the director has him come to it, for one the floor
 	// does not play: see thereForIt.ts.)
+	// (And the man who fouls him on it or blocks it: he is there for it too, and
+	// was left 4 to 6 feet off the man he hit.)
+	const runsTo = (release: number, ...men: (number | undefined)[]) =>
+		men.flatMap((pid) => {
+			const run = pid === undefined ? undefined : hisRunTo(tl, pid, release);
+			return run ? [{ pid: pid!, release, run }] : [];
+		});
 	const runs = wins.map((w) =>
-		nets && !w.lose && !w.letUp
-			? hisRunTo(tl, w.shooter, w.release)
-			: undefined,
+		nets && !w.lose && !w.letUp ? runsTo(w.release, w.shooter, w.cut?.on) : [],
 	);
+	const shortRuns = short
+		.filter((s) => s.release > (tl.from ?? -Infinity))
+		.sort((a, b) => a.release - b.release)
+		.flatMap((s) => runsTo(s.release, s.shooter, s.on));
+	const areThere = (
+		men: readonly { pid: number; release: number; run: HisRun }[],
+	) => {
+		for (const { pid, release, run } of men) {
+			thereForIt(tl, pid, release, run, played.at(-1)?.[1] ?? -Infinity);
+		}
+	};
+	const shortTill = (till: number) => {
+		const n = shortRuns.findIndex((r) => r.release >= till);
+		areThere(shortRuns.splice(0, n < 0 ? shortRuns.length : n));
+	};
 	const picks = nets ? pickUpsOf(tl) : [];
 	for (const [n, first] of wins.entries()) {
 		if (nets) {
 			thereToPickUp(tl, picks, first.ta, played.at(-1)?.[1] ?? -Infinity);
+			shortTill(first.ta);
 			// (From where it was found - or, with a window before it laid in
 			// since, the ball in the air there now, or his dribble picked up,
 			// from as soon after as it is in a man's hands to do with as he
@@ -9880,15 +9912,7 @@ export const withFloor = (
 				played.push([ta, first.release]);
 			} else {
 				ahead?.undo();
-				if (runs[n]) {
-					thereForIt(
-						tl,
-						first.shooter,
-						first.release,
-						runs[n],
-						played.at(-1)?.[1] ?? -Infinity,
-					);
-				}
+				areThere(runs[n]!);
 			}
 			stagingBeat();
 			continue;
@@ -9941,6 +9965,7 @@ export const withFloor = (
 		played.push([win.ta, win.release]);
 	}
 	thereToPickUp(tl, picks, Infinity, played.at(-1)?.[1] ?? -Infinity);
+	shortTill(Infinity);
 	return { played, tried: wins.length };
 };
 // A turnover as the game has it: the thief with it on the tick, off a

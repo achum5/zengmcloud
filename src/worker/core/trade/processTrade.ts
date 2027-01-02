@@ -1,6 +1,7 @@
 import { getContractSummaryOrThrow } from "../contract/index.ts";
 import { takeBackCharge, tradedAwayCharge } from "./tradeMood.ts";
 import type { TradedAwayEntry } from "../../../common/tradeMood.ts";
+import { destinationOf, isMultiTeam } from "../../../common/tradeSides.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { player } from "../index.ts";
 import { idb } from "../../db/index.ts";
@@ -38,7 +39,7 @@ const newTradeMark = () =>
 	`${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 const processTrade = async (
-	rawTeams: TradeTeams,
+	tradeTeams: TradeTeams,
 	initialHash: string | undefined,
 	// For AI-AI trades: the reasoning behind the deal, stamped onto the event so
 	// trade history can be audited against intent.
@@ -53,10 +54,16 @@ const processTrade = async (
 ) => {
 	local.undoLog.invalidate("transaction");
 
-	const tids: [number, number] = [rawTeams[0].tid, rawTeams[1].tid];
-	const pids: [number[], number[]] = [rawTeams[0].pids, rawTeams[1].pids];
-	const dpids: [number[], number[]] = [rawTeams[0].dpids, rawTeams[1].dpids];
+	// (Its own copy, for the undo: the trade page's trade is emptied after it.)
+	const rawTeams = structuredClone(tradeTeams);
+	const [first, second, ...others] = rawTeams;
+	const tids: [number, number, ...number[]] = [
+		first.tid,
+		second.tid,
+		...others.map((t) => t.tid),
+	];
 
+	// What each team got.
 	const teams: TradeEventTeams = [
 		{
 			assets: [],
@@ -64,7 +71,28 @@ const processTrade = async (
 		{
 			assets: [],
 		},
+		...others.map(() => ({ assets: [] })),
 	];
+	const assetsOf = (tid: number) => teams[tids.indexOf(tid)]!.assets;
+	// Said only where it isn't the other team.
+	const fromTid = (tid: number) => (isMultiTeam(tids) ? { fromTid: tid } : {});
+
+	// Who and what each team gives up, and where to.
+	const givenUp: { players: Player[]; to: Map<number, number> }[] = [];
+	for (const t of rawTeams) {
+		const players = await idb.merged.players.getAll({ pids: t.pids });
+		if (players.length !== t.pids.length) {
+			throw new Error("Invalid pid");
+		}
+		givenUp.push({
+			players,
+			to: new Map(
+				t.pids.map((pid) => [pid, destinationOf(rawTeams, t, "pids", pid)]),
+			),
+		});
+	}
+	const waiting = new Set(givenUp.flatMap(({ players }) => players));
+	const toOf = (p: Player, j: number) => givenUp[j]!.to.get(p.pid)!;
 
 	const playerTransactionInfo = new Map<Player, { fromTid: number }>();
 
@@ -80,29 +108,26 @@ const processTrade = async (
 		depth?: Team["depth"];
 	};
 	// The players charged in this trade, to put its eid on once it is logged.
-	const chargedEntries: [TradedAwayEntry[], TradedAwayEntry[]] = [[], []];
-	const chargedSeasons: (TeamSeason | undefined)[] = [undefined, undefined];
-	const undoInfoTeams: [UndoInfoTeams, UndoInfoTeams] = [{}, {}];
+	const chargedEntries: TradedAwayEntry[][] = rawTeams.map(() => []);
+	const chargedSeasons: (TeamSeason | undefined)[] = rawTeams.map(
+		() => undefined,
+	);
+	const undoInfoTeams: UndoInfoTeams[] = [];
 
-	for (const j of [0, 1] as const) {
-		const k = j === 0 ? 1 : 0;
+	for (const [j, t] of rawTeams.entries()) {
+		const { players } = givenUp[j]!;
 
 		let teamSeason;
-		if (pids[j].length > 0) {
+		if (players.length > 0) {
 			teamSeason = await idb.cache.teamSeasons.indexGet(
 				"teamSeasonsBySeasonTid",
-				[g.get("season"), tids[j]],
+				[g.get("season"), t.tid],
 			);
 		}
 
-		undoInfoTeams[j].depth = (await idb.cache.teams.get(tids[j]))?.depth;
+		undoInfoTeams.push({ depth: (await idb.cache.teams.get(t.tid))?.depth });
 		if (teamSeason) {
 			chargedSeasons[j] = teamSeason;
-		}
-
-		const players = await idb.merged.players.getAll({ pids: pids[j] });
-		if (players.length !== pids[j].length) {
-			throw new Error("Invalid pid");
 		}
 
 		const duringSeason = g.get("phase") <= PHASE.PLAYOFFS;
@@ -116,7 +141,8 @@ const processTrade = async (
 				rosterOrder: p.rosterOrder,
 			});
 
-			p.tid = tids[k];
+			p.tid = toOf(p, j);
+			waiting.delete(p);
 
 			// p.gamesUntilTradable = 14; // Don't make traded players untradable
 			p.ptModifier = 1; // Reset
@@ -126,19 +152,21 @@ const processTrade = async (
 			applyCalendarDays(p, dayCount);
 
 			if (duringSeason) {
-				// If two players being traded for each other have the same jersey number, that shouldn't be treated as conflict and they should be able to keep their jersey numbers - that's what the pids[k] part does.
+				// If two players being traded for each other have the same jersey number, that shouldn't be treated as conflict and they should be able to keep their jersey numbers - that's what the part about who his new team gives up does.
 				// Recompute this for every player, otherwise two incoming players could pick the same jersey number.
 				const teamJerseyNumbers = await getTeammateJerseyNumbers(p.tid, [
 					p.pid,
-					...pids[k],
+					...rawTeams.find(({ tid }) => tid === p.tid)!.pids,
 				]);
 
-				// Also add other traded players coming along with this one, if they haven't been processed yet, so their current number doesn't get stolen before they get processed
-				for (const p2 of players) {
-					if (p2.pid !== p.pid && p2.tid !== tids[k]) {
-						const currentNumber = helpers.getJerseyNumber(p2);
-						if (currentNumber !== undefined) {
-							teamJerseyNumbers.push(currentNumber);
+				// Also add other traded players coming to his new team, if they haven't been processed yet, so their current number doesn't get stolen before they get processed
+				for (const [j2, { players: players2 }] of givenUp.entries()) {
+					for (const p2 of players2) {
+						if (waiting.has(p2) && toOf(p2, j2) === p.tid) {
+							const currentNumber = helpers.getJerseyNumber(p2);
+							if (currentNumber !== undefined) {
+								teamJerseyNumbers.push(currentNumber);
+							}
 						}
 					}
 				}
@@ -149,17 +177,18 @@ const processTrade = async (
 				);
 			}
 
-			playerTransactionInfo.set(p, { fromTid: tids[j] });
+			playerTransactionInfo.set(p, { fromTid: t.tid });
 
 			playersToSave.push(p);
 
 			const contract = getContractSummaryOrThrow(p);
-			teams[k].assets.push({
+			assetsOf(p.tid).push({
 				pid: p.pid,
 				name: `${p.firstName} ${p.lastName}`,
 				contract,
 				ratingsIndex: p.ratings.length - 1,
 				statsIndex: p.stats.length - (duringSeason ? 0 : 1), // Used to always have 1 subtracted from it until addStatsRow was removed. This is kind of weird - statsIndex references the first stats row for the new team for trades before the playoffs end, and the last stats row for the old team for trades after the playoffs. This logic is kept just to maintain backwards compatibility, it's handled in tradeSummary.ts too.
+				...fromTid(t.tid),
 			});
 
 			// The trades part of every player's mood on the team that gave him up,
@@ -174,7 +203,7 @@ const processTrade = async (
 						value,
 					};
 					teamSeason.tradedAway = [...(teamSeason.tradedAway ?? []), entry];
-					chargedEntries[j].push(entry);
+					chargedEntries[j]!.push(entry);
 				}
 			}
 		}
@@ -185,19 +214,20 @@ const processTrade = async (
 		}
 
 		const draftPicksToSave = [];
-		for (const dpid of dpids[j]) {
+		for (const dpid of t.dpids) {
 			const dp = await idb.cache.draftPicks.get(dpid);
 			if (!dp) {
 				throw new Error("Invalid dpid");
 			}
-			dp.tid = tids[k];
+			dp.tid = destinationOf(rawTeams, t, "dpids", dpid);
 			draftPicksToSave.push(dp);
 
-			teams[k].assets.push({
+			assetsOf(dp.tid).push({
 				dpid: dp.dpid,
 				season: dp.season,
 				round: dp.round,
 				originalTid: dp.originalTid,
+				...fromTid(t.tid),
 			});
 		}
 		await idb.cache.draftPicks.putAll(draftPicksToSave);
@@ -208,9 +238,9 @@ const processTrade = async (
 		number,
 		{ tid: number; rosterOrder: number }
 	>();
-	for (const j of [0, 1] as const) {
+	for (const tid of tids) {
 		const otherPlayers = (
-			await idb.cache.players.indexGetAll("playersByTid", tids[j])
+			await idb.cache.players.indexGetAll("playersByTid", tid)
 		).filter((p) => !undoInfoPlayers.has(p.pid));
 		for (const p of otherPlayers) {
 			undoInfoOtherPlayers.set(p.pid, {
@@ -220,18 +250,16 @@ const processTrade = async (
 		}
 	}
 
-	let pidsEvent = [...pids[0], ...pids[1]];
-	const dpidsEvent = [...dpids[0], ...dpids[1]];
+	let pidsEvent = rawTeams.flatMap((t) => t.pids);
+	const dpidsEvent = rawTeams.flatMap((t) => t.dpids);
 
 	let maxPlayerValue = -Infinity;
 	let maxPid: number | undefined;
-	for (const j of [0, 1] as const) {
-		for (const pid of pids[j]) {
-			const p = await idb.cache.players.get(pid);
-			if (p && p.valueFuzz > maxPlayerValue) {
-				maxPlayerValue = p.valueFuzz;
-				maxPid = p.pid;
-			}
+	for (const pid of pidsEvent) {
+		const p = await idb.cache.players.get(pid);
+		if (p && p.valueFuzz > maxPlayerValue) {
+			maxPlayerValue = p.valueFuzz;
+			maxPid = p.pid;
 		}
 	}
 
@@ -262,10 +290,9 @@ const processTrade = async (
 	}
 
 	// Can only do this now, after we know the eid
-	for (const j of [0, 1] as const) {
-		const teamSeason = chargedSeasons[j];
-		if (teamSeason && chargedEntries[j].length > 0) {
-			for (const entry of chargedEntries[j]) {
+	for (const [j, teamSeason] of chargedSeasons.entries()) {
+		if (teamSeason && chargedEntries[j]!.length > 0) {
+			for (const entry of chargedEntries[j]!) {
 				entry.eid = eid;
 			}
 			await idb.cache.teamSeasons.put(teamSeason);
@@ -309,39 +336,36 @@ const processTrade = async (
 			: undefined;
 
 	const undo = async () => {
-		// Collect assets
-		const players: [Player[], Player[]] = [[], []];
-		const draftPicks: [DraftPick[], DraftPick[]] = [[], []];
-		for (const i of [0, 1] as const) {
-			const j = i === 0 ? 1 : 0;
-			players[i] = await idb.merged.players.getAll({ pids: pids[i] });
-			if (players[i].length !== pids[i].length) {
+		// Collect assets: where the trade took them, or it can't be undone
+		const players: Player[][] = [];
+		const draftPicks: DraftPick[][] = [];
+		for (const t of rawTeams) {
+			const playersBack = await idb.merged.players.getAll({ pids: t.pids });
+			if (playersBack.length !== t.pids.length) {
 				return false;
 			}
-			for (const p of players[i]) {
-				if (p.tid !== tids[j]) {
+			for (const p of playersBack) {
+				if (p.tid !== destinationOf(rawTeams, t, "pids", p.pid)) {
 					return false;
 				}
 			}
+			players.push(playersBack);
 
-			for (const dpid of dpids[i]) {
+			const picksBack: DraftPick[] = [];
+			for (const dpid of t.dpids) {
 				const dp = await idb.cache.draftPicks.get(dpid);
-				if (!dp) {
+				if (!dp || dp.tid !== destinationOf(rawTeams, t, "dpids", dpid)) {
 					return false;
 				}
-				draftPicks[i].push(dp);
+				picksBack.push(dp);
 			}
-			for (const dp of draftPicks[i]) {
-				if (dp.tid !== tids[j]) {
-					return false;
-				}
-			}
+			draftPicks.push(picksBack);
 		}
 
 		// Revert trade
-		for (const i of [0, 1] as const) {
-			for (const p of players[i]) {
-				p.tid = tids[i];
+		for (const [i, { tid }] of rawTeams.entries()) {
+			for (const p of players[i]!) {
+				p.tid = tid;
 
 				p.transactions = p.transactions?.filter(
 					(row) => row.type !== "trade" || row.eid !== eid,
@@ -352,12 +376,12 @@ const processTrade = async (
 					Object.assign(p, info);
 				}
 			}
-			await idb.cache.players.putAll(players[i]);
+			await idb.cache.players.putAll(players[i]!);
 
-			for (const dp of draftPicks[i]) {
-				dp.tid = tids[i];
+			for (const dp of draftPicks[i]!) {
+				dp.tid = tid;
 			}
-			await idb.cache.draftPicks.putAll(draftPicks[i]);
+			await idb.cache.draftPicks.putAll(draftPicks[i]!);
 		}
 
 		// Restore other various state
@@ -379,10 +403,10 @@ const processTrade = async (
 			await idb.cache.savedTrades.put(savedTrade);
 		}
 
-		for (const i of [0, 1] as const) {
-			const undoInfoTeam = undoInfoTeams[i];
+		for (const [i, tid] of tids.entries()) {
+			const undoInfoTeam = undoInfoTeams[i]!;
 			if (undoInfoTeam.depth) {
-				const t = await idb.cache.teams.get(tids[i]);
+				const t = await idb.cache.teams.get(tid);
 				if (t) {
 					t.depth = undoInfoTeam.depth;
 					await idb.cache.teams.put(t);
@@ -390,14 +414,14 @@ const processTrade = async (
 			}
 			// What this trade was charged with, and only that: the team can have
 			// made another since.
-			if (chargedEntries[i].length > 0) {
+			if (chargedEntries[i]!.length > 0) {
 				const teamSeason = await idb.cache.teamSeasons.indexGet(
 					"teamSeasonsBySeasonTid",
-					[g.get("season"), tids[i]],
+					[g.get("season"), tid],
 				);
 				if (teamSeason) {
-					for (const { pid } of chargedEntries[i]) {
-						const p = players[i].find((p) => p.pid === pid)!;
+					for (const { pid } of chargedEntries[i]!) {
+						const p = players[i]!.find((p) => p.pid === pid)!;
 						takeBackCharge(teamSeason, p, eid);
 					}
 					await idb.cache.teamSeasons.put(teamSeason);

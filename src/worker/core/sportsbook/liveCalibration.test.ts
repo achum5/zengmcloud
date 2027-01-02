@@ -15,7 +15,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { player, team } from "../index.ts";
-import GameSim from "../GameSim.basketball/index.ts";
+import GameSim from "../GameSim.basketball/realistic.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { createRandomPlayers } from "../league/create/createRandomPlayers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
@@ -52,9 +52,6 @@ test.skipIf(!OUT || __SPORT !== "basketball")(
 			g.setWithoutSavingToDB("numTeams", NUM_TEAMS);
 			g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
 			g.setWithoutSavingToDB("userTids", []);
-			if (env.LIVE_CALIBRATION_SMART) {
-				g.setWithoutSavingToDB("smartLateGame", true);
-			}
 			const teams: any[] = [];
 			for (let tid = 0; tid < NUM_TEAMS; tid++) {
 				teams.push(

@@ -131,7 +131,7 @@ import {
 	lookedAt,
 } from "./lens.ts";
 import { coarseHere } from "./here.ts";
-import { lineManOf, lineSpan, lineState } from "./handshake.ts";
+import { lineSpan } from "./handshake.ts";
 import { huddleTake } from "./huddleTakes.ts";
 import { arenaTake } from "./arenaTakes.ts";
 import { refTake } from "./refTakes.ts";
@@ -759,12 +759,7 @@ const momentOf = (
 		if (!shownAt(tl, p.pid, t)) {
 			continue;
 		}
-		// (In the handshake line after a college game: see handshake.ts.)
-		const lm =
-			tl.line && t >= tl.line.t0 ? lineManOf(tl.line, p.pid) : undefined;
-		const st =
-			(lm && lineState(tl.line!, lm, t, (at) => evalPlayer(tl, p.pid, at))) ||
-			evalPlayer(tl, p.pid, t);
+		const st = evalPlayer(tl, p.pid, t);
 		if (st.shown) {
 			players.push(
 				pictured(
@@ -2601,23 +2596,9 @@ export const benchStates = (
 		}
 		return undefined;
 	});
-	const line = tl.line && t >= tl.line.t0 ? tl.line : undefined;
 	for (const p of f.roster) {
 		if (onFloor.has(p.pid)) {
 			continue;
-		}
-		// Up off the bench for the handshake line after a college game (see
-		// handshake.ts): out of how he sat.
-		const lm = line ? lineManOf(line, p.pid) : undefined;
-		if (lm) {
-			// (Up on his feet by the time he sets off: see gettingUp.)
-			const st = lineState(line!, lm, t, () => ({ anim: "easy", phase: 0 }));
-			if (st) {
-				if (st.shown) {
-					out.push({ st, warm: false });
-				}
-				continue;
-			}
 		}
 		const warm = inWarmup(tl, p.pid, t);
 		// (His towel on him wherever he is off the floor: see benchLife.ts.)
@@ -2709,7 +2690,7 @@ export const benchStates = (
 			(talk > 0 ? rest().look * talk : 0) +
 			(turned > 0 ? onFeet().look * turned : 0);
 		// (About to walk off from it: up on his feet first.)
-		const off = lm?.set ?? offChairAt(tl, p.pid, t);
+		const off = offChairAt(tl, p.pid, t);
 		const pose = off === undefined ? there() : gettingUp(there(), off - t);
 		out.push({
 			st: {

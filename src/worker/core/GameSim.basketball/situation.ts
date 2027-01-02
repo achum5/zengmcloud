@@ -1,4 +1,4 @@
-// THE ONE READ OF THE SITUATION (league setting smartLateGame): what the score,
+// THE ONE READ OF THE SITUATION (the realistic engine, realistic.ts): what the score,
 // the clock and the ball are worth, worked out from what a possession brings, a
 // second at a time back from the horn. Everything a team does with the end of a
 // period in mind asks it - when the shot goes up, whether it needs a three,

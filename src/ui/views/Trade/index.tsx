@@ -9,7 +9,9 @@ import AssetList from "./AssetList.tsx";
 import Buttons from "./Buttons.tsx";
 import type { TradeClearType } from "./Buttons.tsx";
 import Summary from "./Summary.tsx";
-import type { TradeTeams, View } from "../../../common/types.ts";
+import type { TradeTeam, TradeTeams, View } from "../../../common/types.ts";
+import { isMultiTeam, MAX_TRADE_TEAMS } from "../../../common/tradeSides.ts";
+import { formatList } from "../../../common/formatList.ts";
 import clsx from "clsx";
 import { SaveTrade } from "../../components/SaveTrade.tsx";
 import { showUndoNotification } from "../../components/UndoNotification.tsx";
@@ -17,16 +19,55 @@ import { getTradeBlockedReason } from "../../../common/transactionPhases.ts";
 import { TradeBlockedText } from "../../components/TradeNotAllowed.tsx";
 
 export type HandleToggle = (
-	userOrOther: "other" | "user",
+	tid: number,
 	playerOrPick: "pick" | "player",
 	includeOrExclude: "include" | "exclude",
 	id: number,
 ) => Promise<void>;
 
-type TradeIds = Record<
-	`${"user" | "other"}-${"pids" | "dpids"}${"" | "-excluded"}`,
-	number[]
->;
+export type HandleSend = (
+	fromTid: number,
+	playerOrPick: "pick" | "player",
+	id: number,
+	toTid: number,
+) => Promise<void>;
+
+const asTradeTeams = (teams: TradeTeam[]): TradeTeams => {
+	const [user, other, ...others] = teams;
+	return [user!, other!, ...others];
+};
+
+const emptyTeam = (tid: number): TradeTeam => ({
+	tid,
+	pids: [],
+	pidsExcluded: [],
+	dpids: [],
+	dpidsExcluded: [],
+});
+
+// Another team in the place of one, with the pieces that went to it.
+const replaceTeam = (
+	teams: TradeTeam[],
+	side: number,
+	tid: number,
+): TradeTeam[] => {
+	const oldTid = teams[side]!.tid;
+	const moved = (to: Record<number, number>) =>
+		Object.fromEntries(
+			Object.entries(to).map(([id, toTid]) => [
+				id,
+				toTid === oldTid ? tid : toTid,
+			]),
+		);
+	return teams.map((t, i) => {
+		if (i === side) {
+			return emptyTeam(tid);
+		}
+		return t.to
+			? { ...t, to: { pids: moved(t.to.pids), dpids: moved(t.to.dpids) } }
+			: t;
+	});
+};
 
 const TradeSideText = ({
 	boldNothing,
@@ -64,65 +105,68 @@ const Trade = (props: View<"trade">) => {
 		prevTeams: undefined as TradeTeams | undefined,
 	});
 
-	// What's been checked and unchecked, shown right away: the worker works out what it does to the trade, and till it has, this is ahead of props.
-	const [asked, setAsked] = useState<TradeIds | undefined>();
-	const lastAsk = useRef(0);
-	const ids: TradeIds = asked ?? {
-		"user-pids": props.userPids,
-		"user-pids-excluded": props.userPidsExcluded,
-		"user-dpids": props.userDpids,
-		"user-dpids-excluded": props.userDpidsExcluded,
-		"other-pids": props.otherPids,
-		"other-pids-excluded": props.otherPidsExcluded,
-		"other-dpids": props.otherDpids,
-		"other-dpids-excluded": props.otherDpidsExcluded,
-	};
+	const {
+		inTrade,
+		multiTeamMode,
+		numDraftRounds,
+		otherTeams,
+		summary,
+		stats,
+		resetMessage,
+	} = props;
 
-	const rosterShown = <T extends { pid: number }>(
-		roster: T[],
-		side: "other" | "user",
-	) =>
-		asked
+	// What's been checked and unchecked, shown right away: the worker works out what it does to the trade, and till it has, this is ahead of props.
+	const [asked, setAsked] = useState<TradeTeams | undefined>();
+	const lastAsk = useRef(0);
+
+	// The trade as it stands, the user's team first
+	const tradeTeams =
+		asked ??
+		asTradeTeams(
+			inTrade.map(({ tid, pids, pidsExcluded, dpids, dpidsExcluded, to }) => ({
+				tid,
+				pids,
+				pidsExcluded,
+				dpids,
+				dpidsExcluded,
+				to,
+			})),
+		);
+
+	const rosterShown = (side: number) => {
+		const { roster } = inTrade[side]!;
+		const t = asked?.[side];
+		return t
 			? roster.map((p) => ({
 					...p,
-					included: asked[`${side}-pids`].includes(p.pid),
-					excluded: asked[`${side}-pids-excluded`].includes(p.pid),
+					included: t.pids.includes(p.pid),
+					excluded: t.pidsExcluded.includes(p.pid),
 				}))
 			: roster;
-	const picksShown = <T extends { dpid: number }>(
-		picks: T[],
-		side: "other" | "user",
-	) =>
-		asked
+	};
+	const picksShown = (side: number) => {
+		const { picks } = inTrade[side]!;
+		const t = asked?.[side];
+		return t
 			? picks.map((dp) => ({
 					...dp,
-					included: asked[`${side}-dpids`].includes(dp.dpid),
-					excluded: asked[`${side}-dpids-excluded`].includes(dp.dpid),
+					included: t.dpids.includes(dp.dpid),
+					excluded: t.dpidsExcluded.includes(dp.dpid),
 				}))
 			: picks;
+	};
 
-	const askTrade = async (change: Partial<TradeIds>) => {
-		const newIds = { ...ids, ...change };
+	const askTrade = async (
+		tid: number,
+		change: (t: TradeTeam) => Partial<TradeTeam>,
+	) => {
+		const teams = asTradeTeams(
+			tradeTeams.map((t) => (t.tid === tid ? { ...t, ...change(t) } : t)),
+		);
 		const ask = lastAsk.current + 1;
 		lastAsk.current = ask;
-		setAsked(newIds);
+		setAsked(teams);
 
-		const teams: TradeTeams = [
-			{
-				tid: userTid,
-				pids: newIds["user-pids"],
-				pidsExcluded: newIds["user-pids-excluded"],
-				dpids: newIds["user-dpids"],
-				dpidsExcluded: newIds["user-dpids-excluded"],
-			},
-			{
-				tid: props.otherTid,
-				pids: newIds["other-pids"],
-				pidsExcluded: newIds["other-pids-excluded"],
-				dpids: newIds["other-dpids"],
-				dpidsExcluded: newIds["other-dpids-excluded"],
-			},
-		];
 		try {
 			await toWorker("main", "updateTrade", teams);
 		} finally {
@@ -133,106 +177,87 @@ const Trade = (props: View<"trade">) => {
 		}
 	};
 
-	const handleChangeAsset: HandleToggle = async (
-		userOrOther: "other" | "user",
-		playerOrPick: "pick" | "player",
-		includeOrExclude: "include" | "exclude",
-		id: number,
-	) => {
+	const resetMessages = () => {
 		setState((prevState) => ({
 			...prevState,
 			accepted: false,
 			message: null,
 			prevTeams: undefined,
 		}));
-		const idType = playerOrPick === "player" ? "pids" : "dpids";
-		const excluded = includeOrExclude === "exclude" ? "-excluded" : "";
-		const key = `${userOrOther}-${idType}${excluded}` as keyof TradeIds;
+	};
 
-		await askTrade({
-			[key]: ids[key].includes(id)
-				? ids[key].filter((currId) => currId !== id)
-				: [...ids[key], id],
-		});
+	const handleChangeAsset: HandleToggle = async (
+		tid,
+		playerOrPick,
+		includeOrExclude,
+		id,
+	) => {
+		resetMessages();
+		const idType = playerOrPick === "player" ? "pids" : "dpids";
+		const key =
+			includeOrExclude === "exclude" ? (`${idType}Excluded` as const) : idType;
+
+		await askTrade(tid, (t) => ({
+			[key]: t[key].includes(id)
+				? t[key].filter((currId) => currId !== id)
+				: [...t[key], id],
+		}));
+	};
+
+	const handleSend: HandleSend = async (fromTid, playerOrPick, id, toTid) => {
+		resetMessages();
+		const idType = playerOrPick === "player" ? "pids" : "dpids";
+		await askTrade(fromTid, ({ to = { pids: {}, dpids: {} } }) => ({
+			to: { ...to, [idType]: { ...to[idType], [id]: toTid } },
+		}));
 	};
 
 	const handleBulk = async (
 		type: "check" | "clear" | "checkUntouchable",
-		userOrOther: "other" | "user",
+		tid: number,
 		playerOrPick: "pick" | "player",
 		draftRoundOnly?: number,
 	) => {
-		const idType = playerOrPick === "player" ? "pids" : "dpids";
-		const key = `${userOrOther}-${idType}-excluded` as keyof TradeIds;
+		const key = playerOrPick === "player" ? "pidsExcluded" : "dpidsExcluded";
 
-		let newIds: number[];
-		if (type === "clear") {
-			newIds = [];
-		} else if (type === "checkUntouchable") {
-			// Add the user's untouchable players to the excluded set (union - keep
-			// any players already excluded).
-			newIds = Array.from(new Set([...ids[key], ...props.userUntouchablePids]));
-		} else if (playerOrPick === "player") {
-			const players = userOrOther === "other" ? otherRoster : userRoster;
-			newIds = players.map((p) => p.pid);
-		} else {
-			let picks = userOrOther === "other" ? otherPicks : userPicks;
-			if (draftRoundOnly !== undefined) {
-				picks = picks.filter((dp) => dp.round === draftRoundOnly);
+		await askTrade(tid, (t) => {
+			let newIds: number[];
+			if (type === "clear") {
+				newIds = [];
+			} else if (type === "checkUntouchable") {
+				// Add the user's untouchable players to the excluded set (union - keep
+				// any players already excluded).
+				newIds = Array.from(new Set([...t[key], ...props.userUntouchablePids]));
+			} else {
+				const { picks, roster } = inTrade.find((row) => row.tid === tid)!;
+				newIds =
+					playerOrPick === "player"
+						? roster.map((p) => p.pid)
+						: Array.from(
+								new Set([
+									...t[key],
+									...picks
+										.filter(
+											(dp) =>
+												draftRoundOnly === undefined ||
+												dp.round === draftRoundOnly,
+										)
+										.map((dp) => dp.dpid),
+								]),
+							);
 			}
-			newIds = Array.from(
-				new Set([...ids[key], ...picks.map((dp) => dp.dpid)]),
-			);
-		}
-
-		await askTrade({ [key]: newIds });
+			return { [key]: newIds };
+		});
 	};
 
-	const handleChangeTeam = async (tid: number) => {
-		setState((prevState) => ({
-			...prevState,
-			accepted: false,
-			message: null,
-			prevTeams: undefined,
-		}));
-
-		const teams: TradeTeams = [
-			{
-				tid: userTid,
-				pids: props.userPids,
-				pidsExcluded: props.userPidsExcluded,
-				dpids: props.userDpids,
-				dpidsExcluded: props.userDpidsExcluded,
-			},
-			{
-				tid,
-				pids: [],
-				pidsExcluded: [],
-				dpids: [],
-				dpidsExcluded: [],
-			},
-		];
-
-		await toWorker("main", "createTrade", teams);
+	// Another team in the place of one in the trade, one more, or one less
+	const handleChangeTeams = async (teams: TradeTeam[]) => {
+		resetMessages();
+		await toWorker("main", "createTrade", asTradeTeams(teams));
 	};
 
 	const handleClickAsk = async () => {
-		let newPrevTeams = [
-			{
-				tid: userTid,
-				pids: props.userPids,
-				pidsExcluded: props.userPidsExcluded,
-				dpids: props.userDpids,
-				dpidsExcluded: props.userDpidsExcluded,
-			},
-			{
-				tid: props.otherTid,
-				pids: props.otherPids,
-				pidsExcluded: props.otherPidsExcluded,
-				dpids: props.otherDpids,
-				dpidsExcluded: props.otherDpidsExcluded,
-			},
-		] as TradeTeams | undefined;
+		let newPrevTeams: TradeTeams | undefined = tradeTeams;
 
 		setState((prevState) => ({
 			...prevState,
@@ -269,12 +294,7 @@ const Trade = (props: View<"trade">) => {
 	};
 
 	const handleClickClear = async (type: TradeClearType) => {
-		setState((prevState) => ({
-			...prevState,
-			accepted: false,
-			message: null,
-			prevTeams: undefined,
-		}));
+		resetMessages();
 		await toWorker("main", "clearTrade", type);
 	};
 
@@ -285,37 +305,14 @@ const Trade = (props: View<"trade">) => {
 		}));
 	};
 
-	const {
-		lost,
-		multiTeamMode,
-		numDraftRounds,
-		otherPicks,
-		otherRoster,
-		otherTid,
-		otl,
-		summary,
-		stats,
-		teams,
-		tied,
-		userPicks,
-		userRoster,
-		userTeamName,
-		won,
-		userDpids,
-		userPids,
-		otherDpids,
-		otherPids,
-		resetMessage,
-	} = props;
-
 	const handleClickPropose = async () => {
 		// A trade with another human GM's team (a league mate's, or another of
-		// yours in multi-team mode) is settled between the two GMs, not by the
+		// yours in multi-team mode) is settled between the GMs, not by the
 		// AI: it goes through once this GM says theirs accepted it (and it's
 		// legal - trade.propose). A league's own server asks theirs.
-		if (humanPartner && !mpSyncServer) {
+		if (people.length > 0 && !mpSyncServer) {
 			const proceed = await confirm(
-				`Did the ${otherTeamName} GM accept this trade offer?`,
+				`Did the ${formatList(people.map((t) => t.name))} ${helpers.plural("GM", people.length)} accept this trade offer?`,
 				{
 					okText: "Yes",
 					cancelText: "No",
@@ -347,14 +344,14 @@ const Trade = (props: View<"trade">) => {
 					<>
 						You traded{" "}
 						<TradeSideText
-							numPicks={userDpids.length}
-							numPlayers={userPids.length}
+							numPicks={summary.teams[0].picks.length}
+							numPlayers={summary.teams[0].trade.length}
 						/>{" "}
 						for{" "}
 						<TradeSideText
 							boldNothing
-							numPicks={otherDpids.length}
-							numPlayers={otherPids.length}
+							numPicks={summary.teams[0].gets.picks.length}
+							numPlayers={summary.teams[0].gets.trade.length}
 						/>
 					</>
 				),
@@ -383,7 +380,6 @@ const Trade = (props: View<"trade">) => {
 		phase,
 		spectator,
 		tradesAfterDeadline,
-		userTid,
 		userTids,
 	} = useLocal([
 		"challengeNoRatings",
@@ -395,7 +391,6 @@ const Trade = (props: View<"trade">) => {
 		"phase",
 		"spectator",
 		"tradesAfterDeadline",
-		"userTid",
 		"userTids",
 	]);
 
@@ -443,113 +438,143 @@ const Trade = (props: View<"trade">) => {
 		tradesAfterDeadline,
 	});
 
-	const numAssets =
-		summary.teams[0].picks.length +
-		summary.teams[0].trade.length +
-		summary.teams[1].picks.length +
-		summary.teams[1].trade.length;
+	const numAssets = summary.teams.reduce(
+		(sum, t) => sum + t.picks.length + t.trade.length,
+		0,
+	);
 
-	const otherTeamIndex = teams.findIndex((t) => t.tid === otherTid);
-
-	const otherTeam = teams[otherTeamIndex];
-	const otherTeamName = otherTeam
-		? `${otherTeam.region} ${otherTeam.name}`
-		: "Other team";
-	const teamNames = [otherTeamName, userTeamName] as [string, string];
+	const [user, ...others] = inTrade;
+	const multiTeam = isMultiTeam(inTrade);
 
 	// Another human GM's team: no AI to ask, the deal is made fair for both
 	// teams (trade.makeItWorkTrade) and their GM accepts it.
-	const humanPartner = userTids.includes(otherTid);
+	const people = others.filter((t) => userTids.includes(t.tid));
+
+	// Who could come into it
+	const notInTrade = otherTeams.filter(
+		(t) => !inTrade.some(({ tid }) => tid === t.tid),
+	);
 
 	return (
 		<>
 			<div className="row">
 				<div className="col-md-9">
-					<div className="d-flex mb-2 align-items-center">
-						<div className="btn-group">
-							<button
-								className="btn btn-light-bordered btn-xs"
-								disabled={otherTeamIndex <= 0}
-								onClick={() => {
-									handleChangeTeam(teams[otherTeamIndex - 1]!.tid);
-								}}
-								title="Previous"
-							>
-								<span className="glyphicon glyphicon-menu-left" />
-							</button>
-							<button
-								className="btn btn-light-bordered btn-xs"
-								disabled={otherTeamIndex >= teams.length - 1}
-								onClick={() => {
-									handleChangeTeam(teams[otherTeamIndex + 1]!.tid);
-								}}
-								title="Next"
-							>
-								<span className="glyphicon glyphicon-menu-right" />
-							</button>
-						</div>
-						<select
-							className="float-start form-select select-team mx-2 flex-shrink-1"
-							aria-label="Trading partner"
-							value={otherTid}
-							onChange={(event) => {
-								handleChangeTeam(Number.parseInt(event.currentTarget.value));
+					{others.map((t, i) => {
+						const side = i + 1;
+						const options = otherTeams.filter(
+							({ tid }) =>
+								tid === t.tid || notInTrade.some((row) => row.tid === tid),
+						);
+						const index = options.findIndex(({ tid }) => tid === t.tid);
+						const changeTeam = (tid: number) =>
+							handleChangeTeams(replaceTeam(tradeTeams, side, tid));
+						return (
+							<div key={side} className={i > 0 ? "mt-3" : undefined}>
+								<div className="d-flex mb-2 align-items-center">
+									<div className="btn-group">
+										<button
+											className="btn btn-light-bordered btn-xs"
+											disabled={index <= 0}
+											onClick={() => {
+												changeTeam(options[index - 1]!.tid);
+											}}
+											title="Previous"
+										>
+											<span className="glyphicon glyphicon-menu-left" />
+										</button>
+										<button
+											className="btn btn-light-bordered btn-xs"
+											disabled={index >= options.length - 1}
+											onClick={() => {
+												changeTeam(options[index + 1]!.tid);
+											}}
+											title="Next"
+										>
+											<span className="glyphicon glyphicon-menu-right" />
+										</button>
+									</div>
+									<select
+										className="float-start form-select select-team mx-2 flex-shrink-1"
+										aria-label="Trading partner"
+										value={t.tid}
+										onChange={(event) => {
+											changeTeam(Number.parseInt(event.currentTarget.value));
+										}}
+									>
+										{options.map((t) => (
+											<option key={t.tid} value={t.tid}>
+												{t.region} {t.name}
+											</option>
+										))}
+									</select>
+									<div className="text-nowrap me-2">
+										{t.won}-{t.lost}
+										{t.otl > 0 ? <>-{t.otl}</> : null}
+										{t.tied > 0 ? <>-{t.tied}</> : null}
+									</div>
+									<div className="ms-auto d-flex align-items-center gap-2">
+										{i === 0 ? <SaveTrade tradeTeams={tradeTeams} /> : null}
+										{multiTeam ? (
+											<button
+												className="btn btn-light-bordered btn-xs"
+												onClick={() => {
+													handleChangeTeams(
+														tradeTeams.filter((_, j) => j !== side),
+													);
+												}}
+											>
+												Remove
+											</button>
+										) : null}
+									</div>
+								</div>
+								<AssetList
+									challengeNoRatings={challengeNoRatings}
+									handleBulk={handleBulk}
+									handleToggle={handleChangeAsset}
+									numDraftRounds={numDraftRounds}
+									picks={picksShown(side)}
+									roster={rosterShown(side)}
+									side={side}
+									stats={stats}
+									tid={t.tid}
+								/>
+							</div>
+						);
+					})}
+
+					{inTrade.length < MAX_TRADE_TEAMS && notInTrade[0] ? (
+						<button
+							className="btn btn-light-bordered mt-2"
+							onClick={() => {
+								handleChangeTeams([
+									...tradeTeams,
+									emptyTeam(notInTrade[0]!.tid),
+								]);
 							}}
 						>
-							{teams.map((t) => (
-								<option key={t.tid} value={t.tid}>
-									{t.region} {t.name}
-								</option>
-							))}
-						</select>
-						<div className="text-nowrap me-2">
-							{won}-{lost}
-							{otl > 0 ? <>-{otl}</> : null}
-							{tied > 0 ? <>-{tied}</> : null}
-						</div>
-						<SaveTrade
-							className="ms-auto"
-							tradeTeams={[
-								{
-									pids: userPids,
-									dpids: userDpids,
-									tid: userTid,
-								},
-								{
-									pids: otherPids,
-									dpids: otherDpids,
-									tid: otherTid,
-								},
-							]}
-						/>
-					</div>
-					<AssetList
-						challengeNoRatings={challengeNoRatings}
-						handleBulk={handleBulk}
-						handleToggle={handleChangeAsset}
-						numDraftRounds={numDraftRounds}
-						picks={picksShown(otherPicks, "other")}
-						roster={rosterShown(otherRoster, "other")}
-						stats={stats}
-						userOrOther="other"
-					/>
+							Add team
+						</button>
+					) : null}
 
-					<h2 className="mt-3">{userTeamName}</h2>
+					<h2 className="mt-3">{user!.name}</h2>
 					<AssetList
 						challengeNoRatings={challengeNoRatings}
 						handleBulk={handleBulk}
 						handleToggle={handleChangeAsset}
 						hasUntouchables={props.userUntouchablePids.length > 0}
 						numDraftRounds={numDraftRounds}
-						picks={picksShown(userPicks, "user")}
-						roster={rosterShown(userRoster, "user")}
+						picks={picksShown(0)}
+						roster={rosterShown(0)}
+						side={0}
 						stats={stats}
-						userOrOther="user"
+						tid={user!.tid}
 					/>
 				</div>
 				<div className="col-md-3">
 					<div className="trade-affix">
 						<Summary
+							handleSend={handleSend}
 							handleToggle={handleChangeAsset}
 							ref={summaryText}
 							prevTeams={state.prevTeams}
@@ -615,9 +640,11 @@ const Trade = (props: View<"trade">) => {
 											handleClickClear={handleClickClear}
 											handleClickForceTrade={handleClickForceTrade}
 											handleClickPropose={handleClickPropose}
-											humanPartner={humanPartner}
+											humanPartner={people.length > 0}
 											numAssets={numAssets}
-											teamNames={teamNames}
+											otherName={multiTeam ? "Other teams" : others[0]!.name}
+											showAsk={!multiTeam}
+											userName={user!.name}
 										/>
 									</div>
 								) : (

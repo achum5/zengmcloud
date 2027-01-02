@@ -83,6 +83,10 @@ const Outcome = ({
 	}
 };
 
+// Where it came from, in a trade of three teams or more.
+const From = ({ asset: { from } }: { asset: TradeTeam["assets"][number] }) =>
+	from ? `, from ${from.abbrev}` : null;
+
 // "0.0 WS after trade (all with SAC)": a man's, or a side's.
 export const afterTrade = (
 	stat: string,
@@ -133,11 +137,13 @@ export const TradeAssets = ({
 									<>
 										{helpers.formatCurrency(asset.contract.amount / 1000, "M")}{" "}
 										thru {asset.contract.exp}
+										<From asset={asset} />
 									</>
 								) : (
 									<span className="text-body-secondary">
 										via{" "}
 										<PickText asset={asset} linked={linked} season={season} />
+										<From asset={asset} />
 									</span>
 								)}
 								<br />
@@ -161,8 +167,8 @@ export const TradeAssets = ({
 							{helpers.formatCurrency(
 								asset.contract.amount / 1000,
 								"M",
-							)} thru{" "}
-							{asset.contract.exp}
+							)} thru {asset.contract.exp}
+							<From asset={asset} />
 						</div>
 					);
 				}
@@ -171,6 +177,7 @@ export const TradeAssets = ({
 					return (
 						<div key={i} className="mb-2">
 							<PickText asset={asset} linked={linked} season={season} />
+							<From asset={asset} />
 						</div>
 					);
 				}

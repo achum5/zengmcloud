@@ -1,7 +1,8 @@
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
-import { bannerColors, matchupVars } from "../TeamBanner.tsx";
+import { bannerColors, brandVars, matchupVars } from "../TeamBanner.tsx";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { PHASE_TEXT } from "../../../common/constants.ts";
+import { isMultiTeam, teamsInWords } from "../../../common/tradeSides.ts";
 import { helpers } from "../../util/helpers.ts";
 import { TradeAssets } from "../../views/TradeSummary/TradeAssets.tsx";
 import type { LinkPreviewTradeCard } from "../../../common/linkPreview.ts";
@@ -12,11 +13,56 @@ import type { LinkPreviewTradeCard } from "../../../common/linkPreview.ts";
 // got, as the page lists it.
 export const TradeCard = ({ trade }: { trade: LinkPreviewTradeCard }) => {
 	const { stat, teams } = trade;
+	const when = trade.date
+		? formatGameDate(trade.date, "withYear")
+		: `${trade.season} ${PHASE_TEXT[trade.phase]}`;
+
+	const received = (t: LinkPreviewTradeCard["teams"][number]) => (
+		<TradeAssets
+			linked={false}
+			season={trade.season}
+			showTotal={false}
+			stat={stat}
+			t={t}
+		/>
+	);
+
+	// (More than two don't fit on a band side by side: a part for each.)
+	if (isMultiTeam(teams)) {
+		return (
+			<>
+				<div className="lp-band lp-band-1" style={brandVars(undefined)}>
+					<div className="lp-band-words">
+						<div className="lp-title">
+							{helpers.upperCaseFirstLetter(teamsInWords(teams.length))} trade
+						</div>
+						<div className="lp-band-sub">{when}</div>
+					</div>
+				</div>
+				<div className="lp-cols lp-cols-flush lp-trade">
+					{teams.map((t) => (
+						<div key={t.tid} className="lp-col">
+							<div className="fw-bold mb-1">
+								<TeamLogoInline
+									imgURL={t.imgURL}
+									imgURLSmall={t.imgURLSmall}
+									size={18}
+								/>{" "}
+								{t.abbrev} received
+							</div>
+							{received(t)}
+						</div>
+					))}
+				</div>
+			</>
+		);
+	}
+
 	return (
 		<>
 			<div
 				className="lp-band lp-band-2"
-				style={matchupVars(teams[0].colors, teams[1].colors)}
+				style={matchupVars(teams[0]!.colors, teams[1]!.colors)}
 			>
 				{teams.map((t, i) => (
 					// (Its class written out whole - see GameCard.)
@@ -51,23 +97,13 @@ export const TradeCard = ({ trade }: { trade: LinkPreviewTradeCard }) => {
 				))}
 				<div className="lp-mid" style={{ order: 1 }}>
 					<div className="lp-mid-status">Trade</div>
-					<div className="lp-mid-when">
-						{trade.date
-							? formatGameDate(trade.date, "withYear")
-							: `${trade.season} ${PHASE_TEXT[trade.phase]}`}
-					</div>
+					<div className="lp-mid-when">{when}</div>
 				</div>
 			</div>
 			<div className="lp-cols lp-cols-flush lp-trade">
 				{teams.map((t) => (
 					<div key={t.tid} className="lp-col">
-						<TradeAssets
-							linked={false}
-							season={trade.season}
-							showTotal={false}
-							stat={stat}
-							t={t}
-						/>
+						{received(t)}
 					</div>
 				))}
 			</div>

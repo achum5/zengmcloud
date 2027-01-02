@@ -2,7 +2,13 @@ import { assert, describe, test } from "vitest";
 import { type Cover, project } from "./camera.ts";
 import { SPOT_STANDS, standCamera } from "./cameraView.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
-import { tvFoot, type TvPlay, tvShot } from "./tvCamera.ts";
+import {
+	goingOver,
+	tvFoot,
+	type TvOver,
+	type TvPlay,
+	tvShot,
+} from "./tvCamera.ts";
 
 // THE MAN ON A BROADCAST'S GAME CAMERA (see tvCamera.ts).
 const ST = SPOT_STANDS.tv;
@@ -123,6 +129,43 @@ describe("the TV camera", () => {
 			const board = at(cam, { x: left ? 4 : COURT_W - 4, y: 25 }, 13);
 			assert.closeTo(board.y, 0.15, 0.07);
 		}
+	});
+
+	test("the last free throw in, he eases out to the other end, never there at once", () => {
+		const { men, ...play } = setPlay(3);
+		const ball = { x: 88, y: 25 };
+		const shown = (t: number, over: TvOver) =>
+			tvShot(
+				{ ...play, men, ball, focus: ball, ahead: 80, over },
+				ST,
+				1,
+				1,
+				16 / 9,
+				BUG,
+			);
+		const line = { attack: COURT_W - 5.25, at: "line" as const };
+		const back = { attack: 5.25, at: undefined };
+		let over = goingOver(line, 0, undefined);
+		const first = shown(0, over);
+		let was = first;
+		let most = 0;
+		for (let t = 20; t <= 2000; t += 20) {
+			over = goingOver(back, t, over);
+			const now = shown(t, over);
+			most = Math.max(most, Math.abs(now.x - was.x), now.width - was.width);
+			was = now;
+		}
+		const all = shown(0, goingOver(back, 0, undefined));
+		assert.closeTo(was.x, all.x, 1e-6);
+		assert.closeTo(was.width, all.width, 1e-6);
+		assert.isAbove(all.width, first.width * 1.3);
+		// (Feet, in a fiftieth of a second.)
+		assert.isBelow(most, 0.75);
+		// A cut: there at once.
+		assert.deepEqual(goingOver(back, 9000, goingOver(line, 0, undefined)), {
+			t: 9000,
+			of: [{ ...back, w: 1 }],
+		});
 	});
 
 	test("he leaves his zoom alone while they are all in it, then goes all the way once", () => {

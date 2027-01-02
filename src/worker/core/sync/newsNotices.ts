@@ -444,9 +444,9 @@ type TradeAsset = {
 
 export type TradeEvent = {
 	eid?: number;
-	tids: [number, number];
+	tids: number[];
 	// What each of them got.
-	teams: [{ assets?: TradeAsset[] }, { assets?: TradeAsset[] }];
+	teams: { assets?: TradeAsset[] }[];
 };
 
 const pickRound = (round = 1) =>
@@ -520,7 +520,7 @@ export const tradeNotices = async (
 			})
 			.sort((a, b) => b.worth - a.worth),
 	);
-	if (got[0]!.length === 0 && got[1]!.length === 0) {
+	if (got.every((side) => side.length === 0)) {
 		return [];
 	}
 	const everybody = {
@@ -532,10 +532,16 @@ export const tradeNotices = async (
 		),
 	};
 	// Told from the side of whoever got the best of it.
-	const lead = (got[0]![0]?.worth ?? -1) >= (got[1]![0]?.worth ?? -1) ? 0 : 1;
-	const [leadTid, otherTid] = [event.tids[lead]!, event.tids[1 - lead]!];
+	const bestOf = (side: number) => got[side]![0]?.worth ?? -1;
+	const lead = got.reduce(
+		(best, _, side) => (bestOf(side) > bestOf(best) ? side : best),
+		0,
+	);
+	const leadTid = event.tids[lead]!;
 	const [best, ...rest] = got[lead]!.map(({ name }) => name);
-	const back = got[1 - lead]!.map(({ name }) => name);
+	const others = event.tids.flatMap((tid, side) =>
+		side === lead ? [] : [{ tid, back: got[side]!.map(({ name }) => name) }],
+	);
 
 	const tell = (you: number | undefined, rival?: string) => {
 		const side = (tid: number) => {
@@ -546,14 +552,16 @@ export const tradeNotices = async (
 			return { text: capitalize(text), gets: many ? "get" : "gets" };
 		};
 		const leader = side(leadTid);
-		const other = side(otherTid);
 		return {
 			title: `${leader.text.replace(/^The /, "")} ${leader.gets} ${best}`,
 			body: [
 				...(rest.length > 0
 					? [`${leader.text} also ${leader.gets} ${joinList(rest)}.`]
 					: []),
-				`${other.text} ${other.gets} ${back.length > 0 ? joinList(back) : "nothing back"}.`,
+				...others.map(({ tid, back }) => {
+					const { text, gets } = side(tid);
+					return `${text} ${gets} ${back.length > 0 ? joinList(back) : "nothing back"}.`;
+				}),
 				...(rival ? [rival] : []),
 			].join(" "),
 			path,
@@ -595,7 +603,7 @@ export const tradeNotices = async (
 			: undefined;
 	// (The one who leads the story, if a league mate runs that team.)
 	const rival = teams.find(
-		(t) => t.tid === (users.includes(leadTid) ? leadTid : otherTid),
+		(t) => t.tid === (users.includes(leadTid) ? leadTid : users[0]),
 	);
 	// (Discord hears it once, as anybody would.)
 	const { title, body } = tell(undefined);
