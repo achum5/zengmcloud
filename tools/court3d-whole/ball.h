@@ -16,22 +16,31 @@
 #define C_ static const
 #endif
 /* (costs: what the net says counts BW; he keeps it a frame longer; he gives it to one of the four, or fumbles it) */
-C_ float BW=.8f,STAY=.06f,GIVE=-0.06f,SELF=.81f,ALONE=2.83f;
+C_ float BW=.8f,STAY=.06f,GIVE=-0.05f,SELF=.81f,ALONE=3.15f;
 /* (and what a touch so many frames long costs beside that, fitted so that they come out as long as the NBA's: between two passes, and the shooter's) */
-C_ float MID[13]={1.79f,0.81f,0.75f,0.76f,0.78f,0.78f,0.70f,0.70f,0.50f,0.50f,0.30f,0.30f,0.00f},LAST[13]={2.29f,1.19f,0.59f,0.46f,0.41f,0.98f,1.07f,1.07f,0.84f,0.84f,0.50f,0.50f,0.00f},LAST3[13]={4.25f,2.30f,0.55f,-0.37f,-0.48f,0.31f,1.07f,1.07f,1.22f,1.22f,0.52f,0.52f,0.00f};
-static float inAir(int k,float d){ float m=.98f*__builtin_sqrtf(d+.01f)-MOFF,e; if(m<0)m=0; e=((float)k-m)/SDK; e=.5f*e*e; return e<4.5f?e+.44f:4.94f+(e-4.5f)*TAIL; }
+C_ float MID[13]={0.78f,0.34f,0.19f,0.22f,0.18f,0.20f,0.12f,0.12f,0.03f,0.03f,-0.03f,-0.03f,0.00f},LAST[13]={2.08f,0.78f,0.16f,0.12f,0.12f,0.58f,0.64f,0.64f,0.64f,0.64f,0.32f,0.32f,0.00f},LAST3[13]={2.57f,0.90f,-0.47f,-0.92f,-0.88f,-0.07f,0.92f,0.92f,0.85f,0.85f,0.67f,0.67f,0.00f};
+/* (and what a pass costs by how far it goes, every 6 ft, and by how near the nearest of theirs is to the way of it, every foot, as often as the NBA's men throw them: without it he was given to the man 30 ft off or behind a defender as gladly as to the next one) */
+/* (HELD: so much less for each frame past the twelfth: now and then he keeps it and keeps it) */
+C_ float HELD=0.012f,LATE=1.21f,FAR[9]={-1.36f,0.92f,-0.11f,0.00f,0.00f,1.01f,1.60f,2.39f,2.80f},LANE[6]={3.91f,1.46f,1.43f,0.92f,1.15f,0.00f};
+static float inAir(int k,float d){ float m=.98f*__builtin_sqrtf(d+.01f)-LATE,e; if(m<0)m=0; e=((float)k-m)/SDK; e=.5f*e*e; return e<4.5f?e+.44f:4.94f+(e-4.5f)*TAIL; }
 static float bE[256][6],bN[256][5],bC[256],bH[257][5]; static short bJ[256][6],bT[256][6],bA[256][6];      /* best till he lets it go at t, of a touch begun at bA; best till he comes to have it at t, from whom, and when that one let go (-1: nobody; -2: he had it before); the sixth: him who throws it in, still out there with it */
-static float long_(const float*w,int len){ return w[len<13?len-1:12]+STAY*(len-1); }
+static float far_(float d){ int i; d*=1/6.f; i=(int)d; return i>7?FAR[8]:FAR[i]+(d-i)*(FAR[i+1]-FAR[i]); }
+/* the nearest of theirs to a pass let go at u and caught at t, when it goes by him (not within 3 ft of either end of it) */
+static float lane_(const float*a,const float*b,const float*p,const float*q){ float vx=b[0]-a[0],vy=b[1]-a[1],L=vx*vx+vy*vy,d=__builtin_sqrtf(L),n=25; int j,i;
+  if(d<7)return LANE[5]; for(j=5;j<10;j++){ float px=p[j*2],py=p[j*2+1],mx=q[j*2]-px,my=q[j*2+1]-py,rx=px-a[0],ry=py-a[1],wx=mx-vx,wy=my-vy,w=wx*wx+wy*wy,f=w>.01f?-(rx*wx+ry*wy)/w:.5f,lo=3/d,c; f=f<lo?lo:f>1-lo?1-lo:f; rx+=f*wx; ry+=f*wy; c=rx*rx+ry*ry; if(c<n)n=c; }
+  n=__builtin_sqrtf(n); i=(int)n; return i>4?LANE[5]:LANE[i]+(n-i)*(LANE[i+1]-LANE[i]); }
+static float long_(const float*w,int len){ return w[len<13?len-1:12]+STAY*(len-1)-(len>12?HELD*(len-12):0); }
 static float says(const float*h,int t,int j){ return BW*h[t*20+j*2]; }
 /* T frames, h (T,10,2), x (T,10,2); first: the frame the net begins at (all before are known), s0 who has it before that (-1 nobody); end: who has it at the end (-1: anybody); ast: who it comes to him from (-1: anybody); lo,hi: thrown in by s0, caught between these two frames by another (hi -1: no throw-in) */
 #define X_(t,j) (x+((first+(t)>0?first+(t):0)*20+((j)>4?s0:(j))*2))
+#define AT_(t) (x+(first+(t)>0?first+(t):0)*20)
 #define FROM_(t,i,j,u) ((j)<5?hi<0||(u)>=0:hi>=0&&(t)>=lo&&(t)<=hi&&(i)!=s0&&(u)>=0)
 /* he comes to have it at t: off whom, best of all */
 static float got(const float*x,int first,int s0,int ast,int lo,int hi,int t,int i,int*bj,int*bt){
   const float big=1e9f; float b=-big; int j,k; *bj=-1; *bt=-1;
   for(k=0;k<BK;k++){ int u=t-1-k; if(u<-1)break; for(j=0;j<6;j++){ float e,d0,d1,c; if((j==i&&(k<1||ast>=0))||!FROM_(t,i,j,u))continue;
     if(u<0){ if(s0<0){ if(j)continue; e=bC[t]-1.6f-(t>2?(t-2)*.5f:0)-(ast>=0?12:0); if(e>b){b=e;*bj=-1;*bt=-1;} continue; } if(j!=s0)continue; e=0; } else e=bE[u][j];
-    if(e<-1e8f)continue; d0=X_(u,j)[0]-X_(t,i)[0]; d1=X_(u,j)[1]-X_(t,i)[1]; c=j==i?GIVE+SELF+.3f*k+1.f:GIVE+inAir(k,__builtin_sqrtf(d0*d0+d1*d1))+(ast>=0&&ast!=(j>4?s0:j)?25:0); e+=bC[t]-bC[u+1]-c; if(e>b){b=e;*bj=j;*bt=u;} } }
+    if(e<-1e8f)continue; d0=X_(u,j)[0]-X_(t,i)[0]; d1=X_(u,j)[1]-X_(t,i)[1]; c=__builtin_sqrtf(d0*d0+d1*d1); c=j==i?GIVE+SELF+.3f*k+1.f:GIVE+inAir(k,c)+far_(c)+(ast>=0&&ast!=(j>4?s0:j)?25:0); e+=bC[t]-bC[u+1]-c; if(e>b&&j!=i)e-=lane_(X_(u,j),X_(t,i),AT_(u),AT_(t)); if(e>b){b=e;*bj=j;*bt=u;} } }
   return b; }
 static void balls(int T,const float*h,const float*x,int first,int s0,int end,int ast,int lo,int hi,int*out){
   int t,i,j,a,n=T-first; const float big=1e9f; float sum=0; if(n<=0)return; if(n>255)n=255,first=T-255; lo-=first; hi-=first; if(s0<0||lo<1||hi<lo||hi>n-2)hi=-1;
@@ -55,5 +64,6 @@ static void balls(int T,const float*h,const float*x,int first,int s0,int end,int
   } else for(j=1;j<5;j++)if(bE[n-1][j]>bE[n-1][i])i=j;
   while(t>=0){ int k,u,j2; a=bA[t][i]; if(a<0)break; for(k=t;k>=a;k--)out[first+k]=i>4?s0:i; u=bT[a][i]; if(u==-2)break; j2=bJ[a][i]; for(k=a-1;k>u&&k>=0;k--)out[first+k]=-1; if(j2<0||u<0)break; t=u; i=j2; }
 }
+#undef AT_
 #undef FROM_
 #undef X_

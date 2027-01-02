@@ -1346,6 +1346,8 @@ export type LearnedResult = {
 	// He steps back for it (the game says so: shotKinds.ts) - his own work, in or
 	// not, and one of theirs is his way to it (shotRuns.ts).
 	stepsBack?: true;
+	// He goes up to dunk it, in or not.
+	dunks?: true;
 	// (What the man who shoots it is rated, for his own touch - rimCatch.ts.)
 	rated?: OwnRated;
 	// A post-up, thrown to him for it (postUp.ts).

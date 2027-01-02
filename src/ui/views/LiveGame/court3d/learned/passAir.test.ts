@@ -6,11 +6,13 @@ import { passAirMs, passRoll, passSpeed, type Thrown } from "./passAir.ts";
 const rise = (ms: number) => (GRAVITY * (ms / 1000) ** 2) / 8;
 
 describe("learned/passAir", () => {
-	test("on a line, not a lob: a 20 ft pass rises well under a foot", () => {
+	test("on a line, not a lob: a 20 ft pass rises about a foot, hands to hands", () => {
+		// (NBA, 8 SportVU games: 0.54 s from the one man's hands to the
+		// other's, 20 to 25 ft apart, 0.46 at 16 to 20.)
 		const ms = passAirMs("straight", 20, 0.5);
-		expect(ms).toBeGreaterThan(380);
-		expect(ms).toBeLessThan(480);
-		expect(rise(ms)).toBeLessThan(0.9);
+		expect(ms).toBeGreaterThan(440);
+		expect(ms).toBeLessThan(540);
+		expect(rise(ms)).toBeLessThan(1.1);
 	});
 	test("as quick across the floor as NBA passes that far", () => {
 		// (Ft/s: the middle one of each, 10 SportVU games.)

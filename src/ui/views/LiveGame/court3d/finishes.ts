@@ -56,9 +56,11 @@ const SCOOP_MET = 0.06;
 // Our men come in slower than NBA men (7.9 ft/s over the last half second
 // to 9.4, on the floor), and a reverse needs the room the director gives it
 // (see the finish at the rim): each the more likely by this much (added to
-// the fit's intercept), so as many come through as in the league.
-const FINGER_ROLL_IN_GAME = 0.3;
-const REVERSE_IN_GAME = 1.9;
+// the fit's intercept), so as many come through as in the league (56 games
+// of 2026-27, all the play-by-play calls: 6.2 finger rolls and 2.6 reverses
+// a game).
+const FINGER_ROLL_IN_GAME = 0.7;
+const REVERSE_IN_GAME = 1.8;
 const logit = (w: readonly number[], f: FinishIn, add = 0): number => {
 	const z =
 		w[0]! +
