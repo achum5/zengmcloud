@@ -6,6 +6,7 @@ import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
 import { hash01 } from "./hash01.ts";
+import { weighs } from "./heavy.ts";
 import { clipTill } from "./withinShot.ts";
 
 // DUNKED ON. A man going up for a dunk with one of theirs in his way goes up
@@ -391,13 +392,6 @@ export const dunkedOn = (
 	return out;
 };
 
-const TYPICAL_IN = 79;
-export const heft = (tl: CourtTimeline, pid: number, level: Level): number => {
-	const inches = tl.gaits?.get(pid)?.inches ?? TYPICAL_IN;
-	const r = inches / TYPICAL_IN;
-	return r * r * (0.86 + 0.3 * (level(pid, ["stre"]) ?? 0.45));
-};
-
 const meets = (
 	tl: CourtTimeline,
 	d: Dunk,
@@ -410,8 +404,8 @@ const meets = (
 	const beat = Math.round(d.slam / 11);
 	// What it leaves him with: the dunker's pace, by how heavy each is, and
 	// what is left of his own across it.
-	const a = heft(tl, d.by.pid, level);
-	const b = heft(tl, tr.pid, level);
+	const a = weighs(tl, d.by.pid);
+	const b = weighs(tl, tr.pid);
 	const V = goingAt(d.by, hit);
 	const into = V.x * n.x + V.y * n.y;
 	const share = Math.min(1, (TAKEN * 2 * a) / (a + b));

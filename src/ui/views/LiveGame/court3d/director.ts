@@ -371,6 +371,7 @@ import {
 import type { Attacking, Defending } from "./possession/loop.ts";
 import { type Attacker, attackerOf } from "./possession/offense.ts";
 import { type Follow, followWith } from "./possession/follow.ts";
+import { poundsOf } from "./heavy.ts";
 import { inchesOf, type OwnGait } from "./possession/gait.ts";
 import { signatureOf } from "./possession/signature.ts";
 import {
@@ -45195,7 +45196,12 @@ class Director {
 		const gaits = new Map<number, OwnGait>();
 		if (this.possession) {
 			for (const [pid, r] of this.rated) {
-				gaits.set(pid, { sig: signatureOf(pid, r), inches: inchesOf(r.hgt) });
+				const inches = inchesOf(r.hgt);
+				gaits.set(pid, {
+					sig: signatureOf(pid, r),
+					inches,
+					pounds: poundsOf(r, inches),
+				});
 			}
 		}
 		// (Whom each of them has, for his body to know: see aims.ts.)

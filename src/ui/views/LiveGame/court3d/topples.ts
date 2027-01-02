@@ -29,8 +29,9 @@ import type { CourtTimeline, Track } from "./director.ts";
 import { floorSpotOf } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import { hash01 } from "./hash01.ts";
+import { weighs } from "./heavy.ts";
 import { clearOfAll } from "./hustle.ts";
-import { heft, type Level } from "./poster.ts";
+import type { Level } from "./poster.ts";
 
 // Looked at this often (ms), each man's pace over this many looks before.
 const LOOK = 50;
@@ -151,7 +152,7 @@ export const knocks = (
 	const spots = men.map((tr) =>
 		Array.from({ length: n }, (_, s) => floorSpotOf(tr, from + s * LOOK)),
 	);
-	const hefts = men.map((tr) => heft(tl, tr.pid, level));
+	const hefts = men.map((tr) => weighs(tl, tr.pid));
 	const secs = (PACE * LOOK) / 1000;
 	const apart = (i: number, j: number, s: number) => {
 		const P = spots[i]![s];

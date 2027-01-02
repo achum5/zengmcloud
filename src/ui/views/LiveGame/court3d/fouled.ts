@@ -17,12 +17,12 @@ import {
 	ballTo,
 	gait,
 	goingAt,
-	heft,
 	isAt,
 	layRuns,
 	type Level,
 } from "./poster.ts";
 import { hash01 } from "./hash01.ts";
+import { weighs } from "./heavy.ts";
 import { TIED_FOR } from "./howLost.ts";
 import { laysIn } from "./mover/plays.ts";
 import { STEP_MS } from "./stepper.ts";
@@ -825,8 +825,8 @@ const meets = (
 ): Hit => {
 	const { by, on } = f;
 	const { t: hit, close } = m;
-	const a = heft(tl, on.pid, level);
-	const b = heft(tl, by.pid, level);
+	const a = weighs(tl, on.pid);
+	const b = weighs(tl, by.pid);
 	const push = (close * TAKES_IT * a) / (a + b);
 	const knock = (close * GIVES * b) / (a + b);
 	const upTo = Math.min(most, nextIn(tl, f) - READY, tl.end - 1);

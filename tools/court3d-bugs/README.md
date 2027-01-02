@@ -54,6 +54,13 @@ tools/court3d-bugs/bugs.py --out /tmp/bugs` (10 s). More of one fault, drawn:
 (`--every 1`: spread over all of them, not the worst), or one moment: `--at
 1201_30:4560650 --men 14`, `--mp4` for a clip.
 
+## Only where everybody is
+
+`paths.ts` (bundled as the others are, see `bundle.ts`): the middle of every
+man's weight ten times a second, a second or two a part. For how hard men of each
+weight start, stop and turn beside the NBA's; each man's weight is among his
+ratings in the games from `simGames.test.ts`.
+
 ## Only the game clock
 
 A tenth of the time: nobody is drawn, only the clocks are read (play the games with

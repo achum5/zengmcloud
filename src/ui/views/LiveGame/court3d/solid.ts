@@ -54,6 +54,7 @@
 
 import { legsOf, liesOut } from "./balance.ts";
 import type { Act, BallSeg, CourtTimeline, Nudge, Track } from "./director.ts";
+import { givesWay } from "./heavy.ts";
 import {
 	BLOCKS,
 	COURT_W,
@@ -1079,8 +1080,15 @@ export const keepBodiesSolid = (
 			ux /= u;
 			uy /= u;
 			// Who gives way: the less set on where he is, all of it - the same,
-			// halfway each.
-			const shareA = r.wa === r.wb ? 0.5 : r.wa < r.wb ? 1 : 0;
+			// each of them, the heavier the less (see heavy.ts).
+			const shareA =
+				r.wa === r.wb
+					? r.b
+						? givesWay(tl, r.a.pid, r.b.pid)
+						: 0.5
+					: r.wa < r.wb
+						? 1
+						: 0;
 			const len = r.most;
 			// (All a man is being stepped aside just then, this on top, at no
 			// more than ASIDE_FTPS - not each of them at it: round a man down on
