@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2595,
+		date: "2027-01-02",
+		text: "Players in 3D games lose their feet as often as NBA players do, about 39 times a game instead of 5. Hard contact at the rim, on the boards or in the open floor can put a man down, and a stronger man is harder to knock over. They fall the way real men do, filmed off real games: hands and hips take the floor, and they get up at their own pace.",
+	},
+	{
 		n: 2594,
 		date: "2027-01-02",
 		text: "Substitutes in 3D games check in like real ones. They walk over to the scorer's table, turn round, take a knee with their arms resting on it, get back up, pull off the warm-up top and step onto the floor. Each step used to happen in an instant. Players coming off settle in at their chair the same way.",
