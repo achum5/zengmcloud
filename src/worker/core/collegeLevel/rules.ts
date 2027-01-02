@@ -25,7 +25,7 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	// pro sim about 39%). 3.5 here alone pinned every decent shooter at 100%
 	// threes.
 	threePointTendencyFactor: 1.15,
-	foulRateFactor: 1.76,
+	foulRateFactor: 1.85,
 	// Free throws as the pros shoot them, with a floor for weak shooters
 	// (COLLEGE_TUNING.ftFloor, simGame.ts). 1.75 here put every man rated
 	// 48+ at the 95% cap (Alex 12-08: a 53 FT shooting 97%).

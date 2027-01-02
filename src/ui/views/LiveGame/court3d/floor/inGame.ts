@@ -348,6 +348,9 @@ export type ShotWindow = {
 		// (`spot`: on to where the director has him, not on a man - the
 		// pass he jumps.)
 		on?: { pid: number; at: Pt; to?: number; spot?: true };
+		// (Over the line with it himself: there by then, where the director
+		// has him - see OVER_THE_LINE.)
+		over?: number;
 	};
 	// The man the floor has on a run out at the shooter as it goes up, and
 	// which (see learned/closeRuns.ts).
@@ -871,6 +874,20 @@ export const lossWindows = (
 				lose = { how: "keep", by: away.t0 };
 				ender = victim;
 			}
+			// (Over the line with it himself: till he sets off for it. The
+			// learned engine's men stay in bounds, so those steps are the
+			// director's.)
+			const over =
+				toThrow && ender === victim && OVER_THE_LINE.has(e?.kind as string)
+					? tl.tracks
+							.get(victim)
+							?.moves.findLast(
+								(m) => m.t0 < b.actionStart && m.anim === "dribble",
+							)
+					: undefined;
+			if (over && holderAt(tl, over.t0) === victim) {
+				lose = { how: "keep", by: over.t0, over: b.actionStart };
+			}
 		}
 		const L = lose.by;
 		const team = ender === undefined ? undefined : tl.tracks.get(ender)?.team;
@@ -988,6 +1005,8 @@ export const lossWindows = (
 	return out;
 };
 
+// (The turnovers a man walks into: over the sideline, back over half court.)
+const OVER_THE_LINE = new Set(["stepOut", "backcourt"]);
 // (Thrown away no longer than this before the game takes it, ms.)
 const THROWN = 2500;
 // (Out of bounds off him with no steal: the man of theirs in on it, if one
@@ -5654,8 +5673,7 @@ export const spliceFloor = (
 	// (Till so long after he is down - or, a miss of theirs now, till it is had:
 	// from then on he gets back with the rest.)
 	const afterIt = (():
-		| { down: number; at: (t: number) => Pt; till: number }
-		| undefined => {
+		{ down: number; at: (t: number) => Pt; till: number } | undefined => {
 		const k = pids.indexOf(win.shooter);
 		const tr = tl.tracks.get(win.shooter);
 		const up = upOf(tr);
@@ -6587,7 +6605,12 @@ export const spliceFloor = (
 			// he does it: the director's path moved over to him till that is
 			// done, then eased back onto it.
 			let heldTill: number | undefined;
-			if (pid === keepTr?.pid || pid === onPid || pid === toPid) {
+			let heldEase = HELD_EASE;
+			if (win.lose?.over !== undefined && pid === keepTr?.pid) {
+				// (Over the line with it: onto the director's way there as he goes.)
+				heldTill = R;
+				heldEase = Math.max(1, win.lose.over - R);
+			} else if (pid === keepTr?.pid || pid === onPid || pid === toPid) {
 				heldTill = R + HELD_LEAST;
 				for (const a of tr.acts) {
 					if (a.t0 >= R - 400 && a.t0 <= R + 2500) {
@@ -6606,7 +6629,7 @@ export const spliceFloor = (
 					? 0
 					: t <= heldTill
 						? 1
-						: 1 - ease(Math.min(1, (t - heldTill) / HELD_EASE));
+						: 1 - ease(Math.min(1, (t - heldTill) / heldEase));
 			const as = cast.get(pid);
 			// (Written to dirX, dirY: nothing made - asked a step at a time.)
 			let dirX = 0;
@@ -7083,7 +7106,7 @@ export const spliceFloor = (
 						? Math.max(
 								R,
 								after.turn.t,
-								heldTill === undefined ? R : heldTill + HELD_EASE,
+								heldTill === undefined ? R : heldTill + heldEase,
 								pid === board?.r
 									? board.land
 									: mine
@@ -7123,7 +7146,7 @@ export const spliceFloor = (
 				const longest = Math.max(
 					heldTill === undefined
 						? R + CHASE_MOST
-						: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
+						: Math.max(R + CHASE_MOST, heldTill + heldEase + 500),
 					leadTill + 500,
 					// (Getting back, till the floor next plays: let go before it, all
 					// five were off after where the director has them at one moment.)
@@ -8957,8 +8980,7 @@ export const spliceFloor = (
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
 	let flyFrom:
-		| { pid: number; t: number; go: number; plain?: number }
-		| undefined;
+		{ pid: number; t: number; go: number; plain?: number } | undefined;
 	// (Let go as the window begins - its first pass thrown on its first
 	// tick: from the man the director has it with then. Not left in his
 	// hands the length of the window, and then up from the shooter's.)

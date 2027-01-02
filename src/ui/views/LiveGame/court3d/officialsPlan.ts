@@ -767,7 +767,10 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 		return;
 	}
 	const violation =
-		f.call === "out" || f.call === "travel" || f.call === "clock";
+		f.call === "out" ||
+		f.call === "travel" ||
+		f.call === "clock" ||
+		f.call === "violation";
 	const who = whoseCall(s, P, team, f.call === "out");
 	const from = spotOf(tl, s, who, team, P);
 	const way: Say[] =
