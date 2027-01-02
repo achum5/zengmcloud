@@ -1,6 +1,5 @@
-# The failing 3D tests on games staged the way every device stages them (this
-# branch only, never on master).
-name: 3D tests (as played)
+# Which update brought each failing 3D test in (this branch only, never on master).
+name: 3D tests (older versions, more)
 on:
   push:
     branches: [claude/project-thread-n90k3b]
@@ -11,65 +10,27 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 300
+    timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 7
+      max-parallel: 5
       matrix:
         include:
-          - name: p-director-1
-            files: "src/ui/views/LiveGame/court3d/director.test.ts"
-            pat: "a handoff is taken on the move|on the break the ball goes one way - nobody takes it back up|up to the rim, off it and into the hands of the man who gets"
-          - name: p-director-2
-            files: "src/ui/views/LiveGame/court3d/director.test.ts"
-            pat: "a left-hander.s follow-through is held up with his left|players turn smoothly - no snap in which way anybody faces"
-          - name: p-director-3
-            files: "src/ui/views/LiveGame/court3d/director.test.ts"
-            pat: "a man contesting a shot in close is beside him - not stood i|the tip-off gives nothing away before the ball is tipped"
-          - name: p-director2-1
-            files: "src/ui/views/LiveGame/court3d/director2.test.ts"
-            pat: "a pull-up three off a ball screen comes off the screen first|once the ball is over half court, nobody is left at the othe"
-          - name: p-director3-1
-            files: "src/ui/views/LiveGame/court3d/director3.test.ts"
-            pat: "a dunker gets it over the rim and his hands on it|a player.s moves never overlap and stay near the floor|the man who meets the shot is on his man till it comes - not"
-          - name: p-director3-2
-            files: "src/ui/views/LiveGame/court3d/director3.test.ts"
-            pat: "a man passing off his dribble does not stand holding it firs|a three goes up with his feet behind the line"
-          - name: p-director3-3
-            files: "src/ui/views/LiveGame/court3d/director3.test.ts"
-            pat: "a man reacting where he stands is not slid across the floor |nobody runs straight through a man set in a screen"
-          - name: p-director4-1
-            files: "src/ui/views/LiveGame/court3d/director4.test.ts"
-            pat: "a basket, a call, the buzzer. the players react|a man right on a jump shooter does not just stand there watc|nobody stands with the ball in the backcourt"
-          - name: p-director4-2
-            files: "src/ui/views/LiveGame/court3d/director4.test.ts"
-            pat: "a defender up on a shot fake goes up for it|a short run with nothing either side of it is no dash|off the rim, the man who gets it mostly goes up and takes it"
-          - name: p-director4-3
-            files: "src/ui/views/LiveGame/court3d/director4.test.ts"
-            pat: "a man backing down in the post backs into his man, not nobod|an and-one.s foul is on the shooter as he lets it go - and n|the ball gets into a man.s hands no faster than a ball goes"
-          - name: p-footwork-1
-            files: "src/ui/views/LiveGame/court3d/footwork.test.ts"
-            pat: "a foot down on his strides stays pointed where it came down|setting off and pulling up, short quick steps - no slow-moti|turned out of a backpedal, his feet come round, not flung"
-          - name: p-footwork-2
-            files: "src/ui/views/LiveGame/court3d/footwork.test.ts"
-            pat: "pulling up, his foot comes down over the last of it - never |stepped into a pass, his feet come back a foot at a time - n"
-          - name: p-ratings-1
-            files: "src/ui/views/LiveGame/court3d/ratings.test.ts"
-            pat: "a crafty finisher rolls it in. a strong one goes up strong|a fine handler keeps his dribble low. a poor one bounces it |a hard closeout gets shot-faked, and gone by on one dribble |worn down deep into a long stretch, a man short on endurance"
-          - name: p-rest-1
-            files: "src/ui/views/LiveGame/court3d/afterHorn.test.ts src/ui/views/LiveGame/court3d/contact.test.ts src/ui/views/LiveGame/court3d/crew.test.ts src/ui/views/LiveGame/court3d/holdGround.test.ts src/ui/views/LiveGame/court3d/outOfBounds.test.ts"
-            pat: "the picture goes in on the winners, the beaten side and the |never in the ball|the officials and coaches turn, never spun round in a frame|a defender up on a jump shooter holds his ground as it goes |the ball always goes out off the team that loses it"
-          - name: p-rest-2
-            files: "src/ui/views/LiveGame/court3d/afterHorn.test.ts src/ui/views/LiveGame/court3d/courtMotion.test.ts src/ui/views/LiveGame/court3d/gameBall.test.ts src/ui/views/LiveGame/court3d/keepBall.test.ts src/ui/views/LiveGame/court3d/playback.test.ts"
-            pat: "those it is on in the middle of the picture, on a phone and |he bends down for a ball on the floor, he does not drop to i|in the air, it goes by a man in the way, not through him|hardly ever in him, hands where the ball is, never thrown ro|on another build. stepped line by line, never round the same"
-          - name: p-rest-3
-            files: "src/ui/views/LiveGame/court3d/camera.test.ts src/ui/views/LiveGame/court3d/crew.test.ts src/ui/views/LiveGame/court3d/gameOver.test.ts src/ui/views/LiveGame/court3d/officials.test.ts src/ui/views/LiveGame/court3d/turning.test.ts"
-            pat: "after the final buzzer, the players - not the ball left lyin|an overtime tip. the ball is brought out to the official, wh|a game-winner is mobbed, and then they see to each other|the ball goes in out of an official.s hands|off the ball, his eyes are on the ball, his head turned smoo"
+          - { name: c-d3a5d29627, sha: d3a5d2962774f96e77ce31e5a7f39d1e4f8e688b }
+          - { name: c-a0a76021dc, sha: a0a76021dc7a870fd217bed44cfc97e8cce35326 }
+          - { name: c-34c644b7ba, sha: 34c644b7ba7c37cfdd14869451878c04fd15257a }
+          - { name: c-bab1159928, sha: bab11599284bc746c0a42f9bba7e6e9ee1018e06 }
+          - { name: c-d285a56fdb, sha: d285a56fdb8bd0babdea739f61759a4cb6ead605 }
+          - { name: c-5192279d03, sha: 5192279d0304005539007673dd57b024b2e93b4a }
+          - { name: c-59cde7d36a, sha: 59cde7d36a2af395229e756e2609f0280611ebf8 }
+          - { name: c-32cd81adf0, sha: 32cd81adf078f1ae4ac2a1411f40029cf8441ff5 }
     env:
-      FILES: ${{ matrix.files }}
-      PAT: ${{ matrix.pat }}
+      FILES: "src/ui/views/LiveGame/court3d/director.test.ts src/ui/views/LiveGame/court3d/director3.test.ts src/ui/views/LiveGame/court3d/footwork.test.ts src/ui/views/LiveGame/court3d/holdGround.test.ts src/ui/views/LiveGame/court3d/keepBall.test.ts src/ui/views/LiveGame/court3d/playback.test.ts"
+      PAT: "a handoff is taken on the move|a left-hander.s follow-through is held up with his left|a man contesting a shot in close is beside him - not stood i|on the break the ball goes one way - nobody takes it back up|players turn smoothly - no snap in which way anybody faces|the tip-off gives nothing away before the ball is tipped|up to the rim, off it and into the hands of the man who gets|a foot down on his strides stays pointed where it came down|pulling up, his foot comes down over the last of it - never |stepped into a pass, his feet come back a foot at a time - n|turned out of a backpedal, his feet come round, not flung|hardly ever in him, hands where the ball is, never thrown ro|on another build. stepped line by line, never round the same|a defender up on a jump shooter holds his ground as it goes |a dunker gets it over the rim and his hands on it|a man passing off his dribble does not stand holding it firs|a man reacting where he stands is not slid across the floor |a player.s moves never overlap and stay near the floor|a three goes up with his feet behind the line|nobody runs straight through a man set in a screen|the man who meets the shot is on his man till it comes - not"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.sha }}
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           cache: true
@@ -79,6 +40,6 @@ jobs:
       - run: VERCEL=1 pnpm install --frozen-lockfile
       - run: node --run pre-test
       - run: >-
-          sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 7_200_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 7_200_000 }/' $(find src -name '*.test.ts')
-      - run: npx vitest --run --project basketball $FILES -t "$PAT" --maxWorkers=3 --testTimeout=7200000 --reporter=verbose || true
-        timeout-minutes: 290
+          sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
+      - run: npx vitest --run --project basketball $FILES -t "$PAT" --maxWorkers=3 --testTimeout=3600000 --reporter=verbose || true
+        timeout-minutes: 110
