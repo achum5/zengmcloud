@@ -219,6 +219,7 @@ import { type Job, legsOf } from "../legs.ts";
 import { shotSince } from "../withinShot.ts";
 import type { Engine } from "../learned/load.ts";
 import { cameBy, isWhole } from "../learned/whole.ts";
+import type { Switched, Touches } from "../learned/saidTouches.ts";
 import { stagingBeat } from "../stagingTick.ts";
 import { markOf } from "../takeBack.ts";
 import {
@@ -621,6 +622,20 @@ const afterLine = (
 	}
 	down = Math.ceil(down);
 	return down < prev.end ? { lo: down, chinned: true } : { lo: prev.end };
+};
+
+// (Who had the ball on the way to what a line of the game tells, if it says.)
+const touchesAt = (events: readonly RawEvent[], i: number) => {
+	const e = events[i];
+	return Array.isArray(e?.touches) && typeof e.clock === "number"
+		? {
+				touches: e.touches as unknown as Touches,
+				clock: e.clock,
+				...(Array.isArray(e.switched)
+					? { traded: (e.switched as unknown as Switched)[2] }
+					: {}),
+			}
+		: undefined;
 };
 
 // Where the game stands at a line of it, asked in their order: how far ahead
@@ -10457,9 +10472,10 @@ export const withFloor = (
 			// since, the ball in the air there now, or his dribble picked up,
 			// from as soon after as it is in a man's hands to do with as he
 			// likes: not left to the director.)
+			const touches = touchesAt(events, tl.beats[first.beat]!.i);
 			const from = () => {
 				const ahead =
-					first.letUp || on || thrown
+					first.letUp || on || thrown || touches
 						? undefined
 						: thrownAhead(tl, first, seed, (pid) =>
 								levelOf(rated.get(pid), ["pss"]),
@@ -10503,6 +10519,7 @@ export const withFloor = (
 								),
 								cameBy(events, tl.beats[first.beat]!.i),
 								on ? { busy: on.busy } : thrown && { in: thrown.in },
+								touches,
 							)
 						: undefined;
 				return { ahead, ta, ten, got };

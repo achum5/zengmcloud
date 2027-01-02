@@ -85,7 +85,7 @@ int EXP(open)(const uint8_t*blob,int maxT){ const int32_t*h=(const int32_t*)blob
   PW=take(L*HD*NF*4); PB=take(L*HD*4); TAU=take(HD*4); TT=take(TM*D*4); GT=take(NSTEP*D*4); ONW=take(D*4); ONB=take(D*4); EO=take(31*D*4); ED=take(31*D*4); AS=take((6*12+12+12*2+2+3)*4);
   int mx=3*D>ML?3*D:ML; Scale=room((maxT*A+8)*4); XQ=room((uint32_t)(maxT*A+8)*UP(mx,16)*2); return cur-blob; }
 // what one run is told and gives: all f32, laid by whole.ts
-typedef struct { int M,known; float*x,*ball,*G,*att,*onat,*hason; int*Q; int to,td; float*z,*hn; float*ox,*oh; int mode,lo,hi; float off,goes,clear,out[2][2]; } Job;     // mode 1: noise afresh each step (z,hn: a lot for each); lo,hi: thrown in, caught between these two frames (ball.h); off, goes, clear, out: what kind of shot he comes to it for (comes)
+typedef struct { int M,known; float*x,*ball,*G,*att,*onat,*hason; int*Q; int to,td; float*z,*hn; float*ox,*oh; int mode,lo,hi; float off,goes,clear,out[2][2]; int said,*man; float*when; } Job;     // mode 1: noise afresh each step (z,hn: a lot for each); lo,hi: thrown in, caught between these two frames (ball.h); off, goes, clear, out: what kind of shot he comes to it for (comes); said, man, when: who the game says has the ball, one after another, and the frame each of them gets it at (0: it doesn't say)
 static const float CC[7]={1,2.5f,4,6,8.5f,12,17},CW[7]={1,1.2f,1.6f,2,2.6f,3.5f,5};
 static const float RC[7]={0,3,6,10,15,22,32},RW[7]={2,2,3,4,5,7,10};
 static void net(const Job*j,const float*z,const float*x,const float*ball,int si,float t,float*op){ int M=j->M,T=M/P,N=T*A; uint32_t mk=top; int TP=UP(T,8);
@@ -162,7 +162,8 @@ static void comes(const Job*j,float*o,float t){ int M=j->M,kn=j->known,k=M-1-SOO
 #include "ball.h"
 // who has it, one or none, the way a ball goes round (ball.h), for the net's word on it (o: 2 how much he has it, 3 on his dribble)
 static void round_(const Job*j,float*o){ int M=j->M,kn=j->known,end=-1,ast=-1,s0=-1; const float*G=j->G; uint32_t mk=top; float*x=room(M*A*8),*h=room(M*A*8); int*w=(int*)room(M*4); way(j,o,NO,x); for(int i=0;i<M*A;i++) h[i*2]=o[i*NO+2];
-  for(int a=0;a<A/2;a++){ if(kn>0&&j->ball[((kn-1)*A+a)*2]>0) s0=a; if(G[0]+G[1]+G[2]+G[3]>0){ if(j->att[a*22+2]>0) end=a; if(j->att[a*22+3]>0) ast=a; } } if(end<0) ast=-1; balls(M,h,x,kn,s0,end,ast,j->lo,j->hi,w);
+  for(int a=0;a<A/2;a++){ if(kn>0&&j->ball[((kn-1)*A+a)*2]>0) s0=a; if(G[0]+G[1]+G[2]+G[3]>0){ if(j->att[a*22+2]>0) end=a; if(j->att[a*22+3]>0) ast=a; } } if(end<0) ast=-1;
+  if(!(j->said>0&&told(M,h,x,kn,j->said,j->man,j->when,end>=0,j->lo,j->hi,w))) balls(M,h,x,kn,s0,end,ast,j->lo,j->hi,w);
   for(int m=kn;m<M;m++) for(int a=0;a<A;a++){ float*q=o+(m*A+a)*NO; float b=w[m]==a?1.f:-1.f; q[3]=b>0&&q[3]>0?1.f:-1.f; q[2]=b; } top=mk; }
 // two men about to go through each other step round each other, as much as the NBA's do: how far, for how long and which of them more is learned (aside.py, fitaside.py). The passes lay a man only as near as the noise of the last lets them see
 static float ex1(float v){ float o[4]; st(o,vexp(sp(v))); return o[0]; }
@@ -175,8 +176,12 @@ static void aside(const Job*j,float*x,const float*h){ int M=j->M,kn=j->known,fix
       float far=o0*o0*rel/(rel+2),tau=.25f+.6f/(1+ex1(-o1)),w=1/(1+ex1(-(wc[0]*dv/10+wc[1]*(ha-hb)+wc[2]*((a<A/2)-(b<A/2))))),c=m-1+u; rx/=n; ry/=n;
       for(int k=m-21>kn?m-21:kn;k<M&&k<m+21;k++){ float t=(k-c)*.2f/tau,g=far*ex1(-.5f*t*t); d[(k*A+a)*2]+=w*g*rx; d[(k*A+a)*2+1]+=w*g*ry; d[(k*A+b)*2]-=(1-w)*g*rx; d[(k*A+b)*2+1]-=(1-w)*g*ry; } } }
   for(int m=kn;m<M;m++){ float a0=(m-kn+1)/2.5f,a1=(M-1-m)/2.5f,r=1-ex1(-a0*a0),q=1-ex1(-a1*a1); for(int a=0;a<A;a++) for(int c=0;c<2;c++) x[(m*A+a)*2+c]+=d[(m*A+a)*2+c]*(fix[a]?r*q:r); } top=mk; }
+// (and where the game says who has it, the first pass is told: each of them from about when he gets it till the ball is on its way to the next)
+#define ONWAY 3
+static int near_(float v){ return (int)(v+.5f); }
+static void first_(const Job*j,float*h){ int M=j->M,kn=j->known,K=j->said,m=kn; if(K<1) return; for(int i=kn*A*2;i<M*A*2;i++) h[i]=-1; for(int k=0;k<K;k++){ int a=k?near_(j->when[k]):kn,e=k<K-1?near_(j->when[k+1])-ONWAY:M; if(a<kn) a=kn; if(e<a+1) e=a+1; for(m=a;m<e&&m<M;m++) h[(m*A+j->man[k])*2]=h[(m*A+j->man[k])*2+1]=1; } }
 // (who has the ball is settled by the second pass: from then on the men are laid round the ball as it goes)
-int EXP(play)(const Job*j){ int M=j->M,kn=j->known,n=M*A*2; uint32_t mk=top; float*z=room(n*4),*h=room(n*4),*x=room(n*4),*o=room(n/2*NO*4); cpy(z,j->z,n*4); cpy(h,j->hn,n*4); zero(z,kn*A*8); cpy(h,j->ball,kn*A*8); what(M-kn);
+int EXP(play)(const Job*j){ int M=j->M,kn=j->known,n=M*A*2; uint32_t mk=top; float*z=room(n*4),*h=room(n*4),*x=room(n*4),*o=room(n/2*NO*4); cpy(z,j->z,n*4); cpy(h,j->hn,n*4); first_(j,h); zero(z,kn*A*8); cpy(h,j->ball,kn*A*8); what(M-kn);
   for(int s=0;s<NSTEP;s++){ float t=TS[s],e=TS[s+1]; way(j,z,2,x); net(j,z,x,h,s,t,o); fuse(j,z,x,t,o); int all=j->mode==1&&s>=2; if(all) for(int i=kn*A;i<M*A;i++) for(int c=0;c<2;c++) o[i*NO+2+c]=h[i*2+c]; if(j->mode==1){ pin(j,o); comes(j,o,t); round_(j,o); } for(int i=kn*A;i<M*A;i++) for(int c=0;c<2;c++){ float p=o[i*NO+c],q=o[i*NO+2+c]; if(j->mode==1&&e>0){ z[i*2+c]=(1-e)*p+e*j->z[(s+1)*n+i*2+c]; h[i*2+c]=s>=1?q:(1-e)*q+e*j->hn[(s+1)*n+i*2+c]; } else { float a=(e-t)/t; z[i*2+c]+=a*(z[i*2+c]-p); h[i*2+c]+=a*(h[i*2+c]-q); } } }
   way(j,z,2,j->ox); aside(j,j->ox,h); cpy(j->oh,h,n*4); top=mk; return 0; }
 void EXP(once)(const Job*j,int s,float*o){ int n=j->M*A*2; uint32_t mk=top; float*x=room(n*4); way(j,j->z,2,x); net(j,j->z,x,j->hn,s,TS[s],o); top=mk; }

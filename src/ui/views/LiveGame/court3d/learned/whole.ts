@@ -15,6 +15,7 @@ import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
 import { rngOf } from "./rng.ts";
 import type { Settings } from "./nets.ts";
 import { passAirMs, QUICK_PASS } from "./passAir.ts";
+import { tradePlaces } from "./trade.ts";
 import {
 	clearCounts,
 	keepOnFloor,
@@ -252,7 +253,15 @@ export type WholeStart = LearnedStart & {
 	// theirs out of the net, or has it out there on a dead ball. `in`: when the
 	// clock is to start again, as it is caught (s on).
 	takesOut?: { in?: number };
+	// Who has the ball on the way, if the game says (see saidTouches): each man
+	// (index into men) in turn, the one it starts with first, and about when he
+	// gets it, tenths.
+	said?: readonly Said[];
+	// The men of theirs (index into men) two of the defense trade on the way, and
+	// about when, tenths (see trade.ts): till then each has whom `has` says.
+	trade?: { of: readonly [number, number]; at: number };
 };
+export type Said = { m: number; at: number };
 export type WholePlay = {
 	frames: LearnedFrame[];
 	endHolder: number;
@@ -279,7 +288,7 @@ const HELD = 2;
 const IN_LATE = 8;
 // (After a basket: how long the ball is in the air at the least; he has five
 // seconds to throw it in, Rule 8; and who shoots has it this long first.)
-const IN_AIR = 4;
+export const IN_AIR = 4;
 const FIVE = 50;
 const SHOT_OFF = 6;
 // (He is brought to him over this many tenths, no more than this much each.)
@@ -373,6 +382,8 @@ const layIt = (
 	caught?: readonly [number, number],
 	// (What kind of shot he comes to it for: see COMES.)
 	comes: Comes = NOTHING_MORE,
+	// (Who has the ball, where the game says: see WholeStart's `said`.)
+	said: readonly Said[] = [],
 ) => {
 	const { e } = W;
 	const at = new Map(od.map((m, i) => [m, i]));
@@ -403,7 +414,9 @@ const layIt = (
 	const hs = f32(M * A * 2 * W.passes);
 	const ox = f32(M * A * 2);
 	const oh = f32(M * A * 2);
-	const job = f32(25);
+	const man = f32(said.length);
+	const when = f32(said.length);
+	const job = f32(28);
 	const F = new Float32Array(e.memory.buffer);
 	const I = new Int32Array(e.memory.buffer);
 	for (const r of [x, G, att, onat, hason]) {
@@ -486,6 +499,11 @@ const layIt = (
 		job.p / 4,
 	);
 	F.set(comes, job.p / 4 + 18);
+	I.set([said.length, man.p, when.p], job.p / 4 + 25);
+	for (const [k, { m, at: tenths }] of said.entries()) {
+		I[man.p / 4 + k] = at.get(m)!;
+		F[when.p / 4 + k] = lead + (tenths + SEEN - from) / EVERY;
+	}
 	e.play(job.p);
 	// (Its room may have grown, and been laid out afresh.)
 	const R = new Float32Array(e.memory.buffer);
@@ -688,7 +706,17 @@ export const playWhole = (
 			? undefined
 			: { on: result.on ?? -1, to: result.onTo },
 	);
-	const at = new Map(od.map((m, i) => [m, i]));
+	// (Two of them traded by the end of it, each goes by what is to come of the man he
+	// has then.)
+	const trades = start.trade?.of.map((o) => 5 + O.indexOf(o)) as
+		| [number, number]
+		| undefined;
+	const at = new Map(
+		od.map((m, i) => [
+			m,
+			i === trades?.[0] ? trades[1] : i === trades?.[1] ? trades[0] : i,
+		]),
+	);
 	const act = at.get(result.shooter)!;
 	const ast = result.ast >= 0 ? at.get(result.ast) : undefined;
 	const frames: LearnedFrame[] = [];
@@ -756,7 +784,20 @@ export const playWhole = (
 		frames.map((fr) => fr.xy),
 		caughtIn(start, n),
 		howHeComes(result),
+		start.said,
 	);
+	if (
+		trades &&
+		tradePlaces(
+			frames.map((fr) => fr.xy),
+			od[trades[0]]!,
+			od[trades[1]]!,
+			start.trade!.at,
+		) === undefined
+	) {
+		done();
+		return undefined;
+	}
 
 	// (A man who fouls one off the ball: wherever that one is by then, he is by
 	// him, a little nearer all along the last of it.)

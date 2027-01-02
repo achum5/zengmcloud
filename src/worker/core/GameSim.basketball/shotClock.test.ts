@@ -154,7 +154,8 @@ test("the court shows the sim's shot clock, and never 0 with the ball alive", ()
 			/^(orb|outOfBounds|sub|timeout)$/.test(e.type) &&
 			next !== undefined &&
 			next.clock > 0 &&
-			Math.abs(next.shotClock - (e.shotClock - (e.clock - next.clock))) > 0.5 &&
+			Math.abs(next.shotClock - (e.shotClock - (e.clock - next.clock))) >
+				0.25 &&
 			Math.abs(next.shotClock - (14 - (e.clock - next.clock))) < 0.3
 		) {
 			// (Straight back up on the same beat: as that reads.)

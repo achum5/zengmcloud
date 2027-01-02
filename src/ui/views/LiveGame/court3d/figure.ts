@@ -71,24 +71,10 @@ export const headWithDepth = (look: Look): boolean => {
 		GL_LOOK.head3d && !!deep && (!look.cap || !!deep.cap) && !look.silhouette
 	);
 };
-// HOW BIG HIS HEAD IS DRAWN, its radius (feet): with depth, as his skeleton
-// has it; drawn flat, bigger (see poses.ts Proportions `drawnHead`).
-export const headRadius = (body: Body, look: Look): number =>
-	headWithDepth(look) ? body.headR : (body.drawnR ?? body.headR);
 // HOW MUCH OF HIS NECK GOES ON IN UNDER HIS JAW, out to his chin (see neck.ts
 // neckPieces): all of it, his head with depth to have it in; a picture of a
 // head only hides what is behind it.
 export const underJaw = (look: Look): number => (headWithDepth(look) ? 1 : 0.7);
-// Where the middle of a head drawn flat is (`head`: his own head's, as
-// headOf has it): bigger than his own, its chin where his is - crown to chin
-// 2.45 radii, its middle FACE_LIFT of one over the head's.
-const CHIN_UNDER = 2.45 / 2 - FACE_LIFT;
-export const drawnMiddle = (body: Body, head: V3): V3 => {
-	const grow = (body.drawnR ?? body.headR) - body.headR;
-	return grow === 0
-		? head
-		: { f: head.f, s: head.s, u: head.u + grow * CHIN_UNDER };
-};
 
 // His head's picture, to draw from - or none, never painted for a man with his
 // head with depth (see faces.ts loadHead): wanted all the same (no card to draw
@@ -101,8 +87,7 @@ const pictured = (sprite: HeadSprite | undefined): HeadSprite | undefined => {
 	return sprite;
 };
 
-// His head on its own, for a sprite to draw over his body (drawn flat - see
-// drawnMiddle).
+// His head on its own, drawn flat, for a sprite to draw over his body.
 export const drawHeadAt = (
 	ctx: PicPen,
 	cam: Camera,
@@ -115,7 +100,7 @@ export const drawHeadAt = (
 	pose?: PoseNow,
 ) => {
 	const q = pose ?? poseOf(st);
-	head = drawnMiddle(body, head ?? headOf(st, body, q));
+	head ??= headOf(st, body, q);
 	const at = (v: V3): Projected => project(cam, bodyPoint(st, v));
 	const toCamX = cam.pos.x - st.x;
 	const toCamY = cam.pos.y - st.y;
@@ -129,7 +114,7 @@ export const drawHeadAt = (
 	drawHead(
 		ctx,
 		headC,
-		(body.drawnR ?? body.headR) * headC.k,
+		body.headR * headC.k,
 		look,
 		front,
 		at,
@@ -155,12 +140,11 @@ export const headKey = (
 	st: PlayerState,
 	body: Body,
 	q: PoseNow = poseOf(st),
-	own = headOf(st, body, q),
+	head = headOf(st, body, q),
 ): { key: number[]; r: number } => {
 	const at = (v: V3): Projected => project(cam, bodyPoint(st, v));
-	const head = drawnMiddle(body, own);
 	const c = at(head);
-	const R = body.drawnR ?? body.headR;
+	const R = body.headR;
 	const r = R * c.k;
 	const size = Math.round(Math.log2(Math.max(r, 1e-3)) * HEAD_SIZES);
 	// (Each to a quarter of a px, at that size.)

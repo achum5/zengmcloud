@@ -125,10 +125,74 @@ describe("the whole possession", () => {
 					: q === 1
 						? { ...result, made: false, said: "floater" as const }
 						: result;
-			expect(playWhole(P, start, shot, 7)).toEqual(
-				playWhole(W, start, shot, 7),
-			);
+			const of: WholeStart =
+				q === 2 && start.holder !== shot.shooter
+					? {
+							...start,
+							said: [
+								{ m: start.holder, at: 0 },
+								{ m: shot.shooter, at: Math.round(shot.t * 6) },
+							],
+						}
+					: start;
+			expect(playWhole(P, of, shot, 7)).toEqual(playWhole(W, of, shot, 7));
 		}
+	});
+	// (Each in his turn, about when the game has him get it.)
+	test("who has the ball is who the game says", () => {
+		let off = 0;
+		let n = 0;
+		for (const [q, { start, result }] of cases.entries()) {
+			const long = Math.round(result.t * 10);
+			const mates = start.men.flatMap((m, i) =>
+				m.off && i !== start.holder && i !== result.shooter ? [i] : [],
+			);
+			if (long < 50 || result.ast >= 0) {
+				continue;
+			}
+			const order = [start.holder, mates[q % 3]!, mates[2]!, result.shooter];
+			if (order[1] === order[2]) {
+				order.splice(1, 1);
+			}
+			const said = order.map((m, k) => ({
+				m,
+				at: Math.round((k * long * 0.8) / (order.length - 1)),
+			}));
+			const g = playWhole(W, { ...start, said }, result, q + 1);
+			if (!g) {
+				continue;
+			}
+			const had: number[] = [];
+			const at: number[] = [];
+			for (const [k, { holder }] of g.frames.entries()) {
+				if (holder >= 0 && holder !== had.at(-1)) {
+					had.push(holder);
+					at.push(k);
+				}
+			}
+			expect(had).toEqual(order);
+			for (const [k, t] of at.entries()) {
+				off += Math.abs(t - said[k]!.at);
+				n++;
+			}
+		}
+		expect(n).toBeGreaterThan(12);
+		expect(off / n).toBeLessThan(6);
+	});
+	test("two of the defense trade men on the way", () => {
+		const c = cases.find(({ result }) => result.t > 8)!;
+		const { start, result } = c;
+		const was = plays(start, result, 5).frames[0]!.mu;
+		const others = start.men.flatMap((m, i) =>
+			m.off && i !== result.shooter ? [i] : [],
+		);
+		const of = [result.shooter, others[0]!] as const;
+		const has = start.men.map((m, i) => (m.off ? -1 : was[i]!));
+		const at = Math.round(result.t * 5);
+		const { frames } = plays({ ...start, has, trade: { of, at } }, result, 5);
+		expect(frames[0]!.mu[of[0]]).toBe(was[of[0]]);
+		expect(frames.at(-1)!.mu[of[0]]).toBe(was[of[1]]);
+		expect(frames.at(-1)!.mu[of[1]]).toBe(was[of[0]]);
 	});
 	test("a man who dunks it comes from farther out, nobody by him", () => {
 		const sum = [0, 0, 0, 0];

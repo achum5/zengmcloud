@@ -358,7 +358,7 @@ import { byClip } from "./byClip.ts";
 import { type Job, legsOf } from "./legs.ts";
 import { givenUpAt, type LetUp, letUpFrom, type Stroller } from "./letUp.ts";
 import { runBackPace, transitionAim, transitionQ } from "./transitionD.ts";
-import { PICK_UP_AT, pickUps, type PickUpMan } from "./pickUps.ts";
+import { asTraded, PICK_UP_AT, pickUps, type PickUpMan } from "./pickUps.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
 	type Defender,
@@ -563,6 +563,7 @@ import {
 	passWay,
 } from "./learned/overTop.ts";
 import { lobAir, lobDunk } from "./learned/lobs.ts";
+import type { Touches } from "./learned/saidTouches.ts";
 import { passAirMs, passRoll } from "./learned/passAir.ts";
 import { type LaneSet, setOnTheLane } from "./laneSet.ts";
 
@@ -1634,6 +1635,11 @@ const UP_LEAST_PACE = 10;
 const UP_HURRIED = 6;
 // (Stood with it longer than this, ms, waiting on the rest: he brings it up.)
 const BRING_IDLE = 400;
+// (Who has it this long, s, after the trip began - the ball about to come over half
+// court - is the one who brings it up.)
+const BRINGS_UP_FROM = 4;
+// (And a shot this soon, s, after he has it off a man is one that man set up.)
+const SET_UP_FOR = 2.5;
 const JOG = 13;
 // Called out for the starting lineups: running out, pumped up.
 const INTRO_RUN = 17;
@@ -5126,6 +5132,8 @@ class Director {
 		men: Map<number, number>;
 		// (As the game says: see matchUp.)
 		said?: boolean;
+		// (Two of theirs whose men trade them on the way: see learned/trade.ts.)
+		trade?: readonly [number, number];
 		// (Off a ball won live: how quick a trip up the floor it is.)
 		quick?: number;
 		// Each of the five's place among NBA men getting back (see backDraw).
@@ -9355,6 +9363,64 @@ class Director {
 			: undefined;
 	}
 
+	// WHO HAS IT AS THE GAME SAYS, in a trip whose passes it decided itself (see
+	// `touches` in the realistic sim): who brings it up the floor, and who has it as
+	// the trip is over. None, not said, or not on the floor.
+	private saidTouch(
+		team: Side,
+		which: (touches: Touches) => Touches[number] | undefined,
+	): number | undefined {
+		const touches = this.events[this.onLine]?.touches as Touches | undefined;
+		const pid = touches && which(touches)?.[0];
+		return pid !== undefined && this.lineup[team].includes(pid)
+			? pid
+			: undefined;
+	}
+	private saidUp(team: Side): number | undefined {
+		return this.saidTouch(team, (touches) =>
+			touches.findLast(([, clock]) => touches[0]![1] - clock <= BRINGS_UP_FROM),
+		);
+	}
+	// (... and who has it first after a line: a jump ball's tipped to him.)
+	private saidFirst(line: number): number | undefined {
+		for (let i = line + 1; i < this.events.length; i++) {
+			const e = this.events[i]!;
+			if (e.touches) {
+				return (e.touches as Touches)[0]![0];
+			}
+			if (STOPS.test(e.type)) {
+				return undefined;
+			}
+		}
+		return undefined;
+	}
+	private saidLast(team: Side): number | undefined {
+		return this.saidTouch(team, (touches) => touches.at(-1));
+	}
+
+	// Who the last man has it off, if he is off with it right after.
+	private saidSetUp(team: Side): number | undefined {
+		const clock = this.events[this.onLine]?.clock;
+		return this.saidTouch(team, (touches) =>
+			typeof clock === "number" && touches.at(-1)![1] - clock < SET_UP_FOR
+				? touches.at(-2)
+				: undefined,
+		);
+	}
+
+	// The ball to the man the game has with it as the trip ends, if it has one and
+	// somebody else has it still. When he has it.
+	private toLast(team: Side, t: number): number {
+		const last = this.saidLast(team);
+		const h = this.holder;
+		return last === undefined ||
+			h === undefined ||
+			h === last ||
+			this.teamOf(h) !== team
+			? t
+			: this.passTo(h, last, Math.max(t, this.free.get(h) ?? 0));
+	}
+
 	// Who brings it up this trip: the man drawn for it, else the ball
 	// handler.
 	private upMan(team: Side): number {
@@ -11274,8 +11340,10 @@ class Director {
 		// (Who is on whom this trip, now: see defending.)
 		const turn = this.turns.at(-1);
 		if (turn?.def === other(team)) {
-			turn.men = this.menOf(team);
+			const trade = said && this.saidToTrade(men);
+			turn.men = asTraded(this.menOf(team), trade);
 			turn.said = said !== undefined;
+			turn.trade = trade;
 		}
 	}
 
@@ -11285,14 +11353,35 @@ class Director {
 		men: readonly number[],
 		def: readonly number[],
 	): Map<number, number> | undefined {
+		const on = guardsOf(
+			this.saysWhom()?.guards as number[] | undefined,
+			men,
+			def,
+		);
+		return on && new Map([...on].map(([m, d]) => [d, m]));
+	}
+	private saysWhom(): RawEvent | undefined {
 		for (let i = this.onLine; i < this.events.length; i++) {
-			const said = this.events[i]?.guards;
-			if (said) {
-				const on = guardsOf(said as number[], men, def);
-				return on && new Map([...on].map(([m, d]) => [d, m]));
+			if (this.events[i]?.guards) {
+				return this.events[i];
 			}
 		}
 		return undefined;
+	}
+
+	// (And whose two of them trade on the way, in a trip the floor plays as the game
+	// has it: till then, each the other's.)
+	private saidToTrade(
+		men: readonly number[],
+	): readonly [number, number] | undefined {
+		const e = this.saysWhom();
+		const [a, b] = (e?.touches && e.switched ? e.switched : []) as number[];
+		return a !== undefined &&
+			b !== undefined &&
+			men.includes(a) &&
+			men.includes(b)
+			? [a, b]
+			: undefined;
 	}
 
 	// Each of the five defending `team`, to the man of theirs he is on.
@@ -13463,6 +13552,10 @@ class Director {
 		shot: Zone | undefined,
 	): number {
 		const slots = this.slots(team);
+		const said = this.saidUp(team);
+		if (said !== undefined) {
+			return said;
+		}
 		const mine = (pid: number | undefined) =>
 			pid !== undefined && slots.includes(pid) ? pid : undefined;
 		// (No time to get it out to anybody: the man who has it, straight up with it.)
@@ -13624,11 +13717,19 @@ class Director {
 			const pid =
 				heave || fouled !== undefined || this.tempo?.fast !== undefined
 					? undefined
-					: shot === undefined
-						? this.drawRace(team)
-						: shooter !== undefined && made !== undefined
-							? this.drawUp(team, shooter, made, feeder, gap, shot === "three")
-							: undefined;
+					: (this.saidUp(team) ??
+						(shot === undefined
+							? this.drawRace(team)
+							: shooter !== undefined && made !== undefined
+								? this.drawUp(
+										team,
+										shooter,
+										made,
+										feeder,
+										gap,
+										shot === "three",
+									)
+								: undefined));
 			this.upWith = pid === undefined ? undefined : { team, pid };
 		}
 		this.setOffense(t, team);
@@ -13654,6 +13755,9 @@ class Director {
 			!heave && this.tempo?.until !== undefined && this.tempo.his
 				? (loser ?? fouled)
 				: undefined;
+		// (Thrown in, to the man the game says - at the buzzer, to the one who lets
+		// it go.)
+		const catcher = heave ? undefined : this.thrownIn(team)?.catcher;
 		// (A shot the sim has up before any set could get one - see onTime:
 		// pushed, whatever it starts from, and no play run.)
 		const fast = !heave && shot !== undefined && this.tempo?.fast !== undefined;
@@ -13684,7 +13788,8 @@ class Director {
 					transition || (heave && resultOf(last)?.kind === "make"),
 					heave
 						? shooter
-						: (fouled ??
+						: (catcher ??
+								fouled ??
 								his ??
 								(fast
 									? this.pusher(team, shooter, feeder, made, shot)
@@ -13754,17 +13859,25 @@ class Director {
 					const quickTo =
 						(shot !== undefined || heave) &&
 						shooter !== undefined &&
+						(catcher ?? shooter) === shooter &&
 						(fast || (gap !== undefined && gap < QUICK_IN))
 							? shooter
 							: undefined;
 					// (Over only seconds in: in to the man it happens to, and no
 					// play drawn up for it.)
-					const inTo = fouled ?? his;
+					const inTo =
+						fouled !== undefined || his !== undefined
+							? (catcher ?? fouled ?? his)
+							: undefined;
 					run =
 						quickTo === undefined &&
 						inTo === undefined &&
 						(heave || this.tempo?.until === undefined)
-							? call?.(!heave && this.tempo?.simple ? "flow" : "inbound")
+							? call?.(
+									!heave && (this.tempo?.simple || catcher !== undefined)
+										? "flow"
+										: "inbound",
+								)
 							: undefined;
 					if (run && (run.play.cat === "blob" || run.play.cat === "slob")) {
 						t = this.inboundPlay(run, t);
@@ -13800,7 +13913,8 @@ class Director {
 					const baseline = at !== undefined && (at.x < 0 || at.x > COURT_W);
 					const inTo = heave
 						? shooter
-						: (fouled ??
+						: (catcher ??
+							fouled ??
 							his ??
 							(fast
 								? this.pusher(team, shooter, feeder, made, shot)
@@ -20472,12 +20586,16 @@ class Director {
 					this.quickIn = undefined;
 					// (Or pushed up the floor for it with none - see onTime.)
 					const bare = this.tempo?.fast === "bare";
-					// Who sets him up: the real assister on a make; on a miss, the handler
-					// about half the time, so a pass never gives the result away.
+					// Who sets him up: the real assister on a make; on a miss, the man he
+					// has it off just before, as the game says - not said, the handler about
+					// half the time, so a pass never gives the result away.
+					const saidPasses = this.saidLast(team) === shooter;
 					let passer = quickIn
 						? undefined
 						: (plan.assist ??
+							(saidPasses ? this.saidSetUp(team) : undefined) ??
 							(plan.kind !== "make" &&
+							!saidPasses &&
 							handler !== shooter &&
 							(this.rng() < 0.55 || this.tempo?.fast !== undefined)
 								? handler
@@ -24991,6 +25109,7 @@ class Director {
 				t = this.runStep(run, steps[k]!, t, steps[k + 1], k);
 			}
 		}
+		t = this.toLast(offense, t);
 		const h = this.holder;
 		if (h === undefined) {
 			return t;
@@ -29795,6 +29914,7 @@ class Director {
 		const dir = attackDir(team);
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const manOf = this.slots(team).find((p) => this.defenderOf(p) === fouler);
+		t = this.toLast(team, t);
 		let handler = this.holder ?? this.slots(team)[0]!;
 		// (A help man too far from the ball to have been in it grabs his own
 		// man instead.)
@@ -29820,9 +29940,14 @@ class Director {
 			!wayUp;
 		const fouled = offBall ? manOf : (victim ?? handler);
 		// Away from the ball - the whistle sooner than it can be got to
-		// him (see onTime): grabbed where he is, as he gets to him.
+		// him (see onTime), or the game has it in somebody else's hands: grabbed
+		// where he is, as he gets to him.
 		const away =
-			victim !== undefined && this.tempo?.away === victim && victim !== handler;
+			!offBall &&
+			victim !== undefined &&
+			victim !== handler &&
+			(this.tempo?.away === victim ||
+				(!deliberate && this.saidLast(team) === handler));
 		if (!offBall && fouled !== handler && !away) {
 			t = this.passTo(handler, fouled, t);
 			handler = fouled;
@@ -30037,6 +30162,8 @@ class Director {
 							fiveSeconds: 0.03,
 							shotClock: gap !== undefined && gap >= 20 ? 2 : 0,
 						};
+		// (Called for a screen, or stood in the lane, he hasn't got the ball.)
+		const away = how?.kind === "screen" || how?.kind === "threeSeconds";
 		const dev = this.develop(
 			team,
 			T,
@@ -30053,10 +30180,7 @@ class Director {
 			undefined,
 			false,
 			undefined,
-			// (Called for a screen, or stood in the lane, he hasn't got the ball.)
-			how?.kind === "screen" || how?.kind === "threeSeconds"
-				? undefined
-				: victim,
+			away ? undefined : victim,
 		);
 		const run = dev.run;
 		let t = dev.t;
@@ -30091,7 +30215,7 @@ class Director {
 			) {
 				return;
 			}
-		} else if (run?.risk) {
+		} else if (run?.risk && !(away && this.saidLast(team) !== undefined)) {
 			t = this.runSteps(run, t, run.from, run.risk.step - 1);
 			const risk = how ? { ...run.risk, kind: how.kind } : run.risk;
 			if (this.loseIt(run, risk, e, i, t)) {
@@ -30394,6 +30518,9 @@ class Director {
 		}
 		// (A screen that moves: for whoever has it, where he is.)
 		const screens = kind === "screen";
+		if (screens || kind === "threeSeconds") {
+			t = this.toLast(team, t);
+		}
 		if (screens && this.holder === victim) {
 			t = this.passTo(victim, mates[0]!, t);
 		}
@@ -32543,7 +32670,8 @@ class Director {
 				}
 			});
 			if (t === winnerTeam) {
-				receiver = rest[0] ?? j0;
+				receiver =
+					rest.find((pid) => pid === this.saidFirst(i)) ?? rest[0] ?? j0;
 			}
 		}
 		const held = { x: c.x, y: c.y, z: TIP_HELD };
@@ -44508,6 +44636,28 @@ class Director {
 		}
 	}
 
+	// (While the man the game has with the ball first on this trip still has it: who
+	// gets it after him is the floor's to lay, as the game has it - see
+	// learned/saidTouches.ts.)
+	private firstsTill(at: number, by: number): number {
+		const said = this.beats.find(
+			(b) => b.actionStart > at + 1 && this.events[b.i]?.touches,
+		);
+		const first = (said && this.events[said.i]!.touches) as Touches | undefined;
+		const pid = first?.[0]?.[0];
+		const has = this.ball.findIndex(
+			(s, i) =>
+				s.kind === "hold" &&
+				s.pid === pid &&
+				(this.ball[i + 1]?.t0 ?? Infinity) > at,
+		);
+		const next = this.ball.find(
+			(s, i) => i > has && (s.kind !== "hold" || s.pid !== pid),
+		);
+		const till = (next?.t0 ?? Infinity) - PASS_UP;
+		return has >= 0 && till > at + JOIN_SOONEST ? Math.min(by, till) : by;
+	}
+
 	// WHERE A PART CHANGES OVER TO THE NEXT WITH THE BALL IN PLAY (see
 	// parts.ts's A LIVE JOIN), the line it starts after over at `at`: so long
 	// after it - everybody back from what the learned floor had him do up to
@@ -44531,7 +44681,9 @@ class Director {
 				(this.ball[i + 1]?.t0 ?? Infinity) >= t + JOIN_HELD
 			);
 		};
-		const first = beat(Math.min(at + JOIN_AFTER, Math.max(at, last)));
+		const first = beat(
+			this.firstsTill(at, Math.min(at + JOIN_AFTER, Math.max(at, last))),
+		);
 		let t = first;
 		while (!held(t) && t <= last) {
 			t += STEP_MS;
@@ -45600,6 +45752,10 @@ export type CourtInput = {
 const JOIN_AFTER = 8000;
 const JOIN_SPARE = 1500;
 const JOIN_HELD = 150;
+// (No sooner than this, for the man who has it first: everybody is still on his way
+// back from the play before. And his hands are on it for a pass this long before.)
+const JOIN_SOONEST = 2500;
+const PASS_UP = 500;
 // (Feet a second.)
 const JOIN_RUN = 15;
 // (Nobody nearer another there than this (ft): as near as the steps leave

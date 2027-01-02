@@ -48,6 +48,7 @@ import {
 } from "./secondChance.ts";
 import {
 	assistedOn,
+	timeForOnePass,
 	easier,
 	liveSoonest,
 	liveSeconds,
@@ -258,6 +259,8 @@ class RealisticGameSim extends GameSim {
 	startsAt = STARTS_AT.tip;
 	// A period begins with a throw-in, unless there was a jump ball
 	tippedOff = true;
+	// Who won the last jump ball: to somebody else, he can't catch it himself
+	jumper: PlayerGameSim | undefined;
 	// This trip began with one: from where
 	throwInFrom: ThrowInFrom | undefined;
 
@@ -410,7 +413,10 @@ class RealisticGameSim extends GameSim {
 
 	override jumpBall() {
 		this.tippedOff = true;
-		return super.jumpBall();
+		const t = super.jumpBall();
+		const ratios = this.ratingArray("jumpBall", t, 1, this.ratingArrayCache);
+		this.jumper = this.playersOnCourt[t][ratios.indexOf(Math.max(...ratios))];
+		return t;
 	}
 
 	// What is on the shot clock: as much as was left if the ball never got to the
@@ -578,17 +584,26 @@ class RealisticGameSim extends GameSim {
 					: last === "drb" || last === "stl"
 						? this.wonBy?.id
 						: undefined;
-		const begins = five.some((p) => p.id === first)
-			? five.map((p) => (p.id === first ? 1 : 0))
-			: this.throwInFrom && thrownIn
-				? mayCatch(this.throwInFrom, five, thrower)
+		const jumper =
+			(last === undefined && this.tippedOff) ||
+			last === "heldBall" ||
+			last === "stl"
+				? five.find((p) => p === this.jumper)
 				: undefined;
+		const begins = jumper
+			? undefined
+			: five.some((p) => p.id === first)
+				? five.map((p) => (p.id === first ? 1 : 0))
+				: this.throwInFrom && thrownIn
+					? mayCatch(this.throwInFrom, five, thrower)
+					: undefined;
 
 		const touches = touchesOf({
 			won,
 			ended,
 			five,
 			begins,
+			jumper: jumper && five.indexOf(jumper),
 			thrower: thrower && five.indexOf(thrower),
 			passer: passer && five.indexOf(passer),
 			endsWith: (i) => endsWith(five[i]!),
@@ -1475,6 +1490,7 @@ class RealisticGameSim extends GameSim {
 					)
 				: this.pickOnHim("stealing", STEALS.lostBall, p);
 			this.wonBy = thief;
+			this.jumper = undefined;
 			this.recordStat(this.d, thief, "stl");
 			this.playByPlay.logEvent({
 				type: "stl",
@@ -1554,6 +1570,7 @@ class RealisticGameSim extends GameSim {
 			this.recordStat(this.d, by, "stl");
 		}
 		const [won, lost] = kept ? [p, by] : [by, p];
+		this.jumper = won;
 		this.playByPlay.logEvent({
 			type: "jumpBall",
 			t: kept ? this.o : this.d,
@@ -1852,7 +1869,7 @@ class RealisticGameSim extends GameSim {
 		const ofBaskets = canBePassedIt ? this.probAssisted(p, picked, look) : 0;
 		const pass = setUp(ofBaskets, picked);
 		if (canBePassedIt && pass.ofShots > Math.random()) {
-			passer = this.pickPlayer("passing", this.o, PASSER_POWER, p);
+			passer = this.pickPasser(p);
 		}
 		this.comesTo(p, look, passer);
 		const matchups = this.matchups[this.d];
@@ -2247,15 +2264,44 @@ class RealisticGameSim extends GameSim {
 	 */
 	probAssisted(p: PlayerGameSim, type: PickedShot, look: Look) {
 		const won = this.prevPossessionOutcome;
-		return assistedOdds(
-			((0.637 * (2 + this.team[this.o].compositeRating.passing)) /
-				(2 + this.team[this.d].compositeRating.defense)) *
-				g.get("assistFactor"),
-			type,
-			p.compositeRating,
-			this.playersOnCourt[this.o].map((p2) => p2.compositeRating),
-			won === "drb" || won === "stl" ? assistedOn(look, p === this.wonBy) : 1,
+		return (
+			assistedOdds(
+				((0.637 * (2 + this.team[this.o].compositeRating.passing)) /
+					(2 + this.team[this.d].compositeRating.defense)) *
+					g.get("assistFactor"),
+				type,
+				p.compositeRating,
+				this.playersOnCourt[this.o].map((p2) => p2.compositeRating),
+				won === "drb" || won === "stl" ? assistedOn(look, p === this.wonBy) : 1,
+			) *
+			(p === this.hasJustWonIt()
+				? 1 - timeForOnePass(this.possessionLength)
+				: 1)
 		);
+	}
+
+	// Who won the ball this trip began with, live, and had it first
+	hasJustWonIt(): PlayerGameSim | undefined {
+		const won = this.prevPossessionOutcome;
+		const p =
+			won === "orb"
+				? this.lastOrbPlayer
+				: won === "drb" || won === "stl"
+					? this.wonBy
+					: undefined;
+		return p && p !== this.jumper && this.playersOnCourt[this.o].includes(p)
+			? p
+			: undefined;
+	}
+
+	// Who sets it up for him
+	pickPasser(p: PlayerGameSim): PlayerGameSim {
+		const first = this.hasJustWonIt();
+		return first &&
+			first !== p &&
+			Math.random() < timeForOnePass(this.possessionLength)
+			? first
+			: this.pickPlayer("passing", this.o, PASSER_POWER, p);
 	}
 
 	override probFt(p: PlayerGameSim) {
