@@ -443,8 +443,9 @@ export const takesTheHit = (
 // the air. So he is there by then, an arm from him - on his own run as far as he can be,
 // no faster than men run - and his hand goes to the man himself, wherever he is drawn
 // (see Act.onto).
-const AN_ARM = 2.2;
-const ARMS_OFF = 2;
+const AN_ARM: [number, number] = [2.2, 2];
+// (Or right into him, a charge: no farther than this, and so near then.)
+const INTO_HIM: [number, number] = [1.6, TOUCH];
 // (Round him from where he comes, radians; the others, as far off as two bodies are.)
 const ROUND_HIM = [0, 0.45, -0.45, 0.9, -0.9];
 const ROUND_COST = 0.8;
@@ -462,12 +463,13 @@ const getsToHim = (
 	at: number,
 	from: number,
 	upTo: number,
+	[least, there]: [number, number],
 ): void => {
 	const S = isAt(on, at);
 	const P = isAt(by, at);
 	const off = { x: P.x - S.x, y: P.y - S.y };
 	const d = len(off);
-	if (d <= AN_ARM) {
+	if (d <= least) {
 		return;
 	}
 	const others = [...tl.tracks.values()].flatMap((o) => {
@@ -482,10 +484,10 @@ const getsToHim = (
 		for (const round of ROUND_HIM) {
 			const a = Math.atan2(off.y, off.x) + round;
 			const Q = {
-				x: P.x + (S.x + Math.cos(a) * ARMS_OFF - P.x) * k,
-				y: P.y + (S.y + Math.sin(a) * ARMS_OFF - P.y) * k,
+				x: P.x + (S.x + Math.cos(a) * there - P.x) * k,
+				y: P.y + (S.y + Math.sin(a) * there - P.y) * k,
 			};
-			const there =
+			const near =
 				Math.abs(round) * ROUND_COST +
 				others.reduce(
 					(c, q) =>
@@ -497,7 +499,7 @@ const getsToHim = (
 					const V = { x: going.x * pace, y: going.y * pace };
 					const run = runsUpTo(starts, Q, V, at);
 					const cost =
-						there +
+						near +
 						(run?.cost ?? 0) +
 						len({ x: V.x - his.x, y: V.y - his.y }) * 0.03;
 					if (!run || run.way.fast > SPRINTS || (best && cost >= best.cost)) {
@@ -547,13 +549,17 @@ export const handsOnFouled = (
 			fx.t < from ||
 			!by ||
 			!on ||
-			!(shot ? fx.how === undefined : fx.call === "foul")
+			!(shot
+				? fx.how === undefined
+				: fx.call === "foul" || fx.call === "offensive")
 		) {
 			continue;
 		}
 		const does = by.acts.findLast(
 			(a) => SWIPES.test(a.anim) && !a.jump && a.t0 < fx.t && a.t1 > fx.t - 500,
 		);
+		// (Run over, a charge: it takes no hand.)
+		const charge = fx.call === "offensive" && !does?.onto;
 		const at = shot
 			? tl.ball.findLast(
 					(s) =>
@@ -566,7 +572,11 @@ export const handsOnFouled = (
 		if (at === undefined || at <= from) {
 			continue;
 		}
-		getsToHim(tl, by, on, at, from, Math.min(upTo, tl.end - 1));
+		const till = Math.min(upTo, tl.end - 1);
+		getsToHim(tl, by, on, at, from, till, charge ? INTO_HIM : AN_ARM);
+		if (charge) {
+			continue;
+		}
 		const S = isAt(on, at);
 		const P = isAt(by, at);
 		// (His hand on that side of him, as he goes.)

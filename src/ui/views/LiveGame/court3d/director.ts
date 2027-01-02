@@ -30154,6 +30154,7 @@ class Director {
 				}
 				this.act(victim, "reach", hit - 160, hit + 300, {
 					look: this.posOf(user),
+					...(ud === undefined ? {} : { onto: { pid: ud, t: hit } }),
 				});
 				if (this.holder !== undefined) {
 					this.hold(this.holder, hit, "hold");
@@ -30162,6 +30163,8 @@ class Director {
 					call: "offensive",
 					at: S,
 					team: other(team),
+					pid: victim,
+					...(ud === undefined ? {} : { on: ud }),
 				});
 				this.turnOver(team, S);
 				this.beat(i, e.type, hit + 80, hit + 950);
@@ -30959,6 +30962,8 @@ class Director {
 					call: "offensive",
 					at: E,
 					team: other(team),
+					pid: victim,
+					on: helper,
 				});
 				this.turnOver(team, E);
 				this.beat(i, e.type, hit + 120, up - 300);

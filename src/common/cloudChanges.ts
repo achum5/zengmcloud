@@ -13,7 +13,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2614,
 		date: "2027-01-02",
-		text: "Every blocked shot in a 3D game now has the blocker's hand on the ball, and every foul is a hand or a body on the player who was fouled. Before, about half the blocks missed the ball by half a foot or more, and two or three times a game a foul was called on somebody who hadn't touched anyone, once from 13 feet away.",
+		text: "Blocked shots in 3D games have the blocker's hand on the ball now, and fouls are a hand or a body on the player who was fouled. Before, about half the blocks missed the ball by half a foot or more, and two or three times a game a foul was called on somebody who hadn't touched anyone, once from 13 feet away.",
 	},
 	{
 		n: 2613,
