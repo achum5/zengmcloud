@@ -15112,6 +15112,9 @@ const GAME: Game = {
 };
 // (Held, how often it is worth it, ms.)
 const HELD_EACH = 330;
+// (Where the game's own man has the ball then, whoever moves him.)
+export const ballOfGame = (tl: CourtTimeline, pid: number, t: number): Pt3 =>
+	GAME.inHand!(tl, pid, t);
 // The men on the floor made ahead, a little at a time: over the next step of
 // the game's - or, just cut to, all there is of them then.
 export const selvesAhead = (
@@ -30124,6 +30127,58 @@ export const contestOnto = (
 		Math.min(L, (body.upper + body.fore) * AIM_LONG + TAP_SHORT) / (L || 1);
 	const rel = { f: sh.f + d.f * k, s: sh.s + d.s * k, u: sh.u + d.u * k };
 	return { at: ball, w, rel, wr: AIM_WRIST };
+};
+
+// A HAND TO IT, UP IN THE AIR: a board or a loose ball he gets no more than a touch on,
+// knocked on from there. The ball turns where his hand meets it, so that is where his hand
+// goes: up to it over the last TIP_COMES before the touch, and away after it over
+// TIP_GOES (ms). The hand on that side of him, the same one all through.
+const TIP_COMES = 260;
+const TIP_GOES = 220;
+// (No more of the way the farther out of reach it is: none at this many times his reach.)
+const TIP_FAR = 1.9;
+const tipHands = new WeakMap<BallSeg, "L" | "R">();
+export const tipOnto = (
+	tl: CourtTimeline,
+	t: number,
+	st: PlayerState,
+	body: Body,
+): PlayerState["tap"] => {
+	if (st.holding || st.tap) {
+		return undefined;
+	}
+	let tip: { seg: BallSeg; at: Pt3; w: number } | undefined;
+	for (let k = ballIndexAt(tl, t - TIP_GOES); k < tl.ball.length; k++) {
+		const seg = tl.ball[k];
+		if (!seg || seg.t0 > t + TIP_COMES) {
+			break;
+		}
+		if (seg.kind !== "fly" || seg.by !== st.pid || "pid" in seg.to) {
+			continue;
+		}
+		const w =
+			t < seg.t1
+				? smooth01(1 - (seg.t1 - t) / TIP_COMES)
+				: smooth01(1 - (t - seg.t1) / TIP_GOES);
+		if (w > (tip?.w ?? 0)) {
+			tip = { seg, at: seg.to, w };
+		}
+	}
+	if (!tip) {
+		return undefined;
+	}
+	const at = toBody(st, tip.at);
+	let hand = tipHands.get(tip.seg);
+	if (!hand) {
+		hand = at.s > 0 ? "L" : "R";
+		tipHands.set(tip.seg, hand);
+	}
+	const sk = skeleton(body, poseOf(st));
+	const sh = (hand === "L" ? sk.armL : sk.armR).root;
+	const d = Math.hypot(at.f - sh.f, at.s - sh.s, at.u - sh.u);
+	const most = body.upper + body.fore + body.handR * 2.2;
+	const w = tip.w * smooth01((TIP_FAR - d / most) / (TIP_FAR - 1.1));
+	return w > 0 ? { at: tip.at, w, rel: at, hand } : undefined;
 };
 
 // HIS HAND ON IT, WHEREVER THE BALL GOES. His dribble's hand is over the

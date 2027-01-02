@@ -393,7 +393,19 @@ export const setOnTheLane = (
 			if (!tr || !spot) {
 				continue;
 			}
-			const off = busy?.pid === pid ? Math.max(t0, busy.t) : t0;
+			// (Or the ball to get first, and throw to the official: where he has it,
+			// he has it. Gone through quicker, he was 6 feet on from it.)
+			const threw = tl.ball.findLast(
+				(s) =>
+					s.kind === "fly" &&
+					"pid" in s.from &&
+					s.from.pid === pid &&
+					s.t0 < by,
+			);
+			const off = Math.max(
+				busy?.pid === pid ? Math.max(t0, busy.t) : t0,
+				threw?.t0 ?? -Infinity,
+			);
 			const way = wayThere(tr, off, by, until, spot);
 			const at = way ? sooner(tr, way[0], way[1], by) : AS_IT_WAS;
 			if (asideBy(tr, by, until, at) || way) {

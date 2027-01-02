@@ -30,6 +30,8 @@ import { shotSince } from "../withinShot.ts";
 
 // (Nothing to make up, no farther off it than this as it goes, ft.)
 const NEAR = 1;
+// (Nor than this for one he bends down for: he stands as far off it as he can reach.)
+const NEAR_IT = 0.3;
 // His run as the director has it, kept from this long before he lets it go to
 // this long after (ms) - his gather this long before it at the least.
 const FROM = 1500;
@@ -143,7 +145,7 @@ export const thereForIt = (
 	let G = offAt(run.gather);
 	const E = off(R);
 	const gap = Math.max(Math.hypot(G.x, G.y), Math.hypot(E.x, E.y));
-	if (gap <= NEAR) {
+	if (gap <= (loose ? NEAR_IT : NEAR)) {
 		return undefined;
 	}
 	// (Not before he has it off the floor or the glass, there where it is.)

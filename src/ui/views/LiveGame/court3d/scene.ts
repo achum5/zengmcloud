@@ -191,6 +191,7 @@ import {
 	slammed,
 	contestOnto,
 	swipeOnto,
+	tipOnto,
 	tensionAt,
 	whereIs,
 	withBody,
@@ -817,6 +818,7 @@ const momentOf = (
 	for (const { st, body } of all) {
 		const tap =
 			contestOnto(tl, st, body, bodyFor) ??
+			tipOnto(tl, t, st, body) ??
 			swipeOnto(st, body, ball, all, teamOf);
 		if (tap) {
 			st.tap = tap;

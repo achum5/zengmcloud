@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2582,
+		n: 2584,
 		date: "2027-01-02",
 		text: "Teams in 3D games move the ball at an NBA pace. Players catch it and pass or shoot right away about as often as NBA players do, where they used to hold it too long, so there are about 15 passes a minute instead of 13. The player with the ball also no longer lurches as he picks it up or crosses over.",
+	},
+	{
+		n: 2583,
+		date: "2027-01-02",
+		text: "The ball in 3D games stays off the iron and the net. Dunks and layups go over the rim or round it, never up through it, a miss on a foul comes off the rim like any other miss, and rebounds knocked loose come off somebody's hand and no longer fly up into the lights.",
+	},
+	{
+		n: 2582,
+		date: "2027-01-02",
+		text: 'When a trade breaks the salary cap, the Trade page now has a "Make it fit the salary cap" button. It keeps everything you picked and adds as little as it can, so the cap allows the trade and the CPU team still says yes. Take out a player it added and he is ruled out: click again and it finds another way without him. It never offers your untouchables. The Trading Block and Trade Proposals can also show only the offers that fit the cap.',
 	},
 	{
 		n: 2581,

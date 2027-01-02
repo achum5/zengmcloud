@@ -98,6 +98,19 @@ const tradeFor = async (arg: TradeForOptions, conditions: Conditions) => {
 
 	// Start a new trade based on a list of pids and dpids, like from the trading block
 	if (teams) {
+		// What was ruled out in the trade before stays so, for a team still in it
+		const before = (await trade.get()).teams;
+		for (const t of teams) {
+			const same = before.find(({ tid }) => tid === t.tid);
+			if (same) {
+				for (const piece of ["pids", "dpids"] as const) {
+					const key = `${piece}Excluded` as const;
+					t[key] = [...new Set([...t[key], ...same[key]])].filter(
+						(id) => !t[piece].includes(id),
+					);
+				}
+			}
+		}
 		await trade.create(teams);
 		toUIWithoutWaiting(
 			"realtimeUpdate",

@@ -11,6 +11,11 @@ const useTradeOffersSwitch = () => {
 		},
 	);
 
+	// Only the offers the salary cap allows as they stand
+	const [fitsCap, setFitsCap] = useLocalStorageState("tradeOffersFitCap", {
+		defaultValue: false,
+	});
+
 	const toggle = useMemo(
 		() => (
 			<form className="mb-2 d-flex justify-content-end">
@@ -33,7 +38,27 @@ const useTradeOffersSwitch = () => {
 		[setValue, value],
 	);
 
+	const capToggle = (
+		<div className="form-check mb-2">
+			<input
+				className="form-check-input"
+				type="checkbox"
+				id="trade-offers-fit-cap"
+				checked={fitsCap}
+				onChange={() => {
+					setFitsCap(!fitsCap);
+				}}
+			/>
+			<label className="form-check-label" htmlFor="trade-offers-fit-cap">
+				Fits the salary cap
+			</label>
+		</div>
+	);
+
 	return {
+		capToggle,
+		shown: <T extends { summary: { overCap: boolean } }>(offers: T[]) =>
+			fitsCap ? offers.filter(({ summary }) => !summary.overCap) : offers,
 		toggle,
 		value,
 	};

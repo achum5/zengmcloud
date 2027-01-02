@@ -87,7 +87,7 @@ class Man:
 
 
 # Those that can be asked of one man and no ball.
-ASK = ["jolt", "snap_arm", "snap_leg", "snap_trunk", "man_skips", "spins_round", "turns_and_back", "feet_slide", "glides", "backward_sprint", "steps_in_place", "mannequin", "legs_cross", "bent_wrong", "hang"]
+ASK = ["jolt", "snap_arm", "snap_leg", "snap_trunk", "man_skips", "spins_round", "turns_and_back", "feet_slide", "glides", "backward_sprint", "steps_in_place", "mannequin", "legs_cross", "bent_wrong", "hang", "falls_too_fast"]
 
 
 def main():
