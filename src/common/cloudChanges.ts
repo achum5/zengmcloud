@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2617,
+		date: "2027-01-02",
+		text: "Players in 3D games go after loose balls the way NBA players do. When a ball is knocked loose or comes off the rim onto the floor, those with a real chance at it run for it, hustlers more often than others, and pull up if somebody else gets there first. Before, nobody moved for nearly half of them.",
+	},
+	{
 		n: 2616,
 		date: "2027-01-02",
 		text: "Ball handlers in 3D games protect the ball from their defender like NBA players do. With a man on them they dribble it back beside their hip, on the side away from him, and turn their body between him and the ball. They used to hold it out in front of them whoever was there, and a last crossover before a shot often got lost, so the ball ended up on the defender's side.",

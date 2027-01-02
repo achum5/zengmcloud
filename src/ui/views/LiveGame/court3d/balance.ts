@@ -1198,7 +1198,7 @@ export const goesOff = (
 // it. Anything else - a foul,
 // a board, his hands on the ball - the game has him do, and he is on
 // his feet for it.
-const NO_MATTER = new Set<string>([
+export const NO_MATTER = new Set<string>([
 	"contest",
 	"contestTwo",
 	"contestFace",
