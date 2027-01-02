@@ -793,7 +793,9 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 		f.call === "out" ||
 		f.call === "travel" ||
 		f.call === "clock" ||
-		f.call === "violation";
+		f.call === "violation" ||
+		f.call === "goaltend" ||
+		f.call === "held";
 	const who = whoseCall(s, P, team, f.call === "out");
 	const from = spotOf(tl, s, who, team, P);
 	const way: Say[] =
@@ -806,7 +808,9 @@ const whistled = (tl: CourtTimeline, plan: Plan, f: Fx) => {
 				? ([["travel", WHAT_MS]] satisfies Say[])
 				: f.call === "clock" && !offFloor(P)
 					? ([["signalShot", WHAT_MS + 200]] satisfies Say[])
-					: []),
+					: f.call === "goaltend"
+						? ([["signalCount", 800]] satisfies Say[])
+						: []),
 			...way,
 		]);
 		if (again) {

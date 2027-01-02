@@ -110,6 +110,7 @@ import {
 } from "./offTheNet.ts";
 import { throwWaits } from "../waitsToThrow.ts";
 import { hash01 } from "../hash01.ts";
+import { TIED_FOR } from "../howLost.ts";
 import {
 	dribbleBeat,
 	beatsOnFloor,
@@ -642,6 +643,8 @@ const gameSoFar = (tl: CourtTimeline, events: readonly RawEvent[]) => {
 	};
 };
 
+// (Time for a man to get to where he has to be, ms.)
+const LEAST_RUN = 300;
 type ShortShot = { shooter: number; on?: number; release: number };
 // (His jump shot, let go at R, if it is one he goes straight up into off the
 // floor; and when he leaves it.)
@@ -1046,12 +1049,14 @@ export const foulWindows = (
 	const live = liveBall(tl);
 	for (let bi = 0; bi < beats.length; bi++) {
 		const b = beats[bi]!;
-		if (b.type !== "pfNonShooting" && b.type !== "pfBonus") {
+		// (Tied up by him, the same: till he has his hands on it.)
+		const held = b.type === "heldBall";
+		if (b.type !== "pfNonShooting" && b.type !== "pfBonus" && !held) {
 			continue;
 		}
 		const e = events[b.i];
-		const fouler = e?.pid;
-		const L = b.actionStart;
+		const fouler = held ? e?.pidBy : e?.pid;
+		const L = b.actionStart - (held ? TIED_FOR : 0);
 		const ender = holderAt(tl, L - 1);
 		const team = ender === undefined ? undefined : tl.tracks.get(ender)?.team;
 		const fTr = typeof fouler === "number" ? tl.tracks.get(fouler) : undefined;
@@ -1131,6 +1136,38 @@ export const foulWindows = (
 	}
 	return out;
 };
+
+// THE SMALL WHISTLES the floor plays nobody up to: the man who gets a foot to a pass
+// and the one who throws it, the two who go for a board and one fouls the other, the
+// two with their hands on the ball. Who has to be there, and when.
+const smallWhistles = (
+	tl: CourtTimeline & { from?: number },
+	events: readonly RawEvent[],
+): { pid: number; release: number }[] =>
+	tl.beats
+		.flatMap((b) => {
+			const e = events[b.i];
+			const t = b.actionStart;
+			if (!e || t <= (tl.from ?? -Infinity)) {
+				return [];
+			}
+			if (b.type === "heldBall") {
+				return [e.pid, e.pidBy].map((pid) => ({ pid, release: t - TIED_FOR }));
+			}
+			if (e.pidKicked !== undefined) {
+				const pass = tl.ball.findLast((s) => s.kind === "fly" && s.t0 < t);
+				return [
+					...(pass?.kind === "fly" && "pid" in pass.from
+						? [{ pid: pass.from.pid, release: pass.t0 }]
+						: []),
+					{ pid: e.pidKicked, release: t },
+				];
+			}
+			return e.pidLoose === undefined
+				? []
+				: [e.pidLoose, e.pid].map((pid) => ({ pid, release: t }));
+		})
+		.filter(({ pid }) => typeof pid === "number");
 
 // THE CLOCK RUN OUT at the end of a period with no shot (the sim's
 // "noShot": looking for one, never finding it): the man with it keeps it
@@ -10259,6 +10296,11 @@ export const withFloor = (
 		.filter((s) => s.release > (tl.from ?? -Infinity))
 		.sort((a, b) => a.release - b.release)
 		.flatMap((s) => runsTo(s.release, s.shooter, s.on));
+	const small = nets
+		? smallWhistles(tl, events).flatMap(({ pid, release }) =>
+				runsTo(release, pid),
+			)
+		: [];
 	const areThere = (
 		men: readonly { pid: number; release: number; run: HisRun }[],
 	) => {
@@ -10269,6 +10311,14 @@ export const withFloor = (
 	const shortTill = (till: number) => {
 		const n = shortRuns.findIndex((r) => r.release >= till);
 		areThere(shortRuns.splice(0, n < 0 ? shortRuns.length : n));
+		// (Not one the floor has played up to.)
+		const since = played.at(-1)?.[1] ?? -Infinity;
+		const k = small.findIndex((r) => r.release >= till);
+		areThere(
+			small
+				.splice(0, k < 0 ? small.length : k)
+				.filter((r) => r.release > since + LEAST_RUN),
+		);
 	};
 	const picks = nets ? pickUpsOf(tl) : [];
 	// (The next of them, where the floor has it on from the shot before it: from

@@ -79,10 +79,10 @@ const SIGMA_TRUE = 13.1;
 // the model's miss that follows a team into every game, which is what a
 // season-long market actually exposes (single-matchup misses average out over
 // 40 different opponents). Measured by spreadCalibration.test.ts's per-team
-// decomposition: 1.30 / 1.35 on the two real leagues. Overridable for
+// decomposition: 1.6 over three real seasons. Overridable for
 // experiments (0 isolates structural bias in the book's own machinery, and is
 // the mode the strict assertion runs in - see the bottom of the test).
-const BOOK_MODEL_ERROR = Number(nodeEnv.FUTURES_EV_MODEL_ERR ?? 1.3);
+const BOOK_MODEL_ERROR = Number(nodeEnv.FUTURES_EV_MODEL_ERR ?? 1.6);
 
 const NUM_GAMES = 82;
 const PLAYOFF_SERIES = [7, 7, 7, 7];

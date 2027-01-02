@@ -86,6 +86,7 @@ export const cameBy = (
 			case "outOfBounds":
 			case "timeout":
 			case "jumpBall":
+			case "heldBall":
 			case "period":
 				return "dead";
 			default:
