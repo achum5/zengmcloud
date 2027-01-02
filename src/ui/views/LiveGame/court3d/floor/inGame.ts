@@ -5619,6 +5619,8 @@ export const spliceFloor = (
 					team: trR.team,
 					P: p,
 					go,
+					inches: tl.gaits?.get(bb.r)?.inches,
+					jmp: levels?.(bb.r, "jmp"),
 					...(bb.r !== win.shooter ? { ways: waysR() } : {}),
 					was: runSpotOf(trR, bb.top),
 					...(again
@@ -5689,7 +5691,7 @@ export const spliceFloor = (
 					} else {
 						const own = pick.upAt !== undefined;
 						const act: Act = {
-							...(was ?? { anim: "board", t0: 0, t1: 0, reach: true }),
+							...(was ?? { anim: "board", t0: 0, t1: 0 }),
 							look:
 								loose && !own ? { x: loose.at.x, y: loose.at.y } : { ...rim },
 						};
@@ -9849,7 +9851,7 @@ export const withFloor = (
 	};
 	// (How good a rebounder each is, for the glass - see glassGoes.ts.)
 	const rebOf = (pid: number, key: RatingKey) =>
-		key === "reb" ? levelOf(rated.get(pid), ["reb"]) : undefined;
+		key === "reb" || key === "jmp" ? levelOf(rated.get(pid), [key]) : undefined;
 	// (Each next to the four of his own on the floor.)
 	const legsWith =
 		(ten: Map<number, { team: Side }>) =>

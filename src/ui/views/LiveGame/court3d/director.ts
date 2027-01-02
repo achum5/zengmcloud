@@ -15,7 +15,8 @@ import {
 import { type CourtRng, makeCourtRng } from "../courtRng.ts";
 import { copyOf, fingerprintOf, markOf } from "./takeBack.ts";
 import { CannotHandOn, handOnOf, keyHash, takenUp } from "./handOn.ts";
-import { lineOf, UP_PAST } from "./board.ts";
+import { boardHands, lineOf, UP_PAST } from "./board.ts";
+import { hisLeap } from "./upForIt.ts";
 import {
 	finishFrom,
 	finishOdds,
@@ -230,7 +231,7 @@ import {
 	looseTo,
 	STAND_LOW,
 	standing,
-	takenBy,
+	meetsAt,
 	tapOf,
 } from "./fight.ts";
 import {
@@ -2773,6 +2774,8 @@ const BOARD_HANDS = BOARD_AT.u;
 const BOARD_OUT = BOARD_AT.f;
 // Up for one he only gets a hand to - knocked away, not taken in: the same
 // jump, the arms up through it.
+// (No higher off the floor than this for it, ft.)
+const TIP_MOST = 1.6;
 const TIP_AT = sameEverywhere(() =>
 	releaseAt("rebound", BOARD_TOP / REBOUND_MS),
 );
@@ -8230,11 +8233,14 @@ class Director {
 	// Each man as he is drawn: his own height, where the possession sim has
 	// it (see tl.gaits) - a man of ordinary height otherwise.
 	private builds = new Map<number, Body>();
+	private tallOf(pid: number): number | undefined {
+		const hgt = this.possession ? this.rated.get(pid)?.hgt : undefined;
+		return hgt === undefined ? undefined : inchesOf(hgt);
+	}
 	private builtOf(pid: number): Body {
 		let b = this.builds.get(pid);
 		if (!b) {
-			const hgt = this.possession ? this.rated.get(pid)?.hgt : undefined;
-			b = bodyOf(hgt === undefined ? undefined : inchesOf(hgt));
+			b = bodyOf(this.tallOf(pid));
 			this.builds.set(pid, b);
 		}
 		return b;
@@ -23189,7 +23195,7 @@ class Director {
 		const last = play.touches.filter((h) => h.t <= play.decided).at(-1);
 		// Off the rim, where it comes down into a rebounder's reach.
 		const e = play.end;
-		const drop = Math.max(0, e.p.z - (BOARD_HANDS + 1.6));
+		const drop = Math.max(0, e.p.z - (BOARD_HANDS + 0.6));
 		const tau =
 			(e.v.z + Math.sqrt(e.v.z * e.v.z + 2 * GRAVITY * drop)) / GRAVITY;
 		return {
@@ -24975,6 +24981,8 @@ class Director {
 			this.posAt(r, t),
 			tapOf(r, t, this.teamOf(h) === this.teamOf(r) ? "mate" : "other"),
 			{ spot: this.posAt(h, t), peak: Math.max(0, B.z - TIP_AT.u) },
+			undefined,
+			boardHands(this.tallOf(r)).u,
 		);
 		if (!to) {
 			return undefined;
@@ -25705,7 +25713,8 @@ class Director {
 				(BOARD_TOP + half) / REBOUND_MS,
 				peak,
 			],
-			reach: true,
+			// (Come down with, it is as high as his own arms need: see reboundOff.)
+			...(anim === "board" ? {} : { reach: true }),
 			...(oneHand ? { oneHand } : {}),
 		});
 		this.free.set(r, Math.max(this.free.get(r) ?? 0, t + REBOUND_MS));
@@ -25868,7 +25877,10 @@ class Director {
 		tip = false,
 	): number {
 		const rim = rimPt(team);
-		const hands = out || tip ? TIP_AT : BOARD_AT;
+		const own = boardHands(this.tallOf(r));
+		const hands = out || tip ? TIP_AT : own;
+		// (As much higher or lower than a typical man's they all are.)
+		const taller = own.u - BOARD_HANDS;
 		// He reads where it is coming down off the shot, and goes - once he
 		// is done with what he was doing (up contesting it, say, or up with
 		// the shot himself; out of a box-out he just comes), off any run he
@@ -25907,30 +25919,36 @@ class Director {
 		const floors = least !== undefined && least - t > 40 ? [least - t, 0] : [0];
 		// (And at a run he can catch it off, if it can be had so: flat out
 		// only to get to one he would not get to. No higher than he lets it
-		// come down first, or up off the floor: see fight.ts takenBy.)
+		// come down first, or up off the floor: see fight.ts meetsAt.)
 		const paces = out || tip ? [SPRINT] : [BOARD_PACE, SPRINT];
+		// (Drawn by when it was shot, as board.ts draws it.)
+		const shot = this.missFought?.r === r ? this.missFought.release : t;
+		const away = dist(this.posOf(r), rim);
+		const leap = hisLeap(r, shot, this.level(r, "jmp"), away);
 		const under =
-			out || tip || blocked
-				? Infinity
-				: takenBy(dist(this.posOf(r), rim), hash01(r * 41 + 13, Math.round(t)));
-		const lets = under === 0 && this.staysIn(from, vel);
+			out || tip
+				? hands.u + TIP_MOST
+				: blocked
+					? own.u + leap
+					: meetsAt(away, hash01(r * 41 + 13, Math.round(shot)), own.u, leap);
+		const lets = under === undefined && this.staysIn(from, vel);
 		for (const [floor, pace] of lets
 			? []
 			: floors.flatMap((f) => paces.map((p) => [f, p] as const))) {
 			for (let ms = 40; ms <= 1600; ms += 20) {
 				const tau = ms / 1000;
 				const h = from.z + vel.z * tau - 0.5 * GRAVITY * tau * tau;
-				if (h > hands.u + 2.6 || h > (under || Infinity) || ms < floor) {
+				if (h > (under ?? own.u + leap) || ms < floor) {
 					continue;
 				}
 				// (Up for it, or once it is past that on his feet: fight.ts.)
-				const low = h < hands.u + 0.3 ? standing(h) : undefined;
-				if (h < hands.u + 0.3 && (out || tip || h < STAND_LOW)) {
+				const low = h < hands.u + 0.15 ? standing(h - taller) : undefined;
+				if (h < hands.u + 0.15 && (out || tip || h - taller < STAND_LOW)) {
 					break;
 				}
 				// (Let come down to where his hands are for it: not bent down to
 				// them out of the air.)
-				if (low && h > handsFor(low).u + 0.2) {
+				if (low && h > handsFor(low).u + taller + 0.2) {
 					continue;
 				}
 				// He takes it out in front of him, facing the rim.

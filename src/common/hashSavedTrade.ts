@@ -5,7 +5,7 @@ import {
 } from "./tradeSides.ts";
 import type { TradeTeams } from "./types.ts";
 
-const inOrder = (ids: number[]) => ids.sort((a, b) => a - b);
+const inOrder = (ids: readonly number[]) => [...ids].sort((a, b) => a - b);
 
 // A trade as a line of text: each team with the pieces it gives up, in order.
 // Two teams, as it has always been, so what is saved still opens: [tid, pids,

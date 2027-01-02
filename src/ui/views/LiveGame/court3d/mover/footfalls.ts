@@ -52,7 +52,8 @@ const over = (frames: number) =>
 // from `last` on - and as he puts them down between, filled in here. `sure`: what the
 // network says of each then, over nought for down. `far`: how far he goes, feet a frame.
 // `runs`: 1 for a frame he is running in to 0 for one he is not: his feet are his own
-// then, and off the floor in a leap.
+// then, and off the floor in a leap. `told`: 1 for a frame whose feet he is told, in
+// `down` already.
 export const footfalls = (
 	down: Uint8Array,
 	n: number,
@@ -61,14 +62,16 @@ export const footfalls = (
 	sure: ArrayLike<number>,
 	far: ArrayLike<number>,
 	runs: ArrayLike<number>,
+	told?: ArrayLike<number>,
 ): void => {
+	const knows = (t: number) => t < past || t >= last || !!told?.[t];
 	cost.fill(Infinity);
 	for (const foot of [0, 1]) {
 		cost[onIt(foot, 1)] = 0;
 		cost[foot * PER + BOTH] = 0;
 	}
 	for (let t = 0; t < n; t++) {
-		const known = t < past || t >= last;
+		const known = knows(t);
 		const r = known
 			? down[t * 2]
 				? 1e3
@@ -138,7 +141,7 @@ export const footfalls = (
 		}
 	}
 	for (let t = n - 1; t >= 0; t--) {
-		if (t >= past && t < last) {
+		if (!knows(t)) {
 			const foot = at >= PER ? 1 : 0;
 			const k = at - foot * PER;
 			down[t * 2 + foot] = k < ONS || k === BOTH ? 1 : 0;

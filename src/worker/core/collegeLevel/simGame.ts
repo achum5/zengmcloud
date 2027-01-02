@@ -94,7 +94,7 @@ export const COLLEGE_THREE_TENDENCY_SHIFT = 0.245;
 export const COLLEGE_SHOT_CLOCK = 30;
 
 // Checked against real D1 2025-26 (every team's totals, 9,952 players' lines)
-// over a simmed college season, 12-08.
+// over a simmed college season, 12-08 and 1-2.
 export const COLLEGE_TUNING: CollegeSimTuning = {
 	// Real 2025-26 players in a real players league shot, in D1, 72% rated
 	// under 35, 78% at 45-54, 81% at 55-59, 84% at 60-64: the pro line for
@@ -102,7 +102,7 @@ export const COLLEGE_TUNING: CollegeSimTuning = {
 	// ratings are far below pros'). League-wide 72%, as D1.
 	ftFloor: [0.65, 0.3],
 	// Free throws 15.6 -> 20.2 a team game (D1 20.5) without too many fouls.
-	shootingFoulFactor: 1.72,
+	shootingFoulFactor: 1.79,
 	// Pro composites run 0.2 higher than college ones at the median, so at
 	// the pro sim's powers the top man took far too many: rebounds p90 7.7
 	// and p10 1.3 a game (D1 6.3, 1.9), assists p90 4.8 (D1 3.5). Blocks
@@ -114,9 +114,11 @@ export const COLLEGE_TUNING: CollegeSimTuning = {
 	// Starters 31 min at the 90th percentile, nobody past 35 (D1 32, 71 men
 	// past 35).
 	fatigueScale: 0.8,
-	// Men who go and get rebounds finish worse at the rim than pros do (0.46
-	// against 0.58), so a miss put straight back up went in too seldom.
-	atRimShift: 0.12,
+	// The same inside the arc, where they sit 0.15-0.25 below the pros': shots
+	// from the places pros take them (of D1's twos about 3 in 5 are layups and
+	// dunks), and two-pointers at D1's 52%. Jumpers from in between need it most:
+	// that is where a college man's rating is furthest below a pro's.
+	twoShift: { atRim: 0.07, lowPost: 0.11, midRange: 0.25 },
 	threeTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
 };
 

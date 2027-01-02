@@ -10,6 +10,8 @@ import {
 import isUntradable from "../core/trade/isUntradable.ts";
 import makeItWork from "../core/trade/makeItWork.ts";
 import summary from "../core/trade/summary.ts";
+import { thirdTeamSearch } from "../core/trade/thirdTeam.ts";
+import { tradeSides } from "../../common/tradeSides.ts";
 import { augmentOffers } from "./trade.ts";
 import { shuffle, uniformSeed, choice } from "../../common/random.ts";
 import { ValueChangeCalculator } from "../core/team/ValueChangeCalculator.ts";
@@ -33,6 +35,9 @@ const getOffers = async (seed: number) => {
 	const teams = (await idb.cache.teams.getAll()).filter(
 		(t) => !t.disabled && !notCpu.has(t.tid),
 	);
+	const cpuTids = teams
+		.map((t) => t.tid)
+		.filter((tid) => !g.get("userTids").includes(tid));
 	shuffle(teams, seed);
 
 	const players = orderBy(
@@ -71,11 +76,16 @@ const getOffers = async (seed: number) => {
 	};
 
 	// Don't do trades of just picks or for nothing, they're weird usually
-	const notWeird = (teams: TradeTeams) =>
-		(teams[0].pids.length > 0 || teams[1].pids.length > 0) &&
-		(teams[1].pids.length > 0 || teams[1].dpids.length > 0);
+	const notWeird = (teams: TradeTeams) => {
+		const { gives, gets } = tradeSides(teams)[0]!;
+		return (
+			(gives.pids.length > 0 || gets.pids.length > 0) &&
+			(gets.pids.length > 0 || gets.dpids.length > 0)
+		);
+	};
 
 	const offers: TradeTeams[] = [];
+	let numTeams = 0;
 
 	// The smart CPU on vanilla's rules: only what the team would take by its
 	// own read too (smartCpu/humanTrades.ts).
@@ -83,7 +93,9 @@ const getOffers = async (seed: number) => {
 		? await ownReadValuer(new ValueChangeCalculator())
 		: new ValueChangeCalculator();
 
+	let withThirdTeam: Awaited<ReturnType<typeof thirdTeamSearch>> | undefined;
 	for (const t of teams) {
+		let withThird: TradeTeams | undefined;
 		for (let i = 0; i < NUM_TRIES_PER_TEAM; i++) {
 			const { pids, dpids } = ask(t.tid, i);
 
@@ -132,16 +144,37 @@ const getOffers = async (seed: number) => {
 
 			const tradeSummary = await summary(teams);
 
+			// Not one the salary cap allows: a third team may make it work
+			if (tradeSummary.warning && !withThird) {
+				const { pids, dpids } = teams[0];
+				withThirdTeam ??= await thirdTeamSearch({
+					tids: cpuTids,
+					valuer: valueChangeCalculator,
+				});
+				[withThird] = (
+					await withThirdTeam({
+						buyers: [t.tid],
+						offered: { pids, dpids },
+						offers: [teams],
+					})
+				).filter(notWeird);
+			}
+
 			// Try to find a no warning one
 			if (tradeSummary.warning && i < NUM_TRIES_PER_TEAM - 1) {
 				continue;
 			}
 
 			offers.push(teams);
+			numTeams += 1;
 			break;
 		}
 
-		if (offers.length >= NUM_OFFERS) {
+		if (withThird) {
+			offers.push(withThird);
+		}
+
+		if (numTeams >= NUM_OFFERS) {
 			break;
 		}
 	}
