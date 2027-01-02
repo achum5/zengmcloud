@@ -4,7 +4,6 @@ import {
 	buildClocks,
 	shotClockAt,
 } from "../ui/views/LiveGame/court3d/clock.ts";
-import { compileCourt } from "../ui/views/LiveGame/court3d/director.ts";
 import { finishOf } from "./liveGameWording.basketball.ts";
 import {
 	clipLines,
@@ -14,6 +13,7 @@ import {
 	weighPlays,
 	type RecapReel,
 } from "./recapReel.ts";
+import { playedCourt } from "../ui/views/LiveGame/court3d/testGame.ts";
 
 const isLine = (e: any) =>
 	typeof e?.type === "string" &&
@@ -191,7 +191,7 @@ describe("recap reel", () => {
 			const size = JSON.stringify(reel).length;
 			assert.ok(size < JSON.stringify(events).length / 6, `reel ${size} bytes`);
 			const t0 = performance.now();
-			const tl = compileCourt({ events: reel.events, players, gid: 1 });
+			const tl = playedCourt({ events: reel.events, players, gid: 1 });
 			const ms = performance.now() - t0;
 			const starts = reel.events.filter((e) => e.clipStart).length;
 			assert.strictEqual(tl.clips?.length ?? 0, starts);

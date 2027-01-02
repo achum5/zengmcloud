@@ -11,7 +11,7 @@ import {
 } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import { bodyOf, skeleton, underPalm } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 const body = bodyOf();
 const bodyFor = () => body;
@@ -26,7 +26,7 @@ describe("dribble moves", () => {
 		const STEP = 16;
 		let moves = 0;
 		for (const seed of ["a", "b", "ball"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			for (let i = 1; i < tl.ball.length; i++) {
 				const seg = tl.ball[i]!;
 				const before = tl.ball[i - 1]!;
@@ -63,7 +63,7 @@ describe("dribble moves", () => {
 	test("the first dribble goes down under his hand", () => {
 		const gaps: number[] = [];
 		for (const seed of ["a", "b"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			for (let i = 1; i < tl.ball.length; i++) {
 				const seg = tl.ball[i]!;
 				const before = tl.ball[i - 1]!;
@@ -103,7 +103,7 @@ describe("dribble moves", () => {
 	// Between his legs, across in front of them, or just bouncing it beside
 	// him, the ball never goes through his own thigh or shin.
 	test("the ball on his dribble never goes through his legs", () => {
-		const { tl } = compile("a", 140);
+		const { tl } = compileStepped("a", 140);
 		let frames = 0;
 		const through: string[] = [];
 		for (let t = 0; t < tl.end; t += 40) {

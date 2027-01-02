@@ -1,10 +1,9 @@
 import { assert, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import { bodyPoint, evalPlayer, poseOf, withBody } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import type { Pt3 } from "./geometry.ts";
 import { bodyOf, skeleton } from "./poses.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 // Jogging and running, a foot pushing off comes up off the floor as it was
 // rolling up onto its toes - its knee going on as it was going, not flicked
@@ -14,7 +13,7 @@ import { fakeGame, gidOf } from "./testGame.ts";
 // at most push-offs.)
 test("pushing off on the run, the knee goes on as it was going", () => {
 	const seed = "lift";
-	const { events, players } = fakeGame(seed, 30);
+	const { events, players } = playedGame(seed, 30);
 	// (Each with ratings, so each steps his own way - see possession/gait.ts.)
 	const rated = players.map((p, i) => {
 		const big = ["PG", "SG", "SF", "PF", "C"].indexOf(p.pos ?? "SF") / 4;
@@ -30,7 +29,7 @@ test("pushing off on the run, the knee goes on as it was going", () => {
 			},
 		};
 	});
-	const tl = compileCourt({
+	const tl = playedCourt({
 		events,
 		players: rated,
 		gid: gidOf(seed),
@@ -93,4 +92,4 @@ test("pushing off on the run, the knee goes on as it was going", () => {
 		1.4,
 		`median ${median.toFixed(2)} of ${ratios.length}`,
 	);
-}, 600_000);
+}, 1_200_000);

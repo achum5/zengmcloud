@@ -12,7 +12,7 @@ import {
 	type Staged,
 } from "./parts.ts";
 import { runCount, runT1, runToX, runToY } from "./runs.ts";
-import { fakeGame, stepped } from "./testGame.ts";
+import { fakeGame } from "./testGame.ts";
 import { shotSpots, withSpots } from "./shotSpots.ts";
 
 // THE GAME A PIECE AT A TIME (see parts.ts): staged a part at a time and
@@ -24,7 +24,7 @@ describe("3D: a game staged a period at a time", () => {
 	const { events, players } = fakeGame("parts", 50);
 	// (The baskets kept at the one end, as the whole game staged in one
 	// piece has them - see halftime.test.ts for them switched.)
-	const input = { events, players, gid: 3, step: stepped, oneEnd: true };
+	const input = { events, players, gid: 3, step: true, oneEnd: true };
 	const parts = partsOf(events);
 
 	test("a piece of about a minute, each through a break or a line with time after it", () => {

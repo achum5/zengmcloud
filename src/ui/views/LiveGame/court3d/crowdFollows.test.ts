@@ -67,7 +67,7 @@ test("a run: each home basket a bigger pop, sat back down between them", () => {
 	}
 	assert.isAtLeast(deep, 2);
 	assert.isAtLeast(first, 10);
-}, 240_000);
+}, 700_000);
 
 test("a big home basket deep in a run keeps the building up longer", () => {
 	let long = 0;

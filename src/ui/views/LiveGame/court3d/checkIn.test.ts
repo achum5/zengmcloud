@@ -5,7 +5,7 @@ import { crewFor } from "./crewWho.ts";
 import { STRIP_MS } from "./timelineBits.ts";
 import { benchStates, inWarmup } from "./scene.ts";
 import { wrapAngle } from "./turnCurve.ts";
-import { compile, gidOf } from "./testGame.ts";
+import { compileStepped, gidOf } from "./testGame.ts";
 
 // A sub goes to the scorer's table before he comes on - out of his chair
 // while play goes on, down on a knee in front of the table, his warm-up top
@@ -18,7 +18,7 @@ test("subs check in at the table and come on from there", () => {
 	let subs = 0;
 	let checked = 0;
 	for (const seed of SEEDS) {
-		const { events, tl } = compile(seed, 150);
+		const { events, tl } = compileStepped(seed, 150);
 		for (const e of events) {
 			if (e.type === "sub" && !e.silent) {
 				subs += e.pids?.length ?? 0;
@@ -65,7 +65,7 @@ test("subs check in at the table and come on from there", () => {
 }, 240_000);
 
 test("nobody is anywhere else, or turned round, a frame later", () => {
-	const { tl, players } = compile("check-a", 150);
+	const { tl, players } = compileStepped("check-a", 150);
 	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
 	const STEP = 1000 / 60;
 	const at = (pid: number, t: number) =>
@@ -105,7 +105,7 @@ test("nobody is anywhere else, or turned round, a frame later", () => {
 }, 60_000);
 
 test("the warm-up top comes off once a man has played, or at the table", () => {
-	const { tl, players } = compile("check-a", 150);
+	const { tl, players } = compileStepped("check-a", 150);
 	let fresh = 0;
 	for (const p of players) {
 		const tr = tl.tracks.get(p.pid)!;
@@ -132,7 +132,7 @@ test("the warm-up top comes off once a man has played, or at the table", () => {
 }, 60_000);
 
 test("the scorer's table is staffed, sitting behind it", () => {
-	const { tl } = compile("check-a", 40);
+	const { tl } = compileStepped("check-a", 40);
 	const crew = crewFor(gidOf("check-a"), undefined, undefined);
 	const table = crew.filter((m) => m.role === "table");
 	assert.isAtLeast(table.length, 3);

@@ -7,10 +7,11 @@ import {
 	turnedTo,
 	weightSpotOf,
 } from "./evaluate.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
+// (On the clips' own stances: the learned mover puts his hips where he has them.)
 describe("3D game: the middle of his weight on his spot, his hips behind it", () => {
-	const { tl } = compile("sits", 24);
+	const { tl } = compileStepped("sits", 24);
 	const men = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 
 	test("in play his hips are behind his spot, the way he faces: further, down on the ball", () => {

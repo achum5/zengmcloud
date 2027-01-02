@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { evalPlayer } from "./evaluate.ts";
 import { JUMPER } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // HIS MAN GOING UP WITH IT, A DEFENDER DOES NOT BACK OFF HIM. However much
 // room the shot is to have (see ROOM_FT in director.ts), a man already
@@ -14,7 +14,7 @@ describe("3D director", () => {
 		let near = 0;
 		const backed: string[] = [];
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			const tracks = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 			for (const tr of tracks) {
 				for (const a of tr.acts) {

@@ -1,7 +1,7 @@
 import { assert, test } from "vitest";
 import { onFeetAt, seatsAt } from "./evaluate.ts";
 import { crowdAt } from "./scene.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // The building empties and fills: the seats full through the first half,
 // half of them empty as the third quarter starts and filled again a few
@@ -9,7 +9,7 @@ import { compile } from "./testGame.ts";
 
 test("the crowd comes back from halftime", () => {
 	for (const seed of ["seats-a", "seats-b"]) {
-		const { tl } = compile(seed, 80);
+		const { tl } = compileStepped(seed, 80);
 		const periods = tl.beats.filter((b) => b.type === "period");
 		assert.isAtLeast(periods.length, 2, seed);
 		const third = periods[1]!;
@@ -36,7 +36,7 @@ test("the crowd comes back from halftime", () => {
 test("the building at the final horn", () => {
 	const seen = new Set<number>();
 	for (const seed of ["seats-a", "seats-b", "a", "b", "c", "d"]) {
-		const { tl } = compile(seed, 80);
+		const { tl } = compileStepped(seed, 80);
 		const over = tl.beats.find((b) => b.type === "gameOver")!;
 		const cheer = tl.fx.find(
 			(f) => f.kind === "cheer" && f.t >= over.actionStart - 1,
@@ -68,7 +68,7 @@ test("the fans behind the basket wave at a visitor at the line", () => {
 	let road = 0;
 	let home = 0;
 	for (const seed of ["a", "b"]) {
-		const { tl } = compile(seed, 80);
+		const { tl } = compileStepped(seed, 80);
 		for (const b of tl.beats) {
 			if (b.type !== "ft" && b.type !== "missFt") {
 				continue;
@@ -111,7 +111,7 @@ test("the fans behind the basket wave at a visitor at the line", () => {
 test("the crowd up and waving for the camera on it", () => {
 	let shots = 0;
 	for (const seed of ["a", "b"]) {
-		const { tl } = compile(seed, 80);
+		const { tl } = compileStepped(seed, 80);
 		for (const s of tl.shots) {
 			if (s.kind !== "crowd" || s.t1 - s.t0 < 800) {
 				continue;

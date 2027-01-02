@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { COLLEGE_GID_MIN } from "../../../../common/college.ts";
 import { chairRange } from "./benchChairs.ts";
-import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
+import type { CourtPlayer, RawEvent } from "./director.ts";
 import { crewAt } from "./crew.ts";
 import { crewFor } from "./crewWho.ts";
 import { BENCH_SEATS } from "./geometry.ts";
@@ -10,6 +10,7 @@ import { aimFor, benchStates, momentAt } from "./scene.ts";
 import { bodyOf } from "./poses.ts";
 import { courtFit, makeCamera, project } from "./camera.ts";
 import { COURT_W } from "./geometry.ts";
+import { playedCourt } from "./testGame.ts";
 
 // The last seconds of a game with 13 men a side, the sim's way.
 const ending = (gid: number) => {
@@ -34,14 +35,7 @@ const ending = (gid: number) => {
 		{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	// (As devices stage it: laid out plain, nobody's way into the line was cut short.)
-	const tl = compileCourt({
-		events,
-		players,
-		gid,
-		step: true,
-		possession: true,
-	});
+	const tl = playedCourt({ events, players, gid });
 	return { tl, players };
 };
 

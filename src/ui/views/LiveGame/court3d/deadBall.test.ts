@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { deadSpansOf, evalPlayer } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 import { baseOf, type AnimName } from "./poses.ts";
 
 // Stood about with the ball dead, and down in it again with it live.
@@ -25,7 +25,7 @@ describe("the ball dead", () => {
 		"men stand easy through a stoppage and are set again before it is over",
 		{ timeout: 240_000 },
 		() => {
-			const { tl } = compile("ftlane", 70);
+			const { tl } = compileStepped("ftlane", 70);
 			const spans = deadSpansOf(tl).filter(
 				([t0, t1]) => Number.isFinite(t0) && t1 - t0 > 5000,
 			);
@@ -107,7 +107,7 @@ describe("the ball dead", () => {
 		"nobody is down in his stance in the huddle",
 		{ timeout: 240_000 },
 		() => {
-			const { tl } = compile("a", 140);
+			const { tl } = compileStepped("a", 140);
 			const AFTER = new Set([
 				"period",
 				"overtime",

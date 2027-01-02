@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { evalPlayer } from "./evaluate.ts";
 import { COURT_H, rimX } from "./geometry.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // What "nothing between him and the rim" means, as he lets it go: nobody of
 // theirs in his way to it, and nobody right on him.
@@ -17,7 +17,7 @@ describe("3D director", () => {
 		const open: string[] = [];
 		for (const c of "abcdefghij") {
 			const seed = `lane-${c}`;
-			const { tl } = compile(seed, 90);
+			const { tl } = compileStepped(seed, 90);
 			const tracks = [...tl.tracks.values()];
 			for (let k = 0; k < tl.ball.length; k++) {
 				const b = tl.ball[k]!;

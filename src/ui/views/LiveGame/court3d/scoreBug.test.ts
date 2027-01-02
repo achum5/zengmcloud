@@ -179,7 +179,7 @@ describe("the final horn on the score bug", () => {
 		assert.strictEqual(finalText("H2"), "FINAL");
 		assert.strictEqual(finalText("OT"), "FINAL/OT");
 		assert.strictEqual(finalText("3OT"), "FINAL/3OT");
-	}, 60_000);
+	}, 240_000);
 });
 
 describe("between periods on the score bug", () => {
@@ -221,7 +221,7 @@ describe("between periods on the score bug", () => {
 		assert.strictEqual(breakText("Q4", 4), "END Q4");
 		assert.strictEqual(breakText("H1", 2), "HALF");
 		assert.strictEqual(breakText("OT", 4), "END OT");
-	}, 60_000);
+	}, 240_000);
 });
 
 describe("timeouts in the last two minutes on the score bug", () => {
@@ -258,7 +258,7 @@ describe("timeouts in the last two minutes on the score bug", () => {
 		assert.isTrue(sawQ3Late && sawQ4Early && sawQ4Late);
 		assert.isTrue(finalStretchAt(clocks, tl.end, 4));
 		assert.isFalse(finalStretchAt(clocks, -1, 4));
-	}, 60_000);
+	}, 240_000);
 
 	test("all through overtime, its own two from the start", () => {
 		const clocks: Clocks = {

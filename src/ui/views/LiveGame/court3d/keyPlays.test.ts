@@ -1,6 +1,6 @@
 import { assert, describe, test, vi } from "vitest";
 import { skippedIn } from "./coverage.ts";
-import { compile, fakeGame, gidOf } from "./testGame.ts";
+import { compileStepped, fakeGame, gidOf } from "./testGame.ts";
 import {
 	FINISH_MS,
 	getKeyPlays,
@@ -38,7 +38,7 @@ const watchMs = (tl: any, segs: { t0: number; t1: number }[]) => {
 };
 
 describe("3D key plays", () => {
-	const { tl, events } = compile("keys", 140);
+	const { tl, events } = compileStepped("keys", 140);
 	const on = { ...KEY_PLAY_DEFAULTS, on: true };
 
 	test("the parts anybody is to be seen in: every stretch of the reel in one, with room round it", () => {
@@ -544,7 +544,7 @@ describe("3D key plays", () => {
 		let made = 0;
 		let missed = 0;
 		for (const seed of ["keys", "a", "b"]) {
-			const game = seed === "keys" ? { tl, events } : compile(seed, 140);
+			const game = seed === "keys" ? { tl, events } : compileStepped(seed, 140);
 			const beats = game.tl.beats;
 			const late = new Set<number>();
 			const lines = game.events.map((e: any) => ({ ...e }));

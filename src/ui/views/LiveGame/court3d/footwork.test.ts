@@ -10,7 +10,7 @@ import { fastAt } from "./pictureSpeed.ts";
 import { type AnimName, baseOf, bodyOf, legPhases, skeleton } from "./poses.ts";
 import type { CourtTimeline } from "./director.ts";
 import type { Pt3 } from "./geometry.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // How quick he goes at t (feet a second), over the frame before.
 const speedOf = (tl: CourtTimeline, pid: number, t: number) => {
@@ -29,7 +29,7 @@ describe("footwork", () => {
 		const STEP = 32;
 		let travel = 0;
 		let slide = 0;
-		const tl = (game ??= compile("a", 140).tl);
+		const tl = (game ??= compileStepped("a", 140).tl);
 		for (const tr of tl.tracks.values()) {
 			let prev:
 				| { x: number; y: number; feet: { x: number; y: number }[] }
@@ -76,7 +76,7 @@ describe("footwork", () => {
 		let frames = 0;
 		let up = 0;
 		let down = 0;
-		const tl = (game ??= compile("a", 140).tl);
+		const tl = (game ??= compileStepped("a", 140).tl);
 		for (const tr of tl.tracks.values()) {
 			for (let t = 200_000; t < 500_000; t += STEP) {
 				const st = evalPlayer(tl, tr.pid, t);
@@ -136,7 +136,7 @@ describe("footwork", () => {
 					(SIDEWAYS.has(from) && FORWARD.has(to))));
 		let starts = 0;
 		let slid = 0;
-		const tl = (game ??= compile("a", 140).tl);
+		const tl = (game ??= compileStepped("a", 140).tl);
 		for (const tr of tl.tracks.values()) {
 			let prev: { x: number; y: number; z: number }[] | undefined;
 			for (let t = 200_000; t < 500_000; t += STEP) {
@@ -273,7 +273,7 @@ describe("footwork", () => {
 	// in the first ten minutes, nearly all setting off.)
 	test("easing out of the last move, it fades to the end - not dropped in a frame", () => {
 		const STEP = 16;
-		const tl = (game ??= compile("a", 140).tl);
+		const tl = (game ??= compileStepped("a", 140).tl);
 		const cuts = cameraCuts(tl);
 		let eases = 0;
 		let dropped = 0;
@@ -320,7 +320,7 @@ describe("footwork", () => {
 		]);
 		const body = bodyOf();
 		const STEP = 16;
-		const tl = (game ??= compile("a", 140).tl);
+		const tl = (game ??= compileStepped("a", 140).tl);
 		let frames = 0;
 		let slid = 0;
 		for (const tr of tl.tracks.values()) {
@@ -460,7 +460,7 @@ const footDrops = () => {
 	let jumps = 0;
 	let drops = 0;
 	let flicks = 0;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	for (const tr of tl.tracks.values()) {
 		let prev:
 			| {
@@ -526,7 +526,7 @@ const leadFlips = () => {
 	const STEP = 16;
 	let flips = 0;
 	let most = 0;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	for (const tr of tl.tracks.values()) {
 		let prev: { joints: Pt3[]; left: boolean } | undefined;
 		for (let t = 0; t < Math.min(tl.end, 900_000); t += STEP) {
@@ -571,7 +571,7 @@ const takeoffSlope = () => {
 	const DZ = 0.02;
 	let frames = 0;
 	let most = 0;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	for (const tr of tl.tracks.values()) {
 		for (let t = 0; t < Math.min(tl.end, 900_000); t += 16) {
 			const st = evalPlayer(tl, tr.pid, t);
@@ -607,7 +607,7 @@ const SIDE = new Set<AnimName>(["shuffle", "back", "slide"]);
 const switchSlide = () => {
 	const body = bodyOf();
 	const STEP = 16;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	let frames = 0;
 	let slow = 0;
 	for (const tr of tl.tracks.values()) {
@@ -667,7 +667,7 @@ const SLIDE_MOST = 0.065;
 const goingSlow = () => {
 	const body = bodyOf();
 	const STEP = 32;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	let slow = 0;
 	let slowMo = 0;
 	let travel = 0;
@@ -738,7 +738,7 @@ const goingSlow = () => {
 // full one. (Before: 52.)
 const strideJumps = () => {
 	const STEP = 32;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	let short = 0;
 	let jumps = 0;
 	for (const tr of tl.tracks.values()) {
@@ -786,7 +786,7 @@ const FORWARD = new Set<AnimName>([
 ]);
 const turnAndRun = () => {
 	const body = bodyOf();
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	let turns = 0;
 	let flung = 0;
 	let worst = 0;
@@ -844,7 +844,7 @@ const plantedSlide = (anim: AnimName) => {
 	const STEP = 32;
 	let travel = 0;
 	let slide = 0;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	for (const tr of tl.tracks.values()) {
 		let prev:
 			| { x: number; y: number; feet: { x: number; y: number }[] }
@@ -886,7 +886,7 @@ const STRIDES = new Set<AnimName>([...RUNNING, "walk", "back", "slide"]);
 const plantedSpin = () => {
 	const body = bodyOf();
 	const STEP = 32;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	let down = 0;
 	let spun = 0;
 	let far = 0;
@@ -950,7 +950,7 @@ const plantedSpin = () => {
 const headFlicks = () => {
 	const body = bodyOf();
 	const STEP = 16;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	let frames = 0;
 	let leaning = 0;
 	let bracing = 0;
@@ -986,7 +986,7 @@ const headFlicks = () => {
 	}
 	return { frames, leaning, bracing, flicked };
 };
-let game: ReturnType<typeof compile>["tl"] | undefined;
+let game: ReturnType<typeof compileStepped>["tl"] | undefined;
 
 // Shuffling straight across at 8 ft a second or more, unblended, over the
 // first fifteen minutes: how long, how many pushes he took meanwhile, and
@@ -994,7 +994,7 @@ let game: ReturnType<typeof compile>["tl"] | undefined;
 const fastSlides = () => {
 	const body = bodyOf();
 	const STEP = 16;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	let time = 0;
 	let pushes = 0;
 	let gap = 0;
@@ -1035,7 +1035,7 @@ const fastSlides = () => {
 const slideSpin = () => {
 	const body = bodyOf();
 	const STEP = 32;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	let down = 0;
 	let spun = 0;
 	let far = 0;
@@ -1101,7 +1101,7 @@ const slideSpin = () => {
 const runSlide = (hgt: number) => {
 	const body = bodyOf(hgt);
 	const STEP = 32;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	let went = 0;
 	let slid = 0;
 	for (const tr of tl.tracks.values()) {
@@ -1151,7 +1151,7 @@ const runSlide = (hgt: number) => {
 const shuffleSteps = () => {
 	const body = bodyOf();
 	const STEP = 16;
-	const tl = (game ??= compile("a", 140).tl);
+	const tl = (game ??= compileStepped("a", 140).tl);
 	const up = (f: Pt3) => f.z > body.ankleH + 0.02;
 	let landings = 0;
 	let landing = 0;
