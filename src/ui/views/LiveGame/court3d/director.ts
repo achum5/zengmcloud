@@ -456,6 +456,7 @@ import { firstBounce } from "./firstBounce.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { meetsTheBall } from "./blocks.ts";
 import { upAtTheBoard } from "./boardJumps.ts";
+import { lastTouches } from "./lastTouch.ts";
 import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
@@ -1020,6 +1021,9 @@ export type BallSeg = (
 			// from how it came down (see floorRoll) - not hops worked out
 			// from `hops` and `h0`.
 			free?: FloorRoll;
+			// Out of bounds off the last hand on it: which side's that is
+			// (see lastTouch.ts).
+			last?: Side;
 	  }
 	| { kind: "rest"; t0: number; at: Pt3 }
 	// Off the rim and the glass, down through the net (see physics.ts):
@@ -24396,7 +24400,14 @@ class Director {
 			this.bounce(floor.t, floor.t + span, floor.at, out, 2, floor.h0);
 			return floor.t + span;
 		}
-		const knock = (at: Pt3, tt: number) => this.knockOut(tt, at, away(at));
+		const knock = (at: Pt3, tt: number) => {
+			const gone = this.knockOut(tt, at, away(at));
+			const out = this.ball.findLast((s) => s.kind === "bounce");
+			if (out?.kind === "bounce") {
+				out.last = side;
+			}
+			return gone;
+		};
 		if (blocked && start && "pid" in start && this.teamOf(start.pid) !== side) {
 			// Swatted straight back off the man nearest it on the other side -
 			// the shooter, mostly - and off him out of bounds.
@@ -45354,6 +45365,8 @@ const playedOut = (
 		noFarContests(tl, from);
 		noFarBumps(tl, from);
 		upAtTheShot(tl, level, from);
+		// (And whose hand sends each miss out that goes out.)
+		lastTouches(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And at each ball off the rim, whoever can have a hand at it.)
 		upAtTheBoard(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever went up into a dunk, and gets it.)
