@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2585,
+		date: "2027-01-02",
+		text: "The \"Make it fit the salary cap\" button on the Trade page can now bring in a third team. It only looks for one when the teams already in the trade can't make it fit. Every CPU team still has to say yes, and a league mate's team is never pulled in. Don't like the team it found? Hit Undo or Remove and click again: it looks for another one. Players you ruled out stay out.",
+	},
+	{
 		n: 2584,
 		date: "2027-01-02",
 		text: "Defenders in 3D games get back to three-point shooters as fast as real NBA defenders do. Before, about one in three catch-and-shoot threes went up with nobody within 10 feet. Now it is about one in seven, as in the NBA.",
