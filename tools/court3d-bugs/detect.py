@@ -620,6 +620,14 @@ def _(G):
                     yield a + s, [c], f"{far:.1f} ft in {(e - s) * DT:.2f} s, {G.act(c, a + s)}", far
 
 
+@bug("not_drawn", "A man vanishes", "On the floor, and his place or a joint of his is no number: nothing of him is drawn.", 5, "whatever gave him no place or no way to face: evaluate.ts", "bodies")
+def _(G):
+    gone = G.on & np.isnan(G.J).any((-1, -2))
+    for c in range(len(G.pids)):
+        for a, e, q in spells(gone[:, c], np.ones(G.n), 1):
+            yield q, [c], f"{(e - a) * DT:.2f} s, {G.act(c, a)}", e - a
+
+
 @bug("glides", "Glides along with his feet off the floor", "Moving at 4 ft/s or more, neither foot down for .3 s, and not in a jump.", 3, "the lesson and men.ts (learned steps)", "bodies")
 def _(G):
     air = np.zeros((G.n, len(G.pids)), bool)

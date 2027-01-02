@@ -23029,7 +23029,7 @@ const downNow = (
 		x: here.x + FOOTING.x,
 		y: here.y + FOOTING.y,
 		z: 0,
-		yaw: spinYawAt(tl, tr, t)!,
+		yaw: spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t),
 		anim: act.anim,
 		phase: actClock(act, u),
 		moving: here.moving,

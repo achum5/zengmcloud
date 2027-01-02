@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2607,
+		date: "2027-01-02",
+		text: "A defender in a 3D game no longer disappears for a second or two after a shooter bumps him back. He rocks back on his heels and stays in the play.",
+	},
+	{
 		n: 2606,
 		date: "2027-01-02",
 		text: "Three-pointers in 3D games are taken from behind the line now, both feet, in the NBA and in college. Before, about one in thirteen went up with a toe on it or inside it.",
