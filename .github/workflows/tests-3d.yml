@@ -1,0 +1,59 @@
+# The 3D tests on GitHub's machines, for this branch only: never red (no
+# emails), each part's results in its log. Never on master.
+name: 3D tests (branch)
+on:
+  push:
+    branches: [claude/project-thread-n90k3b]
+permissions:
+  contents: read
+concurrency:
+  group: tests-3d-n90k3b
+  cancel-in-progress: true
+jobs:
+  part:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      # (Leaves room for the deploys.)
+      max-parallel: 15
+      matrix:
+        include:
+          - { name: footwork-a, args: 'court3d/footwork.test.ts -t "shuffling|sliding|setting off|drifting"' }
+          - { name: footwork-b, args: 'court3d/footwork.test.ts -t "closing out|stride|backpedal|leans|strides stays|easing out|stepped into|short or a tall|stepping from|going up out|pulling up, his foot"' }
+          - { name: director, args: "court3d/director.test.ts" }
+          - { name: director2, args: "court3d/director2.test.ts" }
+          - { name: director3, args: "court3d/director3.test.ts" }
+          - { name: director4, args: "court3d/director4.test.ts" }
+          - { name: big, args: "court3d/mover/mover.test.ts court3d/noSkips.test.ts court3d/stageCourt.test.ts" }
+          - { name: rest-1, rest: "1/8" }
+          - { name: rest-2, rest: "2/8" }
+          - { name: rest-3, rest: "3/8" }
+          - { name: rest-4, rest: "4/8" }
+          - { name: rest-5, rest: "5/8" }
+          - { name: rest-6, rest: "6/8" }
+          - { name: rest-7, rest: "7/8" }
+          - { name: rest-8, rest: "8/8" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22.x"
+      - run: VERCEL=1 pnpm install --frozen-lockfile
+      - run: node --run pre-test
+      # (No test's own time limit: these machines are slower than some want.)
+      - run: >-
+          sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
+      - if: ${{ matrix.args }}
+        run: npx vitest --run --project basketball ${{ matrix.args }} --maxWorkers=3 --testTimeout=3600000 --reporter=verbose || true
+        timeout-minutes: 160
+      - if: ${{ matrix.rest }}
+        run: >-
+          npx vitest --run --project basketball court3d GameSim.basketball --shard=${{ matrix.rest }} --maxWorkers=3 --testTimeout=3600000 --reporter=verbose
+          --exclude '**/node_modules/**' --exclude '**/director.test.ts' --exclude '**/director[234].test.ts' --exclude '**/footwork.test.ts' --exclude '**/mover/mover.test.ts' --exclude '**/noSkips.test.ts' --exclude '**/stageCourt.test.ts' || true
+        timeout-minutes: 160
