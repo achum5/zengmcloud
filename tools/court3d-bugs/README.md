@@ -54,6 +54,19 @@ tools/court3d-bugs/bugs.py --out /tmp/bugs` (10 s). More of one fault, drawn:
 (`--every 1`: spread over all of them, not the worst), or one moment: `--at
 1201_30:4560650 --men 14`, `--mp4` for a clip.
 
+## Only the game clock
+
+A tenth of the time: nobody is drawn, only the clocks are read (play the games with
+`simGames.test.ts` first). How often a game the clock creeps or hurries with the
+ball live, and between which lines. Take the last parts of a game with the others:
+most of what is left is there.
+
+```
+node -e "import('./tools/court3d-bugs/bundle.ts').then((b) => b.bundle('tools/court3d-bugs/clocks.ts', '/tmp/clocks.mjs'))"
+node /tmp/clocks.mjs /tmp/bugs/games/real_1201.json /tmp/clk/1201.jsonl 1,9,17,25,33,43
+python3 tools/court3d-bugs/clocks.py /tmp/clk
+```
+
 ## What it looks at
 
 - `detect.py`: moments that could not happen, or would not, on every joint and

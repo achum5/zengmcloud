@@ -25,6 +25,16 @@ import { CannotHandOn, handOnOf, keyHash, takenUp } from "./handOn.ts";
 import { boardHands, lineOf, UP_PAST } from "./board.ts";
 import { hisLeap } from "./upForIt.ts";
 import {
+	tipLeap,
+	TIP_OUT,
+	tipReach,
+	clearOfIt,
+	tipsAt,
+	tipsFrom,
+	tipsOff,
+	upForGrabs,
+} from "./tipIn.ts";
+import {
 	finishFrom,
 	finishOdds,
 	gatherRadius,
@@ -36,12 +46,14 @@ import { jumpShotAir } from "./jumpShot.ts";
 import {
 	inboundCaught,
 	lastCutIn,
+	lagMost,
 	leadMost,
 	leadTo,
 	leadOn,
 	runsOn,
 	shotAt,
 	shotClockLength,
+	timedAfter,
 } from "./clock.ts";
 import {
 	HEAVE_MAX_SECONDS,
@@ -1920,16 +1932,23 @@ const IN_PLACE_MIN = 400;
 // shot, not one from under the rim.
 const POST_FINISH_OUT = 3.4;
 // How far out in front of his feet a man bent to the floor has his hands.
-const PICKUP_REACH = sameEverywhere(() => releaseAt("pickup", 0.65)).f;
+const PICKUP_REACH = sameEverywhere(() => releaseAt("pickup", 0.58)).f;
 // A ball on the floor comes up into his hands only from this near him
 // (feet): his reach down to it (see pickUpWhereItIs).
 const PICK_UP_FROM = 2.5;
-// How far through a pickup his hands are down on the ball, and it is his
-// (see the pickup in poses.ts).
+// How far into a pickup's half second as it is planned his hands are down on the
+// ball, and it is his.
 const PICKUP_TAKE = 0.58;
-// How long over it a man is by film, bending to it on his last steps and up with
-// it in them (ms): down in half a second, not a quarter.
-const PICKUP_FILM_MS = 850;
+// And as he does it (see the pickup in poses.ts): how long he is over it all, ms,
+// bending to it on his last steps and up with it in them, and how far through that he
+// has it. (His head is three feet lower down there: no quicker down than he would drop,
+// and his legs bring him back up no quicker than that.)
+const PICKUP_FILM_MS = 1100;
+const PICKUP_DOWN = 0.54;
+// (And as good as up with it so long before the end of it, ms.)
+const UP_ENOUGH = 120;
+// (So long after he is done with what he was at, at the least, to be down to it.)
+const PICKUP_AFTER = PICKUP_FILM_MS * PICKUP_DOWN - (500 * PICKUP_TAKE - 200);
 // A ball bouncing on the floor keeps its middle this far off a man's
 // (feet): off him, not through him.
 const BOUNCE_CLEAR = 1.2;
@@ -3005,7 +3024,17 @@ const SOON_NEXT = 1;
 const SOON_LEAST = 250;
 // A tip (see stageTip): on his fingers this long, and then this long to the
 // rim, or up higher over it (ms).
-const TIP_TOUCH = 70;
+const TIP_TOUCH = 110;
+const NO_TIP = 6;
+// (Over this much floor in the air to it, ft.)
+const TIP_FLIES = 5;
+const TIP_LATE = 12;
+const TIP_HASTE = 0.5;
+// (He leaves what he was at for it so long before it is off the iron, as late as
+// will do, ms.)
+const TIP_BREAKS = [0, 150, 300, 450, 650, 900, 1150];
+// (Tipped about so high, ft.)
+const TIPS_AT = 10.3;
 // ... from this near it (ft), in to it no faster than this (ft/s).
 const TIP_IN = 5;
 const TIP_PACE = 11;
@@ -4355,6 +4384,7 @@ const WIDE_OPEN = 8;
 const OWN_HAND = new Set<AnimName>([
 	"tip",
 	"tipSet",
+	"tipShot",
 	"shoot",
 	"setShot",
 	"follow",
@@ -4689,7 +4719,14 @@ type ShotPlan = {
 // A shot played out at the rim (see physics.ts): from when, and how - and
 // when (ms in) its line shows: as it drops through, or off the iron the last
 // time.
-type AtRim = { t0: number; found: FoundShot; line: number; falls?: Pt };
+type AtRim = {
+	t0: number;
+	found: FoundShot;
+	line: number;
+	falls?: Pt;
+	// (Tipped back up off there: see tipIn.ts.)
+	tipped?: true;
+};
 
 // A spot out at the edge of the room round a dunk (see keepClear) - moved
 // off to the side of the way the dunker comes in, if it is on it: a man
@@ -7438,11 +7475,28 @@ class Director {
 			...(this.track(pid)?.acts ?? [])
 				.filter((a) => a.t0 < t0)
 				.map((a) => a.t1),
-			take - PICKUP_FILM_MS * PICKUP_TAKE,
+			take - PICKUP_FILM_MS * PICKUP_DOWN,
 		);
 		t0 = Math.min(t0, done);
-		t1 = t0 + (take - t0) / PICKUP_TAKE;
-		this.act(pid, "pickup", t0, t1, { look: { x: b.x, y: b.y } });
+		// (Whatever he had for the way down, he is as long as ever coming up.)
+		t1 = take + PICKUP_FILM_MS * (1 - PICKUP_DOWN);
+		this.act(pid, "pickup", t0, t1, {
+			look: { x: b.x, y: b.y },
+			clock: [
+				[0, 0],
+				[(take - t0) / (t1 - t0), PICKUP_DOWN],
+				[1, 1],
+			],
+		});
+	}
+
+	// He is at something else with it from t: no sooner than he is up with it, if he
+	// is still bent down for it then.
+	private upWithIt(pid: number, t: number): number {
+		const down = this.track(pid)?.acts.findLast(
+			(a) => a.anim === "pickup" && a.t0 <= t && a.t1 > t,
+		);
+		return down ? down.t1 - UP_ENOUGH : t;
 	}
 
 	// How many times as often as most a man gets it going one-on-one for his
@@ -7951,9 +8005,11 @@ class Director {
 	): boolean {
 		if (OWN_HAND.has(anim)) {
 			// (A hook goes up with the hand away from his man, over whichever shoulder
-			// he turned: two of nine right-handed men on film, their left.)
+			// he turned: two of nine right-handed men on film, their left. And a tip,
+			// with whichever gets there.)
 			const other =
-				anim === "hook" && hash01(pid * 13 + 5, Math.round(t)) < HOOK_OTHER;
+				(anim === "hook" || anim === "tipShot") &&
+				hash01(pid * 13 + 5, Math.round(t)) < HOOK_OTHER;
 			return this.lefty(pid) !== other;
 		}
 		if (!OUTSIDE_HAND.has(anim) || !look) {
@@ -9087,14 +9143,14 @@ class Director {
 					})()
 				: from;
 		// (Not off a bounce: he takes it once it has come to rest. Nor while he
-		// is still getting up off the floor himself.)
+		// is still getting up off the floor himself, or done with his last move.)
 		const last = this.ball.at(-1);
 		const got = Math.max(
 			this.go(pid, stop, t, speed, "run", undefined, { effort }) + still,
 			last?.kind === "rest" ? last.t0 - 150 : -Infinity,
 			...(this.track(pid)?.acts ?? [])
-				.filter((a) => FLOORED.has(a.anim) && a.t1 > t - 200)
-				.map((a) => a.t1 + 200),
+				.filter((a) => a.t1 > t - 200 && a.t0 <= t)
+				.map((a) => a.t1 + (FLOORED.has(a.anim) ? 200 : PICKUP_AFTER)),
 		);
 		// (Nowhere till he has it, there before it is still or not.)
 		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, got));
@@ -12198,11 +12254,15 @@ class Director {
 						until: still + OUTLET_PIVOT_MS,
 					};
 				}
-				this.act(from, "hold", still, look, {
-					face: attackDir(team),
-					look: { ...meet },
-					...(turnFrom ? { turnFrom } : {}),
-				});
+				// (Up with it first, off the floor.)
+				const up = this.upWithIt(from, still);
+				if (look - up > 200) {
+					this.act(from, "hold", up, look, {
+						face: attackDir(team),
+						look: { ...meet },
+						...(turnFrom ? { turnFrom } : {}),
+					});
+				}
 			}
 		}
 		if (pass - look > 400) {
@@ -18651,7 +18711,7 @@ class Director {
 			(out?.(inbound ?? t) ?? from + (gap ?? 2) * 1000) + off - HEAVE_GATHER;
 		const h = this.holder;
 		if (h === undefined) {
-			t = this.pickUp(shooter, t, SPRINT) + 150;
+			t = this.upWithIt(shooter, this.pickUp(shooter, t, SPRINT) + 150);
 		} else if (h !== shooter) {
 			// Out to him at once, ahead of him up the floor - his runs
 			// elsewhere dropped - as he goes to meet it: no further than he
@@ -22387,7 +22447,11 @@ class Director {
 				atRim?.falls &&
 				plan.rebounder !== undefined &&
 				plan.rebounder !== shooter
-					? { pid: plan.rebounder, at: atRim.falls }
+					? {
+							pid: plan.rebounder,
+							at: atRim.falls,
+							...(atRim.tipped ? { tips: true as const } : {}),
+						}
 					: undefined;
 			this.crashTheGlass(
 				team,
@@ -22416,7 +22480,7 @@ class Director {
 		return has?.kind === "hold" && has.pid === pid
 			? this.track(pid)?.acts.findLast(
 					(a) =>
-						a.anim === "rebound" && a.jump && a.t0 < has.t0 && a.t1 > has.t0,
+						a.anim === "tipShot" && a.jump && a.t0 < has.t0 && a.t1 > has.t0,
 				)
 			: undefined;
 	}
@@ -22435,9 +22499,14 @@ class Director {
 		const gather = this.ball.at(-1)!.t0;
 		const release = gather + TIP_TOUCH;
 		const u = (release - up.t0) / (up.t1 - up.t0);
-		const hand = releaseAt("rebound", u);
 		const v = (u - up.jump[0]) / (up.jump[1] - up.jump[0]);
-		hand.u += Math.max(0, 4 * up.jump[2] * v * (1 - v));
+		const hand = {
+			f: TIP_OUT,
+			s: 0,
+			u:
+				tipReach(this.tallOf(shooter)) +
+				Math.max(0, 4 * up.jump[2] * v * (1 - v)),
+		};
 		let rim: AtRim | undefined;
 		for (const flight of TIP_FLIGHT) {
 			rim ??= this.shootAtRim(
@@ -22563,6 +22632,9 @@ class Director {
 			made: plan.kind === "make",
 			kinds,
 			...(miss ? { miss } : {}),
+			...(plan.backUp === "tip" && plan.rebounder !== undefined
+				? { tipped: true as const }
+				: {}),
 			...(plan.rebounder === undefined
 				? { inPlay: true }
 				: {
@@ -22626,6 +22698,34 @@ class Director {
 		// (Right back up with it, it comes to him in there: see upSoonFar.)
 		const most = up && backIn !== undefined ? upSoonFar(backIn) : Infinity;
 		drawn.far = Math.min(drawn.far, most);
+		const reach = tipReach(this.tallOf(r));
+		const leap = tipLeap(r, release, this.level(r, "jmp"));
+		// (There for one to tip: as it gets to where his hand gets to it, at no
+		// more than this; and never, this much the worse.)
+		// (Up with the shot himself, once he is down from that and up again.)
+		let ready = release - READ_MS;
+		for (const a of this.track(r)?.acts ?? []) {
+			if (a.jump && a.t0 <= release && a.t1 > ready) {
+				ready = a.t1;
+			}
+		}
+		const tipCost = (f: FoundShot): number => {
+			const e = clearOfIt(f.play);
+			const out = release + f.handoff + e.t;
+			const at = tipsOff(
+				team,
+				e,
+				reach,
+				leap,
+				Math.max(0, ready + BOARD_TOP - out) / 1000,
+			);
+			if (!at) {
+				return NO_TIP;
+			}
+			const far = dist(R0, tipsFrom(team, at.p));
+			const s = (out - ready) / 1000 + at.s;
+			return at.late * TIP_LATE + Math.max(0, far / s - CAROM_PACE) * TIP_HASTE;
+		};
 		return (f, down) => {
 			const is = caromOf(f.play, rim);
 			const me = dist(R, down);
@@ -22646,6 +22746,7 @@ class Director {
 				late = Math.max(0, due - CAROM_SPARE - low) / CAROM_LATE_MS;
 			}
 			return (
+				(up === "tip" ? tipCost(f) : 0) +
 				late +
 				CAROM_BASE +
 				farCost(is, drawn) +
@@ -22749,11 +22850,12 @@ class Director {
 			x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
 			return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
 		};
-		const found = findShot(team, from, flight, want, rand);
-		if (!found) {
+		const shot = findShot(team, from, flight, want, rand);
+		if (!shot) {
 			this.rimFirst = -Infinity;
 			return undefined;
 		}
+		const found = want.tipped ? upForGrabs(team, shot) : shot;
 		// Out of his hands to where the play at the rim takes it over, spinning
 		// back the way it was thrown.
 		const t0 = release + found.handoff;
@@ -22773,13 +22875,15 @@ class Director {
 		const last = play.touches.filter((h) => h.t <= play.decided).at(-1);
 		// Off the rim, where it comes down into a rebounder's reach.
 		const e = play.end;
-		const drop = Math.max(0, e.p.z - (BOARD_HANDS + 0.6));
+		const reach = want.tipped ? TIPS_AT : BOARD_HANDS + 0.6;
+		const drop = Math.max(0, e.p.z - reach);
 		const tau =
 			(e.v.z + Math.sqrt(e.v.z * e.v.z + 2 * GRAVITY * drop)) / GRAVITY;
 		return {
 			t0,
 			found,
 			line: play.made || !last ? play.decided : last.t,
+			...(want.tipped ? { tipped: true as const } : {}),
 			...(play.made
 				? {}
 				: { falls: { x: e.p.x + e.v.x * tau, y: e.p.y + e.v.y * tau } }),
@@ -23328,7 +23432,9 @@ class Director {
 		land: number,
 		busy0: number[],
 		// Who reads where it is coming down off the rim, and gets there.
-		reads?: { pid: number; at: Pt },
+		// (To tip it, he has to be there as it gets there: off whatever he was
+		// running at as the shot went up.)
+		reads?: { pid: number; at: Pt; tips?: true },
 		// The man of ours who is to take it off theirs or foul him on
 		// purpose as soon as it is theirs (see hunterAfter), and whom.
 		hunt?: { pid: number; on: number },
@@ -23453,6 +23559,9 @@ class Director {
 				y: reads.at.y + unitVec(rim, reads.at).y * BOARD_OUT,
 			});
 		if (reads && spot && !busy.includes(reads.pid)) {
+			if (reads.tips && (this.free.get(reads.pid) ?? 0) > gather + READ_MS) {
+				this.cutShort(reads.pid, gather + READ_MS);
+			}
 			let r0 = Math.max(gather + READ_MS, this.free.get(reads.pid) ?? 0);
 			for (const a of this.track(reads.pid)?.acts ?? []) {
 				if (a.t1 > r0 && a.t0 < land - 300) {
@@ -25502,7 +25611,7 @@ class Director {
 		peak: number,
 		contested: boolean,
 		// Only a hand to it ("rebound"), not taken in.
-		anim: "board" | "rebound" = "board",
+		anim: "board" | "rebound" | "tipShot" = "board",
 	) {
 		const rim = rimPt(team);
 		// Back to him off his own shot that quickly, he goes up for it again
@@ -25555,6 +25664,9 @@ class Director {
 			// (Come down with, it is as high as his own arms need: see reboundOff.)
 			...(anim === "board" ? {} : { reach: true }),
 			...(oneHand ? { oneHand } : {}),
+			...(anim === "tipShot" && this.shootsLeft(r, anim, t, rim)
+				? { mirror: true as const }
+				: {}),
 		});
 		this.free.set(r, Math.max(this.free.get(r) ?? 0, t + REBOUND_MS));
 		if (contested) {
@@ -25717,7 +25829,11 @@ class Director {
 	): number {
 		const rim = rimPt(team);
 		const own = boardHands(this.tallOf(r));
-		const hands = out || tip ? TIP_AT : own;
+		const hands = tip
+			? { u: tipReach(this.tallOf(r)), f: TIP_OUT }
+			: out
+				? TIP_AT
+				: own;
 		// (As much higher or lower than a typical man's they all are.)
 		const taller = own.u - BOARD_HANDS;
 		// He reads where it is coming down off the shot, and goes - once he
@@ -25750,7 +25866,9 @@ class Director {
 				start: Math.max(read, this.free.get(r) ?? 0),
 			},
 			...((this.free.get(r) ?? 0) > read
-				? [{ cut: true, R: this.posAt(r, read), start: read }]
+				? (tip ? TIP_BREAKS.map((ms) => t - ms).filter((b) => b > read) : [])
+						.concat(read)
+						.map((b) => ({ cut: true, R: this.posAt(r, b), start: b }))
 				: []),
 		];
 		// (No sooner than `least`, if it can be had that late - and if
@@ -25764,8 +25882,10 @@ class Director {
 		const shot = this.missFought?.r === r ? this.missFought.release : t;
 		const away = dist(this.posOf(r), rim);
 		const leap = hisLeap(r, shot, this.level(r, "jmp"), away);
-		const under =
-			out || tip
+		const tipsTo = tipLeap(r, shot, this.level(r, "jmp"));
+		const under = tip
+			? hands.u + tipsTo
+			: out
 				? hands.u + TIP_MOST
 				: blocked
 					? own.u + leap
@@ -25774,7 +25894,7 @@ class Director {
 		for (const [floor, pace] of lets
 			? []
 			: floors.flatMap((f) => paces.map((p) => [f, p] as const))) {
-			for (let ms = 40; ms <= 1600; ms += 20) {
+			for (let ms = tip ? 20 : 40; ms <= 1600; ms += 20) {
 				const tau = ms / 1000;
 				const h = from.z + vel.z * tau - 0.5 * GRAVITY * tau * tau;
 				if (h > (under ?? own.u + leap) || ms < floor) {
@@ -25792,6 +25912,18 @@ class Director {
 				}
 				// He takes it out in front of him, facing the rim.
 				const c = { x: from.x + vel.x * tau, y: from.y + vel.y * tau };
+				if (
+					tip &&
+					tipsAt(
+						team,
+						{ ...c, z: h },
+						vel.z - GRAVITY * tau,
+						hands.u,
+						tipsTo,
+					) === undefined
+				) {
+					continue;
+				}
 				// (A hand to it while it is still over the floor.)
 				if (out && outOfPlay(c)) {
 					break;
@@ -25799,15 +25931,18 @@ class Director {
 				const top = t + ms;
 				const lead = low ? FOUGHT_HANDS_MS : BOARD_TOP;
 				const up = top - lead;
-				const spot = this.boardSpot(
-					r,
-					c,
-					unitVec(rim, c),
-					low ? handsFor(low).f : hands.f,
-					up,
-					top,
-					ms,
-				);
+				// (Tipped, right there by the rim, he is in among whoever is there.)
+				const spot = tip
+					? tipsFrom(team, c)
+					: this.boardSpot(
+							r,
+							c,
+							unitVec(rim, c),
+							low ? handsFor(low).f : hands.f,
+							up,
+							top,
+							ms,
+						);
 				if (!spot) {
 					continue;
 				}
@@ -25817,7 +25952,7 @@ class Director {
 				// way there carries him up into it. (A shuffle of a few inches is
 				// quick, but no run is over in less than a quarter of a second.)
 				const by = top - Math.min(BOARD_CARRY, lead);
-				const plan = plans.find(({ cut, R, start }) => {
+				const way = plans.find(({ cut, R, start }) => {
 					const d = dist(R, spot);
 					// On the spot as his run in gets there: up off the end of it,
 					// the last stride carrying him into the jump.
@@ -25828,6 +25963,14 @@ class Director {
 					const need = Math.max(250, runMs(d, pace, v0, BURST));
 					return start <= up && start + need <= by;
 				});
+				// (Or, to tip it, up at it off his run in, the pace of it carrying
+				// him the rest of the way through the air.)
+				const over = tip && !way && up >= read ? this.posAt(r, up) : undefined;
+				const plan =
+					way ??
+					(over && dist(over, spot) <= TIP_FLIES
+						? { cut: true, R: over, start: up }
+						: undefined);
 				if (!plan) {
 					continue;
 				}
@@ -25836,7 +25979,8 @@ class Director {
 				if (
 					tip &&
 					(dist(spot, rim) > TIP_IN ||
-						dist(plan.R, spot) > (TIP_PACE * (by - plan.start)) / 1000 + 1)
+						(way !== undefined &&
+							dist(plan.R, spot) > (TIP_PACE * (by - plan.start)) / 1000 + 1))
 				) {
 					return this.reboundOff(
 						r,
@@ -25851,14 +25995,22 @@ class Director {
 					);
 				}
 				if (plan.cut) {
-					this.cutShort(r, read);
+					this.cutShort(r, plan.start);
 				}
 				this.letGo(r, plan.start);
 				const d = dist(plan.R, spot);
 				this.settleOn(
 					r,
 					spot,
-					this.goBy(r, spot, plan.start, d < 0.3 ? up : by, "run", f, BURST),
+					this.goBy(
+						r,
+						spot,
+						plan.start,
+						d < 0.3 ? up : way ? by : top,
+						"run",
+						f,
+						BURST,
+					),
 				);
 				if (low) {
 					this.act(r, low, up, top + lead, { look: c });
@@ -25871,7 +26023,7 @@ class Director {
 						team,
 						h - hands.u,
 						!blocked,
-						out || tip ? "rebound" : "board",
+						tip ? "tipShot" : out ? "rebound" : "board",
 					);
 				}
 				if (out) {
@@ -25884,6 +26036,20 @@ class Director {
 				this.scramble(r, top, spot, t);
 				return top;
 			}
+		}
+		// (Not there in time to tip it: he comes down with it, if he can.)
+		if (tip) {
+			return this.reboundOff(
+				r,
+				t,
+				from,
+				vel,
+				team,
+				blocked,
+				leaves,
+				undefined,
+				least,
+			);
 		}
 		// Out of his reach before he can get there: down on the floor - and
 		// he is on it as it comes up off the floor, taking it out of the air
@@ -26659,12 +26825,12 @@ class Director {
 		}
 		// HOW NEAR IS ON TIME. The clock on screen runs at real speed up to
 		// this line as long as the line leaves it no further ahead of the
-		// sim's than it may be (see clock.ts's leadMost) and not behind it:
-		// what it is ahead by is room to be early in, and what it may yet
-		// get ahead by is room to be late in. A trip is on time anywhere in
-		// that room - or a touch out of it, early: the clock that much
-		// quick over the whole trip, which nobody can see - and no further
-		// ahead for the one trip than a little.
+		// sim's than it may be (see clock.ts's leadMost) and no further
+		// behind it (see lagMost): what it is ahead by is room to be early
+		// in, and what it may yet get ahead by is room to be late in. A trip
+		// is on time anywhere in that room - or a touch out of it, early: the
+		// clock that much quick over the whole trip, which nobody can see -
+		// and no further ahead, or behind, for the one trip than a little.
 		const [soonest, easy, room] = this.inTime(e);
 		// (A shot only seconds after the board or the steal this trip ends in: the
 		// clock on it with the sim's by then, all it may get ahead by still there for
@@ -27119,6 +27285,22 @@ class Director {
 		this.readClock(e, i);
 	}
 
+	// A timeout called over a basket, the clock still running: when the sim has
+	// it, the other side on its way back or to the ball till then - not the
+	// moment the ball is through the net.
+	private calledAt(e: RawEvent, T: number): number {
+		const c = this.shownClock;
+		if (
+			c?.live === undefined ||
+			typeof e.clock !== "number" ||
+			this.phase !== "inboundBase"
+		) {
+			return T;
+		}
+		const due = c.live + Math.max(0, c.last - e.clock - c.lead) * 1000;
+		return Math.min(T + CALLED_LATEST, Math.max(T, due));
+	}
+
 	// After a basket with the clock running, the sim runs some of it off
 	// before the next trip's own time starts - the ball taken out and thrown
 	// in: when (ms) that leaves it back in play, for the clock on screen.
@@ -27190,7 +27372,9 @@ class Director {
 			e as RawEvent & { clock: number },
 			typeof e.shotClock === "number" ? e.shotClock : undefined,
 		);
-		const back = c.lead - leadTo(c.lead, gap, most);
+		const back =
+			c.lead -
+			leadTo(c.lead, gap, most, lagMost(e as RawEvent & { clock: number }));
 		return this.momentOf(b, e) - (from + (gap - back) * 1000);
 	}
 
@@ -27204,13 +27388,17 @@ class Director {
 			e as RawEvent & { clock: number },
 			typeof e.shotClock === "number" ? e.shotClock : undefined,
 		);
-		const to = leadTo(c.lead, gap, most);
+		const lag = lagMost(e as RawEvent & { clock: number });
+		const to = leadTo(c.lead, gap, most, lag);
 		const room = (most - to) * 1000 + ON_TIME;
 		const quick = Math.min(
 			QUICK_MOST,
 			Math.max(ON_TIME, gap * 1000 * QUICK_SHARE),
 		);
-		return [-(to * 1000 + quick), Math.min(room, LATE_EASY), room];
+		// (Early leaves it behind: a little of that, the rest kept for a board
+		// come down with at once.)
+		const least = Math.max(-lag, Math.min(0, to) - EARLY_EASY / 1000);
+		return [-((to - least) * 1000 + quick), Math.min(room, LATE_EASY), room];
 	}
 
 	// The moment the clock on screen reads a line's time, just staged: its
@@ -27280,7 +27468,7 @@ class Director {
 		this.shownClock = {
 			last: e.clock,
 			lead,
-			live: runsOn(e) ? at : undefined,
+			live: runsOn(e, timedAfter(this.events, i)) ? at : undefined,
 		};
 	}
 
@@ -27763,7 +27951,7 @@ class Director {
 					const played =
 						type === "endOfPeriod"
 							? this.playOutClock(e, d ?? this.offense, gap, true)
-							: { at: T, still: T };
+							: { at: this.calledAt(e, T), still: T };
 					const at = played.at;
 					// Whose ball it is after.
 					const phase = this.phase;
@@ -32067,9 +32255,8 @@ class Director {
 	// at 0.0.
 	private clockOut(e: RawEvent, gap: number, caught: number): number {
 		const c = this.shownClock;
-		return c?.live === undefined
-			? caught + gap * 1000
-			: c.live + (c.last - c.lead - (e.clock ?? 0)) * 1000;
+		const left = c ? c.last - c.lead - (e.clock ?? 0) : gap;
+		return (c?.live ?? caught) + left * 1000;
 	}
 
 	// The seconds left on the clock when a period runs out with no shot: the
@@ -32177,7 +32364,11 @@ class Director {
 		t = this.develop(team, t, gap, undefined, undefined, true).t;
 		if (this.holder !== undefined && this.teamOf(this.holder) === team) {
 			const live = this.shownClock?.live !== undefined;
-			const horn = this.clockOut(e, gap, from);
+			const horn = this.clockOut(
+				e,
+				gap,
+				inboundCaught(this.ball, from, t) ?? from,
+			);
 			if (gives > 0) {
 				// (Up the floor with it first, if there is the time for that and
 				// to play a while before it is given up - else let up from here.)
@@ -45167,6 +45358,9 @@ const LANE_CATCH = 1500;
 const SEAL_OUT = 1.2;
 const SEAL_IN_PACE = 12;
 const SEAL_BACK_PACE = 10;
+// A timeout over a basket is called this long (ms) after it at the latest (see
+// Director.calledAt).
+const CALLED_LATEST = 3000;
 // ON THE SIM'S TIME (see Director.onTime): a trip within this (ms) of it is
 // on time; staged again for less time at most this often, each time for
 // less by how late it came out and no less than this (s); and time in
@@ -45178,6 +45372,8 @@ const ON_TIME = 60;
 const QUICK_SHARE = 0.03;
 const QUICK_MOST = 150;
 const LATE_EASY = 250;
+// (Or this much (ms) behind the sim's, or further behind than it was.)
+const EARLY_EASY = 300;
 // (Later than the clock may get ahead counts for this much (ms) more,
 // picking between two ways of it.)
 const LATE_COSTS = 400;

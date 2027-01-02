@@ -37,6 +37,8 @@ import { touchesOf, type Ended, type WonBy } from "./passes.ts";
 import type { TeamNum } from "../../../common/types.ts";
 import type { FgaType, FgMissType } from "./PlayByPlayLogger.ts";
 import {
+	ANOTHER_SOONEST,
+	byAnother,
 	foundInTime,
 	keptIt,
 	secondChance,
@@ -46,12 +48,14 @@ import {
 } from "./secondChance.ts";
 import {
 	assistedOn,
+	timeForOnePass,
 	easier,
-	LIVE_SOONEST,
+	liveSoonest,
 	liveSeconds,
 	liveUsual,
 	lookAt,
 	ranDown,
+	STOLEN_LATER,
 	threeOdds,
 	twoFrom,
 	type Live,
@@ -127,6 +131,11 @@ const FULL_CLOCK_MEAN = 9.6; // [seconds] - the same, after a timeout or the bal
 // (No set is over in under 2 seconds, so they last this much longer than their
 // mean, near enough.)
 const SET_OVER = 0.6; // [seconds]
+// Hurrying it from under their own basket, a shot comes no sooner than about this:
+// of the NBA's 326 right after a made free throw with half a minute or less left,
+// one in ten by 3.4 and a quarter by 4.5. (Hardly more left: what there is time for.)
+const LENGTH_SOONEST = 4; // [seconds]
+const LENGTH_TIME = 6; // [seconds]
 
 // Straight back up with an own board (secondChance.ts): a tip, or gathered.
 const BACK_UP = {
@@ -1599,11 +1608,15 @@ class RealisticGameSim extends GameSim {
 	}
 
 	// An own board played on: who shoots, and off whose pass.
-	playedOn({ dt }: SecondChance): Quick {
+	playedOn({ dt: soon }: SecondChance): Quick {
 		const rebounder = this.lastOrbPlayer!;
-		if (this.numPlayersOnCourt === 1 || Math.random() < keptIt(dt)) {
-			return { shooter: rebounder, dt, alone: true };
+		if (this.numPlayersOnCourt === 1 || Math.random() < keptIt(soon)) {
+			return { shooter: rebounder, dt: soon, alone: true };
 		}
+		const dt = Math.min(
+			byAnother(soon),
+			Math.max(soon, Math.min(this.shotClock, this.t - 0.1)),
+		);
 		if (Math.random() < threwItHimself(dt)) {
 			return {
 				shooter: this.pickShooter(0, rebounder),
@@ -1666,10 +1679,14 @@ class RealisticGameSim extends GameSim {
 					lead: read.lead,
 					last: read.last,
 					soonest: live
-						? LIVE_SOONEST + 0.5
-						: possessionStartsInFrontcourt
-							? 1
-							: 3,
+						? liveSoonest(otherWay(this.startsAt)) + 0.5
+						: again
+							? ANOTHER_SOONEST
+							: possessionStartsInFrontcourt
+								? 1
+								: this.t > LENGTH_TIME
+									? LENGTH_SOONEST
+									: 3,
 					latest: Math.min(this.shotClock - 1, this.t - 0.1),
 					mean,
 					sd: 5,
@@ -1738,7 +1755,12 @@ class RealisticGameSim extends GameSim {
 		return lookAt({
 			sinceWon:
 				live || (won === "fg" && this.possessionInbound > 0)
-					? this.possessionInbound + this.possessionLength
+					? Math.max(
+							0,
+							this.possessionInbound +
+								this.possessionLength -
+								(won === "stl" ? STOLEN_LATER : 0),
+						)
 					: undefined,
 			sinceOwnBoard: won === "orb" ? this.possessionLength : undefined,
 			shotClock: this.shotClock - this.possessionLength,
@@ -1847,7 +1869,7 @@ class RealisticGameSim extends GameSim {
 		const ofBaskets = canBePassedIt ? this.probAssisted(p, picked, look) : 0;
 		const pass = setUp(ofBaskets, picked);
 		if (canBePassedIt && pass.ofShots > Math.random()) {
-			passer = this.pickPlayer("passing", this.o, PASSER_POWER, p);
+			passer = this.pickPasser(p);
 		}
 		this.comesTo(p, look, passer);
 		const matchups = this.matchups[this.d];
@@ -2242,15 +2264,44 @@ class RealisticGameSim extends GameSim {
 	 */
 	probAssisted(p: PlayerGameSim, type: PickedShot, look: Look) {
 		const won = this.prevPossessionOutcome;
-		return assistedOdds(
-			((0.637 * (2 + this.team[this.o].compositeRating.passing)) /
-				(2 + this.team[this.d].compositeRating.defense)) *
-				g.get("assistFactor"),
-			type,
-			p.compositeRating,
-			this.playersOnCourt[this.o].map((p2) => p2.compositeRating),
-			won === "drb" || won === "stl" ? assistedOn(look, p === this.wonBy) : 1,
+		return (
+			assistedOdds(
+				((0.637 * (2 + this.team[this.o].compositeRating.passing)) /
+					(2 + this.team[this.d].compositeRating.defense)) *
+					g.get("assistFactor"),
+				type,
+				p.compositeRating,
+				this.playersOnCourt[this.o].map((p2) => p2.compositeRating),
+				won === "drb" || won === "stl" ? assistedOn(look, p === this.wonBy) : 1,
+			) *
+			(p === this.hasJustWonIt()
+				? 1 - timeForOnePass(this.possessionLength)
+				: 1)
 		);
+	}
+
+	// Who won the ball this trip began with, live, and had it first
+	hasJustWonIt(): PlayerGameSim | undefined {
+		const won = this.prevPossessionOutcome;
+		const p =
+			won === "orb"
+				? this.lastOrbPlayer
+				: won === "drb" || won === "stl"
+					? this.wonBy
+					: undefined;
+		return p && p !== this.jumper && this.playersOnCourt[this.o].includes(p)
+			? p
+			: undefined;
+	}
+
+	// Who sets it up for him
+	pickPasser(p: PlayerGameSim): PlayerGameSim {
+		const first = this.hasJustWonIt();
+		return first &&
+			first !== p &&
+			Math.random() < timeForOnePass(this.possessionLength)
+			? first
+			: this.pickPlayer("passing", this.o, PASSER_POWER, p);
 	}
 
 	override probFt(p: PlayerGameSim) {
@@ -2284,14 +2335,14 @@ class RealisticGameSim extends GameSim {
 		const miss = { from: MISSED_FROM[type], blocked };
 		const probOwn = this.probOwnBoard(miss);
 		this.missed = miss;
-		this.advanceClockSeconds(boardSeconds(miss));
+		const out = goesOut(miss);
+		this.advanceClockSeconds(boardSeconds(miss, out));
 		if (this.t === 0) {
 			return "endOfPeriod";
 		}
 
 		// (Blocked, it never got to the rim: the shot clock may be out by now.)
 		const late = blocked && this.possessionLength >= this.shotClock;
-		const out = goesOut(miss);
 		if (out) {
 			return this.doOutOfBounds(out === "kept" && !late ? 1 : 0);
 		}

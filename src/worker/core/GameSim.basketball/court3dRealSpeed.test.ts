@@ -4,12 +4,19 @@ import {
 	compileStaged,
 	type CourtTimeline,
 } from "../../../ui/views/LiveGame/court3d/director.ts";
+import {
+	buildClocks,
+	gameClockAt,
+} from "../../../ui/views/LiveGame/court3d/clock.ts";
 import { evalPlayer } from "../../../ui/views/LiveGame/court3d/evaluate.ts";
 import { fastAt } from "../../../ui/views/LiveGame/court3d/pictureSpeed.ts";
 import { COURT_H, rimX } from "../../../ui/views/LiveGame/court3d/geometry.ts";
 import { netsForTests } from "../../../ui/views/LiveGame/court3d/learned/forTests.ts";
 import { setNets } from "../../../ui/views/LiveGame/court3d/learned/load.ts";
-import { partsOf } from "../../../ui/views/LiveGame/court3d/parts.ts";
+import {
+	partsOf,
+	type Staged,
+} from "../../../ui/views/LiveGame/court3d/parts.ts";
 import { simRealGame } from "./realGameForTests.ts";
 
 // A game the real sim played, as the 3D court plays it: at real speed (not
@@ -98,16 +105,9 @@ describe("3D court, a real game", () => {
 	// each, played by the learned plays as every device has them: one game's are
 	// a handful, and which plays it had.
 	describe("as every device plays it", () => {
+		const played: { seed: number; tl: Staged; lines: any[] }[] = [];
 		beforeAll(async () => {
 			setNets(await netsForTests());
-		});
-		afterAll(() => {
-			setNets(undefined);
-		});
-
-		test("hardly anybody darts", async () => {
-			const darts: string[] = [];
-			let looks = 0;
 			for (const seed of [22, 23, 24]) {
 				const { events, players } = await simRealGame(seed);
 				const parts = partsOf(events);
@@ -122,38 +122,80 @@ describe("3D court, a real game", () => {
 						part: parts[k],
 						last: k === parts.length - 1,
 					});
-					const men = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
-					const prev = new Map<number, { x: number; y: number }>();
-					const pace = new Map<number, number>();
-					for (let t = Math.ceil(tl.from ?? 0); t < tl.end; t += STEP) {
-						// (Over two steps: either side of a cut, neither.)
-						const cut = tl.cuts.some((c) => c > t - 2 * STEP - 1 && c <= t + 1);
-						if (cut || fastAt(tl, t) > 1.2) {
-							prev.clear();
-							pace.clear();
-							continue;
+					played.push({ seed, tl, lines: events });
+				}
+			}
+		}, 300_000);
+		afterAll(() => {
+			setNets(undefined);
+		});
+
+		// THE CLOCK RUNS TRUE through live play: hardly ever slowed down for a
+		// play the picture takes longer over than the sim, or hurried after one
+		// it is through with sooner (30 times a game once; see clock.ts).
+		test("the game clock neither creeps nor hurries", () => {
+			const off: string[] = [];
+			let seconds = 0;
+			for (const { seed, tl, lines } of played) {
+				const clocks = buildClocks(tl, lines);
+				// (When it last ran true, or stood.)
+				let from = tl.from ?? 0;
+				let was = gameClockAt(clocks, from);
+				for (let t = from + STEP; t < tl.end; t += STEP) {
+					const now = gameClockAt(clocks, t);
+					const rate =
+						was === undefined || now === undefined
+							? 0
+							: ((was - now) * 1000) / STEP;
+					was = now;
+					const live = rate > 0.02 && rate < 6 && fastAt(tl, t) <= 1;
+					seconds += live ? (rate * STEP) / 1000 : 0;
+					if (!live || (rate > 0.75 && rate < 1.3)) {
+						from = t;
+					} else if (Math.round(t - from) === 800) {
+						off.push(`${seed}: ${now?.toFixed(1)} at ${Math.round(from)}`);
+					}
+				}
+			}
+			assert.isAbove(seconds, 450);
+			assert.isAtMost((off.length * 2880) / seconds, 20, off.join("; "));
+		}, 60_000);
+
+		test("hardly anybody darts", () => {
+			const darts: string[] = [];
+			let looks = 0;
+			for (const { seed, tl } of played) {
+				const men = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
+				const prev = new Map<number, { x: number; y: number }>();
+				const pace = new Map<number, number>();
+				for (let t = Math.ceil(tl.from ?? 0); t < tl.end; t += STEP) {
+					// (Over two steps: either side of a cut, neither.)
+					const cut = tl.cuts.some((c) => c > t - 2 * STEP - 1 && c <= t + 1);
+					if (cut || fastAt(tl, t) > 1.2) {
+						prev.clear();
+						pace.clear();
+						continue;
+					}
+					for (const { pid } of men) {
+						const q = evalPlayer(tl, pid, t);
+						const p = prev.get(pid);
+						if (!q.shown || !p) {
+							pace.delete(pid);
+						} else {
+							looks += 1;
+							const v = (Math.hypot(q.x - p.x, q.y - p.y) * 1000) / STEP;
+							const was = pace.get(pid);
+							pace.set(pid, v);
+							if (was !== undefined && Math.abs(v - was) > DART) {
+								darts.push(
+									`${seed}: ${pid} ${was.toFixed(0)} to ${v.toFixed(0)} at ${t}`,
+								);
+							}
 						}
-						for (const { pid } of men) {
-							const q = evalPlayer(tl, pid, t);
-							const p = prev.get(pid);
-							if (!q.shown || !p) {
-								pace.delete(pid);
-							} else {
-								looks += 1;
-								const v = (Math.hypot(q.x - p.x, q.y - p.y) * 1000) / STEP;
-								const was = pace.get(pid);
-								pace.set(pid, v);
-								if (was !== undefined && Math.abs(v - was) > DART) {
-									darts.push(
-										`${seed}: ${pid} ${was.toFixed(0)} to ${v.toFixed(0)} at ${t}`,
-									);
-								}
-							}
-							if (q.shown) {
-								prev.set(pid, q);
-							} else {
-								prev.delete(pid);
-							}
+						if (q.shown) {
+							prev.set(pid, q);
+						} else {
+							prev.delete(pid);
 						}
 					}
 				}
@@ -194,7 +236,8 @@ describe("3D court, a real game", () => {
 				const moved = tr.acts.some(
 					(b) =>
 						(b.anim === "jab" || b.anim === "shotFake") &&
-						b.t0 >= down.t1 - 100 &&
+						// (Out of his last step back at him, as a rule.)
+						b.t0 >= down.t1 - 300 &&
 						b.t0 < a.t0,
 				);
 				// (Or off his work with his back to him: a shoulder shown, a drop

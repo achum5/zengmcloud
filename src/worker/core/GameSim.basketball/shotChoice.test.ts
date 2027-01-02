@@ -105,6 +105,15 @@ describe("what the play gives", () => {
 		assert.isAbove(jumper.midRange, 2 * post.midRange);
 	});
 
+	test("no sooner than he can have run there", () => {
+		for (const feet of [5, 23, 47, 75]) {
+			const pace = (88.75 - 8 - feet) / 23;
+			for (let i = 0; i < 2000; i++) {
+				assert.isAtLeast(liveSeconds("stl", 24, feet), Math.max(1, pace));
+			}
+		}
+	});
+
 	test("never later than there is time for", () => {
 		for (const latest of [0.5, 2, 6, 24]) {
 			for (let i = 0; i < 500; i++) {

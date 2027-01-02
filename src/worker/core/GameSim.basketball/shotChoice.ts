@@ -23,7 +23,20 @@ const LIVE: Record<Live, { median: number; sooner: number; later: number }> = {
 	drb: { median: 9.5, sooner: 0.5, later: 0.5 },
 	stl: { median: 4.6, sooner: 0.46, later: 0.67 },
 };
-export const LIVE_SOONEST = 1; // [seconds]
+// ... but nobody is there before he can have run it: from where it was won to a
+// shot in close at the other end, at a sprint [seconds; feet, feet/second]. (118
+// steals in 21 tracked games: from his own end 2, 10, 25 and 50% of them by 3.1,
+// 3.7, 4.2 and 6.3 seconds.)
+const SOONEST = { least: 1, off: 0.3, rim: 88.75, close: 8, pace: 23 };
+export const liveSoonest = (feet: number) =>
+	Math.max(
+		SOONEST.least,
+		SOONEST.off + (SOONEST.rim - SOONEST.close - feet) / SOONEST.pace,
+	);
+// A time drawn sooner than can be is that much later, the ones near it a little:
+// as many quick ones as ever, none of them too quick.
+export const noSooner = (seconds: number, soonest: number) =>
+	Math.sqrt(Math.hypot(seconds ** 2, soonest ** 2));
 const USUAL_STEAL = 23; // [feet]
 const PER_FOOT = -0.01;
 const medianFrom = (won: Live, feet: number) =>
@@ -38,7 +51,7 @@ export const liveUsual = (
 ) => {
 	const { sooner, later } = LIVE[won];
 	const x = Math.log(
-		Math.max(LIVE_SOONEST / 2, seconds) / medianFrom(won, feet),
+		Math.max(SOONEST.least / 2, seconds) / medianFrom(won, feet),
 	);
 	return Math.exp(-((x / (x < 0 ? sooner : later)) ** 2) / 2) / seconds;
 };
@@ -50,15 +63,19 @@ export const liveSeconds = (
 ) => {
 	const { sooner, later } = LIVE[won];
 	const median = medianFrom(won, feet);
+	const soonest = liveSoonest(feet);
 	for (let tries = 0; tries < 20; tries++) {
 		const x = realGauss(0, 1);
 		// (Half of them on either side of the median)
-		const seconds = median * Math.exp(x * (x < 0 ? sooner : later));
-		if (seconds >= LIVE_SOONEST && seconds <= latest) {
+		const seconds = noSooner(
+			median * Math.exp(x * (x < 0 ? sooner : later)),
+			soonest,
+		);
+		if (seconds <= latest) {
 			return seconds;
 		}
 	}
-	return uniform(Math.min(LIVE_SOONEST, latest / 2), latest);
+	return uniform(Math.min(soonest, latest / 2), latest);
 };
 
 // How often the man who stole it takes it all the way himself, beyond his part of
@@ -79,6 +96,10 @@ export type Look = {
 	loose: number | undefined; // [seconds since]
 };
 const SET_BY = 10.3; // [seconds]
+// Lost on the way to their own basket, they turn round for it this much later than
+// off a miss they saw go up: shots at the rim 2.5, 4.5 and 6.5 seconds on are 69,
+// 47 and 30% of the NBA's.
+export const STOLEN_LATER = 1; // [seconds]
 const LATE = 7.5; // [seconds]
 
 const clamp = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -177,6 +198,12 @@ export const easier = (probMake: number, shot: PickedShot, look: Look) =>
 // WHO SET IT UP, next to a set (on the odds): the man who won the ball and goes
 // himself had nobody's help; a man already ahead was thrown it.
 const PASSED = { himself: -2.5, ahead: 1.75 };
+// ... and right after it there is no time for two passes: whoever won it threw it,
+// if anybody did. As likely as not so many seconds on (there, off a steal: 83% of
+// those set up inside 3.5 seconds, 49% at six).
+const ONE_PASS = 4;
+export const timeForOnePass = (sinceWon: number) =>
+	1 / (1 + (sinceWon / ONE_PASS) ** 4);
 export const assistedOn = (look: Look, wonItHimself: boolean) =>
 	Math.exp(
 		wonItHimself
