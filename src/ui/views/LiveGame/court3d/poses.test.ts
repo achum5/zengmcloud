@@ -13,6 +13,7 @@ import {
 	footSlope,
 	footUnder,
 	gripOf,
+	headOf,
 	holdBall,
 	JOINT_MOST,
 	LAYUPS,
@@ -782,6 +783,28 @@ describe("sat in a chair lower than his legs are long", () => {
 						assert.closeTo(long(l.root, l.mid), b.thigh, 1e-6, at);
 						assert.closeTo(long(l.mid, l.end), b.shin, 1e-6, at);
 					}
+				}
+			}
+		}
+	});
+});
+
+describe("his head alone", () => {
+	test("where his skeleton has it, sat in a chair or up on his feet: a camera on him goes by it", () => {
+		for (const hgt of [74, 80, 87]) {
+			const b = bodyOf(hgt);
+			for (const anim of [
+				"sitTalk",
+				"planePhone",
+				"tableSit",
+				"easy",
+				"guard",
+			] as const) {
+				const q = poseAt(anim, 0.3);
+				const was = skeleton(b, q).head;
+				const head = headOf(b, q);
+				for (const k of ["f", "s", "u"] as const) {
+					assert.closeTo(head[k], was[k], 1e-6, `${anim} ${hgt} ${k}`);
 				}
 			}
 		}

@@ -4072,7 +4072,10 @@ export const build = (
 		const a = set.h;
 		const n = set.cup
 			? v3(-f.f, -f.s, -f.u)
-			: unit(subV(addV(limb.end, a, handH * PALM_MID), c), v3(-f.f, -f.s, -f.u));
+			: unit(
+					subV(addV(limb.end, a, handH * PALM_MID), c),
+					v3(-f.f, -f.s, -f.u),
+				);
 		// (His palm, and his wrist and the end of his forearm.)
 		const out = Math.max(
 			palmClear(limb.end, a, f, side ? -1 : 1, handH, c, HELD_BALL_R, n),

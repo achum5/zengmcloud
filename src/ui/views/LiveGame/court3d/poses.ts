@@ -2133,7 +2133,9 @@ type Gait = {
 	hips: number;
 	bob: number;
 	// How far through its time down a heel comes up, and how far up onto its
-	// toes the foot has rolled as it leaves the floor (degrees).
+	// toes the foot has rolled as it leaves the floor (degrees: as high as a
+	// foot all in one piece would have it so far over - bent at the ball, its
+	// heel is further over than that, and further on).
 	flat: number;
 	roll: number;
 	// Through the swing, keys of how far through it, hip and knee - the first
@@ -2191,11 +2193,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	run: {
 		stride: 8.6,
 		duty: 0.3,
-		ahead: 0.3,
+		ahead: 0.28,
 		hips: 2.72,
 		bob: 0.16,
 		flat: 0.45,
-		roll: 40,
+		roll: 32,
 		swing: [
 			[0.1, -3, 16],
 			[0.25, -14, 68],
@@ -2216,11 +2218,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	sprint: {
 		stride: 12.4,
 		duty: 0.25,
-		ahead: 0.28,
+		ahead: 0.27,
 		hips: 2.72,
 		bob: 0.14,
 		flat: 0.4,
-		roll: 46,
+		roll: 35,
 		swing: [
 			[0.1, 0, 22],
 			[0.25, -22, 76],
@@ -2243,11 +2245,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	jog: {
 		stride: 6.2,
 		duty: 0.34,
-		ahead: 0.3,
+		ahead: 0.28,
 		hips: 2.78,
 		bob: 0.16,
 		flat: 0.5,
-		roll: 32,
+		roll: 27,
 		swing: [
 			[0.1, -2, 14],
 			[0.25, -12, 62],
@@ -2283,11 +2285,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	dribble: {
 		stride: 8.2,
 		duty: 0.33,
-		ahead: 0.3,
+		ahead: 0.28,
 		hips: 2.66,
 		bob: 0.2,
 		flat: 0.45,
-		roll: 38,
+		roll: 30,
 		swing: [
 			[0.1, -4, 14],
 			[0.25, -22, 66],
@@ -2309,11 +2311,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	dribbleWalk: {
 		stride: 4.4,
 		duty: 0.6,
-		ahead: 0.42,
+		ahead: 0.4,
 		hips: 2.6,
 		bob: -0.06,
 		flat: 0.55,
-		roll: 26,
+		roll: 21,
 		// (Low in his legs, the foot is carried clear of the floor, coming down
 		// onto it at the end - not skimming it through the second half.)
 		swing: [
@@ -2338,11 +2340,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	dribbleStroll: {
 		stride: 4.4,
 		duty: 0.6,
-		ahead: 0.4,
+		ahead: 0.39,
 		hips: 2.84,
 		bob: -0.1,
 		flat: 0.5,
-		roll: 30,
+		roll: 26,
 		swing: [
 			[0.12, 3, 16],
 			[0.36, 16, 44],
@@ -2373,7 +2375,7 @@ const GAITS: Record<GaitMode, Gait> = {
 		hips: 2.86,
 		bob: -0.1,
 		flat: 0.5,
-		roll: 32,
+		roll: 26,
 		swing: [
 			[0.12, 3, 16],
 			[0.36, 16, 44],
@@ -2396,7 +2398,7 @@ const GAITS: Record<GaitMode, Gait> = {
 		hips: 2.84,
 		bob: -0.08,
 		flat: 0.5,
-		roll: 30,
+		roll: 24,
 		swing: [
 			[0.12, 4, 20],
 			[0.36, 12, 62],
@@ -2414,11 +2416,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	drift: {
 		stride: 3.8,
 		duty: 0.6,
-		ahead: 0.42,
+		ahead: 0.4,
 		hips: 2.66,
 		bob: -0.05,
 		flat: 0.55,
-		roll: 24,
+		roll: 20,
 		swing: [
 			[0.12, 4, 18],
 			[0.36, 24, 77],
@@ -2437,7 +2439,7 @@ const GAITS: Record<GaitMode, Gait> = {
 	backpedal: {
 		stride: BACKPEDAL_STRIDE,
 		duty: 0.58,
-		ahead: 0.3,
+		ahead: 0.27,
 		// (Down in his stance as NBA defenders are in a game - knees bent
 		// 40-55 degrees off broadcast film - not squatted past a right angle.
 		// And bent over at the waist as they are, up on their man: 29 to 37
@@ -2445,7 +2447,7 @@ const GAITS: Record<GaitMode, Gait> = {
 		hips: 2.62,
 		bob: -0.04,
 		flat: 0.5,
-		roll: 28,
+		roll: 24,
 		// (Run backward, the end of the swing is the start: the foot picked
 		// up off the floor in front of him, not dragged back along it.)
 		swing: [
@@ -2473,7 +2475,7 @@ const GAITS: Record<GaitMode, Gait> = {
 		hips: 2.84,
 		bob: -0.05,
 		flat: 0.5,
-		roll: 22,
+		roll: 20,
 		swing: [
 			[0.12, 2, 14],
 			[0.36, 12, 46],
@@ -2493,11 +2495,11 @@ const GAITS: Record<GaitMode, Gait> = {
 	chop: {
 		stride: 2.6,
 		duty: 0.55,
-		ahead: 0.3,
+		ahead: 0.24,
 		hips: 2.5,
 		bob: -0.03,
 		flat: 0.5,
-		roll: 28,
+		roll: 24,
 		swing: [
 			[0.12, 2, 16],
 			[0.36, 19, 80],
@@ -2681,7 +2683,8 @@ const hipsBy = (hips: number, bob: number, duty: number, phi: number) =>
 	(bob / 2) * Math.cos(2 * Math.PI * (2 * phi - duty));
 const hipsAt = (g: Gait, phi: number) => hipsBy(g.hips, g.bob, g.duty, phi);
 // A foot while it is down: going back under him, and late on up onto its
-// toes - the toes staying put on the floor as the heel comes up.
+// toes - the toes staying put on the floor as the heel comes up, his ankle
+// on ahead over them as far as a foot bent at the ball has it (see heelUp).
 const plantedAt = (g: Gait, b: Body, phi: number): Leg => {
 	const toe = b.foot * TOE_JOINT;
 	const drop = toeDrop(b);
@@ -2692,11 +2695,7 @@ const plantedAt = (g: Gait, b: Body, phi: number): Leg => {
 		0,
 		Math.asin(Math.min(1, (z + drop) / Math.hypot(toe, drop))) - footSlope(b),
 	);
-	const f =
-		g.ahead * g.stride * g.duty -
-		g.stride * phi +
-		toe * (1 - Math.cos(point)) +
-		drop * Math.sin(point);
+	const f = g.ahead * g.stride * g.duty - g.stride * phi + heelUp(b, "over", z);
 	// (Onto the hip and knee worked out for it, made just now.)
 	const leg = legTo(b, f, z + b.ankleH - hipsAt(g, phi)) as Leg;
 	leg.z = z;
@@ -16813,6 +16812,10 @@ const swingLift = (phi: number, duty: number, back: boolean): number =>
 	phi < duty
 		? 0
 		: Math.sin((Math.PI * (back ? 1 - phi : phi - duty)) / (1 - duty));
+// (A foot up on its toes as he pushes off, on a shorter step: its ankle goes
+// on over them by the step, and it takes more of the heel's way up than that
+// to have it there - it goes further on the further up it is. See heelUp.)
+const heelBy = (k: number): number => k * (1.5 - 0.5 * k);
 // His pose with each leg's stride that share of a full one - right, left -
 // `ph` through his strides.
 // (Degrees more at his knees, a slide's push steps the most they lengthen
@@ -16878,7 +16881,7 @@ export const shortSteps = (
 			const kk = k + (1 - k) * KNEE_KEEP * lift;
 			out[hip] = n.hip + (q[hip] - n.hip) * kh;
 			out[knee] = Math.max(0, n.knee + (q[knee] - n.knee) * kk);
-			out[toe] = Math.min(1, q[toe] * k);
+			out[toe] = Math.min(1, q[toe] * heelBy(k));
 		}
 		// (Toward the next gait up as far as his stride is, the drive too -
 		// and its foot up when that gait's would be.)
@@ -16967,7 +16970,8 @@ export const shortLift = (
 		k > 1 && up
 			? Math.max(0, legToward(mode, up, phi, towardUp(mode, up, k)).z)
 			: Math.max(0, legAt(mode, phi).z) *
-				(k + (1 - k) * KNEE_KEEP * swingLift(phi, legs.duty, legs.back));
+				(heelBy(k) +
+					(1 - heelBy(k)) * KNEE_KEEP * swingLift(phi, legs.duty, legs.back));
 	return Math.min(high(legs.r, len[0]), high(legs.l, len[1]));
 };
 
@@ -18235,8 +18239,7 @@ const reachFeet = (
 		if (helps <= 0) {
 			return [E0, deg0];
 		}
-		let hi =
-			deg0 + Math.min(ROLL_REACH - deg0, d0 * ROLL_PER) * helps;
+		let hi = deg0 + Math.min(ROLL_REACH - deg0, d0 * ROLL_PER) * helps;
 		let d1 = past(at(hi));
 		if (d1 < 0) {
 			let lo = deg0;
@@ -19097,9 +19100,9 @@ export const headOf = (b: Body, q: Posed): V3 => {
 	const flex0 = b.H === TYPICAL.H ? flex : flexOf(q, TYPICAL);
 	const downR = skeletonLeg(b, q, q.hipN + flex, q.kneeN, -1, q.hipN + flex0);
 	const downL = skeletonLeg(b, q, q.hipF + flex, q.kneeF, 1, q.hipF + flex0);
-	const off = ontoFloor(b, q, downR, downL);
-	const sink = 0;
-	const { pelvis, head } = trunkOf(b, q, b.hipH + off - sink);
+	const off0 = ontoFloor(b, q, downR, downL);
+	const off = off0 - lowOnSeat(b, downR.root.u + off0) * q.seat;
+	const { pelvis, head } = trunkOf(b, q, b.hipH + off);
 	const turned = isTurned(q)
 		? upperTurned(pelvis, turnSums(q, b.torso, 1, false, SKELETON_TURN), head)
 		: head;
@@ -23187,7 +23190,12 @@ export const holdBall = (
 				? guideFingers(
 						b,
 						ball,
-						offBall(l, guides, ball, q.free > 0 ? R + handBy(b) * PALM_THICK : 0),
+						offBall(
+							l,
+							guides,
+							ball,
+							q.free > 0 ? R + handBy(b) * PALM_THICK : 0,
+						),
 						w * (1 - q.free),
 					)
 				: armOff(b, sk, guides, q.wrF, 1, q.tuck);
