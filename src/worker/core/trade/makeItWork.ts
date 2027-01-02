@@ -1,6 +1,11 @@
 import { player } from "../index.ts";
 import { idb } from "../../db/index.ts";
-import type { DraftPick, Player, TradeTeams } from "../../../common/types.ts";
+import type {
+	DraftPick,
+	Player,
+	TradeTeam,
+	TradeTeams,
+} from "../../../common/types.ts";
 import {
 	destinationOf,
 	isMultiTeam,
@@ -23,6 +28,16 @@ import {
 export const makesNoTrades = (tid: number) =>
 	g.get("cpuNoMoves") && !g.get("userTids").includes(tid);
 export const NO_MOVES = "We aren't making any trades.";
+
+// What a team has that no help with a trade puts in it: what is ruled out on the
+// Trade page (the X column), a player its GM has marked untouchable, and one who
+// can't be traded now.
+export const offLimits = (t: TradeTeam, x: Player | DraftPick) =>
+	"pid" in x
+		? t.pidsExcluded.includes(x.pid) ||
+			x.untouchableTid === t.tid ||
+			isUntradable(x).untradable
+		: t.dpidsExcluded.includes(x.dpid);
 
 // What prices a deal for the AI team.
 export type TradeValuer = Pick<ValueChangeCalculator, "evaluate"> & {
@@ -135,11 +150,7 @@ const tryAddAsset = async (
 		);
 
 		for (const p of players) {
-			if (
-				user.pids.includes(p.pid) ||
-				user.pidsExcluded.includes(p.pid) ||
-				isUntradable(p).untradable
-			) {
+			if (user.pids.includes(p.pid) || offLimits(user, p)) {
 				continue;
 			}
 
@@ -184,11 +195,7 @@ const tryAddAsset = async (
 	const want = lookingFor?.player;
 	const firstPlayer = firstTry && wantsPlayer(want);
 	for (const p of players) {
-		if (
-			other.pids.includes(p.pid) ||
-			other.pidsExcluded.includes(p.pid) ||
-			isUntradable(p).untradable
-		) {
+		if (other.pids.includes(p.pid) || offLimits(other, p)) {
 			continue;
 		}
 
@@ -221,10 +228,7 @@ const tryAddAsset = async (
 			);
 
 			for (const dp of draftPicks) {
-				if (
-					user.dpids.includes(dp.dpid) ||
-					user.dpidsExcluded.includes(dp.dpid)
-				) {
+				if (user.dpids.includes(dp.dpid) || offLimits(user, dp)) {
 					continue;
 				}
 
@@ -245,10 +249,7 @@ const tryAddAsset = async (
 		);
 
 		for (const dp of draftPicks) {
-			if (
-				other.dpids.includes(dp.dpid) ||
-				other.dpidsExcluded.includes(dp.dpid)
-			) {
+			if (other.dpids.includes(dp.dpid) || offLimits(other, dp)) {
 				continue;
 			}
 
