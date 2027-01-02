@@ -133,9 +133,17 @@ describe("3D: a game staged a period at a time", () => {
 			[...sat(whole as Staged)].sort(([a], [b]) => a - b),
 		);
 		// The shots, worked out a part at a time where each was staged: the
-		// game's, each from where it was let go.
+		// game's, each from where it was let go. (To a hundred millionth of a
+		// foot: turned round for the other basket and back, the last digit can
+		// differ.)
+		const places = (spots: ReturnType<typeof shotSpots>) =>
+			spots.map((s) => ({
+				...s,
+				x: Number(s.x.toFixed(8)),
+				y: Number(s.y.toFixed(8)),
+			}));
 		assert.isAbove(all.spots!.length, 0);
-		assert.deepEqual(all.spots, shotSpots(all));
+		assert.deepEqual(places(all.spots!), places(shotSpots(all)));
 		// (Each part's picture says the game is the same one as the first's.)
 		const fp = stagedAs(staged[0]!);
 		assert.strictEqual(stagedAs(all), fp);
