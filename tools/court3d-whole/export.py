@@ -12,7 +12,7 @@ def blob(net,ts,TM=70):
     mat(n['inp.weight'],n['inp.bias']); mat(n['g1.weight'][:,:NG],n['g1.bias']); mat(n['g2.weight'],n['g2.bias'])
     for l in range(L):
         for k in('q1','o1','q2','o2','m1','m2','ada'): mat(n[f'tr.bl.{l}.{k}.weight'],n[f'tr.bl.{l}.{k}.bias'])
-    mat(n['out.weight'],n['out.bias']); f(n['tr.pw']); f(n['tr.pb']); f(F.softplus(n['tr.tau'])*.2); r=(torch.arange(TM)*2+.5)*DT; f(net.tt(torch.cat([sin(r*4,64),r[...,None]/10],-1)).detach()); t=torch.tensor(ts[:-1],dtype=torch.float32); f(sin(t*50,64)@n['g1.weight'][:,NG:].T); f(n['on.weight']); f(n['on.bias']); f(n['eo.weight']); f(n['ed.weight']); return b''.join(out)
+    mat(n['out.weight'],n['out.bias']); f(n['tr.pw']); f(n['tr.pb']); f(F.softplus(n['tr.tau'])*.2); r=(torch.arange(TM)*2+.5)*DT; f(net.tt(torch.cat([sin(r*4,64),r[...,None]/10],-1)).detach()); t=torch.tensor(ts[:-1],dtype=torch.float32); f(sin(t*50,64)@n['g1.weight'][:,NG:].T); f(n['on.weight']); f(n['on.bias']); f(n['eo.weight']); f(n['ed.weight']); f(torch.cat([n['asd.'+k].flatten() for k in('a.weight','a.bias','b.weight','b.bias','c.weight')])); return b''.join(out)
 if __name__=='__main__':
     from gen2 import load
     net=load(sys.argv[1]); K_=int(sys.argv[3]) if len(sys.argv)>3 else 8; ts=np.linspace(1,0,K_+1); b=blob(net,ts); open(sys.argv[2],'wb').write(b); print(len(b)/1e6,'MB')

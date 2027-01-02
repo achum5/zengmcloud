@@ -650,6 +650,14 @@ pass, who guards him, who gets the board, the shot clock, how they came by the b
 each man's position and ratings, and the last second of all ten. The shooter ends on his
 spot by the least more push all along his way (`pin` in `whole.c`).
 
+**Two men about to meet step round each other.** The passes lay a man only about as
+near as the noise of the last lets them see, so as many men went past each other as in
+the NBA, but those who should miss by a step went straight through, three times too
+often. So after the last pass each two who come within 6 ft on their way past each
+other go aside, as far, as long and as evenly between them as a small network of its
+own says (`aside` in `whole.c`, fitted in `fitaside.py`): a tenth of a foot on average,
+half a foot where two would have met.
+
 **On past the shot, all the way up the floor.** It does not end as the ball leaves
 his hand. The same network lays what comes then: all ten from how they stand and go as
 he lets it go, till the man the game has gets it - off the glass, out of the net, or
