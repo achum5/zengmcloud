@@ -26,6 +26,7 @@ import {
 	UPPER_ARM,
 } from "./carriage.ts";
 import { ARMS_TOLD } from "./arms.ts";
+import { behindLine, type FromBehind, STILL_ON } from "./behindLine.ts";
 import { FRAMES, NC, NC_ARMS, NC_LOW, NC_MEETS, type Net, NX } from "./net.ts";
 
 // A MAN WHO MOVES BY HIMSELF. The game decides where he goes and when; his body
@@ -184,6 +185,9 @@ export type Says = {
 	// NOTHING IN HIS HANDS: whose arms he has then, and how they are; how low that man is
 	// and how wide he stands (see arms.ts).
 	arms?: (t: number) => ArrayLike<number>;
+	// AT THE RIM WITH IT: how the real man whose finish this is had himself then, arms, legs
+	// and trunk - told as those are - and how much he is told of it (0 to 1): see men.ts.
+	does?: (t: number) => { w: number; is: ArrayLike<number> } | undefined;
 	// Whether he has it in both hands then, and may not walk with it: going no quicker
 	// than STOOD he turns on the one foot.
 	stands?: (t: number) => boolean;
@@ -191,6 +195,8 @@ export type Says = {
 	// feet are to fall then (right, left: down or not), and how much he is to go by that
 	// (0 to 1) - on his way into it less and less his own. Else: his own, none.
 	steps?: (t: number) => Steps | undefined;
+	// EVERY THREE OF HIS he leaves the floor for from `t0` on, before `t1`.
+	threes?: (t0: number, t1: number) => readonly FromBehind[];
 	// How much he has to keep to his very place then, somebody else being as near
 	// as that to him (0 to 1).
 	near?: (t: number) => number;
@@ -735,6 +741,21 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 					}
 				}
 				const c = t * WIDE;
+				const does = says.does?.(now);
+				if (does && does.w > 0.01) {
+					C[c + ARMS_AT] = does.w;
+					for (let k = 0; k < ARMS_TOLD; k++) {
+						C[c + ARMS_AT + 1 + k] = does.is[k]!;
+					}
+					if (net.arms.head.lows) {
+						C[c + LOW_AT] = does.w;
+						for (const k of LOW_FROM.keys()) {
+							C[c + LOW_AT + 1 + k] =
+								(does.is[ARMS_TOLD + k]! - LOW_FROM[k]!) / LOW_ONE[k]!;
+						}
+					}
+					continue;
+				}
 				// (Of a leap longer than he is told of it: up off nothing as he was told no
 				// more of it, his hands were down in a frame.)
 				for (const { t: top, high } of leaps) {
@@ -1329,6 +1350,11 @@ const finish = (net: Net): void => {
 			(t) => pace(t) < STOOD && says.stands!(ms(t)),
 			st.pivot ?? -1,
 		);
+	}
+	// (The foot he turns on, and is still on as he goes up, as well.)
+	for (const three of says.threes?.(ms(PAST), ms(n + STILL_ON)) ?? []) {
+		const up = (three.up - ms(0)) / FRAME_MS;
+		behindLine(X, DOWN, n, PAST, last, up, three.short);
 	}
 	if (net.passes) {
 		const most = halfUp(LEAP_MOST);

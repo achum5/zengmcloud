@@ -39,3 +39,15 @@ its kind can take after it.
 
 The file holds them as they were read. Those read whole lean on the floor as that reader
 has everybody lean: put right as the file is opened (`readRight`, `court3d/moves/reader.ts`).
+
+Twenty-eight more were read off film in January 2027 (names `w1`-`w19`, `o30`-`o69`)
+with a reader that gives the whole man on the court, so nothing is put right for them
+(`sure`). `w`: out of best-of-the-year reels, nearly all of them `rare` (.03: three in
+a hundred of the shots that would suit it, however few others do - its odds are its
+share, not its weight beside the rest; one every two games or so). `o`: every finish of
+ordinary games' highlights, the ones men go to all the time. One with a `sort`
+(`reverse`, `float`, `roll`, `hook`) is played for that kind of shot only.
+
+The learned body is told the filmed man's arms and how low he gets, a frame at a time
+(`mover/men.ts` `doesAt`), and was taught to do each as that man did: a new film works
+without teaching it again, but looks the better for it.

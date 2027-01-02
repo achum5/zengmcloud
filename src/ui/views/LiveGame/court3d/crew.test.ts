@@ -1,4 +1,5 @@
 import { assert, describe, test } from "vitest";
+import { ballDrawn } from "./ballTrue.ts";
 import { crewAt } from "./crew.ts";
 import { crewFor, type CrewMember } from "./crewWho.ts";
 import { bodyPoint, cameraCuts, poseOf, withBody } from "./evaluate.ts";
@@ -9,6 +10,7 @@ import {
 	COURT_H,
 	COURT_W,
 	type Pt3,
+	TOSS,
 	seatSpot,
 	TABLE_X1,
 } from "./geometry.ts";
@@ -19,7 +21,7 @@ import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { buildClocks, gameClockAt } from "./clock.ts";
 import { reviewAt } from "./reviews.ts";
-import { compile, fakeGame, gidOf } from "./testGame.ts";
+import { compile, fakeGame, gidOf, inParts } from "./testGame.ts";
 
 const AWAY = {
 	region: "Golden State",
@@ -44,7 +46,8 @@ const isRef = (pid: number) => pid >= -3 && pid <= -1;
 
 // The end of regulation, the sim's way, and overtime started with a tip -
 // the man who has the ball in the huddle subbed out.
-const overtime = () => {
+// (`more`: trips up the floor before it, for the break to come at another time.)
+const overtimeGame = (gid: number, more = 0) => {
 	const players: CourtPlayer[] = [];
 	const POS = ["PG", "SG", "SF", "PF", "C", "F"];
 	const events: RawEvent[] = [{ type: "init", boxScore: {} }];
@@ -58,7 +61,16 @@ const overtime = () => {
 		}
 	}
 	events.push(
-		{ type: "jumpBall", t: 0, pid: 5, pid2: 15, clock: 12 },
+		{ type: "jumpBall", t: 0, pid: 5, pid2: 15, clock: 12 + more * 10 },
+		...Array.from({ length: more }, (_, k) => {
+			const clock = 12 + (more - k) * 10;
+			const t = k % 2;
+			return [
+				{ type: "fgaMidRange", t, pid: t * 10 + 2, clock: clock - 5 },
+				{ type: "missMidRange", t, pid: t * 10 + 2, clock: clock - 5.4 },
+				{ type: "drb", t: 1 - t, pid: (1 - t) * 10 + 4, clock: clock - 6 },
+			] as RawEvent[];
+		}).flat(),
 		{ type: "fgaMidRange", t: 1, pid: 12, clock: 6, desperation: false },
 		{ type: "missMidRange", t: 1, pid: 12, clock: 5.6 },
 		{ type: "drb", t: 0, pid: 4, clock: 5 },
@@ -75,7 +87,11 @@ const overtime = () => {
 		{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	return { events, tl: compileCourt({ events, players, gid: 5 }) };
+	return { events, players, gid };
+};
+const overtime = () => {
+	const input = overtimeGame(5);
+	return { events: input.events, tl: compileCourt(input) };
 };
 
 // A game and everyone working it.
@@ -565,6 +581,48 @@ describe("3D crew", () => {
 			assert.isAbove(r.y, COURT_H / 2 + 1, `${t}`);
 		}
 	}, 60_000);
+
+	test("the official with the ball over the break walks out with it for the tip, and is stood there to throw it up", () => {
+		for (const more of [0, 1, 2, 3, 4, 5]) {
+			const gid = 5;
+			const input = overtimeGame(gid, more);
+			const tl = inParts(input) as unknown as ReturnType<typeof compileCourt>;
+			const beat = tl.beats.findLast(
+				(b) => input.events[b.i]?.type === "jumpBall",
+			)!;
+			const toss = tl.fx.find((f) => f.kind === "toss" && f.t > beat.preStart)!;
+			// (Nobody of theirs brings it out: an official has it already.)
+			assert.isTrue(
+				tl.ball.some(
+					(s) => s.kind === "rest" && Math.abs(s.t0 - beat.preStart) < 1,
+				),
+			);
+			const refs = crewFor(gid, AWAY, HOME).filter((m) => m.role === "ref");
+			let was: Pt3 | undefined;
+			for (let t = beat.preStart - 500; t < toss.t; t += 50) {
+				const off = crewAt(tl, t, refs).ballOff;
+				assert.isDefined(off, `${more} @${t - toss.t}`);
+				const b = ballDrawn(tl, t, () => bodyOf(79, 215));
+				const at = { x: b.x + off!.x, y: b.y + off!.y, z: b.z + off!.z };
+				if (was) {
+					assert.isBelow(
+						Math.hypot(at.x - was.x, at.y - was.y, at.z - was.z),
+						1.5,
+						`${more} @${t - toss.t}`,
+					);
+				}
+				was = at;
+			}
+			for (let t = toss.t - 2000; t <= toss.t; t += 100) {
+				assert.isTrue(
+					crewAt(tl, t, refs).states.some(
+						(r) => Math.hypot(r.x - TOSS.x, r.y - TOSS.y) < 0.6,
+					),
+					`${more} @${t - toss.t}`,
+				);
+			}
+		}
+	}, 120_000);
 
 	test("the sideline reporter sits in her own seat through the game, clear of the bench, watching it", () => {
 		const { tl } = compile("crew-reporter", 60);
