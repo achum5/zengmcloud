@@ -31,7 +31,7 @@
 //   shipped playoff constants are the averages; sigma still ~13.1; totals
 //   mean drops 6.6% (the playoff totals factor).
 import { assert, test } from "vitest";
-import { resetG } from "../../../test/helpers.ts";
+import { resetCache, resetG } from "../../../test/helpers.ts";
 import { g, helpers } from "../../util/index.ts";
 import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "./loadTeams.ts";
@@ -66,6 +66,7 @@ test.skipIf(!ROSTERS || __SPORT !== "basketball")(
 
 		const fs = await import(("node" + ":fs") as any);
 		const data = JSON.parse(fs.readFileSync(ROSTERS!, "utf8"));
+		await resetCache({ players: [], teams: [], draftPicks: [] } as any);
 		const byTid = new Map<number, any[]>();
 		for (const p of data.players) {
 			p.stats = [];
