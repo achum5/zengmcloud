@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2600,
+		n: 2601,
 		date: "2027-01-02",
 		text: "After a game-winner at the horn in a 3D game, the TV now cuts from the winners to a beaten player taking it in, then back to the whole team all over the man who hit it. Before, it often stayed on the winners and never showed the other side.",
+	},
+	{
+		n: 2600,
+		date: "2027-01-02",
+		text: "Players in 3D games have momentum now. They slow down before they turn back and build up speed from a standstill, as hard as NBA players do and no harder, where they used to change speed in an instant now and then. Nobody is moved over a few feet in the middle of a run anymore either.",
 	},
 	{
 		n: 2599,
