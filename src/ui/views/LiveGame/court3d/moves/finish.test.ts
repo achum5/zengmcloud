@@ -115,6 +115,7 @@ describe("finishes at the rim from film", () => {
 	// it off the same feet: both of them, or the one.
 	test("a floater, a hook: off the feet he goes up off", () => {
 		const all = finishesNow();
+		const span = { ...SPAN, up: 180, down: 280 };
 		try {
 			for (const [anim, sort] of [
 				["floater", "float"],
@@ -124,7 +125,7 @@ describe("finishes at the rim from film", () => {
 					const pick = (d: number) =>
 						finishFor(
 							anim,
-							SPAN,
+							span,
 							two ? 3 : 7,
 							d,
 							undefined,
@@ -342,20 +343,23 @@ describe("finishes at the rim from film", () => {
 		}
 		const whole = finishesNow().filter((f) => f.whole && f.kind !== "dunk");
 		expect(whole.length).toBeGreaterThan(5);
+		const laidIn = (f: (typeof whole)[number]) =>
+			!f.hit && f.sort !== "float" && f.sort !== "hook";
 		for (let u = span.off; u <= span.land; u += 0.05) {
 			let sum = 0;
 			for (const fin of whole) {
 				const film = keysOver(fin, span);
 				const mine = spine(film.keys, u, filmTurnAt(film, u));
 				// (The rare ones are the wildest of the league's, and a man hit is sent
-				// back: further over.)
+				// back: further over. And a floater, a hook goes up over a man he leans
+				// away from.)
 				expect(mine).toBeGreaterThan(
-					fin.rare === undefined && !fin.hit ? -20 : -30,
+					fin.rare === undefined && laidIn(fin) ? -20 : -30,
 				);
-				sum += fin.hit ? 0 : mine;
+				sum += laidIn(fin) ? mine : 0;
 			}
-			const unhit = whole.filter((f) => !f.hit).length;
-			expect(Math.abs(sum / unhit - spine(own.keys, u, 0))).toBeLessThan(6);
+			const n = whole.filter(laidIn).length;
+			expect(Math.abs(sum / n - spine(own.keys, u, 0))).toBeLessThan(6);
 		}
 	});
 

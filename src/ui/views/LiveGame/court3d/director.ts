@@ -4359,6 +4359,7 @@ const OWN_HAND = new Set<AnimName>([
 	"tomahawk",
 	"windmill",
 ]);
+const HOOK_OTHER = 0.2;
 const OUTSIDE_HAND = new Set<AnimName>([
 	"layup",
 	"fingerRoll",
@@ -7934,7 +7935,11 @@ class Director {
 		look: Pt | undefined,
 	): boolean {
 		if (OWN_HAND.has(anim)) {
-			return this.lefty(pid);
+			// (A hook goes up with the hand away from his man, over whichever shoulder
+			// he turned: two of nine right-handed men on film, their left.)
+			const other =
+				anim === "hook" && hash01(pid * 13 + 5, Math.round(t)) < HOOK_OTHER;
+			return this.lefty(pid) !== other;
 		}
 		if (!OUTSIDE_HAND.has(anim) || !look) {
 			return false;
