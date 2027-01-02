@@ -1,0 +1,86 @@
+# The 3D tests on GitHub's machines, for this branch only: never red (no
+# emails), each part's results in its log. Never on master.
+name: 3D tests, no worse than master
+on:
+  push:
+    branches: [claude/project-thread-n90k3b]
+permissions:
+  contents: read
+jobs:
+  part:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 155
+    strategy:
+      fail-fast: false
+      # (Leaves room for the deploys.)
+      max-parallel: 8
+      matrix:
+        include:
+          - {
+              name: ver-1,
+              args: "court3d/openLane.test.ts court3d/ballTrue.test.ts court3d/handsOff.test.ts",
+            }
+          - {
+              name: ver-2,
+              args: "court3d/outOfBounds.test.ts court3d/dribbleMoves.test.ts court3d/replay.test.ts",
+            }
+          - {
+              name: ver-3,
+              args: "court3d/ballInHands.test.ts court3d/freeThrowRoutine.test.ts court3d/reboundBattle.test.ts",
+            }
+          - {
+              name: ver-4,
+              args: "court3d/checkIn.test.ts court3d/holdGround.test.ts court3d/keyPlays.test.ts",
+            }
+          - {
+              name: ver-5,
+              args: "court3d/keepOff.test.ts court3d/keepBall.test.ts court3d/playback.test.ts",
+            }
+          - {
+              name: ver-6,
+              args: "court3d/benchLife.test.ts court3d/outlet.test.ts court3d/shotSpots.test.ts",
+            }
+          - {
+              name: ver-7,
+              args: "court3d/huddle.test.ts court3d/solid.test.ts court3d/finishes.test.ts",
+            }
+          - {
+              name: ver-8,
+              args: "court3d/turning.test.ts court3d/sound/music.test.ts court3d/moves/finish.test.ts",
+            }
+          - {
+              name: ver-9,
+              args: "court3d/courtMotion.test.ts court3d/deadBall.test.ts court3d/gameOver.test.ts",
+            }
+          - {
+              name: ver-10,
+              args: "court3d/joints.test.ts court3d/upOnBall.test.ts court3d/benchRing.test.ts",
+            }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22.x"
+      - run: VERCEL=1 pnpm install --frozen-lockfile
+      - run: node --run pre-test
+      # (No test's own time limit: these machines are slower than some want.)
+      - run: >-
+          sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
+      - if: ${{ matrix.args }}
+        run: npx vitest --run --project basketball ${{ matrix.args }} --maxWorkers=3 --testTimeout=3600000 --reporter=verbose --reporter=json --outputFile.json=/tmp/out.json || true
+        timeout-minutes: 75
+      # (Those that fail: how they do on master.)
+      - if: always()
+        run: |
+          F=$(node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/out.json","utf8"));console.log(r.testResults.filter(f=>f.status!=="passed").map(f=>f.name.replace(process.cwd()+"/","")).join(" "))')
+          echo "ON MASTER: $F"
+          [ -n "$F" ] || exit 0
+          git fetch --depth=1 origin master && git checkout FETCH_HEAD -- src public
+          sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
+          npx vitest --run --project basketball $F --maxWorkers=3 --testTimeout=3600000 --reporter=verbose || true
+        timeout-minutes: 75
