@@ -10,11 +10,14 @@ game runs it, `learned/whole.ts`. Here is what its file is made from:
   `plain.h` the same sums one at a time, for browsers without four at once
   (`whole-plain.wasm`): new with every change to `whole.c`, and the same plays to the
   bit as the other (`bits.mjs`).
-- `ball.h` (`balls.py`; its costs: `touches.py`): who has the ball, one man or nobody, as
-  the likeliest way it goes round for a ball that goes as the NBA's go, out of what the
-  network says of each man at each moment. The same in the game and in the teaching.
-  What a touch costs goes by how long it is, fitted so that whole plays come out with
-  the NBA's: **after any change of the network, fit it again**.
+- `ball.h` (`balls.py`; its costs: `touches.py`, looked at with `passes.py`): who has
+  the ball, one man or nobody, as the likeliest way it goes round for a ball that goes
+  as the NBA's go, out of what the network says of each man at each moment. The same in
+  the game and in the teaching. What a touch costs goes by how long it is; what a pass
+  costs by how far it goes and by how near a defender is to the way of it (without
+  that, 16 in 100 went 30 ft or more where the NBA's 5 do, and four times as many went
+  by a defender's chest); all fitted so that whole plays come out with the NBA's:
+  **after any change of the network, fit it again** (3 minutes).
 - `wm.py`: the network, what it is told, what it is taught by at first (a play blurred
   by some noise, and out of it the play again).
 - `prior.py`: the plainest men there are, whose random ways are that noise.
