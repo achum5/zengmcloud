@@ -2039,8 +2039,8 @@ const begun = (
 		...(game.nearest && {
 			touches: (t: number) => {
 				const o = game.nearest!(c.tl, c.tr, t);
-				const at = o && game.spot(o, t);
-				const me = game.spot(c.tr, t);
+				const at = o && game.spot(c.tl, o, t);
+				const me = game.spot(c.tl, c.tr, t);
 				const off = at ? Math.hypot(at.x - me.x, at.y - me.y) : Infinity;
 				const u = (TOUCH_FROM - off) / (TOUCH_FROM - TOUCH_ALL);
 				const much = eased(u);
@@ -2050,7 +2050,7 @@ const begun = (
 						much,
 						own: ownAt(game, c.tl, o, t),
 						spot: (q: number) => {
-							const s = game.spot(o, q);
+							const s = game.spot(c.tl, o, q);
 							return [X(s.x), Y(s.y)] as const;
 						},
 					}
