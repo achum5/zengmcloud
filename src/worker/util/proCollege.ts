@@ -4,6 +4,7 @@ import {
 	type RatingsLevel,
 	shownCoarseLevel,
 	userExactTids,
+	userTeamsExact,
 } from "../../common/coarsenRating.ts";
 import {
 	collegeLineName,
@@ -131,7 +132,18 @@ export const coarseLevel = () =>
 export const coarseRatingsAt = (at: RatingsLevel) =>
 	g.get("hideRatingsOnesDigit") && coarseAtLevel(coarseLevel(), at);
 
-// The league's own rule: who the coarse display spares for everybody.
+// The settings of "Your team exempt" that hold for the whole league. Connected =
+// this league joined to its cloud room right now.
+const userTeamRule = () => ({
+	exceptUserTeam: g.get("hideRatingsOnesDigitExceptUserTeam"),
+	allUserTeams: g.get("hideRatingsOnesDigitAllUserTeams"),
+	connected: getSyncEngine() !== undefined,
+	userTids: g.get("userTids"),
+	collegeUserSids: g.get("collegeUserSids"),
+});
+
+// The league's own rule: who the coarse display spares for everybody - with
+// "All user teams", every team a person runs.
 //
 // What's written down for the whole league to read - the glance, a push
 // notification, news - goes by this alone, or the writer's own team would go
@@ -139,19 +151,17 @@ export const coarseRatingsAt = (at: RatingsLevel) =>
 export const leagueCoarseRules = (): CoarseRules => ({
 	exceptProspects: g.get("hideRatingsOnesDigitExceptProspects"),
 	level: coarseLevel(),
-	exactTids: [],
+	exactTids: userTeamsExact(userTeamRule()),
 });
 
 // Who the coarse display spares on THIS device (common/coarsenRating.ts
 // CoarseRules): the league's rule, and under "Your team exempt" its own team.
-// Connected = this league joined to its cloud room right now.
 export const coarseRules = (): CoarseRules => ({
 	...leagueCoarseRules(),
 	exactTids: g.get("hideRatingsOnesDigitExceptUserTeam")
 		? userExactTids({
-				exceptUserTeam: true,
+				...userTeamRule(),
 				cloudOnly: g.get("hideRatingsOnesDigitUserTeamCloudOnly"),
-				connected: getSyncEngine() !== undefined,
 				userTeamToo: g.get("hideRatingsOnesDigitUserTeamToo"),
 				// (An assistant GM's team is their own to look at.)
 				spectator: g.get("spectator") && !partHere()?.team,
@@ -161,14 +171,17 @@ export const coarseRules = (): CoarseRules => ({
 		: [],
 });
 
-// Under "Only while connected to the cloud", the league joining or leaving its
+// Under "Only while connected" and "All user teams", the league joining or leaving its
 // room changes who's shown exact: the pages showing players are drawn again.
 export const coarseConnectionChanged = () => {
 	try {
 		if (
 			!g.get("hideRatingsOnesDigit") ||
 			!g.get("hideRatingsOnesDigitExceptUserTeam") ||
-			!g.get("hideRatingsOnesDigitUserTeamCloudOnly")
+			!(
+				g.get("hideRatingsOnesDigitUserTeamCloudOnly") ||
+				g.get("hideRatingsOnesDigitAllUserTeams")
+			)
 		) {
 			return;
 		}

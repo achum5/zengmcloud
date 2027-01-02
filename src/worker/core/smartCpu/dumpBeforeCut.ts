@@ -9,6 +9,7 @@ import { timed } from "./clock.ts";
 import { clearRoomSettings, takerGains } from "./clearRoom.ts";
 import { marketSettings, standing, teamsOf } from "./market.ts";
 import { smartTradable } from "./tradeRules.ts";
+import { sidesOf } from "./thirdTeam.ts";
 import { tradeReasons } from "./tradeReasons.ts";
 import type { Holdings, SmartView } from "./worth.ts";
 
@@ -136,9 +137,16 @@ export const dumpNow = async (view: SmartView, tid: number, plan: DumpPlan) => {
 			dv: Math.round(Math.min(plan.gain, plan.partnerGain) * 10_000) / 10_000,
 			motivation: "making a roster place",
 		},
-		await tradeReasons(view, tid, plan.partner, plan.give, none, {
-			whyA: "place",
-		}),
+		await tradeReasons(
+			view,
+			sidesOf({
+				seller: tid,
+				buyer: plan.partner,
+				out: plan.give,
+				offer: none,
+			}),
+			{ why: "place" },
+		),
 	);
 	return true;
 };

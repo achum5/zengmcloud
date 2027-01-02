@@ -26,6 +26,8 @@ export const useCoarseLevel = (): CoarseRatingsLevel => {
 
 const RULES_KEYS = [
 	"collegeLevel",
+	"collegeUserSids",
+	"hideRatingsOnesDigitAllUserTeams",
 	"hideRatingsOnesDigitExceptProspects",
 	"hideRatingsOnesDigitExceptUserTeam",
 	"hideRatingsOnesDigitLevel",
@@ -37,6 +39,7 @@ const RULES_KEYS = [
 	"spectator",
 	"userSid",
 	"userTid",
+	"userTids",
 ] as const;
 
 // Who the coarse display spares on this device - the same rules the worker
@@ -50,6 +53,7 @@ const rulesFrom = (
 	level: shownCoarseLevel(s.collegeLevel, s.hideRatingsOnesDigitLevel),
 	exactTids: userExactTids({
 		exceptUserTeam: s.hideRatingsOnesDigitExceptUserTeam,
+		allUserTeams: s.hideRatingsOnesDigitAllUserTeams,
 		cloudOnly: s.hideRatingsOnesDigitUserTeamCloudOnly,
 		connected: s.mpSyncActive && !s.mpSyncReconnecting,
 		userTeamToo: s.hideRatingsOnesDigitUserTeamToo,
@@ -57,6 +61,8 @@ const rulesFrom = (
 		spectator: s.spectator && !s.mpPart?.team,
 		userTid: s.userTid,
 		userSid: s.userSid,
+		userTids: s.userTids,
+		collegeUserSids: s.collegeUserSids,
 	}),
 });
 
@@ -78,8 +84,8 @@ export const useCoarseRatingsHere = (tid?: number): boolean => {
 	);
 };
 
-// The switch that puts this device's own team back on the tens digit (for a
-// screenshot): offered wherever "Your team exempt" would show it exact - the
+// The switch that puts this device back on the tens digit, its own team
+// included (for a screenshot): offered wherever "Your team exempt" would show it exact - the
 // setting on, and the league connected if it waits for that. `exact` is what
 // it shows now.
 export const useUserTeamRatingsSwitch = (): {

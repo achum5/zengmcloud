@@ -24,7 +24,7 @@ test("a man at a sprint leaves some of it on the floor, up for a floater more of
 	const run = { x: 80, y: 25 };
 	const spot = { x: 89, y: 25 };
 	const on = (pullsUp: boolean) =>
-		flightOf(run, 21, spot, 0.25, undefined, false, pullsUp).v.x;
+		flightOf(run, 21, spot, 0.25, undefined, pullsUp).v.x;
 	assert.isBelow(on(false), 17);
 	assert.isAbove(on(false), 14);
 	assert.isBelow(on(true), 15);

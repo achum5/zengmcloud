@@ -36,15 +36,18 @@ export type Side = {
 	season: number;
 	phase: Phase;
 	gender: GameAttributesLeague["gender"];
-	// The other team, as it is spoken of: "the Cavaliers".
+	// The other team, as it is spoken of: "the Cavaliers". With more than one,
+	// the one the best player it gave up went to.
 	them?: string;
+	// The team its first-round picks came from, if from one.
+	haulBy?: string;
 	// The biggest name it moved, and the biggest it added, in the trades it
 	// made in the year before this one.
 	moved?: Earlier;
 	added?: Earlier;
-	// The two teams were known to be talking about this trade's best player
+	// A team it was known to be talking with about this trade's best player
 	// before (smartCpu/rumors.ts).
-	talked?: boolean;
+	talked?: string;
 };
 export type Earlier = { name: string; season: number; phase: Phase };
 
@@ -350,7 +353,7 @@ export const storyOf = (side: Side) => {
 		soonest: reasons.from === season ? "this season" : "next season",
 		them: side.them,
 		they: side.them,
-		talked: when(!!side.talked, side.them),
+		talked: side.talked,
 
 		// Where it stands.
 		wlTop: when(current && winp >= 0.6, wl),
@@ -425,6 +428,7 @@ export const storyOf = (side: Side) => {
 		haul: when(firstsIn.length >= 2, picksText(firstsIn)),
 		haulFrom: haul && String(haul.from),
 		haulTo: haul && String(haul.to),
+		haulBy: side.haulBy,
 		first: when(firstsIn.length === 1, picksText(firstsIn)),
 		seconds: when(
 			firstsIn.length === 0 && got.picks.length > 0,
