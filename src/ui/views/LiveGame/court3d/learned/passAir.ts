@@ -58,7 +58,9 @@ const HIS = 0.35;
 
 export type Thrown = "straight" | "over" | "bounce";
 
-const place = (list: readonly number[], x: number) => {
+// Where `x` is in a list going up: between which two of it, and how far from
+// the one to the other (either end, for past it).
+export const place = (list: readonly number[], x: number) => {
 	let i = 0;
 	while (i < list.length - 2 && x >= list[i + 1]!) {
 		i++;
@@ -91,9 +93,11 @@ export const passRoll = (u: number, skill: number | undefined): number =>
 	skill === undefined ? u : u * (1 - HIS) + skill * HIS;
 // It leaves his hands out in front of him, and is taken out in front of the
 // other man: this much less far to go than from the one's middle to the
-// other's (ft; our men, 3 to 5 ft less; NBA ones, longer in the arm, 3 to 6).
-const REACH = 4.7;
-const REACH_SHARE = 0.4;
+// other's (ft), as far as the ball really goes between our men's hands. (4.7
+// of it taken off, when it was 3, had a pass of 12 ft there a quarter too
+// fast and too flat: 31 ft a second through the middle of its way, NBA 26.)
+const REACH = 3.1;
+const REACH_SHARE = 0.34;
 export const passReach = (apart: number): number =>
 	Math.min(REACH, apart * REACH_SHARE);
 // (Thrown hard, of all those that far: see passRoll.)

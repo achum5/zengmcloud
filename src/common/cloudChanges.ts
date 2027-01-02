@@ -11,9 +11,24 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2597,
+		n: 2600,
 		date: "2027-01-02",
 		text: "Players in 3D games finish around the rim more like NBA players. Layups, finger rolls and reverses are learned from 28 more real finishes: longer last steps, the knee driving up, the whole body stretched out toward the rim, and less time between the last dribble and the shot. Most are everyday finishes. The wild ones, like a double clutch or a turn in the air, show up about once every two games.",
+	},
+	{
+		n: 2599,
+		date: "2027-01-02",
+		text: "Rebounds in the Realistic sim depend on the miss, like the NBA's. The offense gets back over a third of missed layups and two in five blocked shots, about a quarter of missed threes and one in nine missed free throws. It used to be about a quarter of everything. Shooters at the rim grab far more of their own misses, the ball takes an NBA moment to come down, and the shot clock goes to 14 after an offensive rebound. Good players are as good as before, and the Original sim is unchanged.",
+	},
+	{
+		n: 2598,
+		date: "2027-01-02",
+		text: "The game clock in 3D games slows down far less on fast breaks and put-backs: players are off up the floor as early as NBA players, and go right up with a pass caught near the rim. Passes travel at NBA speed, go up over a defender in the way instead of past his chest, and far fewer are thrown all the way across the floor.",
+	},
+	{
+		n: 2597,
+		date: "2027-01-02",
+		text: "Players in 3D games run in to dunk as fast as NBA players do. They start from farther out, hit the rim at full pace with more room around them, and carry on past the man they dunk on, where one dunker in four used to stop dead in the air.",
 	},
 	{
 		n: 2596,
