@@ -80,3 +80,6 @@ export const DRIBBLED_AGAIN = { held: 450, on: 550 };
 // Out of bounds with it: a step over the line (ft), and the whistle as the
 // official has seen it (ms).
 export const OVER_LINE = { by: 1, seen: 250 };
+
+// TIED UP by two men, each with his hands on it: this long till it is whistled (ms).
+export const TIED_FOR = 800;

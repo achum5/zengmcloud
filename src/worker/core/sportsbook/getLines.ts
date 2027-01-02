@@ -226,8 +226,9 @@ export const futuresRatingUncertainty = (seasonProgress: number) =>
 // the component of its miss that follows a team into every game, which is
 // what a season-long market exposes (single-matchup misses average out over
 // forty different opponents). Measured by spreadCalibration.test.ts's
-// per-team decomposition on two real leagues' rosters: 1.30 and 1.35.
-export const FUTURES_MODEL_ERROR = 1.3;
+// per-team decomposition on three real seasons' rosters: 1.75, 1.71 and 1.36
+// (the original engine's 1.3).
+export const FUTURES_MODEL_ERROR = 1.6;
 
 // How far off the book's own rating could be at this point in a season: the
 // model's persistent error, shrunk by the blend, plus the sample noise the

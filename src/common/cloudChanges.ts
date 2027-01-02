@@ -11,6 +11,31 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2632,
+		date: "2027-01-02",
+		text: "Bench players in 3D games get up, walk, greet a teammate and sit back down in one smooth motion, without their hands and knees jumping from one spot to another. And a player subbed out just as a timeout is called walks to his own chair first, where now and then he used to jump several feet to another spot.",
+	},
+	{
+		n: 2631,
+		date: "2027-01-02",
+		text: "Players in 3D games run the floor more like NBA players. After a steal or a rebound more of them follow the break all the way to the rim while the last man or two trail behind, a man going in for a layup comes at full speed instead of slowing down under the basket, and he runs on after he lets it go instead of standing there.",
+	},
+	{
+		n: 2630,
+		date: "2027-01-02",
+		text: "Sneakers squeak as often in 3D games as on a real NBA broadcast again. Since players learned to move by themselves, more than half of the squeaks had gone missing.",
+	},
+	{
+		n: 2629,
+		date: "2027-01-02",
+		text: "Fouls and turnovers now come as often as in the NBA. A game has about 5 fewer turnovers and 5 fewer free throws between the two teams, and far fewer and-ones. There are also loose-ball fouls on rebounds, goaltending, kicked balls and held balls with a jump ball, and 3D games show each of them. Scoring and who is good at what haven't changed.",
+	},
+	{
+		n: 2628,
+		date: "2027-01-02",
+		text: "Floaters in 3D games are a soft push off a small hop now, as NBA players shoot them. Before, players went up almost as high as on a jump shot.",
+	},
+	{
 		n: 2627,
 		date: "2027-01-02",
 		text: "Players who block a shot or tip a rebound in 3D games jump as high as they need to, and their hand is on the ball. Before, their height counted twice: shorter players flew up too high and dropped back too fast, and big men hardly left the floor.",

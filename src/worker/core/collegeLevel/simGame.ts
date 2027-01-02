@@ -102,7 +102,7 @@ export const COLLEGE_TUNING: CollegeSimTuning = {
 	// ratings are far below pros'). League-wide 72%, as D1.
 	ftFloor: [0.65, 0.3],
 	// Free throws 15.6 -> 20.2 a team game (D1 20.5) without too many fouls.
-	shootingFoulFactor: 1.84,
+	shootingFoulFactor: 2.6,
 	// Pro composites run 0.2 higher than college ones at the median, so at
 	// the pro sim's powers the top man took far too many: rebounds p90 7.7
 	// and p10 1.3 a game (D1 6.3, 1.9), assists p90 4.8 (D1 3.5). Blocks
@@ -119,7 +119,7 @@ export const COLLEGE_TUNING: CollegeSimTuning = {
 	// from the places pros take them (of D1's twos about 3 in 5 are layups and
 	// dunks), and two-pointers at D1's 52%. Jumpers from in between need it most:
 	// that is where a college man's rating is furthest below a pro's.
-	twoShift: { atRim: 0.07, lowPost: 0.11, midRange: 0.25 },
+	twoShift: { atRim: 0.03, lowPost: 0.08, midRange: 0.22 },
 	threeTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
 };
 

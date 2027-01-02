@@ -16,32 +16,29 @@ export const roundHalf = (x: number) => Math.round(x * 2) / 2;
 // already account for finals/playoff neutral courts (home-court advantage is
 // dropped when true).
 // Basketball, with the synergy difference known. Measured against the engine
-// itself - every pairing of two real leagues' rosters, 60 sims a pairing,
-// 104,400 games - the two coefficient sets came out (0.175, 8.43) and (0.165,
-// 8.84), and each league's coefficients priced the OTHER league within 0.02
-// points of its own best fit. These are the averages.
+// itself (spreadCalibration.test.ts): every pairing of three real seasons'
+// rosters (2012, 2019, 2024), 16 sims a pairing - (0.087, 12.4), (0.190, 12.1)
+// and (0.094, 13.3) for the realistic engine, 0.129 and 12.4 over all three; the
+// original engine's own, the same way, (0.159, 11.3), (0.111, 12.0) and (0.117,
+// 9.5). One set does for both (each engine within 0.03 points of its own best).
 //
 // Why the ovr slope drops from 0.3 when synergy is present: on natural rosters
 // synergy and talent run together (r ~ 0.8), so the 0.3 slope was carrying
-// synergy implicitly. Naming it splits the credit - and cuts the model's error
-// against the engine from 2.8 points to 2.0 on a 1.3-point noise floor. The
-// straight line in ovr was never wrong (a refit moved it 0.03); what it could
-// not see was that two teams the same ovr apart can be a different SHAPE apart.
-export const BASKETBALL_SYNERGY_OVR_SLOPE = 0.17;
-export const BASKETBALL_SYNERGY_COEF = 8.6;
+// synergy implicitly. Naming it splits the credit: two teams the same ovr apart
+// can be a different SHAPE apart.
+export const BASKETBALL_SYNERGY_OVR_SLOPE = 0.13;
+export const BASKETBALL_SYNERGY_COEF = 12.2;
 
 // PLAYOFF games are a different margin model: the engine plays them with
 // synergy 2.5x as important and fatigue cut nearly in half (see
 // GameSim.basketball), and the same measurement run with those parameters
-// (spreadCalibration.test.ts, SPREAD_CALIBRATION_PLAYOFFS=1, both real
-// leagues) came back with the synergy coefficient roughly DOUBLED, part of
-// the ovr slope's credit moving with it, and home court worth 4.91 points
-// instead of 3.35 - the two leagues' refits were (0.135, 16.7, 4.910) and
-// (0.081, 18.8, 4.908). The coefficient split wobbles between leagues
-// (synergy and talent are collinear on real rosters) but the combined effect
-// transfers; these are the averages.
-export const BASKETBALL_PLAYOFF_SYNERGY_OVR_SLOPE = 0.108;
-export const BASKETBALL_PLAYOFF_SYNERGY_COEF = 17.7;
+// (spreadCalibration.test.ts, SPREAD_CALIBRATION_PLAYOFFS=1, the same three
+// seasons) came back with the synergy coefficient getting on for DOUBLED and home
+// court worth half as much again: (0.089, 20.7), (0.166, 20.4) and (0.075, 22.4).
+// The split wobbles between them (synergy and talent are collinear on real
+// rosters) but the combined effect transfers; these are all three together.
+export const BASKETBALL_PLAYOFF_SYNERGY_OVR_SLOPE = 0.12;
+export const BASKETBALL_PLAYOFF_SYNERGY_COEF = 20.5;
 // The ovr-only fallback's playoff slope, from the same runs' combined effect
 // (a roster too thin to read a synergy still plays playoff games).
 export const BASKETBALL_PLAYOFF_OVR_SLOPE = 0.37;
