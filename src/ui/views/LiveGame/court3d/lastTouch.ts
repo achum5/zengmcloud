@@ -15,6 +15,7 @@ import { SAMPLE_MS } from "./physics.ts";
 import { bodyOf, standingReach } from "./poses.ts";
 import { ballTo } from "./poster.ts";
 import type { RatingKey } from "./ratings.ts";
+import { pow } from "./sameMath.ts";
 
 // WHO SENDS IT OUT. A miss goes out of bounds off somebody, and the game says off which
 // side: but who of them, where and when is a matter of where they all are, and that is
@@ -146,7 +147,7 @@ const toLine = (a: Pt, b: Pt): number => {
 	return Math.max(0, w);
 };
 // (How much of a bounce's time has gone by then: see evaluate.ts.)
-const timeTo = (w: number): number => 0.85 * (1 - (1 - w) ** (2 / 3));
+const timeTo = (w: number): number => 0.85 * (1 - pow(1 - w, 2 / 3));
 
 type Touch = { c: Chance; way: Way; at: Pt3; t: number; out: Bounce };
 
