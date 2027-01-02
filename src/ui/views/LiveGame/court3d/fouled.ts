@@ -5,6 +5,7 @@ import {
 	howHeFalls,
 	roomFor,
 } from "./balance.ts";
+import { runsUpTo, startsFor } from "./blocks.ts";
 import { carriesOn } from "./chaseDown.ts";
 import type { Act, CourtTimeline, Fx, Track } from "./director.ts";
 import { forgetTurns, runSpotOf } from "./evaluate.ts";
@@ -12,10 +13,12 @@ import { COURT_W, type Pt } from "./geometry.ts";
 import { clearOfAll, helperOf } from "./hustle.ts";
 import {
 	along,
+	asHeIs,
 	ballTo,
 	gait,
 	goingAt,
 	heft,
+	isAt,
 	layRuns,
 	type Level,
 } from "./poster.ts";
@@ -221,7 +224,7 @@ const meetOf = (f: Foul, from: number): Meet | undefined => {
 		t <= Math.min(f.let + AFTER, f.down - DOWN_LEAST);
 		t += 40
 	) {
-		const S = runSpotOf(f.on, t);
+		const S = isAt(f.on, t);
 		const P = runSpotOf(f.by, t);
 		const V = goingAt(f.on, t);
 		const W = goingAt(f.by, t);
@@ -434,6 +437,174 @@ export const takesTheHit = (
 	return out;
 };
 
+// AND EVERY OTHER FOUL IS A HAND ON HIM. Most of them are no more than that: a slap on
+// his arm as he goes up, a hand on his hip going by, hold of him as he cuts. The man who
+// did it was where the floor had left him, 3 and 4 feet off and once 13, his hand at
+// the air. So he is there by then, an arm from him - on his own run as far as he can be,
+// no faster than men run - and his hand goes to the man himself, wherever he is drawn
+// (see Act.onto).
+const AN_ARM: [number, number] = [2.2, 2];
+// (Or right into him, a charge: no farther than this, and so near then.)
+const INTO_HIM: [number, number] = [1.6, TOUCH];
+// (Round him from where he comes, radians; the others, as far off as two bodies are.)
+const ROUND_HIM = [0, 0.45, -0.45, 0.9, -0.9];
+const ROUND_COST = 0.8;
+const OTHERS = 1.7;
+const PACES = [1, 0.6, 0.2];
+const SPRINTS = 24;
+const A_LONG_WAY = 15;
+const LONG_RUNS = [2200, 2800, 3500, 4300];
+// (All the way there, or as much of it as he can make.)
+const AS_FAR = [1, 0.8, 0.6, 0.4, 0.2];
+const SWIPES = /^(hack|reach|poke)$/;
+const SWIPE_MS: [number, number] = [150, 320];
+const getsToHim = (
+	tl: CourtTimeline,
+	by: Track,
+	on: Track,
+	at: number,
+	from: number,
+	upTo: number,
+	[least, there]: [number, number],
+): void => {
+	const S = isAt(on, at);
+	const P = isAt(by, at);
+	const off = { x: P.x - S.x, y: P.y - S.y };
+	const d = len(off);
+	if (d <= least) {
+		return;
+	}
+	const others = [...tl.tracks.values()].flatMap((o) => {
+		const q = o === by || o === on || o.pid < 0 ? undefined : isAt(o, at);
+		return q && len({ x: q.x - S.x, y: q.y - S.y }) < 8 ? [q] : [];
+	});
+	// (A long way off - back down the floor already, and his man has it thrown in
+	// to him behind him: he turns round for him in time.)
+	const starts = [
+		...startsFor(by, at, from),
+		...(d > A_LONG_WAY ? startsFor(by, at, from, LONG_RUNS) : []),
+	];
+	const his = goingAt(by, at);
+	const theirs = goingAt(on, at);
+	for (const k of AS_FAR) {
+		let best: { cost: number; lay: () => void } | undefined;
+		for (const round of ROUND_HIM) {
+			const a = Math.atan2(off.y, off.x) + round;
+			const Q = {
+				x: P.x + (S.x + Math.cos(a) * there - P.x) * k,
+				y: P.y + (S.y + Math.sin(a) * there - P.y) * k,
+			};
+			const near =
+				Math.abs(round) * ROUND_COST +
+				others.reduce(
+					(c, q) =>
+						c + Math.max(0, OTHERS - len({ x: q.x - Q.x, y: q.y - Q.y })),
+					0,
+				);
+			for (const going of [his, theirs]) {
+				for (const pace of PACES) {
+					const V = { x: going.x * pace, y: going.y * pace };
+					const run = runsUpTo(starts, Q, V, at);
+					const cost =
+						near +
+						(run?.cost ?? 0) +
+						len({ x: V.x - his.x, y: V.y - his.y }) * 0.03;
+					if (!run || run.way.fast > SPRINTS || (best && cost >= best.cost)) {
+						continue;
+					}
+					const after = onFrom(by, at, Q, V);
+					if (!after || after.till > upTo) {
+						continue;
+					}
+					best = {
+						cost,
+						lay: () =>
+							layRuns(
+								by,
+								run.t0,
+								after.till,
+								asHeIs(by, run.t0, after.till, (t) =>
+									t <= at
+										? run.way.at((t - run.t0) / 1000)
+										: along(after.at, at, t),
+								),
+								gait,
+								tl.cuts,
+							),
+					};
+				}
+			}
+		}
+		if (best) {
+			best.lay();
+			return;
+		}
+	}
+};
+export const handsOnFouled = (
+	tl: CourtTimeline,
+	from = -Infinity,
+	upTo = Infinity,
+): void => {
+	for (const fx of tl.fx) {
+		const by = fx.pid === undefined ? undefined : tl.tracks.get(fx.pid);
+		const on = fx.on === undefined ? undefined : tl.tracks.get(fx.on);
+		const shot = fx.call === "shootingFoul" || fx.call === "andOne";
+		// (Met already, body to body.)
+		if (
+			fx.kind !== "whistle" ||
+			fx.t < from ||
+			!by ||
+			!on ||
+			!(shot
+				? fx.how === undefined
+				: fx.call === "foul" || fx.call === "offensive")
+		) {
+			continue;
+		}
+		const does = by.acts.findLast(
+			(a) => SWIPES.test(a.anim) && !a.jump && a.t0 < fx.t && a.t1 > fx.t - 500,
+		);
+		// (Run over, a charge: it takes no hand.)
+		const charge = fx.call === "offensive" && !does?.onto;
+		const at = shot
+			? tl.ball.findLast(
+					(s) =>
+						s.kind === "fly" &&
+						"pid" in s.from &&
+						s.from.pid === on.pid &&
+						s.t0 <= fx.t,
+				)?.t0
+			: (does?.onto?.t ?? fx.t);
+		if (at === undefined || at <= from) {
+			continue;
+		}
+		const till = Math.min(upTo, tl.end - 1);
+		getsToHim(tl, by, on, at, from, till, charge ? INTO_HIM : AN_ARM);
+		if (charge) {
+			continue;
+		}
+		const S = isAt(on, at);
+		const P = isAt(by, at);
+		// (His hand on that side of him, as he goes.)
+		const V = goingAt(by, at);
+		const left = V.y * (S.x - P.x) - V.x * (S.y - P.y) > 0;
+		const how = {
+			onto: { pid: on.pid, t: at },
+			look: S,
+			...(left ? { mirror: true as const } : {}),
+		};
+		const [t0, t1] = [at - SWIPE_MS[0], at + SWIPE_MS[1]];
+		if (does) {
+			const { mirror: _, ...plain } = does;
+			by.acts = by.acts.map((a) => (a === does ? { ...plain, ...how } : a));
+		} else if (!by.acts.some((a) => a.t1 > t0 && a.t0 < t1)) {
+			by.acts.push({ t0, t1, anim: "reach", ...how });
+			by.acts.sort((a, b) => a.t0 - b.t0);
+		}
+	}
+};
+
 // THE SHOOTER, gone from his hand: off the line he was on by what he has been
 // hit by, till he is down - and what he comes down on, if not his feet.
 const knockedOff = (
@@ -552,7 +723,9 @@ const comesInto = (
 		by,
 		s0,
 		till,
-		(t) => (t <= hit ? toIt(t) : goes ? along(goes.at, hit, t) : offIt(t)),
+		asHeIs(by, s0, till, (t) =>
+			t <= hit ? toIt(t) : goes ? along(goes.at, hit, t) : offIt(t),
+		),
 		gait,
 		tl.cuts,
 		!goes,
