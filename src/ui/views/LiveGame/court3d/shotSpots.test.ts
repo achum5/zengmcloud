@@ -9,11 +9,11 @@ import { withShotSpots } from "../gamecast/HighlightClip.tsx";
 import { compileCourt } from "./director.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import { shotSpots } from "./shotSpots.ts";
-import { compile, fakeGame } from "./testGame.ts";
+import { compileStepped, fakeGame } from "./testGame.ts";
 
 describe("the shot chart's spots", () => {
 	test("every shot where the court had it let go from, at his own end", () => {
-		const { tl } = compile("a", 80);
+		const { tl } = compileStepped("a", 80);
 		const spots = shotSpots(tl);
 		const attempts = tl.beats.filter((b) => b.type.startsWith("fga")).length;
 		assert.isAbove(spots.length, attempts * 0.9);
@@ -71,7 +71,7 @@ describe("the shot chart's spots", () => {
 	// is taken where the chart has it: not wherever the clip's own staging
 	// of the trip would have had him.
 	test("a shot's clip is taken where the chart has it", () => {
-		const { tl, events, players } = compile("chart", 90);
+		const { tl, events, players } = compileStepped("chart", 90);
 		const spots = shotSpots(tl);
 		const marked = withShotSpots(events, spots);
 		let checked = 0;

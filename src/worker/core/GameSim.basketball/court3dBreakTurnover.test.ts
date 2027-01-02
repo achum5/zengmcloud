@@ -1,8 +1,5 @@
 import { assert, beforeAll, describe, test } from "vitest";
-import {
-	compileCourt,
-	type CourtTimeline,
-} from "../../../ui/views/LiveGame/court3d/director.ts";
+import type { CourtTimeline } from "../../../ui/views/LiveGame/court3d/director.ts";
 import { evalPlayer } from "../../../ui/views/LiveGame/court3d/evaluate.ts";
 import { fastAt } from "../../../ui/views/LiveGame/court3d/pictureSpeed.ts";
 import {
@@ -12,11 +9,12 @@ import {
 	rimX,
 } from "../../../ui/views/LiveGame/court3d/geometry.ts";
 import { simRealGame } from "./realGameForTests.ts";
+import { playedCourt } from "../../../ui/views/LiveGame/court3d/testGame.ts";
 
 let tl: CourtTimeline;
 beforeAll(async () => {
 	const { events, players } = await simRealGame(11);
-	tl = compileCourt({ events, players, gid: 1 });
+	tl = playedCourt({ events, players, gid: 1 });
 }, 120_000);
 
 describe("3D court, a real game", () => {

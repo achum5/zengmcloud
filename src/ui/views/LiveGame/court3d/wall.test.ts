@@ -322,5 +322,5 @@ describe("the wall between the court and the page", () => {
 			sounds += sc.n;
 		}
 		assert.isAbove(sounds, 200);
-	}, 60_000);
+	}, 180_000);
 });

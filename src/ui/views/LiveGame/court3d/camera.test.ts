@@ -23,14 +23,14 @@ import {
 	floorBoardAt,
 	momentAt,
 } from "./scene.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // The games staged for these tests, staged once.
-const games = new Map<string, ReturnType<typeof compile>>();
+const games = new Map<string, ReturnType<typeof compileStepped>>();
 const game = (seed: string) => {
 	let g = games.get(seed);
 	if (!g) {
-		g = compile(seed, 150);
+		g = compileStepped(seed, 150);
 		games.set(seed, g);
 	}
 	return g;

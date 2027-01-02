@@ -28,7 +28,7 @@ import { makeCamera, project } from "./camera.ts";
 import { crewAt } from "./crew.ts";
 import { crewFor } from "./crewWho.ts";
 import { closeUpAim, momentAt } from "./scene.ts";
-import { compile, gidOf } from "./testGame.ts";
+import { compileStepped, gidOf } from "./testGame.ts";
 
 const RATED = Object.fromEntries(
 	[
@@ -423,7 +423,7 @@ describe("3D end of game", () => {
 	});
 
 	test("the winners' top scorer gives his interview at the near sideline, the picture in close", () => {
-		const { tl, players } = compile("interview-a", 150);
+		const { tl, players } = compileStepped("interview-a", 150);
 		const iv = tl.interview!;
 		assert.ok(iv);
 		const team = (region: string) => ({

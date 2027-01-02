@@ -1,10 +1,5 @@
 import { assert, describe, test } from "vitest";
-import {
-	compileCourt,
-	type CourtPlayer,
-	type CourtTimeline,
-	type RawEvent,
-} from "./director.ts";
+import type { CourtPlayer, CourtTimeline, RawEvent } from "./director.ts";
 import { makeCamera, project, REPLAY_RIG } from "./camera.ts";
 import { ballSpot } from "./crewSense.ts";
 import { ballDrawn } from "./ballTrue.ts";
@@ -19,6 +14,7 @@ import {
 import { COURT_H, COURT_W, type Pt, type Pt3, TOSS } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
 import { tipView } from "./tipOff.ts";
+import { playedCourt } from "./testGame.ts";
 
 const game = (gid: number): CourtTimeline => {
 	const players: CourtPlayer[] = [];
@@ -41,7 +37,7 @@ const game = (gid: number): CourtTimeline => {
 		{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	return compileCourt({ events, players, gid });
+	return playedCourt({ events, players, gid });
 };
 const JUMPERS = [5, 15];
 const shotOf = (tl: CourtTimeline) => {

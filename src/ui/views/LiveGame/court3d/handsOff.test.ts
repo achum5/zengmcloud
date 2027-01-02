@@ -13,7 +13,7 @@ import { inside } from "./bodyShape.ts";
 import { bonesDrawn, handsOffBodies, torsoOf } from "./handsOff.ts";
 import { weightAt } from "./limbWeight.ts";
 import { bodyOf, type Limb, skeleton, type V3 } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // HIS ARMS NOT INSIDE ANOTHER MAN (see handsOff.ts): an arm of his that
 // would be in another man's body as they are drawn lies along it.
@@ -34,7 +34,7 @@ describe("hands kept off other men", () => {
 		// (Over a half of each of four games: how much of it there is in any one
 		// is mostly which plays it happened to have.)
 		for (const seed of ["hands", "h1", "h2", "h5"]) {
-			const { tl } = compile(seed, 40);
+			const { tl } = compileStepped(seed, 40);
 			const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
 			const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
 			for (let t = 0; t < tl.end; t += 300) {

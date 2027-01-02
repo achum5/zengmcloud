@@ -12,7 +12,7 @@ import {
 import type { Pt3 } from "./geometry.ts";
 import { KEEP_STEP } from "./keepBall.ts";
 import { bodyOf, skeleton } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // THE BALL KEPT OFF THE MAN ON HIM (see keepBall.ts): the ball and the
 // hands on it are hardly ever inside the man guarding the man with it; his
@@ -42,7 +42,7 @@ const toLine = (p: Pt3, a: Pt3, b: Pt3): number => {
 
 describe("the ball kept off the man on him", () => {
 	test("hardly ever in him, hands where the ball is, never thrown round him", () => {
-		const { tl } = compile("keep", 90);
+		const { tl } = compileStepped("keep", 90);
 		const body = bodyOf();
 		const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
 		const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);

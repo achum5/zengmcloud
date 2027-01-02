@@ -1,7 +1,8 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
+import type { CourtPlayer, RawEvent } from "./director.ts";
 import { evalBall, evalPlayer } from "./evaluate.ts";
 import { bodyFor } from "./directorTesting.ts";
+import { playedCourt } from "./testGame.ts";
 
 // Fouling on purpose late to stop the clock: the man the play-by-play sends
 // to the line is the one they foul - the ball in his hands as they get to
@@ -36,7 +37,7 @@ const game = (lead: RawEvent[], foul: Partial<RawEvent> = {}) => {
 		{ type: "endOfPeriod", t: 1, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	return compileCourt({ events, players, gid: 7 });
+	return playedCourt({ events, players, gid: 7 });
 };
 
 const check = (tl: ReturnType<typeof game>) => {

@@ -8,7 +8,7 @@ import {
 	withBody,
 } from "./evaluate.ts";
 import { bodyOf, skeleton } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // Wherever two men would end up in each other at real speed, one is kept off
 // the other (see keepOff in director.ts): bodies meet, they don't pass
@@ -16,7 +16,7 @@ import { compile } from "./testGame.ts";
 
 describe("keeping bodies apart", () => {
 	test("hardly ever is one man drawn inside another", () => {
-		const { tl } = compile("apart", 80);
+		const { tl } = compileStepped("apart", 80);
 		const tracks = [...tl.tracks.values()];
 		const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
 		let live = 0;
@@ -48,7 +48,7 @@ describe("keeping bodies apart", () => {
 	// each lean in only as far as leaves their heads apart, never one head
 	// drawn in the other.
 	test("two men face to face keep their heads apart", () => {
-		const { tl } = compile("apart", 80);
+		const { tl } = compileStepped("apart", 80);
 		const body = bodyOf();
 		const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
 		const pids = [...tl.tracks.keys()];
@@ -93,7 +93,7 @@ describe("keeping bodies apart", () => {
 		let loose = 0;
 		let inside = 0;
 		for (const seed of ["apart", "e", "h"]) {
-			const { tl } = compile(seed, 80);
+			const { tl } = compileStepped(seed, 80);
 			const tracks = [...tl.tracks.values()];
 			const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
 			for (let t = 0; t < tl.end; t += 50) {
@@ -135,7 +135,7 @@ describe("keeping bodies apart", () => {
 	test("no turnover is an offensive foul", () => {
 		let turnovers = 0;
 		for (const seed of ["apart", "e", "h", "c"]) {
-			const { tl, events } = compile(seed, 150);
+			const { tl, events } = compileStepped(seed, 150);
 			turnovers += events.filter((e) => e.type === "tov").length;
 			assert.isFalse(
 				tl.fx.some((f) => f.call === "offensive"),
@@ -158,7 +158,7 @@ describe("keeping bodies apart", () => {
 	});
 
 	test("kept off a man, he eases over and back - no jump", () => {
-		const { tl } = compile("apart", 80);
+		const { tl } = compileStepped("apart", 80);
 		let seen = 0;
 		for (const tr of tl.tracks.values()) {
 			for (const s of tr.sep ?? []) {

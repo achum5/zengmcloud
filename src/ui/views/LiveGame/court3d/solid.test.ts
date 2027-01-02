@@ -10,7 +10,7 @@ import { EMBRACES, evalBall, evalPlayer, floorSpotOf } from "./evaluate.ts";
 import { bodyOf, overheadHeights } from "./poses.ts";
 import { OVER_CLEAR, OVER_ENDS } from "./learned/overTop.ts";
 import { BALL_ROOM, BODY_MIN, keepBodiesSolid } from "./solid.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // BODIES ARE SOLID (see solid.ts): whatever has put each man where he is,
 // once it is all done no two men's middles are nearer than BODY_MIN - only
@@ -18,7 +18,7 @@ import { compile } from "./testGame.ts";
 
 describe("bodies are solid", () => {
 	test("no two men inside each other, however they were staged", () => {
-		const { tl } = compile("solid", 80);
+		const { tl } = compileStepped("solid", 80);
 		const tracks = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 		let looks = 0;
 		let inside = 0;
@@ -67,7 +67,9 @@ describe("bodies are solid", () => {
 	test("no pass through a man", () => {
 		// (Over three games: which pass goes near whom is another matter each
 		// time anything before it is.)
-		const games = ["solid", "a", "b"].map((seed) => compile(seed, 80).tl);
+		const games = ["solid", "a", "b"].map(
+			(seed) => compileStepped(seed, 80).tl,
+		);
 		const body = bodyOf();
 		const crown = overheadHeights(body).crown;
 		let passes = 0;
@@ -135,7 +137,7 @@ describe("bodies are solid", () => {
 	});
 
 	test("nobody runs through the scorer's table", () => {
-		const { tl } = compile("solid", 40);
+		const { tl } = compileStepped("solid", 40);
 		const inside = (t: number) =>
 			[...tl.tracks.values()].filter((tr) => {
 				const p = tr.pid >= 0 && floorSpotOf(tr, t);
@@ -170,7 +172,7 @@ describe("bodies are solid", () => {
 	}, 300_000);
 
 	test("two running by each other leave room, two at a walk stay as near as they are", () => {
-		const { tl } = compile("solid", 40);
+		const { tl } = compileStepped("solid", 40);
 		const nearest = (ms: number, apart: number) => {
 			const [a, b] = [...tl.tracks.values()].filter(
 				(tr) => tr.pid >= 0 && tr.shown[0]?.[1],
@@ -222,7 +224,7 @@ describe("bodies are solid", () => {
 	}, 300_000);
 
 	test("done again, nobody is moved", () => {
-		const { tl } = compile("solid", 40);
+		const { tl } = compileStepped("solid", 40);
 		// (It may still say it looked at a man with nowhere to go: by where
 		// they all are, then, not by what it says.)
 		const were = () =>

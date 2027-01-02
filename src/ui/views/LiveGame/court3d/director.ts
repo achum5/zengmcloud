@@ -230,6 +230,7 @@ import {
 	slamHand,
 	SLAM_IN,
 	SLAM_SIDE,
+	wideBy,
 	SLAM_IN_MS,
 	outOfNet,
 	slamLeap,
@@ -20978,9 +20979,12 @@ class Director {
 						x: rim.x + back.x * (RIM_R - SLAM_IN) + back.y * near,
 						y: rim.y + back.y * (RIM_R - SLAM_IN) - back.x * near,
 					};
+					// (And by beside the net, reaching over to it: see wideBy.)
+					const wide = wideBy(shooter, gather, hand);
+					const aside = hand.s + Math.sign(hand.s) * wide;
 					const under = clampPt({
-						x: over.x + back.x * hand.f + back.y * hand.s,
-						y: over.y + back.y * hand.f - back.x * hand.s,
+						x: over.x + back.x * hand.f + back.y * aside,
+						y: over.y + back.y * hand.f - back.x * aside,
 					});
 					// (What he looks at as he goes up: on along the way he faces, as
 					// far in as the rim - his body square to the way he came at it.)
@@ -21004,9 +21008,11 @@ class Director {
 							(V0.x - rim.x) * across.x + (V0.y - rim.y) * across.y >= 0
 								? 1
 								: -1;
+						// (Out to the side with him: he is no farther from it than that.)
+						const aside = s * 0.9 - Math.sign(hand.s) * wide;
 						const V = clampPt({
-							x: rim.x + back.x * 0.6 + across.x * s * 0.9,
-							y: rim.y + back.y * 0.6 + across.y * s * 0.9,
+							x: rim.x + back.x * 0.6 + across.x * aside,
+							y: rim.y + back.y * 0.6 + across.y * aside,
 						});
 						const d = dist(V0, V);
 						this.goBy(
@@ -21206,6 +21212,7 @@ class Director {
 						from: jumps,
 						hangs: hang,
 						holds: dunkHolds(shooter, gather),
+						wide,
 						keeps: hang ? "made" : "met",
 						poster: plan.finish === "poster",
 						top: top - gather,

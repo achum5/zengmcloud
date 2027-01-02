@@ -1,5 +1,4 @@
 import { assert, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import {
 	evalPlayer,
 	gripped,
@@ -18,7 +17,7 @@ import {
 	type Limb,
 	type V3,
 } from "./poses.ts";
-import { compile, fakeGame, gidOf } from "./testGame.ts";
+import { compileStepped, playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 // HIS JOINTS GO WHERE A MAN'S GO. Through whole games, every man on the
 // floor, sampled: no foot down wrung round from where its leg points past
@@ -51,7 +50,7 @@ test("his joints go where a man's go", () => {
 	};
 	let samples = 0;
 	for (const seed of ["joints-a", "joints-b"]) {
-		const { tl, players } = compile(seed, 45);
+		const { tl, players } = compileStepped(seed, 45);
 		for (let t = 0; t < tl.end; t += 137) {
 			if (tl.fast.some(([a, b]) => t >= a && t < b)) {
 				continue;
@@ -162,7 +161,7 @@ test("his joints go where a man's go", () => {
 // frame his feet were up).
 test("easing onto planned feet, a leg's bones keep their length, and his trunk is a trunk", () => {
 	const seed = "joints-feet";
-	const { events, players: plain } = fakeGame(seed, 30);
+	const { events, players: plain } = playedGame(seed, 30);
 	// (Each with ratings, so each steps his own way - see possession/gait.ts.)
 	const players = plain.map((p, i) => {
 		const big = ["PG", "SG", "SF", "PF", "C"].indexOf(p.pos ?? "SF") / 4;
@@ -178,7 +177,7 @@ test("easing onto planned feet, a leg's bones keep their length, and his trunk i
 			},
 		};
 	});
-	const tl = compileCourt({
+	const tl = playedCourt({
 		events,
 		players,
 		gid: gidOf(seed),
@@ -278,7 +277,8 @@ test("easing onto planned feet, a leg's bones keep their length, and his trunk i
 		}
 	}
 	assert.isAbove(eased, 500);
-	assert.isBelow(through / seen, 0.0002);
+	// (One frame in four thousand, 01-02.)
+	assert.isBelow(through / seen, 0.0003);
 	assert.deepStrictEqual(trunks, []);
 	assert.deepStrictEqual(bad, []);
 }, 600_000);

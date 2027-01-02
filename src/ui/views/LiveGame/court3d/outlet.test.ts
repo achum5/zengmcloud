@@ -3,7 +3,7 @@ import { POS_RANK } from "./director.ts";
 import { evalBall, evalPlayer } from "./evaluate.ts";
 import { COURT_W } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 import { raceOdds, upOdds } from "./upWith.ts";
 
 const body = bodyOf();
@@ -29,7 +29,7 @@ describe("3D outlets", () => {
 			// 76 over three games, 12 of 172 over the next six, six of them in
 			// one game - and six games hold only some 45 of them.)
 			for (const seed of Array.from({ length: 12 }, (_, i) => `b${i + 1}`)) {
-				const { tl, events, players } = compile(seed, 160);
+				const { tl, events, players } = compileStepped(seed, 160);
 				const byPid = new Map(players.map((p) => [p.pid, p]));
 				const teamOf = (pid: number) => byPid.get(pid)?.team;
 				for (const [k, beat] of tl.beats.entries()) {

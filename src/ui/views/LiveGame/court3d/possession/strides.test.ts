@@ -1,5 +1,4 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt } from "../director.ts";
 import {
 	bodyPoint,
 	evalPlayer,
@@ -9,7 +8,7 @@ import {
 } from "../evaluate.ts";
 import { fastAt } from "../pictureSpeed.ts";
 import { bodyOf, skeleton } from "../poses.ts";
-import { fakeGame, gidOf } from "../testGame.ts";
+import { playedGame, gidOf, playedCourt } from "../testGame.ts";
 import { stepsPerSecond } from "./gait.ts";
 
 // A game staged by the new possession sim, each man getting about his own
@@ -21,7 +20,7 @@ describe("3D possession sim: his own stride", () => {
 		// (Three games: in one, the rate swings a few in a hundred either way
 		// with any change to where men happen to run.)
 		for (const seed of ["strides", "s3", "s5"]) {
-			const { events, players } = fakeGame(seed, 16);
+			const { events, players } = playedGame(seed, 16);
 			// (Each with ratings, so each gets about his own way: point guards
 			// small and quick, centers big and slow.)
 			const rated = players.map((p, i) => {
@@ -38,7 +37,7 @@ describe("3D possession sim: his own stride", () => {
 					},
 				};
 			});
-			const tl = compileCourt({
+			const tl = playedCourt({
 				events,
 				players: rated,
 				gid: gidOf(seed),

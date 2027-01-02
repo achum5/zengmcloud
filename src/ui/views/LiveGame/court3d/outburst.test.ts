@@ -4,7 +4,7 @@ import { evalPlayer, poseOf } from "./evaluate.ts";
 import { makeFeelings } from "./feltNow.ts";
 import { makeHearts, showing, type Way, WAYS, type What } from "./outburst.ts";
 import { bodyOf, skeleton } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 const line = (type: string, clock: number, more: object = {}): RawEvent =>
 	({ type, clock, ...more }) as RawEvent;
@@ -121,7 +121,7 @@ describe("3D: what a man shows of what has just happened to him", () => {
 	});
 
 	test("in a game: his arms his own for it, one thing at a time, the hand never there in a frame", () => {
-		const { tl } = compile("moods", 140);
+		const { tl } = compileStepped("moods", 140);
 		const B = bodyOf();
 		const ways = new Set(
 			Object.values(WAYS as Record<string, Way>).flatMap((w) =>
@@ -176,7 +176,7 @@ describe("3D: what a man shows of what has just happened to him", () => {
 	}, 240_000);
 
 	test("drawn from the moment alone: the same after a cut, nothing on a man with nothing on him", () => {
-		const { tl } = compile("moods", 60);
+		const { tl } = compileStepped("moods", 60);
 		const feel = makeFeelings();
 		let seen = 0;
 		for (const tr of tl.tracks.values()) {

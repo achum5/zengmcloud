@@ -1,13 +1,12 @@
 import { assert, describe, test } from "vitest";
-import { fakeGame } from "./testGame.ts";
-import { compileCourt } from "./director.ts";
+import { playedGame, playedCourt } from "./testGame.ts";
 import { clipStopAt } from "./playback.ts";
 import { planPicks } from "./recapPlays.ts";
 import { snapForCursor } from "./timeline.ts";
 
 describe("3D: a recap's plays of a game", () => {
-	const { events, players } = fakeGame("recap-picks", 30);
-	const tl = compileCourt({ events, players, gid: 3, step: false });
+	const { events, players } = playedGame("recap-picks", 30);
+	const tl = playedCourt({ events, players, gid: 3, step: false });
 	const lines = tl.beats.map((b) => b.i);
 
 	test("each the stretch a clip of it shows, the page caught up to its first line", () => {

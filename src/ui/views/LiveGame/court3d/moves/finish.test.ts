@@ -1,12 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import {
-	bodyPoint,
-	evalBall,
-	evalPlayer,
-	holdOf,
-	poseOf,
-	withBody,
-} from "../evaluate.ts";
+import { ballDrawn } from "../ballTrue.ts";
+import { evalPlayer } from "../evaluate.ts";
 import {
 	ANIMS,
 	bodyOf,
@@ -46,15 +40,8 @@ const bytesOf = async (path: string): Promise<Uint8Array> => {
 };
 
 const body = bodyOf();
-// The ball as it is drawn (see ballInHands.test.ts).
-const drawn = (tl: CourtTimeline, t: number) => {
-	const b = evalBall(tl, t, () => body);
-	if (b.holder === undefined) {
-		return b;
-	}
-	const st = withBody(evalPlayer(tl, b.holder, t), body);
-	return st.holding ? bodyPoint(st, holdOf(st, body, poseOf(st)).ball) : b;
-};
+// The ball as it is drawn.
+const drawn = (tl: CourtTimeline, t: number) => ballDrawn(tl, t, () => body);
 
 const SPAN = {
 	off: 0.24,
@@ -381,6 +368,7 @@ describe("finishes at the rim from film", () => {
 		const { tl } = compile("film", 90);
 		const film = new Map<string, number>();
 		let worst = 0;
+		let at = "";
 		for (const tr of tl.tracks.values()) {
 			for (const a of tr.acts) {
 				const finish = (LAYUPS.has(a.anim) && a.jump) || (a.rim && a.zKeys);
@@ -396,16 +384,17 @@ describe("finishes at the rim from film", () => {
 				let was = drawn(tl, a.t0);
 				for (let t = a.t0 + 16; t <= a.t1; t += 16) {
 					const now = drawn(tl, t);
-					worst = Math.max(
-						worst,
-						Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z),
-					);
+					const far = Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z);
+					if (far > worst) {
+						worst = far;
+						at = `${kind} ${tr.pid} at ${Math.round(t)}, ${Math.round(t - a.t0)} of ${Math.round(a.t1 - a.t0)} ms in`;
+					}
 					was = now;
 				}
 			}
 		}
 		expect(film.get("layup") ?? 0).toBeGreaterThan(0);
 		expect(film.get("a dunk") ?? 0).toBeGreaterThan(0);
-		expect(worst).toBeLessThan(1);
+		expect(worst, at).toBeLessThan(1);
 	});
 });
