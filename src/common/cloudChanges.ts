@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2581,
+		date: "2027-01-02",
+		text: "Defenders in 3D games get back to three-point shooters as fast as real NBA defenders do. Before, about one in three catch-and-shoot threes went up with nobody within 10 feet. Now it is about one in seven, as in the NBA.",
+	},
+	{
 		n: 2580,
 		date: "2027-01-02",
 		text: "CPU teams can bring in a third team when they make you an offer. On the Trading Block, if the salary cap won't let a team pay what it would for your player, it can send part of its side to another team, which pays you instead. You see who gets what, every team stays under the cap rules, and it only shows up when it gets you more than any one team could. Mostly that's for your best players. Trade Proposals can have them too.",
