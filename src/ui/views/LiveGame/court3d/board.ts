@@ -1292,9 +1292,16 @@ export const boardOnBall = (
 	let t0 = pick.out;
 	for (const mid of [
 		...(pick.tips ?? []),
-		...(pick.hop ? [{ at: pick.hop.F, t: pick.hop.land }] : []),
+		...(pick.hop ? [{ at: pick.hop.F, t: pick.hop.land, pid: undefined }] : []),
 	]) {
-		off.push({ kind: "fly", t0, t1: mid.t, from, to: { ...mid.at } });
+		off.push({
+			kind: "fly",
+			t0,
+			t1: mid.t,
+			from,
+			to: { ...mid.at },
+			...(mid.pid === undefined ? {} : { by: mid.pid }),
+		});
 		from = { ...mid.at };
 		t0 = mid.t;
 	}

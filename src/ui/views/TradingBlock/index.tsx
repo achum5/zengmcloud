@@ -331,10 +331,9 @@ const TradingBlock = ({
 		return <TradeNotAllowed reason={tradeBlockedReason} />;
 	}
 
-	const twoTeamOffers = state.offers.filter(({ teams }) => !isMultiTeam(teams));
-	const multiTeamOffers = state.offers.filter(({ teams }) =>
-		isMultiTeam(teams),
-	);
+	const offersShown = tradeOffersSwitch.shown(state.offers);
+	const twoTeamOffers = offersShown.filter(({ teams }) => !isMultiTeam(teams));
+	const multiTeamOffers = offersShown.filter(({ teams }) => isMultiTeam(teams));
 
 	let sumContracts = 0;
 	for (const p of userRoster) {
@@ -544,6 +543,7 @@ const TradingBlock = ({
 					{/* Above the switch, so one icon explains the bands in both the
 					    table and the card view rather than one per offer. */}
 					<OvrChangeHelp />
+					{tradeOffersSwitch.capToggle}
 				</div>
 			) : null}
 

@@ -1,6 +1,6 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
-import { evalPlayer } from "./evaluate.ts";
+import { evalPlayer, whereIs } from "./evaluate.ts";
 import { setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
 import { givenUpAt } from "./letUp.ts";
@@ -60,6 +60,7 @@ const ending = (ahead: number, gid = 3) => {
 		players,
 	};
 };
+const FRAME = 1000 / 60;
 const median = (list: number[]) =>
 	list.toSorted((a, b) => a - b)[Math.floor(list.length / 2)]!;
 
@@ -94,6 +95,17 @@ describe("3D: a game decided", () => {
 			assert.isAbove(L.t1 - L.t0, 8000);
 			const ten = L.to.map(([pid]) => pid);
 			assert.strictEqual(ten.length, 10);
+			// (Each on from where he was as it is given up, not where another of
+			// them was: nobody any farther in a frame than a man can run.)
+			for (const pid of ten) {
+				let was = whereIs(tl, pid, L.t0 - 500);
+				for (let t = L.t0 - 500 + FRAME; t < L.t0 + 1000; t += FRAME) {
+					const at = whereIs(tl, pid, t);
+					const v = (Math.hypot(at.x - was.x, at.y - was.y) * 1000) / FRAME;
+					assert.isBelow(v, 32, `${gid}: ${pid} at ${t - L.t0}`);
+					was = at;
+				}
+			}
 			// (Once the trip there is let go of.)
 			for (let t = L.t0 + 5000; t < L.t1 - 200; t += 500) {
 				const H = evalPlayer(tl, L.holder, t);

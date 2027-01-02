@@ -5,7 +5,7 @@ import get from "./get.ts";
 import getPickValues from "./getPickValues.ts";
 import isUntradable from "./isUntradable.ts";
 import makeItWork from "./makeItWork.ts";
-import makeItWorkTrade from "./makeItWorkTrade.ts";
+import makeItWorkTrade, { fitCapTrade } from "./makeItWorkTrade.ts";
 import { dropOffer, getOffers } from "./offers.ts";
 import processTrade from "./processTrade.ts";
 import propose from "./propose.ts";
@@ -18,6 +18,7 @@ export default {
 	clear,
 	create,
 	dropOffer,
+	fitCapTrade,
 	get,
 	getOffers,
 	getPickValues,

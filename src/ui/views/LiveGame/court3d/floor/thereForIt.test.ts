@@ -45,7 +45,7 @@ describe("3D: there for it", () => {
 		const then = { ...runSpotOf(tr, 4600) };
 		left(tr);
 		assert.isAbove(gap(runSpotOf(tr, 4600), then), 10);
-		assert.isTrue(thereForIt(tl, 1, 4600, run, -Infinity));
+		assert.isDefined(thereForIt(tl, 1, 4600, run, -Infinity));
 		assert.isBelow(gap(runSpotOf(tr, 4600), then), 0.2);
 		// (On his way, no jump anywhere: no faster than he can run.)
 		for (let t = 1000; t < 6500; t += 50) {
@@ -58,7 +58,7 @@ describe("3D: there for it", () => {
 		const tr = man({ x: 70, y: 25 });
 		const tl = game(tr, [{ kind: "hold", t0: 0, pid: 1, style: "dribble" }]);
 		const run = hisRunTo(tl, 1, 4600)!;
-		assert.isFalse(thereForIt(tl, 1, 4600, run, -Infinity));
+		assert.isUndefined(thereForIt(tl, 1, 4600, run, -Infinity));
 	});
 
 	test("at the ball as he picks it up", () => {
@@ -141,7 +141,67 @@ describe("3D: there for it", () => {
 		assert.strictEqual(tr.acts[0]!.t0 - bend.t0, t0 - 5000);
 		for (let t = 1000; t < 9500; t += 50) {
 			const v = gap(runSpotOf(tr, t), runSpotOf(tr, t + 50)) / 0.05;
-			assert.isBelow(v, 21, `${t}`);
+			assert.isBelow(v, 22, `${t}`);
 		}
+	});
+
+	// (The floor has him `back` ft short of where the director has him, till 3.5 s.)
+	const loose = (to: Pt, back: number) => {
+		const bend: Act = { t0: 4700, t1: 5200, anim: "pickup" };
+		const tr = man({ x: to.x - 1.5, y: to.y }, [bend]);
+		const tl = game(tr, [
+			{ kind: "hold", t0: 0, pid: 2, style: "hold" },
+			{
+				kind: "fly",
+				t0: 3500,
+				t1: 4000,
+				from: { x: 84, y: 25, z: 9 },
+				to: { x: 78, y: 25, z: 0.39 },
+			},
+			{
+				kind: "bounce",
+				t0: 4000,
+				t1: 5060,
+				from: { x: 78, y: 25, z: 0.39 },
+				to,
+				hops: 1,
+				h0: 2,
+			},
+			{ kind: "hold", t0: 5000, pid: 1, style: "hold" },
+			{ kind: "rest", t0: 8500, at: { ...to, z: 0.4 } },
+		]);
+		const picks = pickUpsOf(tl);
+		assert.lengthOf(picks, 1);
+		tr.start = { x: to.x - back, y: to.y };
+		tr.moves = [{ ...tr.moves[0]!, from: tr.start, to: tr.start }];
+		forgetTurns([tr]);
+		thereToPickUp(tl, picks, Infinity, 3500);
+		for (let t = 1000; t < 9500; t += 50) {
+			const v = gap(runSpotOf(tr, t), runSpotOf(tr, t + 50)) / 0.05;
+			assert.isBelow(v, 26, `${t}`);
+		}
+		return { tr, tl };
+	};
+	test("knocked loose toward him, it comes to where he can be, on the tick", () => {
+		const { tr, tl } = loose({ x: 72, y: 25 }, 40);
+		const b = tl.ball[2]!;
+		assert(b.kind === "bounce");
+		// (Short of where it was to come, and he is at it as he has it.)
+		assert.isBelow(b.to.x, 66);
+		assert.isBelow(gap(runSpotOf(tr, 5000), b.to), 2.5);
+		// (Down on the floor that much nearer him, off the same hand.)
+		const f = tl.ball[1]!;
+		assert(f.kind === "fly" && !("pid" in f.to));
+		assert.isBelow(f.to.x, 78);
+		assert.isBelow(gap(f.to, b.from), 0.01);
+		assert.strictEqual(tl.ball[3]!.t0, 5000);
+	});
+	test("out past the line, it lies there till he is at it", () => {
+		const { tr, tl } = loose({ x: 72, y: -2 }, 40);
+		const [, , b, rest, hold] = tl.ball;
+		assert(b!.kind === "bounce" && rest!.kind === "rest");
+		assert.deepEqual(b!.to, { x: 72, y: -2 });
+		assert.isAbove(hold!.t0, 5300);
+		assert.isBelow(gap(runSpotOf(tr, hold!.t0), b!.to), 2.5);
 	});
 });

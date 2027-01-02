@@ -8,9 +8,11 @@ export type TradeClearType = "all" | "other" | "user" | "keepUntradeable";
 const Buttons = ({
 	asking,
 	enablePropose,
+	fitting,
 	forceTrade,
 	handleClickAsk,
 	handleClickClear,
+	handleClickFit,
 	handleClickForceTrade,
 	handleClickPropose,
 	multiTeam,
@@ -18,15 +20,18 @@ const Buttons = ({
 	// The other team, or teams
 	onlyPeople,
 	otherName,
+	overCap,
 	userName,
 }: {
 	asking: boolean;
 	enablePropose: boolean;
+	fitting: boolean;
 	forceTrade: boolean;
 	handleClickAsk: () => void;
 	handleClickClear: (
 		type: "all" | "other" | "user" | "keepUntradeable",
 	) => Promise<void>;
+	handleClickFit: () => void;
 	handleClickForceTrade: () => void;
 	handleClickPropose: () => void;
 	multiTeam: boolean;
@@ -34,6 +39,7 @@ const Buttons = ({
 	// Every other team in it is another human GM's
 	onlyPeople: boolean;
 	otherName: string;
+	overCap: boolean;
 	userName: string;
 }) => {
 	const { godMode } = useLocal(["godMode"]);
@@ -65,11 +71,23 @@ const Buttons = ({
 					</label>
 				</div>
 			) : null}
+			{overCap ? (
+				<div className="mb-2">
+					<ActionButton
+						variant="secondary"
+						disabled={asking}
+						processing={fitting}
+						onClick={handleClickFit}
+					>
+						Make it fit the salary cap
+					</ActionButton>
+				</div>
+			) : null}
 			<div className="mb-2">
 				<ActionButton
 					type="submit"
 					variant="secondary"
-					disabled={numAssets === 0}
+					disabled={numAssets === 0 || fitting}
 					processing={asking}
 					onClick={handleClickAsk}
 				>
