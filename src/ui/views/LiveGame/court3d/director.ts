@@ -244,7 +244,14 @@ import {
 	type JumperAnim,
 	type JumperStyle,
 } from "./jumpers.ts";
-import { type BackUp, caromFrom, caromOf, downCost, farCost } from "./carom.ts";
+import {
+	type BackUp,
+	caromFrom,
+	caromOf,
+	downCost,
+	farCost,
+	upSoonFar,
+} from "./carom.ts";
 import {
 	type Fight,
 	type Hand as WhoseHand,
@@ -276,6 +283,7 @@ import {
 	JUMPER,
 	mirror as mirrorPose,
 	overheadHeights,
+	standingReach,
 	ownWay,
 	poseAt,
 	fadeWith,
@@ -434,6 +442,7 @@ import {
 	outReview,
 	type Review,
 	threeReview,
+	whistledAt,
 	type Word,
 } from "./reviews.ts";
 import { dunkSideFrom, outAt, SLAM_OWN_SIDE } from "./dunkSide.ts";
@@ -442,7 +451,7 @@ import { realBodies } from "./film/leaps.ts";
 import { byFilm } from "./film/load.ts";
 import { type Aim, aimsOf } from "./aims.ts";
 import { withFloor } from "./floor/inGame.ts";
-import { noCarry } from "./noCarry.ts";
+import { COMES_UP_TO_HIM, noCarry } from "./noCarry.ts";
 import { firstBounce } from "./firstBounce.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { meetsTheBall } from "./blocks.ts";
@@ -479,6 +488,7 @@ import {
 	runTo,
 	upPace,
 } from "./runOut.ts";
+import { keepsMomentum } from "./momentum.ts";
 import { throwsHisWeight } from "./moves/thrown.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
 import { clipTill, PUT_MS } from "./withinShot.ts";
@@ -509,10 +519,11 @@ import {
 	outletRelease,
 } from "./outletCatch.ts";
 import {
-	OVER_ROOM,
+	OVER_AIR_MOST,
 	OVER_ENDS,
 	offAt,
 	overAirFor,
+	overRoom,
 	passSide,
 	passWay,
 } from "./learned/overTop.ts";
@@ -1678,10 +1689,6 @@ const THROUGH_LEGS = new Set<AnimName>([
 // A pass over the top goes up over his head first: this much longer from
 // the start of his throw to the ball leaving his hands.
 const OVERHEAD_WIND = 140;
-// (Up over the top, in the air no longer than this, ms, however near the
-// passer the man under it: as long as a pass that long ever is - see
-// passMs.)
-const OVER_AIR_MOST = 1500;
 const RELEASE_MS = 120;
 // Down taking a charge (ms from the contact until he is back up, on his
 // own); going down, till he is sat on the floor (ms); his teammate there to
@@ -1807,7 +1814,10 @@ const REVERSE_BALL_BEHIND = 0.4;
 // never across the lane in a blink: going on in the air at this pace at
 // the most (feet a second), and with this much room the far side to come
 // down in, out from under it the way he goes (feet).
-const REVERSE_REACH = 8;
+const REVERSE_REACH = 8.5;
+// (And from no nearer straight on: so far across from the rim, and so much of how far
+// out in front of it he is.)
+const REVERSE_SIDE = [1.5, 0.7] as const;
 const REVERSE_AIR = 12;
 const REVERSE_ROOM = 8;
 // A man getting back out (to box out, say) never goes through a man
@@ -3972,7 +3982,7 @@ const ON_FLOOR = new Set<AnimName>([
 const FLOOR_FEET = 2;
 // What a man does standing where he is - set in a screen or a post-up,
 // celebrating, having words - and stops doing once he moves.
-const IN_PLACE = new Set<AnimName>([
+export const IN_PLACE = new Set<AnimName>([
 	"screen",
 	"postUp",
 	"protest",
@@ -4574,6 +4584,8 @@ type ShotPlan = {
 	reboundGap?: number;
 	// He is one of theirs, and goes straight back up with it (see backUpBy).
 	backUp?: BackUp;
+	// ... so soon after he has it (s).
+	backIn?: number;
 	// This one is a tip (see stageTip).
 	tip?: true;
 	// What shot it is, off the rim and inside the arc: the game's own word for
@@ -6179,6 +6191,8 @@ class Director {
 		team: Side,
 		won: number,
 		seen = won,
+		// (How far between the first off and the last of them, if not his own.)
+		u?: number,
 	): number {
 		// (A tip they stood and watched, all of them: see TIP_OFF.)
 		if (how === "tip") {
@@ -6192,14 +6206,42 @@ class Director {
 					who,
 					Math.abs(rimX(team) - this.posAt(pid, won).x),
 					// (The later off, the further down among them.)
-					1 -
-						this.among(
-							pid,
-							who === "run" ? "up" : "back",
-							1 - hash01(pid * 29 + 7, Math.round(won)),
-						),
+					u ??
+						1 -
+							this.among(
+								pid,
+								who === "run" ? "up" : "back",
+								1 - hash01(pid * 29 + 7, Math.round(won)),
+							),
 				),
 		);
+	}
+
+	// Off up the floor for a shot only seconds on that is his, or his to bring
+	// there: as soon as it takes to be at `to` by `by` - when he would have been
+	// off, `go`, or sooner, but never sooner than the first of NBA men are, from
+	// as far up it as he is, seeing it come off the rim (see runOut.ts OFF_AT).
+	// Whoever shoots it three or four seconds after the board was gone half a
+	// second before it was had.
+	private offSooner(pid: number, go: number, to: Pt, by: number): number {
+		const out = this.runOut;
+		if (!out || out.by === pid || go < out.won) {
+			return go;
+		}
+		const how = this.beats.at(-1)?.type === "drb" ? "board" : "steal";
+		const first = this.offUp(
+			pid,
+			how,
+			"run",
+			out.team,
+			out.won,
+			how === "board"
+				? (this.missedAt() ?? out.won)
+				: out.won - OFF_BEFORE_STEAL,
+			OFF_FIRST,
+		);
+		const need = runMs(dist(this.posAt(pid, out.won), to), RUN_OUT_TOP, 0);
+		return Math.min(go, Math.max(first, by - need));
 	}
 
 	// THE BALL WON LIVE in their own end (see runOut.ts): the four without it
@@ -11171,6 +11213,9 @@ class Director {
 		style?: PassStyle,
 		// Handed over at a dead ball - not a pass in play.
 		handOff = false,
+		// Off his run up the floor: picked up off his last dribble on it, so long
+		// (ms) before he is where he throws it from, to go as he gets there.
+		onRun = 0,
 	): number {
 		// Never back over half court: a man left back there comes up over it
 		// for the ball first.
@@ -11239,6 +11284,10 @@ class Director {
 		// (Any other, thrown as hard as NBA passes that far apart are, up over
 		// the top as well: on a line, not floated - and the better a passer,
 		// the more zip on it. See learned/passAir.ts.)
+		const roll = passRoll(
+			hash01(from * 97 + to, Math.round(t)),
+			this.level(from, "pss"),
+		);
 		let flight =
 			kind === "lob"
 				? Math.max(lobAir(d), passMs(d)) * this.byPassing(from, 1, 1.15, 0.9)
@@ -11249,16 +11298,14 @@ class Director {
 								? "bounce"
 								: "straight",
 						d,
-						passRoll(
-							hash01(from * 97 + to, Math.round(t)),
-							this.level(from, "pss"),
-						),
+						roll,
 						near,
 					);
-		// Over the top, in the air long enough to go up over the top of each
-		// of theirs under its way, as tall as he is - let go from as high as
-		// the passer's arms take it, to as high as the catcher's reach: not
-		// on a line through the top of a man's head (see overAirFor).
+		// Over the top, in the air long enough to go up over each of theirs
+		// near its way, as tall as he is, by as much as NBA passes go over a
+		// man that near (see overRoom) - let go from as high as the passer's
+		// arms take it, to as high as the catcher's reach: not on a line
+		// through the top of a man's head (see overAirFor).
 		const over = kind === "overhead" || kind === "lob";
 		if (over && d > 0) {
 			const let0 = overheadHeights(this.builtOf(from)).let;
@@ -11268,15 +11315,14 @@ class Director {
 				const u = ((P.x - a.x) * (b.x - a.x) + (P.y - a.y) * (b.y - a.y)) / d;
 				const across =
 					Math.abs((P.x - a.x) * (b.y - a.y) - (P.y - a.y) * (b.x - a.x)) / d;
-				if (u > OVER_ENDS && u < d - OVER_ENDS && across < PASS_BODY()) {
+				if (u > OVER_ENDS && u < d - OVER_ENDS) {
 					flight = Math.max(
 						flight,
 						Math.min(
 							OVER_AIR_MOST,
 							overAirFor(
-								overheadHeights(this.builtOf(pid)).crown +
-									BALL_R +
-									OVER_ROOM -
+								standingReach(this.builtOf(pid)) +
+									overRoom(across, 1 - roll) -
 									(let0 + ((caught - let0) * u) / d),
 								u / d,
 							),
@@ -11311,7 +11357,7 @@ class Director {
 		const { got, go } = this.gatherToPass(
 			from,
 			ready,
-			Math.max(t, this.free.get(from) ?? 0),
+			Math.max(t, this.free.get(from) ?? 0) - onRun,
 		);
 		// (A poor passer holds it a beat, making up his mind.)
 		let start =
@@ -11717,7 +11763,10 @@ class Director {
 		// would have been off up the floor without it.)
 		const out = this.outOn(team, t);
 		if (out) {
-			this.dropFrom(to, out.won + this.turnLag(to, out.won, "oiq"));
+			this.dropFrom(
+				to,
+				t < out.won ? t : out.won + this.turnLag(to, out.won, "oiq"),
+			);
 		}
 		const R = this.posOf(to);
 		const dir = attackDir(team);
@@ -12675,7 +12724,16 @@ class Director {
 				? pg !== handler
 				: !this.handles(handler) && pg !== handler
 		) {
-			t = this.outlet(handler, pg, t0, SPRINT, 10, fast !== undefined);
+			// (Off for it sooner than he would be, one he has to be up there by.)
+			const go = fast
+				? this.offSooner(
+						pg,
+						t0,
+						{ x: rimX(team) - attackDir(team) * 20, y: this.posOf(pg).y },
+						(fast.up ?? t0) - RELEASE_MS,
+					)
+				: t0;
+			t = this.outlet(handler, pg, go, SPRINT, 10, fast !== undefined);
 			handler = pg;
 		}
 		// The lanes, filled by whoever is on that side already - the break
@@ -12722,7 +12780,12 @@ class Director {
 		this.runTo = undefined;
 		if (fast && shot && runner >= 0) {
 			const to = fast.at ?? this.shotSpotNear(team, shot, spots[runner + 1]!);
-			const go = t0 + this.turnLag(shooter!, t0, "oiq");
+			const go = this.offSooner(
+				shooter!,
+				t0 + this.turnLag(shooter!, t0, "oiq"),
+				to,
+				fast.up ?? t0,
+			);
 			this.dropFrom(shooter!, go);
 			runOut = this.runAhead(
 				shooter!,
@@ -13143,7 +13206,7 @@ class Director {
 	private takeAhead(from: number, to: Pt, t: number): number {
 		const { pid, m0, f0, go, pace } = this.runOn!;
 		this.runOn = undefined;
-		const has = this.passTo(from, pid, t);
+		const has = this.passTo(from, pid, t, undefined, false, AHEAD_OFF_RUN);
 		// (There as it is, however long the pass took to go.)
 		const caught = this.ball.findLast((s) => s.kind === "hold")!.t0;
 		this.retime(pid, m0, f0, go, caught);
@@ -13155,6 +13218,16 @@ class Director {
 			};
 		}
 		this.free.set(pid, caught);
+		// (That near the rim already, for a shot at it: in hand and his last
+		// strides, no dribble first - put down once, he was pulled up under the
+		// rim with it, and over two seconds over what takes an NBA man .8.)
+		const rim = rimPt(this.teamOf(pid));
+		if (
+			dist(to, rim) < AHEAD_RIM &&
+			dist(this.posAt(pid, caught), rim) <= AHEAD_STRIDES
+		) {
+			return caught;
+		}
 		this.hold(pid, has, "dribble");
 		return this.go(
 			pid,
@@ -13180,6 +13253,15 @@ class Director {
 		const slots = this.slots(team);
 		const mine = (pid: number | undefined) =>
 			pid !== undefined && slots.includes(pid) ? pid : undefined;
+		// (No time to get it out to anybody: the man who has it, straight up with it.)
+		if (
+			this.tempo?.fast === "bare" &&
+			this.runOut &&
+			mine(feeder) === undefined &&
+			mine(this.holder) !== undefined
+		) {
+			return this.holder!;
+		}
 		return (
 			mine(feeder !== shooter ? feeder : undefined) ??
 			this.drawRace(team, {
@@ -20544,7 +20626,7 @@ class Director {
 		// (When it is in his hands from, if it is: a pass to him still in
 		// the air as he gets there, he takes it as it comes, not before.)
 		const has = this.ball.at(-1);
-		const inHands =
+		let inHands =
 			has?.kind === "hold" && has.pid === shooter ? has.t0 : -Infinity;
 		if (
 			close &&
@@ -20561,6 +20643,32 @@ class Director {
 			const near = dist(drive.to, rim);
 			const ms = drive.t1 - drive.t0;
 			const trim = Math.min(gathersAt - near, la * 0.5);
+			// (On his dribble, it is picked up as it comes up into his hands by
+			// where he gathers it - not at the end of a drive that goes on past
+			// there, his way slowed down to wait for it.)
+			const under = this.ball.at(-2);
+			if (
+				drive.anim === "dribble" &&
+				ms > 0 &&
+				trim > 0.3 &&
+				has?.kind === "hold" &&
+				has.style === "hold" &&
+				inHands <= t &&
+				under?.kind === "hold" &&
+				under.pid === shooter &&
+				under.style === "dribble"
+			) {
+				const there = drive.t0 + ms * timeTo(ms, 1 - trim / la);
+				const sooner = Math.max(there, under.t0 + GATHER_MS);
+				if (sooner < inHands) {
+					this.ball.pop();
+					if (this.offDribble(shooter, sooner, "hold") < inHands) {
+						inHands = this.hold(shooter, sooner, "hold");
+					} else {
+						this.ball.push(has);
+					}
+				}
+			}
 			const gatherRun =
 				ms > 0 && la >= 4 && dist(drive.from, rim) - near >= 2 && trim > 0.3
 					? gatherOnRun(ms, la, trim, inHands - drive.t0, drive.anim)
@@ -20580,11 +20688,15 @@ class Director {
 				}
 				// (Into his hands as he gets there - if it is in his hands: cut
 				// to the rim for a lob, it is still up in the air.)
+				// (Off his dribble it is still on its way up to him as he goes into
+				// it: see COMES_UP_TO_HIM.)
+				const up = drive.anim === "dribble" ? 60 + COMES_UP_TO_HIM : 0;
 				t =
 					this.holder === shooter
 						? Math.max(
 								drive.t1,
-								this.hold(shooter, Math.max(drive.t1, inHands), "hold"),
+								this.hold(shooter, Math.max(drive.t1, inHands) + up, "hold") -
+									up,
 							)
 						: drive.t1;
 			}
@@ -21120,8 +21232,28 @@ class Director {
 				// A floater: one hand, off the wrong foot on the move, let go on the
 				// way up and lofted high.
 				const floater = style === "floater" && !close && !tip;
+				// Come in from the side, now and then he goes on under the rim and
+				// lays it in off the far side of it - a reverse - facing the way he
+				// goes, his hand nearer the rim up and back at it: where he can get
+				// there, from further round to the side than straight on.
+				const front = Math.max(0, (rim.x - P1.x) * dir);
+				const across = Math.abs(P1.y - rim.y);
+				const under = Math.sign(P1.y - rim.y) || 1;
+				const reverseTo = clampPt({
+					x: rim.x - dir * FINISH_FRONT,
+					y: rim.y - under * REVERSE_OUT,
+				});
+				const canReverse =
+					style !== "euro" &&
+					zone === "atRim" &&
+					(plan.kind === "make" || plan.kind === "miss") &&
+					across >= REVERSE_SIDE[0] &&
+					across >= REVERSE_SIDE[1] * front &&
+					dist(P1, reverseTo) <= REVERSE_REACH;
 				const finish =
-					close && !tip ? this.layupFor(shooter, gather, plan) : undefined;
+					close && !tip
+						? this.layupFor(shooter, gather, plan, canReverse)
+						: undefined;
 				let anim: AnimName = tip
 					? "tipShot"
 					: finish
@@ -21145,30 +21277,7 @@ class Director {
 				} else if (style === "hook") {
 					anim = "hook";
 				}
-				// Come in along the baseline, now and then he goes on under the rim
-				// and lays it in off the far side of it - a reverse - facing along
-				// the baseline the way he goes, his hand nearer the rim up and back
-				// at it.
-				const depth = Math.abs(P1.x - (rim.x + dir * RIM_INSET));
-				const across = Math.abs(P1.y - rim.y);
-				const under = Math.sign(P1.y - rim.y) || 1;
-				const reverseTo = clampPt({
-					x: rim.x - dir * FINISH_FRONT,
-					y: rim.y - under * REVERSE_OUT,
-				});
-				const reverse =
-					close &&
-					!tip &&
-					anim !== "powerLayup" &&
-					postMove === undefined &&
-					style !== "euro" &&
-					zone === "atRim" &&
-					(plan.kind === "make" || plan.kind === "miss") &&
-					depth < 8 &&
-					across >= 2 &&
-					across <= 11 &&
-					finish === "reverseLayup" &&
-					dist(P1, reverseTo) <= REVERSE_REACH;
+				const reverse = finish === "reverseLayup" && postMove === undefined;
 				const far = reverseTo;
 				const going = unitVec(P1, far);
 				// (His left, going that way, and whether the rim is on it.)
@@ -21953,6 +22062,35 @@ class Director {
 				rebounder: plan.rebounder,
 			});
 		}
+		// (Blocked, and one of theirs puts it straight back up: he is in there for it
+		// as it is knocked loose, in to the glass as the shot went up.)
+		if (
+			plan.kind === "block" &&
+			plan.backUp &&
+			plan.rebounder !== undefined &&
+			plan.rebounder !== shooter &&
+			this.teamOf(plan.rebounder) === team
+		) {
+			const r = plan.rebounder;
+			const go = gather + READ_MS;
+			const R = this.posAt(r, go);
+			if (dist(R, rim) > IN_FOR_BLOCK) {
+				const u = unitVec(rim, R);
+				this.dropFrom(r, go);
+				this.goBy(
+					r,
+					inPlay({
+						x: rim.x + u.x * IN_FOR_BLOCK,
+						y: rim.y + u.y * IN_FOR_BLOCK,
+					}),
+					go,
+					arrive,
+					"run",
+					undefined,
+					BURST,
+				);
+			}
+		}
 		if (!dunk && !putback && plan.kind !== "block") {
 			const reads =
 				atRim?.falls &&
@@ -22145,6 +22283,7 @@ class Director {
 							release,
 							plan.reboundGap,
 							plan.backUp,
+							plan.backIn,
 						),
 					}),
 		});
@@ -22165,6 +22304,7 @@ class Director {
 		// ball left on the floor.)
 		gap?: number,
 		up?: BackUp,
+		backIn?: number,
 	): (f: FoundShot, down: Pt) => number {
 		const rim = rimPt(team);
 		// (Going straight back up with it, he is on his way in as it goes up.)
@@ -22187,9 +22327,14 @@ class Director {
 		const his = dist(R, rim) * (this.teamOf(r) === d ? CAROM_CRASH : 1);
 		const own = this.teamOf(r) !== d;
 		const fight =
-			up === "tip" ? undefined : fightOver(r, Math.round(release), own);
+			up === "tip" || (up && backIn !== undefined && backIn < FOUGHT_BACK_IN)
+				? undefined
+				: fightOver(r, Math.round(release), own);
 		this.missFought = { r, release, fight };
 		const drawn = caromFrom(shooter, release, shot, his, up, own, !!fight);
+		// (Right back up with it, it comes to him in there: see upSoonFar.)
+		const most = up && backIn !== undefined ? upSoonFar(backIn) : Infinity;
+		drawn.far = Math.min(drawn.far, most);
 		return (f, down) => {
 			const is = caromOf(f.play, rim);
 			const me = dist(R, down);
@@ -22215,6 +22360,7 @@ class Director {
 				farCost(is, drawn) +
 				downCost(is, drawn) +
 				Math.min(2.5, me / 8) +
+				(up ? Math.max(0, dist(down, rim) - most) * UP_SOON_COST : 0) +
 				Math.min(up ? UP_PAST : Infinity, Math.max(0, me - them - 1) / 2) +
 				Math.max(0, me / span - CAROM_PACE) / 3
 			);
@@ -23548,20 +23694,28 @@ class Director {
 		return { loads, up, from: needs };
 	}
 
-	private layupFor(shooter: number, t: number, plan: ShotPlan): FinishName {
+	private layupFor(
+		shooter: number,
+		t: number,
+		plan: ShotPlan,
+		reverse: boolean,
+	): FinishName {
 		const rim = rimPt(this.teamOf(shooter));
 		const pace = this.paceInto(shooter, t);
 		return pickFinish(
-			finishOdds({
-				pace,
-				from: finishFrom(this.posAt(shooter, t - 1200), rim),
-				stopped: pace < FINISH_STOPPED,
-				hgt: this.level(shooter, "hgt"),
-				drb: this.level(shooter, "drb"),
-				spd: this.level(shooter, "spd"),
-				stre: this.level(shooter, "stre"),
-				met: plan.kind === "block" || plan.kind === "foul",
-			}),
+			finishOdds(
+				{
+					pace,
+					from: finishFrom(this.posAt(shooter, t - 1200), rim),
+					stopped: pace < FINISH_STOPPED,
+					hgt: this.level(shooter, "hgt"),
+					drb: this.level(shooter, "drb"),
+					spd: this.level(shooter, "spd"),
+					stre: this.level(shooter, "stre"),
+					met: plan.kind === "block" || plan.kind === "foul",
+				},
+				reverse,
+			),
 			hash01(shooter, Math.round(t / 7)),
 		);
 	}
@@ -23925,18 +24079,23 @@ class Director {
 				);
 			}
 			const toward = offRimWay(unitVec(rim, this.posOf(r)), dir);
-			const k = blocked
+			const out = blocked
 				? this.rand(4, 7)
 				: hard
 					? this.rand(7, 11)
 					: this.rand(4, 8);
+			// (Right back up with it, it comes to him in there: see upSoonFar.)
+			const backIn =
+				this.backUpBy(idx) === undefined ? undefined : this.backInBy(idx);
+			const k =
+				backIn === undefined ? out : Math.min(out, upSoonFar(backIn) * 0.8);
 			const catchAt = clampPt({
 				x: rim.x + toward.x * k - (blocked ? dir * 2 : 0),
 				y: rim.y + toward.y * k,
 			});
 			const off =
 				t + (blocked ? 820 : hard ? this.rand(950, 1150) : this.rand(700, 900));
-			const catchT = due
+			let catchT = due
 				? Math.max(
 						t + CAROM_LEAST,
 						Math.min(Math.max(off, due[0]), Math.max(due[0], due[1])),
@@ -23952,6 +24111,9 @@ class Director {
 				"run",
 				(rim.x >= catchAt.x ? 1 : -1) as 1 | -1,
 			);
+			// (His as he gets up to it: not in his hands before he is there - down off
+			// his own dunk, say, and back up for it.)
+			catchT = Math.max(catchT, arrive + 420);
 			this.goUpFor(
 				r,
 				Math.max(arrive, catchT - 420),
@@ -25543,6 +25705,40 @@ class Director {
 			: undefined;
 	}
 
+	// Is the ball won live off this line (a miss come down with, or lost to them)
+	// and a shot up with it inside QUICK_AFTER of that?
+	private quickAfter(idx: number): boolean {
+		const on = this.peek(idx, 8)
+			.filter((x) => x.e.type !== "sub" && x.e.type !== "foulOut")
+			.map((x) => x.e);
+		const own = this.events[idx]?.type;
+		const k = own === "stl" ? -1 : on.findIndex((e) => WON_LIVE.test(e.type));
+		if (k > 2 || (k < 0 && own !== "stl")) {
+			return false;
+		}
+		const won = k < 0 ? this.events[idx]! : on[k]!;
+		const next = on[k + 1];
+		return (
+			next !== undefined &&
+			ATTEMPT_ZONE[next.type] !== undefined &&
+			typeof won.clock === "number" &&
+			typeof next.clock === "number" &&
+			won.clock - next.clock < QUICK_AFTER
+		);
+	}
+
+	// How soon (s) after the board that comes next its man is up with it again.
+	private backInBy(idx: number): number | undefined {
+		const [orb, shot] = this.peek(idx, 6)
+			.filter((x) => x.e.type !== "sub" && x.e.type !== "foulOut")
+			.map((x) => x.e);
+		return orb?.type === "orb" &&
+			typeof orb.clock === "number" &&
+			typeof shot?.clock === "number"
+			? orb.clock - shot.clock
+			: undefined;
+	}
+
 	// Whether the man who has the board off the miss on the line at `idx` goes
 	// straight back up with it - and tips it, or gathers it first. (Blocked or
 	// fouled on the way, he has it in his hands.)
@@ -25925,7 +26121,11 @@ class Director {
 		// that room - or a touch out of it, early: the clock that much
 		// quick over the whole trip, which nobody can see - and no further
 		// ahead for the one trip than a little.
-		const [soonest, latest, room] = this.inTime(e);
+		const [soonest, easy, room] = this.inTime(e);
+		// (A shot only seconds after the board or the steal this trip ends in: the
+		// clock on it with the sim's by then, all it may get ahead by still there for
+		// that.)
+		const latest = this.quickAfter(i) ? Math.min(easy, soonest + 250) : easy;
 		const fitsAt = (o: number) => o >= soonest && o <= latest;
 		// As near as it gets, of the ways that are not on time: later than
 		// the clock may get ahead is the clock held up - the one thing it
@@ -26193,12 +26393,14 @@ class Director {
 		// longer, he straight up with it) - then, that sooner than the sim
 		// has it, by the moment that leaves the shot the time it takes.
 		if (!fits() && ATTEMPT_ZONE[e.type]) {
+			// (When the shot is due: asked for by then from the first, its catch and
+			// its way up drawn among those there is time for - see aheadCatch.ts.)
+			const b = this.beats.at(-1)!;
+			const due = this.momentOf(b, e) - (off ?? best.off);
 			for (const fast of ["push", "bare"] as const) {
 				this.upAt = undefined;
-				let o = again({ wait: 0, fast, up: T0 });
-				if (o !== undefined && o > latest && fast === "push") {
-					continue;
-				}
+				let asked = Math.max(T0, due - FAST_TAIL);
+				let o = again({ wait: 0, fast, up: asked });
 				// (Brought up, not pushed on a break - his own end of the floor
 				// it was got back in, say: nothing to have him there later by.
 				// The time in hand is the ball's before he goes up with it.)
@@ -26212,20 +26414,24 @@ class Director {
 					});
 					break;
 				}
-				for (let k = 0; k < FAST_TRIES && o !== undefined && o < soonest; k++) {
+				for (let k = 0; k < FAST_TRIES && o !== undefined && !fitsAt(o); k++) {
 					const at: number | undefined = this.upAt;
-					if (at === undefined) {
+					if (at === undefined || (o > latest && asked <= T0)) {
 						break;
 					}
 					const was: number = o;
+					// (Late: asked for that much sooner. Early: later than he was.)
+					asked = Math.max(T0, (o > latest ? Math.min(asked, at) : at) - o);
 					this.upAt = undefined;
-					o = again({ wait: 0, fast, up: at - o });
-					// (As slow as it is brought up: no later for asking.)
-					if (o !== undefined && o <= was + ON_TIME / 2) {
+					o = again({ wait: 0, fast, up: asked });
+					// (As slow as it is brought up, or as quick: no nearer for asking.)
+					if (o !== undefined && Math.abs(o - was) <= ON_TIME / 2) {
 						break;
 					}
 				}
-				break;
+				if (o === undefined || o <= latest) {
+					break;
+				}
 			}
 		}
 		// Still longer, with no set at all - and no shot to work for: it is
@@ -26465,7 +26671,8 @@ class Director {
 	// of it is on the next line, from when this one is over).
 	private momentOf(b: Beat, e: RawEvent): number {
 		if (!ATTEMPT_ZONE[e.type]) {
-			return b.actionStart;
+			// (Told once it has been looked at again: as it was whistled.)
+			return whistledAt(this.reviews, b.actionStart) ?? b.actionStart;
 		}
 		const next = this.peek(b.i, 3).find(
 			(x) => typeof x.e.clock === "number" && Number.isFinite(x.e.clock),
@@ -26581,6 +26788,7 @@ class Director {
 					if (res) {
 						plan.rebounder = this.reboundBy(res.i);
 						plan.backUp = this.backUpBy(res.i);
+						plan.backIn = this.backInBy(res.i);
 						plan.hunter = this.hunterAfter(res.i, d);
 					}
 					const heave =
@@ -26650,6 +26858,7 @@ class Director {
 							rebounder: this.reboundBy(i),
 							reboundGap: this.reboundGapOf(i),
 							backUp: this.backUpBy(i),
+							backIn: this.backInBy(i),
 						};
 						const shot = this.stageShot(
 							shooterTeam,
@@ -28016,7 +28225,11 @@ class Director {
 				u = { x: d.x - d.y * wide, y: d.y + d.x * wide };
 				// (No harder than a block from there comes off the hand: short
 				// of him, if that is where it comes down - he goes and gets it.)
-				speed = Math.min(how.speed[1], Math.max(3, (D - 3) / fall));
+				speed = Math.min(
+					// (Put straight back up by him: only knocked loose, in there.)
+					again ? AGAIN_MOST : how.speed[1],
+					Math.max(3, (D - 3) / fall),
+				);
 			} else {
 				// (Right there - or his own block: only knocked down, not away.)
 				speed = Math.min(speed, this.rand(3, 6));
@@ -30107,7 +30320,12 @@ class Director {
 					this.hold(thief, got + GATHER_MS, "dribble");
 					this.setOffense(tI, other(team));
 					this.phase = "loose";
-					this.beat(i, e.type, tI, carry.tc + 400);
+					this.beat(
+						i,
+						e.type,
+						got,
+						got + Math.max(GATHER_MS, this.offAt(thief, "steal", got)),
+					);
 					return true;
 				}
 				if (!oob) {
@@ -30414,7 +30632,15 @@ class Director {
 					const got = this.pickUp(thief, off, SPRINT, "dribble");
 					this.setOffense(tS, other(team));
 					this.phase = "loose";
-					this.beat(i, e.type, tS, got + 450);
+					// (His from when he has it - as the sim's seconds from a steal to
+					// the shot off it, and the NBA's, are counted - and off with it as
+					// soon as they are.)
+					this.beat(
+						i,
+						e.type,
+						got,
+						got + Math.max(GATHER_MS, this.offAt(thief, "steal", got)),
+					);
 				});
 				return true;
 			}
@@ -44120,6 +44346,8 @@ const TEMPO_FINE = 0.4;
 // PUSHED (see Director.pushBreak, a shot only seconds on): that time found in
 // at most this many goes.
 const FAST_TRIES = 4;
+// From up where he shoots it from to the shot's moment, about (ms).
+const FAST_TAIL = 600;
 // (Got out to the man who brings it where he is, if he is this far (feet)
 // from the man with it and no further back down the floor than this - a
 // few strides on, this far.)
@@ -44159,8 +44387,30 @@ const FEED_OFF = 12;
 // (Pushed in nearer the rim than this first, no nearer him than this.)
 const FEED_IN = 28;
 const FEED_NEAR = 6;
+// Each foot farther out than a man has it who is back up with it as soon as he
+// is, as costly as so much else about a miss (see caromFor).
+const UP_SOON_COST = 0.6;
+// (Up with it again inside this (s), it came straight to him: nobody had a hand
+// to it first.)
+const FOUGHT_BACK_IN = 1;
+// A block he puts straight back up: knocked loose no harder than this (ft/s), and
+// he is in this close to the rim for it (ft).
+const AGAIN_MOST = 6;
+const IN_FOR_BLOCK = 5;
+// The ball won live, and a shot this soon (s) after it: see quickAfter.
+const WON_LIVE = /^(drb|orb|stl)$/;
+const QUICK_AFTER = 6;
 const FEED_LEAST = 500;
+// Of NBA men as far from the rim they are off to, the first tenth off (see
+// offSooner) - and how long before a steal is had they see it coming (ms).
+const OFF_FIRST = 0.1;
+const OFF_BEFORE_STEAL = 500;
 const FEED_LATE = 120;
+// ... and it is picked up off his last dribble on the way, this long before he
+// is there at the most.
+const AHEAD_OFF_RUN = 450;
+// (Caught this near the rim, ft, he goes right up with it: see takeAhead.)
+const AHEAD_STRIDES = 14;
 // (The man it is thrown ahead to on the side of the floor he is on, if he is
 // this far (feet) off the middle - else on the side of the man who is to throw it:
 // two in three of theirs caught it on the side it was won on, and ours, whoever
@@ -45118,6 +45368,9 @@ const playedOut = (
 		// (And what they all say to each other through it: see signals.ts.)
 		talkThroughout(tl, level, from);
 		meetAtJoins(tl);
+		// (No harder a push, a stop or a turn in any of it than his shoes give
+		// him: see momentum.ts.)
+		keepsMomentum(tl, from);
 		// (And each man's weight where he is, not his hips.)
 		sitBack(tl, from);
 		// (The ball into his hands where he is, whatever has put him there.)

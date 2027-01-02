@@ -221,20 +221,30 @@ const carriedRound = (
 	];
 };
 export const armMoved = (l: Limb, by: V3): Limb => {
-	const end = { f: l.end.f + by.f, s: l.end.s + by.s, u: l.end.u + by.u };
-	const tip = l.tip
-		? { f: l.tip.f + by.f, s: l.tip.s + by.s, u: l.tip.u + by.u }
-		: undefined;
-	const A = Math.hypot(
-		l.mid.f - l.root.f,
-		l.mid.s - l.root.s,
-		l.mid.u - l.root.u,
-	);
+	const { root } = l;
+	const A = Math.hypot(l.mid.f - root.f, l.mid.s - root.s, l.mid.u - root.u);
 	const B = Math.hypot(l.end.f - l.mid.f, l.end.s - l.mid.s, l.end.u - l.mid.u);
-	const rf = end.f - l.root.f;
-	const rs = end.s - l.root.s;
-	const ru = end.u - l.root.u;
-	const d = Math.hypot(rf, rs, ru);
+	let rf = l.end.f + by.f - root.f;
+	let rs = l.end.s + by.s - root.s;
+	let ru = l.end.u + by.u - root.u;
+	let d = Math.hypot(rf, rs, ru);
+	// (No further than his arm is long: it was drawn out twice its length after a ball
+	// gone from him, and back in a frame.)
+	if (d > A + B) {
+		const k = (A + B) / d;
+		rf *= k;
+		rs *= k;
+		ru *= k;
+		d = A + B;
+	}
+	const end = { f: root.f + rf, s: root.s + rs, u: root.u + ru };
+	const tip = l.tip
+		? {
+				f: l.tip.f - l.end.f + end.f,
+				s: l.tip.s - l.end.s + end.s,
+				u: l.tip.u - l.end.u + end.u,
+			}
+		: undefined;
 	if (d < 1e-6) {
 		return { ...l, end, ...(tip ? { tip } : {}) };
 	}
