@@ -615,29 +615,29 @@ const NOTHING_MORE: Comes = [0, 0, 0, 0, 0, 0, 0];
 
 // A DUNK IS NOT ANY SHOT AT THE RIM. All the net is told of one is that it is
 // there. So a man who was to dunk it came in as a layup man does, somebody by
-// him: a second before it 7.5 ft out at 8.9 ft/s, the nearest of theirs 2.9 ft
-// off - NBA men (89 dunks, 21 SportVU games) 10.7 ft at 13.7, 6.1. What makes it a
-// dunk is that way in, and nobody there. So of the ways the net has for them,
-// the ones like that are the likelier. Off his own dribble he still comes in at full pace
-// then (18 of them, 15.4 ft/s), off a pass he is gathering himself (71, 9.8).
+// him: .6 s before it the nearest of theirs 2.4 ft off - NBA men (1,054 dunks,
+// 211 SportVU games) 6.0. What makes it a dunk is nobody there, and a bit longer a way
+// in (11.2 ft out a second before it). So of the ways the net has for them,
+// the ones like that are the likelier.
 const DUNKS = {
-	own: [0.24, 0.22, 0.28, 0, 0, 0, 0],
-	fed: [0.22, 0, 0.26, 0, 0, 0, 0],
+	own: [0.1, 0.1, 0.3, 0, 0, 0, 0],
+	fed: [0.1, 0, 0.3, 0, 0, 0, 0],
 } as const;
 
 // NOR IS A FLOATER ANY SHOT FROM THERE, nor a hook, nor one falling away, nor a
 // layup from five feet: told only where they were from, all of them came as the
 // average of them does. One floater in four went up from where he stood (NBA men's:
 // one in thirty), the men who fall away from it were still coming at it (3.6 ft in
-// the last second; NBA -0.3), and layups from 4 to 9 ft had come 6.6 ft where NBA
-// ones had 11.2. So with each the ways like the NBA's own are the likelier: fitted
+// the last second; NBA -0.3), and layups from 4 to 9 ft had come 8.1 ft where NBA
+// ones had 11.3. So with each the ways like the NBA's own are the likelier: fitted
 // to the last second of 2,600 of them (81 SportVU games, 2015-16), by how far out he
-// goes up, the far end of each in feet.
+// goes up, the far end of each in feet. (A layup from nearer is what the net lays
+// by itself - 8.6 ft, NBA 8.6 - but for who is by him.)
 const COMES: Partial<Record<ShotSaid, readonly (readonly [number, Comes])[]>> =
 	{
 		layup: [
-			[4.4, [0, 0, 0.13, 0.13, -0.005, 0.42, 0]],
-			[99, [0, 0, 0.05, 0.03, -0.022, 1.15, 0]],
+			[4.4, [0, 0, 0.05, 0, 0, 0, 0]],
+			[99, [0, 0, 0.04, 0.03, -0.022, 1.1, 0]],
 		],
 		floater: [
 			[10, [0, 0, 0.19, 0.05, -0.034, 0.85, 0]],
