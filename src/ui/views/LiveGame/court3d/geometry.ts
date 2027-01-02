@@ -211,7 +211,7 @@ export const reporterSeat = (): Pt =>
 // Checking in: down on a knee in front of the scorer's table, on his own
 // team's half of it, the next man along beside him - got to from his chair
 // round the end of the table.
-export const CHECK_IN_Y = -3.9;
+export const CHECK_IN_Y = -3.6;
 export const checkInSpot = (t: Side, k: number): Pt => ({
 	x: COURT_W / 2 + (benchEnd(t) === 0 ? -1 : 1) * (4.5 + Math.min(k, 3) * 2.3),
 	y: CHECK_IN_Y,
@@ -241,9 +241,9 @@ export const pathAt = (path: Pt[], u: number): Pt => {
 export const BENCH_LANE = 3;
 export const benchLaneY = (): number => BENCH_Y + 0.9 + BENCH_LANE;
 // (And round the end of the table, along in front of the men down there
-// already - this far out in front of them, feet - and backed into his
-// place.)
-export const CHECK_IN_FRONT = 1.6;
+// already - to this far out in front of his place, feet, and down into it: a
+// foot back, and that knee to the floor.)
+export const CHECK_IN_FRONT = 1.3;
 export const checkInPath = (seat: Pt, t: Side, k: number): Pt[] => {
 	const corner = {
 		x: benchEnd(t) === 0 ? TABLE_X0 - 0.8 : TABLE_X1 + 0.8,

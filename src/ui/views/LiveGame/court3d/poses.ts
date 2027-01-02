@@ -4968,6 +4968,53 @@ const kneeling = (i: number): Partial<Pose> => ({
 	elF: 52,
 	wide: 0.2,
 });
+// (Nothing in his hands: his forearms on that knee, the one across the other,
+// and over it.)
+const kneelRest = (i: number): Pose =>
+	pose({
+		...kneeling(i),
+		lean: 18 + i,
+		nod: -8,
+		shF: 7,
+		elF: 69,
+		abF: -5,
+		shN: 10,
+		elN: 60,
+		abN: -33,
+	});
+
+// (His front leg, his back one, thigh and knee, and his trunk: the thigh and
+// shin that reach from his hips, going back and down, to a front foot that
+// stays and a back one that steps.)
+const KNEEL_LEGS: [number, number, number, number, number, number][] = [
+	[0.1, 9, 15, 10, 38, 7],
+	[0.2, 18, 26, 8, 54, 12],
+	[0.3, 30, 40, -2, 57, 17],
+	[0.4, 41, 52, -13, 53, 20],
+	[0.5, 53, 63, -15, 59, 22],
+	[0.6, 63, 70, -8, 76, 22],
+	[0.7, 71, 77, -4, 87, 21],
+	[0.8, 78, 82, -3, 93, 20],
+	[0.9, 82, 85, -4, 95, 19],
+];
+const KNEEL_DOWN_KEYS: [number, Pose][] = [
+	[0, P.easy],
+	...KNEEL_LEGS.map(([u, hipF, kneeF, hipN, kneeN, lean]): [number, Pose] => {
+		const w = u * u * (3 - 2 * u);
+		return [
+			u,
+			{
+				...lerpPose(P.easy, kneelRest(0), w),
+				hipF,
+				kneeF,
+				hipN,
+				kneeN,
+				lean,
+			},
+		];
+	}),
+	[1, kneelRest(0)],
+];
 
 // THE DUNK. NBA men on film (a frame at a time): on the run, a long last
 // stride planted heel first out in front of him, all but straight, his trunk up
@@ -14757,27 +14804,13 @@ export const ANIMS = animsMade(() => ({
 			[1, P.ready],
 		],
 	},
-	// Up off his knee at the table, arms crossed to the hem and the warm-up
-	// top pulled off over his head, then dropped.
+	// Stood at the table, arms crossed to the hem and the warm-up top pulled
+	// off over his head, then dropped.
 	strip: {
 		kind: "act",
 		n: 6,
 		keys: [
-			[
-				0,
-				pose({
-					hipN: -4,
-					kneeN: 96,
-					hipF: 84,
-					kneeF: 86,
-					lean: 8,
-					shN: 38,
-					elN: 58,
-					shF: 44,
-					elF: 52,
-					wide: 0.2,
-				}),
-			],
+			[0, P.easy],
 			[
 				0.25,
 				pose({
@@ -14820,7 +14853,7 @@ export const ANIMS = animsMade(() => ({
 				0.85,
 				pose({ shN: 70, elN: 20, abN: 34, shF: 20, elF: 30, abF: 10, lean: 2 }),
 			],
-			[1, P.ready],
+			[1, P.easy],
 		],
 	},
 	// Bent over, hands on his knees, getting his breath: his back rising and
@@ -15158,12 +15191,21 @@ export const ANIMS = animsMade(() => ({
 	},
 
 	// ---- the photographers ----
+	// Down onto one knee from stood up, his front foot where it is: the other
+	// foot goes back and takes his weight, and he goes down between them till
+	// that knee is on the floor - and, run back, up off it again over his
+	// front foot. (His hips go back over it as he does: see checkInWalk.ts.)
+	kneelDown: {
+		kind: "act",
+		n: 9,
+		keys: KNEEL_DOWN_KEYS,
+	},
 	// Down on one knee on the baseline, the camera resting on the other.
 	kneel: {
 		kind: "loop",
 		n: 2,
 		fps: 0.3,
-		pose: (i) => pose(kneeling(i)),
+		pose: (i) => kneelRest(i),
 	},
 	// (A photographer's camera on that knee, his hands on it.)
 	kneelLap: {

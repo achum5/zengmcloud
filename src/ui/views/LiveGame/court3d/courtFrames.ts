@@ -547,10 +547,14 @@ const CUT_STRIDES_MS = 1000;
 // (The strides of what comes after what is shown - see stridesSoon: this much
 // of the time left between two frames at most, ms, but at least this share of
 // the page's time, since their last turn - no longer ago than this, ms. Those
-// of what is shown, a jump into it before they were in: more. And the reel
+// of where the picture cuts to next: more, where there is the time - nothing
+// else of it can be made ready before they are in (see cutSoon), and both left
+// to the last second was more than a phone had time for (Alex's iPhone, 01-01).
+// Those of what is shown, a jump into it before they were in: more. And the reel
 // held on black for them: this much.)
 const STRIDES_MS = 3;
 const STRIDES_SHARE = 0.025;
+const STRIDES_CUT_MS = 8;
 const STRIDES_NOW_MS = 8;
 const STRIDES_NOW_SHARE = 0.12;
 const STRIDES_SINCE_MS = 400;
@@ -1580,10 +1584,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			);
 		});
 	};
+	// (Nothing of it begun on, its strides not in yet.)
+	let cutWaits = false;
 	const cutSoon = (
 		tl: CourtTimeline,
 		to: Pick<NextCut, "t" | "ms"> | undefined,
 	) => {
+		cutWaits = !!to && !stridesIn(tl, to.t);
 		// (None that soon: whatever was wanted is cut to, or not any more.)
 		if (!to || (to.ms !== undefined && to.ms > CUT_FAR_MS)) {
 			cutFor = undefined;
@@ -1666,7 +1673,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const shown = !stridesIn(tl, t);
 			const [most, share] = shown
 				? [STRIDES_NOW_MS, STRIDES_NOW_SHARE]
-				: [STRIDES_MS, STRIDES_SHARE];
+				: [cutWaits ? STRIDES_CUT_MS : STRIDES_MS, STRIDES_SHARE];
 			stridesAhead(tl, held ? cutHeld!.t : t, plan)?.on(
 				held
 					? STRIDES_HELD_MS
