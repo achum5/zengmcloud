@@ -91,6 +91,12 @@ def _(G):
             if brk[F[i]] != brk[F[i + 1]]:
                 continue
             if here[i] != here[i + 1]:
+                # (Off into the tunnel, past the edge of the picture: gone.)
+                f = F[i] if here[i] else F[i + 1]
+                if c is not None and G.man_uv is not None and on[i if here[i] else i + 1]:
+                    u, v = G.man_uv[f, c]
+                    if u < 0 or u > 1 or v < 0 or v > 1:
+                        continue
                 yield F[i + 1], [], f"{pid} {'gone from' if here[i] else 'come from nowhere to'} the {'floor' if on[i] or on[i + 1] else 'bench'}"
             elif np.linalg.norm(x[i + 1] - x[i]) > 3:
                 yield F[i + 1], [], f"{pid}, {np.linalg.norm(x[i + 1] - x[i]):.0f} ft {'off' if on[i] else 'on'} the floor"

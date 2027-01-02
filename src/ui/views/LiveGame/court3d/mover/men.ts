@@ -9,6 +9,7 @@ import {
 import { clipFrom, clipTill } from "../withinShot.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../hash01.ts";
+import { SLAM_DOWN, slamOver } from "../ironHands.ts";
 import {
 	facingOf,
 	type Lands,
@@ -1247,6 +1248,36 @@ export const sentOf = (
 			return {
 				...(oneHanded(is) ? { hand: is.left ? "L" : "R" } : {}),
 				w: u * u * (3 - 2 * u),
+			};
+		}
+	}
+	return undefined;
+};
+// THROWING IT DOWN, he puts his hand on the iron after it like anybody (see
+// ironHands.ts): the rim he throws it down at, and the hand of his he does it with
+// (none: both).
+export const slamsOf = (
+	game: Game,
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+):
+	| { rim: NonNullable<Act["rim"]>["at"]; holds?: number; hand?: "L" | "R" }
+	| undefined => {
+	const tr = tl.tracks.get(pid);
+	for (const p of (tr && playsIn(game, tl)?.get(pid)) ?? []) {
+		if (
+			p.kind === "finish" &&
+			p.act?.rim &&
+			p.act.zKeys &&
+			t >= p.t &&
+			t <= p.t + slamOver(SLAM_DOWN, p.act.rim.how?.holds)
+		) {
+			const is = playAs(game, tl, tr!, p);
+			return {
+				rim: p.act.rim.at,
+				holds: p.act.rim.how?.holds,
+				...(oneHanded(is) ? { hand: is.left ? "L" : "R" } : {}),
 			};
 		}
 	}
