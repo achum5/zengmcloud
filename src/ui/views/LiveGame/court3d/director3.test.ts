@@ -751,7 +751,7 @@ describe("3D director", () => {
 		const { events, tl } = compile("zones", 160);
 		const beatOf = new Map(tl.beats.map((b) => [b.i, b]));
 		const band: Record<string, [number, number]> = {
-			fgaAtRim: [0, 6.5],
+			fgaAtRim: [0, 6],
 			fgaLowPost: [3, 13],
 			fgaMidRange: [7, 24],
 			fgaTp: [21.9, 40],
@@ -763,11 +763,10 @@ describe("3D director", () => {
 				return;
 			}
 			const b = beatOf.get(i)!;
-			// At the rim, where he is as it leaves his hands (driving in, he
-			// gathers it a few feet further out than that).
+			// Where he is as it leaves his hands (driving in, he gathers it a
+			// few feet further out than that).
 			const shot = tl.ball.find(
 				(s) =>
-					e.type === "fgaAtRim" &&
 					s.kind === "fly" &&
 					"pid" in s.from &&
 					s.from.pid === e.pid &&
