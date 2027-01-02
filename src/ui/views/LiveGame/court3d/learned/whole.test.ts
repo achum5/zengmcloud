@@ -119,7 +119,12 @@ describe("the whole possession", () => {
 		old.mockRestore();
 		expect(plain).toHaveBeenCalledOnce();
 		for (const [q, { start, result }] of cases.slice(0, 4).entries()) {
-			const shot = q === 0 ? { ...result, dunks: true as const } : result;
+			const shot =
+				q === 0
+					? { ...result, made: true, dunks: true as const }
+					: q === 1
+						? { ...result, made: false, said: "floater" as const }
+						: result;
 			expect(playWhole(P, start, shot, 7)).toEqual(
 				playWhole(W, start, shot, 7),
 			);
@@ -131,8 +136,11 @@ describe("the whole possession", () => {
 		for (const [q, { start, result }] of cases.entries()) {
 			const shot = {
 				...result,
-				kind: "rim",
+				made: true,
+				kind: "rim" as const,
 				spot: [6.5, 25] as [number, number],
+				// (Nothing told of how he comes to it.)
+				said: "jumper" as const,
 			};
 			const both = [shot, { ...shot, dunks: true as const }].map((r) =>
 				playWhole(W, start, r, q + 1),
@@ -157,6 +165,35 @@ describe("the whole possession", () => {
 		const [far, room, farDunk, roomDunk] = sum.map((v) => v / n);
 		expect(farDunk! - far!).toBeGreaterThan(1);
 		expect(roomDunk! - room!).toBeGreaterThan(1);
+	});
+	test("a floater is come to on the move, a fadeaway is not", () => {
+		const sum = [0, 0, 0];
+		let n = 0;
+		for (const [q, { start, result }] of cases.entries()) {
+			const shot = {
+				...result,
+				made: true,
+				kind: "post" as const,
+				spot: [13, 25] as [number, number],
+			};
+			const ways = (["floater", "jumper", "fade"] as const).map((said) =>
+				playWhole(W, start, { ...shot, said }, q + 1),
+			);
+			if (shot.t < 1.5 || ways.includes(undefined)) {
+				continue;
+			}
+			n++;
+			for (const [b, g] of ways.entries()) {
+				const { xy } = g!.frames.at(-11)!;
+				const x = xy[2 * shot.shooter]! - 5.25;
+				const y = xy[2 * shot.shooter + 1]! - 25;
+				sum[b]! += Math.hypot(x, y);
+			}
+		}
+		expect(n).toBeGreaterThanOrEqual(8);
+		const [floater, any, fade] = sum.map((v) => v / n);
+		expect(floater! - any!).toBeGreaterThan(0.5);
+		expect(any! - fade!).toBeGreaterThan(1);
 	});
 	test("goes on from the shot to the man who has it next, where he has it", () => {
 		for (const [q, { start, result }] of cases.slice(0, 8).entries()) {

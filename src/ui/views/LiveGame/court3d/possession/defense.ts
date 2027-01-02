@@ -1180,7 +1180,11 @@ export type Other = Pt & { vx?: number; vy?: number };
 // Where he heads for on his way to `to`: round the nearest man in the way
 // - where that man will be, if he is on the move - on the side he is on
 // already, not into him.
-export const roundOf = (m: Mover, to: Pt, others: readonly Other[]): Pt => {
+export const roundOf = (
+	m: Pick<Mover, "x" | "y" | "vx" | "vy">,
+	to: Pt,
+	others: readonly Other[],
+): Pt => {
 	const dx = to.x - m.x;
 	const dy = to.y - m.y;
 	const d = Math.hypot(dx, dy);

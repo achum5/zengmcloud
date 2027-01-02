@@ -41,4 +41,32 @@ describe("where his hand has it at the top of a bounce", () => {
 		};
 		assert.isAbove(mean(14), mean(0) + 0.2);
 	});
+
+	test("where he is to have it, off his man, as real men had it there", () => {
+		const mean = (off: { x: number; y: number } | undefined, face = 0) => {
+			let x = 0;
+			let y = 0;
+			for (let seed = 1; seed <= 200; seed++) {
+				const { dx, dy } = topAt(
+					{ ...usual, off },
+					face,
+					10 * Math.cos(face),
+					10 * Math.sin(face),
+					seed * 7919,
+				);
+				x += dx / 200;
+				y += dy / 200;
+			}
+			return { x, y };
+		};
+		const back = mean({ x: 0.1, y: -1.8 });
+		const out = mean({ x: 1.4, y: -1.2 });
+		assert.isBelow(back.x, 0.5);
+		assert.isAbove(out.x, 1);
+		assert.isBelow(back.y, out.y);
+		// (As the floor has it, whichever way he faces.)
+		const turned = mean({ x: 1.8, y: 0.1 }, Math.PI / 2);
+		assert.closeTo(turned.x, -back.y, 1e-9);
+		assert.closeTo(turned.y, back.x, 1e-9);
+	});
 });

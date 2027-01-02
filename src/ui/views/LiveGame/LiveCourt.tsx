@@ -1,4 +1,4 @@
-import { kohlLines, motionW } from "./court3d/kohl.ts";
+import { kohlDedications, kohlLines, motionW } from "./court3d/kohl.ts";
 import { blockP, mackeyFloor, mackeyLines } from "./court3d/mackey.ts";
 import { RuppFloor } from "./court3d/RuppFloor.tsx";
 import { ruppPaths } from "./court3d/ruppMark.ts";
@@ -2254,6 +2254,18 @@ const LiveCourt = ({
 			return null;
 		}
 		const turn = left ? -90 : 90;
+		if (kohl) {
+			return (
+				<text
+					transform={`translate(${left ? -RAIL_W / 2 : COURT_W + RAIL_W / 2} 25) rotate(${turn})`}
+					textAnchor="middle" y="1.45" fontSize="4" fontWeight="900"
+					fontFamily="Arial, sans-serif" fill="#fff" stroke="#fff"
+					strokeWidth="0.08" textLength="44" lengthAdjust="spacingAndGlyphs"
+				>
+					{label}
+				</text>
+			);
+		}
 		if (railSize) {
 			// Not one of the two words a good deal bigger than the other.
 			const high = court?.border ? BIG_HIGH - 0.4 : BIG_HIGH;
@@ -2711,6 +2723,14 @@ const LiveCourt = ({
 				{fiserv ? <FiservFloor real={marquette} team={home?.name ?? ""} word={home?.region ?? ""} center={marquette && !centerLogoURL && !floorTrophy} /> : null}
 				{mackey || kohl ? (
 					<g fill={kohl ? "#fff" : "#cfb991"} fillRule="evenodd">
+						{kohl && kohlDedications.map(({ x, y, turn }) => (
+							<text key={x} transform={`translate(${x} ${y}) rotate(${turn})`}
+								textAnchor="middle" y="0.65" fontSize="1.8" fontWeight="bold"
+								fontFamily="Arial, sans-serif" fill="#c5050c"
+								textLength="18" lengthAdjust="spacingAndGlyphs">
+								AB NICHOLAS COURT
+							</text>
+						))}
 						{mackey && <text x="53.5" y="45" fill="#111" fontFamily="serif" fontWeight="bold"
 							fontSize="1.2" textLength="10" lengthAdjust="spacingAndGlyphs">KEADY COURT</text>}
 						{mackeyFloor.lanes.map(({ x, turn }) => (

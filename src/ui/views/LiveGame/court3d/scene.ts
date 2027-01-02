@@ -2848,6 +2848,11 @@ export const benchStates = (
 			warm,
 		});
 	}
+	// (His arms and legs have their weight there as on the floor, and on from it:
+	// see limbWeight.ts.)
+	for (const { st } of out) {
+		st.weight = weightAt(tl, st.pid, t);
+	}
 	return out;
 };
 // Whether a man is sat on his bench all through a span, nothing else on:

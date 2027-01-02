@@ -4,7 +4,6 @@ import {
 	clamp,
 	dist,
 	FACING_US,
-	lerp,
 	LOOK_MOST,
 	over,
 	smooth01,
@@ -44,6 +43,8 @@ import {
 } from "./geometry.ts";
 import { loopPhase } from "./loopTime.ts";
 import { callAt, coachSpot } from "./intro.ts";
+import { weightAt } from "./limbWeight.ts";
+import { onWay, type Way, wayAlong, wayMs } from "./checkInWalk.ts";
 import {
 	bodyOf,
 	HUG_APART,
@@ -257,9 +258,48 @@ const DANCE_OFF = COURT_H + 6;
 // Into the timeout before they run out - the teams in their huddles - one
 // after another (ms); their pace (feet a second); the shortest timeout they
 // come out for (ms).
+// SOMEBODY GOING A WAY OF HIS (see checkInWalk.ts), `ms` into it, all of it in `all`:
+// off from a standstill and pulled up, turned as he goes, his feet as far on as he is.
+const walkedBy = (
+	way: Way,
+	ms: number,
+	all = way.ms,
+	anim: "walk" | "run" = "walk",
+): Pick<
+	PlayerState,
+	"x" | "y" | "yaw" | "anim" | "phase" | "moving" | "stepLen"
+> => {
+	const { x, y, yaw, phase, len } = onWay(way, (ms / (all || 1)) * way.ms);
+	return {
+		x,
+		y,
+		yaw,
+		anim,
+		phase,
+		moving: true,
+		...(len < 1 ? { stepLen: [len, len] as [number, number] } : {}),
+	};
+};
+// (All of how somebody was, still easing out of something himself too, `w` of it.)
+const asHeWas = (
+	{ anim, phase, stepLen, from }: PlayerState,
+	w: number,
+): Blend => ({
+	anim,
+	phase,
+	...(stepLen ? { stepLen } : {}),
+	w,
+	...(from ? { from } : {}),
+});
+// (And his legs as they are at the end of it, to come in from.)
+const stoppedBy = (way: Way, anim: "walk" | "run" = "walk"): Blend => {
+	const { phase, len } = onWay(way, way.ms);
+	return { anim, phase, stepLen: [len, len], w: 1 };
+};
+
 const DANCE_AFTER = 2500;
 const DANCE_NEXT = 110;
-const DANCE_PACE = 14;
+const DANCE_PACE = { pace: 14, anim: "run" } as const;
 const DANCE_LONGEST = 7000;
 type Dance = { t0: number; end: number };
 const danceCache = new WeakMap<CourtTimeline, Dance[]>();
@@ -285,6 +325,20 @@ const dancesOf = (tl: CourtTimeline, share: number): Dance[] => {
 	danceCache.set(tl, out);
 	return out;
 };
+// (On and off the floor the same way each time: worked out once.)
+const danceAt = new Map<string, [Way, Way]>();
+const danceWays = (at: Pt, door: Pt): [Way, Way] => {
+	const key = `${at.x} ${at.y}`;
+	let ways = danceAt.get(key);
+	if (!ways) {
+		ways = [
+			wayAlong([door, at], yawTo(door, at), Math.PI / 2, DANCE_PACE),
+			wayAlong([at, door], Math.PI / 2, yawTo(at, door), DANCE_PACE),
+		];
+		danceAt.set(key, ways);
+	}
+	return ways;
+};
 const danceState = (
 	tl: CourtTimeline,
 	t: number,
@@ -294,7 +348,7 @@ const danceState = (
 	const d = dancesOf(tl, m.share ?? 0).findLast((x) => x.t0 <= t);
 	const at = m.spot!;
 	const door = { x: at.x, y: DANCE_OFF };
-	const run = ((DANCE_OFF - at.y) / DANCE_PACE) * 1000;
+	const run = wayMs(DANCE_OFF - at.y, DANCE_PACE);
 	const out0 = d && d.t0 + k * DANCE_NEXT;
 	const there = out0 !== undefined ? out0 + run : 0;
 	const off = d ? d.end + k * DANCE_NEXT * 0.8 : 0;
@@ -302,23 +356,25 @@ const danceState = (
 		return undefined;
 	}
 	const base = { pid: m.pid, team: m.team, shown: true, z: 0, moving: false };
-	const running = (A: Pt, B: Pt, a: number): PlayerState => {
-		const u = Math.min(1, Math.max(0, (t - a) / run));
-		return {
-			...base,
-			x: A.x + (B.x - A.x) * u,
-			y: A.y + (B.y - A.y) * u,
-			yaw: yawTo(A, B),
-			anim: "run",
-			phase: (t / 1000) * 1.7 + k * 0.13,
-			moving: true,
-		};
-	};
+	const [comes, goes] = danceWays(at, door);
 	if (t < there) {
-		return running(door, at, out0!);
+		return { ...base, ...walkedBy(comes, t - out0!, run, "run") };
 	}
 	if (t >= off) {
-		return running(at, door, off);
+		const w = 1 - smooth01((t - off) / 300);
+		return {
+			...base,
+			...walkedBy(goes, t - off, run, "run"),
+			...(w > 0
+				? {
+						from: {
+							anim: "dance",
+							phase: loopPhase("dance", off - (d.t0 + run), 0),
+							w,
+						},
+					}
+				: {}),
+		};
 	}
 	// (All as one: the same count, from when the first of them is there.)
 	const st: PlayerState = {
@@ -331,7 +387,10 @@ const danceState = (
 	};
 	const k0 = 1 - smooth01((t - there) / 300);
 	return k0 > 0
-		? { ...st, from: { anim: "run", phase: (t / 1000) * 1.7, w: k0 } }
+		? {
+				...st,
+				from: { ...stoppedBy(comes, "run"), w: k0 },
+			}
 		: st;
 };
 
@@ -589,6 +648,75 @@ const coachStands = (tl: CourtTimeline, team: Side, j: number): number => {
 	kept.set(key, x);
 	return x;
 };
+// (Facing the play, a moment behind it - see ballBearing.)
+const facesPlay = (tl: CourtTimeline, t: number, p: Pt) =>
+	ballBearing(tl, t, p)?.yaw ?? yawTo(p, ballSpot(tl, t));
+// HIS WAY FROM ONE OF THEM TO THE NEXT, off from facing the play to facing it there.
+// (None: he is as good as there.) Kept, the last few.
+const COACH_WALKS = { pace: 3.6 };
+const COACH_THERE = 0.06;
+const WAYS_KEPT = 6;
+const coachWays = new WeakMap<CourtTimeline, Map<number, Way | undefined>>();
+const pacesBy = (
+	tl: CourtTimeline,
+	team: Side,
+	j: number,
+	from: Pt,
+	to: Pt,
+): Way | undefined => {
+	let kept = coachWays.get(tl);
+	if (!kept) {
+		coachWays.set(tl, (kept = new Map()));
+	}
+	const key = j * 2 + team;
+	if (kept.has(key)) {
+		return kept.get(key);
+	}
+	const far = Math.abs(to.x - from.x);
+	const t0 = j * PACE_MS;
+	const way =
+		far < COACH_THERE
+			? undefined
+			: wayAlong(
+					[from, to],
+					facesPlay(tl, t0, from),
+					facesPlay(tl, t0 + wayMs(far, COACH_WALKS), to),
+					COACH_WALKS,
+				);
+	kept.set(key, way);
+	if (kept.size > WAYS_KEPT) {
+		kept.delete(kept.keys().next().value!);
+	}
+	return way;
+};
+const coachSpotAt = (tl: CourtTimeline, team: Side, j: number): Pt => ({
+	x: coachStands(tl, team, j),
+	y: COACH_Y,
+});
+// BACK TO HIS BOX from somewhere else, off at `off` and `takes` ms to a spot: to where
+// his pacing has him stood next once he can be there, and there as it does.
+const backInBox = (
+	tl: CourtTimeline,
+	team: Side,
+	off: number,
+	takes: (to: Pt, yaw: number) => number,
+): { home: number; to: Pt; yaw: number } => {
+	let home = off;
+	let j = Math.floor(home / PACE_MS);
+	let to = coachSpotAt(tl, team, j);
+	for (let n = 0; n < 4; n++) {
+		home = off + takes(to, facesPlay(tl, home, to));
+		const at = Math.floor(home / PACE_MS);
+		if (at === j) {
+			break;
+		}
+		j = at;
+		to = coachSpotAt(tl, team, j);
+	}
+	const way = pacesBy(tl, team, j, coachSpotAt(tl, team, j - 1), to);
+	home = Math.max(home, j * PACE_MS + (way?.ms ?? 0)) + 1;
+	return { home, to, yaw: facesPlay(tl, home, to) };
+};
 // (All that how a head coach goes about it asks of him.)
 type Coach = Pick<CrewMember, "pid" | "team">;
 const coachState = (
@@ -616,17 +744,11 @@ const coachState = (
 			moving: false,
 			...(w > 0
 				? {
-						from: {
-							anim: st.anim,
-							phase: st.phase,
-							w,
-							...(inner ? { from: inner } : {}),
-						},
+						from: asHeWas(inner ? { ...st, from: inner } : st, w),
 					}
 				: {}),
 		};
 	}
-	const spotOf = (j: number) => ({ x: coachStands(tl, team, j), y: COACH_Y });
 	const base = {
 		pid: m.pid,
 		team,
@@ -695,12 +817,11 @@ const coachState = (
 		}
 	}
 	const j = Math.floor(t / PACE_MS);
-	const from = spotOf(j - 1);
-	const to = spotOf(j);
-	const walkMs = (Math.abs(to.x - from.x) / 3.6) * 1000;
+	const from = coachSpotAt(tl, team, j - 1);
+	const to = coachSpotAt(tl, team, j);
+	const way = pacesBy(tl, team, j, from, to);
+	const walkMs = way?.ms ?? 0;
 	const since = t - j * PACE_MS;
-	// (Facing the play, a moment behind it - see ballBearing.)
-	const facing = (p: Pt) => ballBearing(tl, t, p)?.yaw ?? yawTo(p, ball);
 	// Stood at his spot at tt: arms folded, bent over watching, calling out
 	// - clapping a big play of his team's, or arms out at a call against
 	// it.
@@ -726,40 +847,24 @@ const coachState = (
 			]!;
 		return { anim, phase: loopPhase(anim, tt, team * 0.5) };
 	};
-	if (since < walkMs) {
-		// Pacing along the sideline: turned from the play to the way he
-		// walks, and back to it as he gets there, over a moment either end -
-		// his head on the play all the while - and out of how he stood.
-		const p = lerp(from, to, since / walkMs);
-		const toPlay = facing(p);
-		const yaw = turnToward(
-			toPlay,
-			to.x > from.x ? 0 : Math.PI,
-			smooth01(Math.min(since, walkMs - since) / COACH_TURN),
-		);
-		let rel = toPlay - yaw;
+	if (way && since < walkMs) {
+		// Pacing along the sideline: round from the play to the way he walks, and
+		// back to it as he gets there (see pacesBy) - his head on the play all the
+		// while -, and out of how he stood.
+		const on = walkedBy(way, since);
+		let rel = facesPlay(tl, t, on) - on.yaw;
 		rel -= Math.round(rel / (Math.PI * 2)) * Math.PI * 2;
 		const look = clamp((rel * 180) / Math.PI, -LOOK_MOST, LOOK_MOST);
 		// (Out of all of how he was as he set off - still easing out of
-		// something himself, that too.)
-		const prev = coachState(tl, j * PACE_MS - 1, m, ball, paced, calling);
-		const was: Blend = {
-			anim: prev.anim,
-			phase: prev.phase,
-			w: 1,
-			...(prev.from ? { from: prev.from } : {}),
-		};
+		// something himself, that too. Back from somewhere just then, the rest of
+		// that is put under it: see easedOut.)
+		const prev = coachState(tl, j * PACE_MS - 1, m, ball, true, calling);
 		const fw = 1 - smooth01(since / COACH_EASE);
 		return {
 			...base,
-			x: p.x,
-			y: p.y,
-			yaw,
-			anim: "walk",
-			phase: (t / 1000) * COACH_STRIDE,
-			moving: true,
+			...on,
 			...(Math.abs(look) > 0.5 ? { look } : {}),
-			...(fw > 0 ? { from: { ...was, w: fw } } : {}),
+			...(fw > 0 ? { from: asHeWas(prev, fw) } : {}),
 		};
 	}
 	const { anim, phase } = standing(t);
@@ -768,7 +873,7 @@ const coachState = (
 	// stopping, out of his walk.
 	let changed: Blend | undefined;
 	const back = Math.max(
-		j * PACE_MS + walkMs,
+		way ? j * PACE_MS + walkMs : -Infinity,
 		t - COACH_EASE,
 		clipFrom(tl.clips, t),
 	);
@@ -790,12 +895,11 @@ const coachState = (
 	const fw = 1 - smooth01((since - walkMs) / COACH_EASE);
 	const into = 1 - smooth01(walkMs / COACH_EASE);
 	const walked: Blend | undefined =
-		fw > 0 && walkMs > 0
+		fw > 0 && way
 			? {
 					// (The stride he stopped in, not walking on through it: his
 					// legs come in from where they were.)
-					anim: "walk",
-					phase: ((j * PACE_MS + walkMs) / 1000) * COACH_STRIDE,
+					...stoppedBy(way),
 					w: fw,
 					...(into > 0
 						? { from: { ...standing(j * PACE_MS - 1), w: into } }
@@ -807,7 +911,7 @@ const coachState = (
 		...base,
 		x: to.x,
 		y: to.y,
-		yaw: facing(to),
+		yaw: facesPlay(tl, t, to),
 		anim,
 		phase,
 		moving: false,
@@ -829,9 +933,10 @@ type Errand = {
 	face: Pt;
 	// What he is at there, from when on.
 	doing: [number, AnimName][];
-	// How he was as he set off, and how he is once back.
+	// How he was as he set off; and his way there, and back to where he is then.
 	was: PlayerState;
-	is: PlayerState;
+	goes: Way;
+	back: Way;
 };
 // `st`, so long (ms) after it took over from how he was at the end of `was`:
 // out of all of that - still easing out of something himself, that too.
@@ -844,15 +949,10 @@ const easedOut = (
 	if (w <= 0) {
 		return st;
 	}
-	const before: Blend = {
-		anim: was.anim,
-		phase: was.phase,
-		w,
-		...(was.from ? { from: was.from } : {}),
-	};
+	const before = asHeWas(was, w);
 	return { ...st, from: st.from ? over(st.from, before) : before };
 };
-const ERRAND_PACE = 5;
+const ERRAND_PACE = { pace: 5 };
 const ERRAND_LEAD = 300;
 const ASKS_FROM = -1.3;
 const WORD_COACH = { x: 1.5, y: -3.3 } as const;
@@ -928,20 +1028,14 @@ const errandsOf = (
 		done: number,
 		doing: (there: number) => [number, AnimName][],
 	) => {
-		const walk = (P: Pt) => (dist(P, at) / ERRAND_PACE) * 1000;
+		const walk = (P: Pt) => wayMs(dist(P, at), ERRAND_PACE);
 		let off = off0;
 		if (by !== undefined) {
 			off = by - walk(coachState(tl, by - 3000, m, ball, true)) - ERRAND_LEAD;
 		}
 		const was = coachState(tl, off, m, ball, true);
 		const there = off + walk(was);
-		// (To where he would be pacing it by the time he is back.)
-		let home = done + 2500;
-		let to: PlayerState = was;
-		for (let k = 0; k < 4; k++) {
-			to = coachState(tl, home, m, ball, true);
-			home = done + walk(to) + 1;
-		}
+		const { home, to, yaw } = backInBox(tl, m.team, done, walk);
 		if ((out.at(-1)?.home ?? -Infinity) > off) {
 			return;
 		}
@@ -955,7 +1049,8 @@ const errandsOf = (
 			face,
 			doing: doing(there),
 			was,
-			is: to,
+			goes: wayAlong([was, at], was.yaw, yawTo(at, face), ERRAND_PACE),
+			back: wayAlong([at, to], yawTo(at, face), yaw, ERRAND_PACE),
 		});
 	};
 	const toMiddle = benchEnd(m.team) === 0 ? 1 : -1;
@@ -1024,40 +1119,16 @@ const errandState = (
 	base: Pick<PlayerState, "pid" | "team" | "shown" | "z">,
 ): PlayerState => {
 	const faces = yawTo(e.at, e.face);
-	// (Turned the way he goes as he sets off, and to what he is there for - or
-	// back to the play - as he gets there.)
-	const going = (
-		A: Pt,
-		B: Pt,
-		yaw0: number,
-		yaw1: number,
-		a: number,
-		b: number,
-	): PlayerState => {
-		const turn = Math.min(COACH_TURN, (b - a) / 2);
-		return {
-			...base,
-			...lerp(A, B, clamp((t - a) / Math.max(1, b - a), 0, 1)),
-			yaw: turnToward(
-				turnToward(yaw0, yawTo(A, B), smooth01((t - a) / turn)),
-				yaw1,
-				smooth01((t - (b - turn)) / turn),
-			),
-			anim: "walk",
-			phase: (t / 1000) * COACH_STRIDE,
-			moving: true,
-		};
-	};
 	if (t < e.there) {
 		return easedOut(
-			going(e.was, e.at, e.was.yaw, faces, e.off, e.there),
+			{ ...base, ...walkedBy(e.goes, t - e.off, e.there - e.off) },
 			e.was,
 			t - e.off,
 		);
 	}
 	if (t >= e.done) {
 		return easedOut(
-			going(e.at, e.is, faces, e.is.yaw, e.done, e.home),
+			{ ...base, ...walkedBy(e.back, t - e.done, e.home - e.done) },
 			errandState(e, e.done - 1, base),
 			t - e.done,
 		);
@@ -1080,29 +1151,65 @@ const errandState = (
 // row, not through it nor the men stood behind it - and down on a knee in
 // front of them, facing them, talking it through; up as they get up, and
 // back round to his box, to where he would be pacing it by then.
-const HUDDLE_PACE = 5.5;
+const HUDDLE_PACE = { pace: 5.5 };
 const KNEEL_EASE = 400;
-const TURN_AHEAD = 1.5;
 const HUDDLE_BACK_MOST = 9000;
-// (A walk's stride, feet - his feet on the floor as he goes.)
-const WALK_STRIDE = 4.2;
-const pathLength = (ps: Pt[]) =>
-	ps
-		.slice(1)
-		.reduce((a, p, i) => a + Math.hypot(p.x - ps[i]!.x, p.y - ps[i]!.y), 0);
-const pathAt = (ps: Pt[], d: number): { p: Pt; yaw: number } => {
-	let left = d;
-	for (let i = 1; i < ps.length; i++) {
-		const a = ps[i - 1]!;
-		const b = ps[i]!;
-		const l = Math.hypot(b.x - a.x, b.y - a.y);
-		if (left <= l || i === ps.length - 1) {
-			const u = l > 0 ? Math.min(1, left / l) : 1;
-			return { p: lerp(a, b, u), yaw: Math.atan2(b.y - a.y, b.x - a.x) };
-		}
-		left -= l;
+// (When he sets off and how he was then, his way there; down on his knee from
+// `there` to `up`; off back by `off`, his way, and there by `done`.)
+type ToHuddle = {
+	set: number;
+	was: PlayerState;
+	goes: Way;
+	there: number;
+	up: number;
+	off: number;
+	back: Way;
+	done: number;
+};
+// (Worked out as it is called, the once.)
+const toHuddles = new WeakMap<CourtTimeline, WeakMap<Huddle, ToHuddle>>();
+const toHuddle = (
+	tl: CourtTimeline,
+	m: Coach,
+	ball: Pt,
+	h: Huddle,
+): ToHuddle => {
+	let kept = toHuddles.get(tl);
+	if (!kept) {
+		toHuddles.set(tl, (kept = new WeakMap()));
 	}
-	return { p: ps.at(-1)!, yaw: 0 };
+	const had = kept.get(h);
+	if (had) {
+		return had;
+	}
+	const K = huddleCoach(m.team);
+	// (His hands down out of the T first, if it was he who called it.)
+	const call = timeoutCallAt(tl, h.called, m.team) ?? -Infinity;
+	const set = Math.max(h.called + 300, call + T_AFTER);
+	const was = coachState(tl, set - 1, m, ball, true);
+	const s = was.x >= K.x ? 1 : -1;
+	const round = [
+		{ x: K.x + s * 9.6, y: 1 },
+		{ x: K.x + s * 9.6, y: 4.8 },
+		{ x: K.x + s * 2.5, y: 6 },
+	];
+	const toFive = -Math.PI / 2;
+	const goes = wayAlong([was, ...round, K], was.yaw, toFive, HUDDLE_PACE);
+	const there = set + goes.ms;
+	const up = Math.max(h.t1 - 700, there);
+	const off = up + KNEEL_EASE;
+	const wayBack = (to: Pt, yaw: number) =>
+		wayAlong([K, ...round.toReversed(), to], toFive, yaw, HUDDLE_PACE);
+	const { home, to, yaw } = backInBox(
+		tl,
+		m.team,
+		off,
+		(p, facing) => wayBack(p, facing).ms,
+	);
+	const back = wayBack(to, yaw);
+	const all = { set, was, goes, there, up, off, back, done: home };
+	kept.set(h, all);
+	return all;
 };
 const huddleWalk = (
 	tl: CourtTimeline,
@@ -1112,131 +1219,61 @@ const huddleWalk = (
 	h: Huddle,
 ): PlayerState | undefined => {
 	const team = m.team;
-	const K = huddleCoach(team);
-	const set = h.called + 300;
+	const { set, was, goes, there, up, off, back, done } = toHuddle(
+		tl,
+		m,
+		ball,
+		h,
+	);
 	if (t < set) {
 		return undefined;
 	}
-	const was = coachState(tl, set, m, ball, true);
-	const s = was.x >= K.x ? 1 : -1;
-	const round = [
-		{ x: K.x + s * 9.6, y: 1 },
-		{ x: K.x + s * 9.6, y: 4.8 },
-		{ x: K.x + s * 2.5, y: 6 },
-	];
-	const to = [{ x: was.x, y: was.y }, ...round, K];
-	const there = set + (pathLength(to) / HUDDLE_PACE) * 1000;
-	const up = Math.max(h.t1 - 700, there);
-	const off = up + KNEEL_EASE;
-	// (Back to where his pacing has him as he gets there.)
-	let home: Pt = coachState(tl, off, m, ball, true);
-	let back: Pt[] = [K, ...[...round].reverse(), home];
-	let done = off;
-	for (let n = 0; n < 3; n++) {
-		done = off + (pathLength(back) / HUDDLE_PACE) * 1000;
-		home = coachState(tl, done, m, ball, true);
-		back = [K, ...[...round].reverse(), home];
-	}
 	// (His board with him, there and back.)
 	const base = { pid: m.pid, team, shown: true, z: 0, board: true };
-	// Facing the way he goes - a step and a half on along it, so he comes
-	// round each corner of it, not spun round there in a frame.
-	const heading = (ps: Pt[], d: number): number => {
-		const a = pathAt(ps, d).p;
-		const b = pathAt(ps, d + TURN_AHEAD).p;
-		return Math.hypot(b.x - a.x, b.y - a.y) > 0.05
-			? Math.atan2(b.y - a.y, b.x - a.x)
-			: pathAt(ps, d).yaw;
-	};
-	const stride = (ps: Pt[], from: number) =>
-		(Math.min(pathLength(ps), ((t - from) / 1000) * HUDDLE_PACE) /
-			WALK_STRIDE) %
-		1;
-	const walking = (
-		ps: Pt[],
-		from: number,
-		yaw0: number,
-		blend?: Blend,
-	): PlayerState => {
-		const d = ((t - from) / 1000) * HUDDLE_PACE;
-		const { p } = pathAt(ps, d);
-		return {
-			...base,
-			x: p.x,
-			y: p.y,
-			yaw: turnToward(yaw0, heading(ps, d), smooth01((t - from) / KNEEL_EASE)),
-			anim: "walk",
-			phase: stride(ps, from),
-			moving: true,
-			...(blend && blend.w > 0 ? { from: blend } : {}),
-		};
-	};
-	const kneelPhase = loopPhase("coachBoard", t, team * 0.5);
-	const toK = heading(to, pathLength(to) - TURN_AHEAD);
+	// (Out of all of how he was: still easing out of something as he set off,
+	// that too.)
 	if (t < there) {
-		// (Out of all of how he was: still easing out of something as he
-		// set off, that too.)
-		return walking(to, set, was.yaw, {
-			anim: was.anim,
-			phase: was.phase,
-			w: 1 - smooth01((t - set) / COACH_EASE),
-			...(was.from ? { from: was.from } : {}),
-		});
+		return easedOut({ ...base, ...walkedBy(goes, t - set) }, was, t - set);
 	}
 	if (t < off) {
-		// Round to face his five, and down on his knee - then up as they get
-		// up, and round to the way back.
+		// Facing his five, down on his knee - then up as they get up.
+		const K = huddleCoach(team);
 		const kneeling = t < up;
-		const yaw = kneeling
-			? turnToward(toK, -Math.PI / 2, smooth01((t - there) / KNEEL_EASE))
-			: turnToward(
-					-Math.PI / 2,
-					heading(back, 0),
-					smooth01((t - up) / KNEEL_EASE),
-				);
-		const w = kneeling
-			? 1 - smooth01((t - there) / KNEEL_EASE)
-			: 1 - smooth01((t - up) / KNEEL_EASE);
+		const phase = loopPhase("coachBoard", t, team * 0.5);
+		const w = 1 - smooth01((t - (kneeling ? there : up)) / KNEEL_EASE);
 		return {
 			...base,
 			x: K.x,
 			y: K.y,
-			yaw,
+			yaw: -Math.PI / 2,
 			anim: kneeling ? "coachBoard" : "ready",
-			phase: kneeling ? kneelPhase : 0,
+			phase: kneeling ? phase : 0,
 			moving: false,
 			...(w > 0
 				? {
 						from: kneeling
-							? { anim: "walk", phase: stride(to, set), w }
-							: { anim: "coachBoard", phase: kneelPhase, w },
+							? { ...stoppedBy(goes), w }
+							: { anim: "coachBoard", phase, w },
 					}
 				: {}),
 		};
 	}
 	if (t < done) {
-		return walking(back, off, heading(back, 0), {
-			anim: "ready",
-			phase: 0,
-			w: 1 - smooth01((t - off) / COACH_EASE),
-		});
+		const w = 1 - smooth01((t - off) / COACH_EASE);
+		return {
+			...base,
+			...walkedBy(back, t - off, done - off),
+			...(w > 0 ? { from: { anim: "ready", phase: 0, w } } : {}),
+		};
 	}
-	// Back pacing his box: out of his walk, and round to the play, over a
-	// moment.
+	// Back pacing his box, out of his walk over a moment.
 	const w = 1 - smooth01((t - done) / COACH_EASE);
 	if (w <= 0) {
 		return undefined;
 	}
 	const paced = coachState(tl, t, m, ball, true);
-	return {
-		...paced,
-		yaw: turnToward(
-			heading(back, pathLength(back) - TURN_AHEAD),
-			paced.yaw,
-			1 - w,
-		),
-		from: { anim: "walk", phase: stride(back, off), w },
-	};
+	const walked = { ...stoppedBy(back), w };
+	return { ...paced, from: paced.from ? over(paced.from, walked) : walked };
 };
 
 // The game over, a moment after the horn, the two head coaches go to each
@@ -1245,7 +1282,7 @@ const huddleWalk = (
 // the floor, where his team goes off.
 const COACH_OFF = 1500;
 const COACH_MEET: Pt = { x: COURT_W / 2, y: 1.2 };
-const COACH_PACE = 4.2;
+const COACH_PACE = { pace: 4.2 };
 // Where each of the two comes from, where he stands for it and when he is
 // there, when they are both and it is over.
 const coachMeet = (tl: CourtTimeline, m: Coach, ball: Pt, t0: number) => {
@@ -1268,8 +1305,7 @@ const coachMeet = (tl: CourtTimeline, m: Coach, ball: Pt, t0: number) => {
 		t0 + Math.max(coachWalk(P, at), coachWalk(Q, spotFor(-u as 1 | -1))) + 60;
 	return { P, at, there, met, done: met + HUG_MS };
 };
-const coachWalk = (A: Pt, B: Pt) =>
-	(Math.hypot(B.x - A.x, B.y - A.y) / COACH_PACE) * 1000;
+const coachWalk = (A: Pt, B: Pt) => wayMs(dist(A, B), COACH_PACE);
 // When and where the two of them do (for the picture to go in close on it:
 // see afterHorn.ts) - not after a college game, the two of them at the back
 // of its line.
@@ -1294,6 +1330,43 @@ export const coachesMeet = (
 		apart: { x: HUG_APART, y: HUG_SIDE },
 	};
 };
+// (His way to it, and off from it: worked out once.)
+type After = ReturnType<typeof coachMeet> & {
+	off: Pt;
+	was: PlayerState;
+	goes: Way;
+	leaves: Way;
+};
+const coachAfters = new WeakMap<CourtTimeline, [After?, After?]>();
+const afterOf = (
+	tl: CourtTimeline,
+	m: Coach,
+	ball: Pt,
+	t0: number,
+	facing: number,
+): After => {
+	let both = coachAfters.get(tl);
+	if (!both) {
+		coachAfters.set(tl, (both = []));
+	}
+	const had = both[m.team];
+	if (had) {
+		return had;
+	}
+	const meet = coachMeet(tl, m, ball, t0);
+	const was = coachState(tl, t0 - 1, m, ball);
+	const off = {
+		x: benchX(m.team) < COURT_W / 2 ? 4 : COURT_W - 4,
+		y: COACH_Y - 1.4,
+	};
+	return (both[m.team] = {
+		...meet,
+		off,
+		was,
+		goes: wayAlong([meet.P, meet.at], was.yaw, facing, COACH_PACE),
+		leaves: wayAlong([meet.at, off], facing, FACING_US, COACH_PACE),
+	});
+};
 const coachAfter = (
 	tl: CourtTimeline,
 	t: number,
@@ -1302,67 +1375,28 @@ const coachAfter = (
 	t0: number,
 ): PlayerState => {
 	const team = m.team;
-	const { P, at, there, met, done } = coachMeet(tl, m, ball, t0);
-	const off = {
-		x: benchX(team) < COURT_W / 2 ? 4 : COURT_W - 4,
-		y: COACH_Y - 1.4,
-	};
+	const facing = benchEnd(team) === 0 ? 0 : Math.PI;
+	const { at, there, met, done, off, was, goes, leaves } = afterOf(
+		tl,
+		m,
+		ball,
+		t0,
+		facing,
+	);
 	const gone = done + coachWalk(at, off);
 	const base = { pid: m.pid, team, shown: true, z: 0 };
-	const facing = benchEnd(team) === 0 ? 0 : Math.PI;
-	// (Turned the way he goes as he sets off, and to what he is there for as he
-	// gets there: about, over twice as long as a quarter of the way round.)
-	const walking = (
-		A: Pt,
-		B: Pt,
-		a: number,
-		b: number,
-		yaw0: number,
-		yaw1: number,
-	): PlayerState => {
-		const p = lerp(A, B, Math.min(1, (t - a) / Math.max(1, b - a)));
-		const way = yawTo(A, B);
-		const over = (from: number, to: number) => {
-			const x = Math.abs(Math.atan2(Math.sin(to - from), Math.cos(to - from)));
-			return Math.min(
-				COACH_TURN * Math.max(1, x / (Math.PI / 2)),
-				Math.max(1, (b - a) / 2),
-			);
-		};
-		const last = over(way, yaw1);
-		return {
-			...base,
-			x: p.x,
-			y: p.y,
-			yaw: turnToward(
-				turnToward(yaw0, way, smooth01((t - a) / over(yaw0, way))),
-				yaw1,
-				smooth01((t - (b - last)) / last),
-			),
-			anim: "walk",
-			phase: (t / 1000) * COACH_STRIDE,
-			moving: true,
-		};
-	};
 	// (Out of how he stood, or what he did before, over a moment.)
 	const eased = (st: PlayerState, since: number, was: Blend): PlayerState => {
 		const w = 1 - smooth01(since / COACH_EASE);
 		return w > 0 ? { ...st, from: { ...was, w } } : st;
 	};
 	if (t < there) {
-		const was = coachState(tl, t0 - 1, m, ball);
-		return eased(walking(P, at, t0, there, was.yaw, facing), t - t0, {
-			anim: was.anim,
-			phase: was.phase,
-			w: 1,
-		});
+		return easedOut(
+			{ ...base, ...walkedBy(goes, t - t0, there - t0) },
+			was,
+			t - t0,
+		);
 	}
-	// (Out of the stride he stopped in at `end`.)
-	const outOfWalk = (end: number): Blend => ({
-		anim: "walk",
-		phase: (end / 1000) * COACH_STRIDE,
-		w: 1,
-	});
 	if (t < met) {
 		return eased(
 			{
@@ -1375,7 +1409,7 @@ const coachAfter = (
 				moving: false,
 			},
 			t - there,
-			outOfWalk(there),
+			stoppedBy(goes),
 		);
 	}
 	if (t < done) {
@@ -1394,11 +1428,11 @@ const coachAfter = (
 		);
 	}
 	if (t < gone) {
-		return eased(walking(at, off, done, gone, facing, FACING_US), t - done, {
-			anim: "dapHug",
-			phase: 1,
-			w: 1,
-		});
+		return eased(
+			{ ...base, ...walkedBy(leaves, t - done, gone - done) },
+			t - done,
+			{ anim: "dapHug", phase: 1, w: 1 },
+		);
 	}
 	return eased(
 		{
@@ -1411,16 +1445,12 @@ const coachAfter = (
 			moving: false,
 		},
 		t - gone,
-		outOfWalk(gone),
+		stoppedBy(leaves),
 	);
 };
 
-// (A coach turning to and from the way he walks, and easing in and out of
-// his walk - ms.)
-const COACH_TURN = 300;
+// (A coach easing in and out of his walk, and from one thing into another - ms.)
 const COACH_EASE = 250;
-// (And his stride: so many a second.)
-const COACH_STRIDE = 0.85;
 
 // ---- the scorer's table ---------------------------------------------------------
 
@@ -1741,6 +1771,17 @@ export const crewAt = (
 				flashes.push(f);
 			}
 		}
+	}
+	// (A limb of theirs has its weight as a player's has: see limbWeight.ts. The
+	// ball as they have it, or it comes to them.)
+	for (const st of states) {
+		st.weight = weightAt(
+			tl,
+			st.pid,
+			t,
+			undefined,
+			st.holding || st.grip !== undefined,
+		);
 	}
 	return { states, flashes, ballOff: held.off };
 };

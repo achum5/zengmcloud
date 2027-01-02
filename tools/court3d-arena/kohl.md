@@ -90,3 +90,17 @@ midcourt. Flag widths are 11 ft with tops at 74 ft. These are layout
 estimates for clearance, not surveyed rigging. The eight men's honors
 are a subset of the shared arena displays. Exact order, suspension points,
 other sports, state seal detail and season video walkthrough remain open.
+
+## Floor review
+
+[UW notes, p. 12](https://uwbadgers.com/documents/download/2026/1/2/2025-26_Notes_14_PUR_010326.pdf#page=12)
+identify Ab Nicholas. The [Jan 28 Minnesota broadcast still](https://www.espn.com/mens-college-basketball/game/_/gameId/401825478/minnesota-wisconsin)
+shows the light arc, bold white baseline type and near-side red dedication.
+Use the [608today wide view](https://608today.6amcity.com/badgers-basketball-game-day-guide)
+only for the opposing layout, as its season is uncertain. Relative to the
+94 by 50 ft floor, estimate an 18 ft inscription centered 24 ft from the
+left end and 4 ft inside the near sideline, rotated through center for
+the second copy. Estimate baseline type at 44 ft along the 50 ft end.
+Font, exact widths, uniform white ink across smaller markings and far
+placement remain approximations. These are runtime markings over the
+existing baked bowl. No geometry or light map changes.

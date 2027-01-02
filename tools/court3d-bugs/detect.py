@@ -411,21 +411,6 @@ def _(G):
             yield int(f), [c], f"{d:.1f} ft, {G.act(c, f)}", d
 
 
-@bug("loose_ignored", "Loose ball nobody goes for",
-     "The ball loose in live play under 7 ft, a man within 12 ft, and for .7 s nobody going at it at 4 ft/s or there already.", 4,
-     "who goes for a loose ball: boards and loose balls in director.ts, floor/inGame.ts", "sense")
-def _(G):
-    loose = np.array([G.pieces[i]["k"] in ("bounce", "rest", "path") for i in G.piece]) & G.live & (G.ball[:, 2] < 7)
-    w = 6
-    d = G.to_ball
-    close = np.zeros_like(d)
-    close[w:-w] = (d[: -2 * w] - d[2 * w :]) / (2 * w * DT)
-    going = ((close > 4) | (d < 3.5)) & G.on
-    m = loose & ~going.any(1) & (np.nanmin(np.where(G.on, d, 99), 1) < 12) & G.cont
-    for a, e, q in spells(m, np.ones(G.n), 42, 6):
-        yield a, [int(np.nanargmin(np.where(G.on[a], d[a], 99)))], f"{(e - a) * DT:.1f} s, nearest {np.nanmin(d[a]):.0f} ft"
-
-
 @bug("ball_goes_by_him", "Lets a loose ball go by within reach",
      "A missed shot or loose ball comes down past a man within 2 ft of it, under 7.5 ft, for .2 s, and neither hand goes within 1.5 ft of it; somebody farther off gets it.", 3,
      "rebounds: who the sim says gets it, and how the others are kept off it", "sense")

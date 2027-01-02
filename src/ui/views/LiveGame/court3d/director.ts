@@ -456,6 +456,7 @@ import { COMES_UP_TO_HIM, noCarry } from "./noCarry.ts";
 import { firstBounce } from "./firstBounce.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { meetsTheBall } from "./blocks.ts";
+import { afterTheBall } from "./afterIt.ts";
 import { upAtTheBoard } from "./boardJumps.ts";
 import { lastTouches } from "./lastTouch.ts";
 import { runsHimDown } from "./chaseDown.ts";
@@ -32928,6 +32929,12 @@ class Director {
 					onto: last ? (waits ? 0 : LINE_PACE) : JOIN_PACE,
 				});
 			}
+			// (Into his place in it, and back past all of theirs: not a corner to cut,
+			// straight on to the far end of it - see mark's straighten.)
+			const into = this.track(m.pid)?.moves.at(-1);
+			if (into) {
+				this.detours.add(into);
+			}
 			if (on - t > LINE_WAITS) {
 				this.act(m.pid, "easy", t, on, { look: downLine(m.team, to) });
 			}
@@ -45658,6 +45665,8 @@ const playedOut = (
 		lastTouches(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And at each ball off the rim, whoever can have a hand at it.)
 		upAtTheBoard(tl, level, from, laid.goesOn ? tl.end : undefined);
+		// (And once it is down on the floor, whoever runs at it.)
+		afterTheBall(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever went up into a dunk, and gets it.)
 		dunkedOn(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever is fouled as he goes up, hit: he and the man who did it.)
@@ -45705,7 +45714,7 @@ const playsHere = (
 		last,
 	);
 const bodiesOf = (
-	{ tl, from, upTo, goneOn, handOn }: Laid,
+	{ tl, from, upTo, goneOn, handOn, learned }: Laid,
 	players: CourtInput["players"],
 ): Staged =>
 	withEndsOf(tl, () =>
@@ -45718,7 +45727,18 @@ const bodiesOf = (
 			knockedOff(tl, from);
 			meetAtJoins(tl);
 			tl.joins = undefined;
-			noCarry(tl, from);
+			const laid = noCarry(tl, from);
+			if (learned && netsNow() && laid.size > 0) {
+				// (Those in the hand away from his man, as the rest of them are.)
+				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
+				handsThroughout(
+					tl,
+					(pid) => levelOf(rated.get(pid), ["drb"]),
+					isLefty,
+					from,
+					laid,
+				);
+			}
 			firstBounce(tl, from);
 			// (Staged: each spot where one of a man's runs meets the next held
 			// once.)

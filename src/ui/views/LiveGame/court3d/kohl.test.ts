@@ -1,3 +1,5 @@
+import { kohlDedications, kohlLines } from "./kohl.ts";
+import { courtInkOf } from "../../../../common/courtInks.ts";
 import { kohlBanners, kohlFlags } from "./kohlBanners.ts";
 import { expect, test } from "vitest";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
@@ -88,5 +90,18 @@ test("Kohl cloth keeps permanent bays clear of the board and league duplicates",
 				expect(face.mount!.x - row[i - 1]!.mount!.x).toBeGreaterThan(11 * face.scale);
 			}
 		}
+	}
+});
+
+test("Kohl uses white lines and opposing court dedications clear of center art", () => {
+	expect(courtInkOf(kohlLines).all).toBe("#ffffff");
+	const [near, far] = kohlDedications;
+	expect(far.x + near.x).toBe(94);
+	expect(far.y + near.y).toBe(50);
+	expect(far.turn - near.turn).toBe(180);
+	for (const { x, y } of kohlDedications) {
+		expect(Math.abs(x - 47) - 9).toBeGreaterThan(10);
+		expect(Math.abs(y - 25)).toBeGreaterThan(19);
+		expect(Math.abs(y - 25)).toBeLessThan(24);
 	}
 });
