@@ -1,6 +1,6 @@
 import type { Act, CourtTimeline, Track } from "../director.ts";
 import { floorSpotOf } from "../evaluate.ts";
-import { fellKeys, fellMs, goneAt } from "../moves/falls.ts";
+import { fellKeys, fellMs, liftAt } from "../moves/falls.ts";
 import { TYPICAL } from "../moves/fit.ts";
 import {
 	ANIMS,
@@ -84,7 +84,7 @@ export const downsOf = (
 			? keys[Math.round(u * (keys.length - 1))]![1]
 			: poseAt(a.anim, u);
 		const sk = skeleton(TYPICAL, pose);
-		const up = fell ? goneAt(fell, t, false).up : 0;
+		const up = fell ? liftAt(fell, Math.min(t, ms), pose) : 0;
 		const hand = (l: typeof sk.armR) => Math.min(l.end.u, (l.tip ?? l.end).u);
 		return [sk.pelvis.u + up, Math.min(hand(sk.armR), hand(sk.armL)) + up];
 	};
