@@ -4945,9 +4945,9 @@ const towelWave = (): [number, Pose][] => {
 const atBoard = (o: Partial<Pose>): Pose =>
 	pose({
 		hipN: -4,
-		kneeN: 96,
-		hipF: 84,
-		kneeF: 86,
+		kneeN: 100,
+		hipF: 92,
+		kneeF: 94,
 		twist: 8,
 		shF: 16,
 		elF: 35,
@@ -4958,9 +4958,9 @@ const atBoard = (o: Partial<Pose>): Pose =>
 // Down on one knee (his right), the other up in front of him.
 const kneeling = (i: number): Partial<Pose> => ({
 	hipN: -4,
-	kneeN: 96,
-	hipF: 84,
-	kneeF: 86,
+	kneeN: 100,
+	hipF: 92,
+	kneeF: 94,
 	lean: 8 + i,
 	shN: 38,
 	elN: 58,
@@ -4975,7 +4975,7 @@ const kneelRest = (i: number): Pose =>
 		...kneeling(i),
 		lean: 18 + i,
 		nod: -8,
-		shF: 7,
+		shF: 9,
 		elF: 69,
 		abF: -5,
 		shN: 10,
@@ -4993,9 +4993,9 @@ const KNEEL_LEGS: [number, number, number, number, number, number][] = [
 	[0.4, 41, 52, -13, 53, 20],
 	[0.5, 53, 63, -15, 59, 22],
 	[0.6, 63, 70, -8, 76, 22],
-	[0.7, 71, 77, -4, 87, 21],
-	[0.8, 78, 82, -3, 93, 20],
-	[0.9, 82, 85, -4, 95, 19],
+	[0.7, 74, 80, -4, 88, 21],
+	[0.8, 84, 88, -3, 95, 20],
+	[0.9, 90, 93, -4, 98, 19],
 ];
 const KNEEL_DOWN_KEYS: [number, Pose][] = [
 	[0, P.easy],
@@ -15142,9 +15142,9 @@ export const ANIMS = animsMade(() => ({
 		pose: (i) =>
 			pose({
 				hipN: -4,
-				kneeN: 96,
-				hipF: 84,
-				kneeF: 86,
+				kneeN: 100,
+				hipF: 92,
+				kneeF: 94,
 				lean: 14,
 				shN: [44, 58, 50, 62][i]!,
 				elN: [70, 54, 80, 48][i]!,
@@ -15240,9 +15240,9 @@ export const ANIMS = animsMade(() => ({
 		pose: (i) =>
 			pose({
 				hipN: -4,
-				kneeN: 96,
-				hipF: 84,
-				kneeF: 86,
+				kneeN: 100,
+				hipF: 92,
+				kneeF: 94,
 				lean: 6 + i,
 				shN: 74,
 				elN: 112,
