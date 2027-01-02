@@ -55,6 +55,8 @@ export const getSummary = async (teams: TradeTeams) => {
 		enablePropose:
 			!summary.warning &&
 			teams.some(({ pids, dpids }) => pids.length > 0 || dpids.length > 0),
+		// It breaks the salary cap's rules (which have an amount to them).
+		overCap: summary.warningAmount !== undefined,
 		warning: summary.warning,
 		warningAmount: summary.warningAmount,
 		teams: [first!, second!, ...others] as const,

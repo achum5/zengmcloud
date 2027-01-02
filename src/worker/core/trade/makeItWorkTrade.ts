@@ -12,6 +12,7 @@ import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { ownReadValuer } from "../smartCpu/humanTrades.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import { evenDeal, evenFooting, rosterLimitIssue } from "./fairDeal.ts";
+import fitCap from "./fitCap.ts";
 import get from "./get.ts";
 import makeItWork, {
 	askOf,
@@ -36,16 +37,23 @@ const sameDeal = (a: TradeTeams, b: TradeTeams) =>
 		),
 	);
 
-// The trade on the Trade page, if it's another one now.
-const keep = async (teams: TradeTeams, teams0: TradeTeams) => {
+// What came of it: the trade on the Trade page now, if that's another one.
+type Kept = { changed: boolean; teams?: TradeTeams };
+type Help = Kept & { message: string };
+
+const keep = async (teams: TradeTeams, teams0: TradeTeams): Promise<Kept> => {
 	const changed = !sameDeal(teams, teams0);
 	if (changed) {
 		const tr = await get();
 		tr.teams = teams;
 		await idb.cache.trade.put(tr);
 	}
-	return changed;
+	return { changed, teams: changed ? teams : undefined };
 };
+
+// What GMs say, each or together
+const cpuSays = (tids: number[], words: string, teams: TradeTeams) =>
+	`${formatList(tids.map((tid) => gmOf(tid, teams)))} ${tids.length > 1 ? "GMs" : "GM"}: "${words}"`;
 
 const byPerson = (tid: number) => g.get("userTids").includes(tid);
 
@@ -62,7 +70,7 @@ const stillWrong = async (teams: TradeTeams) => {
 
 // With another human GM's team, there is no AI to satisfy: BBGM's engine adds
 // pieces of any team until the deal is even for them all (fairDeal.ts).
-const makeItFair = async (teams0: TradeTeams) => {
+const makeItFair = async (teams0: TradeTeams): Promise<Help> => {
 	const all = isMultiTeam(teams0) ? "every team" : "both teams";
 	const balanced = await evenDeal(teams0);
 	if (!balanced) {
@@ -73,21 +81,21 @@ const makeItFair = async (teams0: TradeTeams) => {
 	}
 
 	const { teams } = balanced;
-	const changed = await keep(teams, teams0);
+	const kept = await keep(teams, teams0);
 
 	const wrong = await stillWrong(teams);
 	if (wrong) {
 		return {
-			changed,
+			...kept,
 			message: `This would be fair for ${all} if you can get it done ${wrong}.`,
 		};
 	}
-	const fair = changed
+	const fair = kept.changed
 		? `This would be fair for ${all}.`
 		: `This is already fair for ${all}.`;
 	const rosterIssue = await rosterLimitIssue(teams);
 	return {
-		changed,
+		...kept,
 		message: rosterIssue ? `${fair} ${rosterIssue}` : fair,
 	};
 };
@@ -130,21 +138,17 @@ const cpuApproach = (
  * @memberOf core.trade
  * @return {Promise.string} Resolves to a string containing a message to be displayed to the user, as if it came from the AI GM.
  */
-const makeItWorkTrade = async () => {
+const makeItWorkTrade = async (): Promise<Help> => {
 	const { teams: teams0 } = await get();
 	const others = teams0.slice(1);
 	if (others.every(({ tid }) => byPerson(tid))) {
 		return makeItFair(teams0);
 	}
 
-	// What GMs say, each or together
-	const cpuSays = (tids: number[], words: string) =>
-		`${formatList(tids.map((tid) => gmOf(tid, teams0)))} ${tids.length > 1 ? "GMs" : "GM"}: "${words}"`;
-
 	const cpuTids = others.map(({ tid }) => tid).filter((tid) => !byPerson(tid));
 	const wontTrade = cpuTids.filter((tid) => makesNoTrades(tid));
 	if (wontTrade.length > 0) {
-		return { changed: false, message: cpuSays(wontTrade, NO_MOVES) };
+		return { changed: false, message: cpuSays(wontTrade, NO_MOVES, teams0) };
 	}
 
 	const vanilla = new ValueChangeCalculator();
@@ -175,7 +179,7 @@ const makeItWorkTrade = async () => {
 			changed: false,
 			message: byPerson(tid)
 				? `Nothing would make this fair for the ${g.get("teamInfoCache")[tid]?.region} ${g.get("teamInfoCache")[tid]?.name}.`
-				: cpuSays([tid], "I can't afford to give up so much."),
+				: cpuSays([tid], "I can't afford to give up so much.", teams0),
 		};
 	}
 
@@ -193,16 +197,73 @@ const makeItWorkTrade = async () => {
 		return { changed: false, message: no.join(" ") };
 	}
 
-	const changed = await keep(teams, teams0);
+	const kept = await keep(teams, teams0);
 	const wrong = await stillWrong(teams);
 	return {
-		changed,
+		...kept,
 		message: cpuSays(
 			cpuTids,
 			wrong
 				? `Something like this would work if you can figure out how to get it done ${wrong}.`
 				: "How does this sound?",
+			teams0,
 		),
+	};
+};
+
+/**
+ * Make the trade on the Trade page fit the salary cap (fitCap.ts).
+ *
+ * @param put The pieces this put in it before, and that are still in it. They
+ * aren't what the user asked for, so it is worked out again without them: one
+ * that has been ruled out since takes what came with it along.
+ */
+export const fitCapTrade = async (put: {
+	pids: readonly number[];
+	dpids: readonly number[];
+}): Promise<Help> => {
+	const { teams: teams0 } = await get();
+	const cpuTids = teams0
+		.slice(1)
+		.map(({ tid }) => tid)
+		.filter((tid) => !byPerson(tid));
+	const wontTrade = cpuTids.filter((tid) => makesNoTrades(tid));
+	if (wontTrade.length > 0) {
+		return { changed: false, message: cpuSays(wontTrade, NO_MOVES, teams0) };
+	}
+
+	const had = teams0.flatMap(({ tid, pids, dpids }) => [
+		...pids
+			.filter((id) => put.pids.includes(id))
+			.map((id) => ({ tid, piece: "pids" as const, id })),
+		...dpids
+			.filter((id) => put.dpids.includes(id))
+			.map((id) => ({ tid, piece: "dpids" as const, id })),
+	]);
+	const start = teams0.map((t) => ({
+		...t,
+		pids: t.pids.filter((id) => !put.pids.includes(id)),
+		dpids: t.dpids.filter((id) => !put.dpids.includes(id)),
+	})) as unknown as TradeTeams;
+
+	const teams = await fitCap(start, had);
+	if (!teams) {
+		return {
+			changed: false,
+			message: "Nothing we could add would make this fit the salary cap.",
+		};
+	}
+	const kept = await keep(teams, teams0);
+	return {
+		...kept,
+		message:
+			cpuTids.length > 0
+				? cpuSays(
+						cpuTids,
+						"This fits the salary cap. How does it sound?",
+						teams0,
+					)
+				: "This fits the salary cap.",
 	};
 };
 
