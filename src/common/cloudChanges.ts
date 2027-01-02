@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2580,
+		n: 2582,
 		date: "2027-01-02",
 		text: "The ball in 3D games stays off the iron and the net. Dunks and layups go over the rim or round it, never up through it, a miss on a foul comes off the rim like any other miss, and rebounds knocked loose come off somebody's hand and no longer fly up into the lights.",
+	},
+	{
+		n: 2581,
+		date: "2027-01-02",
+		text: "Players in 3D games no longer cover ground faster than anybody could run. When a team runs out the clock, nobody leaps across the floor any more. A blocked shot goes where the player who gets it can reach it, and a ball out of bounds waits until somebody gets there. Players who rebound a few steps from the rim also go straight back up instead of dribbling first.",
+	},
+	{
+		n: 2580,
+		date: "2027-01-02",
+		text: "CPU teams can bring in a third team when they make you an offer. On the Trading Block, if the salary cap won't let a team pay what it would for your player, it can send part of its side to another team, which pays you instead. You see who gets what, every team stays under the cap rules, and it only shows up when it gets you more than any one team could. Mostly that's for your best players. Trade Proposals can have them too.",
 	},
 	{
 		n: 2579,

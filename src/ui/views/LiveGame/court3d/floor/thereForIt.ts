@@ -14,7 +14,16 @@
 
 import type { BallSeg, CourtTimeline, Move } from "../director.ts";
 import { forgetTurns, runSpotOf } from "../evaluate.ts";
-import { COURT_H, type Pt, RIM_R, RIM_Z, rimX } from "../geometry.ts";
+import {
+	BALL_R,
+	COURT_H,
+	COURT_W,
+	type Pt,
+	type Pt3,
+	RIM_R,
+	RIM_Z,
+	rimX,
+} from "../geometry.ts";
 import { NET_DEPTH } from "../physics.ts";
 import { STEP_MS, type Sample, toMoves } from "../stepper.ts";
 import { shotSince } from "../withinShot.ts";
@@ -42,6 +51,9 @@ const OFF_LEAST = 600;
 // keeps him under this, ft/s - and with that too short still, as far on his way there as
 // it lets him get, in steps of so much of it: it comes off to him where he is.
 const SPRINTS = 24;
+// (A ball he runs down, he is still on the run as he bends to it: to the pace he has
+// with it over this long, ms, not in a step.)
+const SLOWS = 700;
 const LESS = 0.05;
 
 export type HisRun = { t0: number; gather: number; at: Pt[] };
@@ -76,7 +88,9 @@ const ease = (u: number): number => {
 	return x * x * (3 - 2 * x);
 };
 
-// (`since`: the floor's own till then, ms. `latest`: he need not be there before this.)
+// (`since`: the floor's own till then, ms. `latest`: he need not be there before this.
+// `loose`: a ball he runs down - lying there, or one that comes to him as far as he
+// can't get to it: how far short of it he is as he has it, given back.)
 export const thereForIt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -84,11 +98,11 @@ export const thereForIt = (
 	run: HisRun,
 	since: number,
 	latest = run.gather,
-	near = NEAR,
-): boolean => {
+	loose?: "comes" | "lies",
+): Pt | undefined => {
 	const tr = tl.tracks.get(pid);
 	if (!tr) {
-		return false;
+		return undefined;
 	}
 	const his = (t: number): Pt => {
 		const f = Math.min(run.at.length - 1, Math.max(0, (t - run.t0) / STEP_MS));
@@ -104,11 +118,35 @@ export const thereForIt = (
 		const q = his(t);
 		return { x: q.x - p.x, y: q.y - p.y };
 	};
-	let G = off(run.gather);
+	// (How far he runs on from there before he is at that pace, and what of it is
+	// still to go at `t`.)
+	const runsOn = (g: number): Pt => {
+		if (!loose) {
+			return { x: 0, y: 0 };
+		}
+		const p0 = runSpotOf(tr, g - STEP_MS);
+		const [x0, y0] = [p0.x, p0.y];
+		const p1 = runSpotOf(tr, g);
+		const q0 = his(g);
+		const q1 = his(g + STEP_MS);
+		const k = SLOWS / 2 / STEP_MS;
+		return {
+			x: (p1.x - x0 - (q1.x - q0.x)) * k,
+			y: (p1.y - y0 - (q1.y - q0.y)) * k,
+		};
+	};
+	const toGo = (t: number, g: number): number =>
+		(1 - Math.min(1, Math.max(0, (t - g) / SLOWS))) ** 2;
+	let on = runsOn(run.gather);
+	const offAt = (g: number): Pt => {
+		const o = off(g);
+		return { x: o.x - on.x, y: o.y - on.y };
+	};
+	let G = offAt(run.gather);
 	const E = off(R);
 	const gap = Math.max(Math.hypot(G.x, G.y), Math.hypot(E.x, E.y));
-	if (gap <= near) {
-		return false;
+	if (gap <= (loose ? NEAR_IT : NEAR)) {
+		return undefined;
 	}
 	// (Not before he has it off the floor or the glass, there where it is.)
 	let had = since;
@@ -138,8 +176,8 @@ export const thereForIt = (
 		let most = 0;
 		let was: Pt | undefined;
 		for (let t = t0; t < g + STEP_MS; t += STEP_MS) {
-			const p = runSpotOf(tr, Math.min(t, g));
 			const w = ease((t - t0) / Math.max(1, g - t0)) * (1 - short);
+			const p = runSpotOf(tr, Math.min(t, g));
 			const at = { x: p.x + x * w, y: p.y + y * w };
 			if (was) {
 				most = Math.max(most, Math.hypot(at.x - was.x, at.y - was.y));
@@ -153,9 +191,10 @@ export const thereForIt = (
 	if (easedTo(gather) > cutTo) {
 		while (gather < latest && fastest(gather, G, 0) > SPRINTS) {
 			gather = Math.min(latest, gather + STEP_MS);
-			G = off(gather);
+			on = runsOn(gather);
+			G = offAt(gather);
 		}
-		if (latest > run.gather) {
+		if (loose === "comes" || latest > run.gather) {
 			const most = Math.max(SPRINTS, fastest(gather, G, 1));
 			while (short < 1 && fastest(gather, G, short) > most) {
 				short = Math.min(1, short + LESS);
@@ -175,7 +214,7 @@ export const thereForIt = (
 	const old = tr.moves;
 	const i = old.findIndex((m) => m.t1 > from);
 	if (i < 0) {
-		return false;
+		return undefined;
 	}
 	let j = i;
 	while (j + 1 < old.length && old[j + 1]!.t0 < till) {
@@ -184,7 +223,11 @@ export const thereForIt = (
 	const spot = (t: number): Pt => {
 		if (t >= gather && t <= last) {
 			const q = his(t);
-			return { x: q.x - lacks.x, y: q.y - lacks.y };
+			const go = toGo(t, gather);
+			return {
+				x: q.x - lacks.x - on.x * go,
+				y: q.y - lacks.y - on.y * go,
+			};
 		}
 		const p = runSpotOf(tr, t);
 		const w =
@@ -221,7 +264,8 @@ export const thereForIt = (
 		...old.slice(j + 1),
 	];
 	forgetTurns([tr]);
-	return true;
+	const go = toGo(R, gather);
+	return { x: lacks.x + on.x * go, y: lacks.y + on.y * go };
 };
 
 // AND FOR A BALL HE PICKS UP. Loose on the floor, it is the director's: who
@@ -238,6 +282,11 @@ const PICKS_FROM = 4;
 // after to do with it what he does next, ms.
 const FETCHES = 19;
 const FETCHED = 700;
+// OR IT COMES TO HIM. Loose in play, he has it on the tick, and nobody makes up 30 ft in
+// a second: a blocked shot is knocked toward the man who comes up with it, and that is
+// where he really is (see ballTo) - bending to it as he gets there, this long before he
+// has it, ms.
+const PICK_GATHER = 250;
 // AND FOR A MISS HE GETS. Off a shot the floor does not play, it comes off the rim
 // where the director has it, to the man he has up for it there. The floor had left that
 // one 14 feet out: it went from the rim out to his hands there and back to the rim, tipped
@@ -325,7 +374,11 @@ const waitsFor = (
 ): number => {
 	const s = tl.ball[i]!;
 	const tr = s.kind === "hold" ? tl.tracks.get(s.pid) : undefined;
-	if (s.kind !== "hold" || !tr || tl.ball[i - 1]?.kind !== "rest") {
+	const was = tl.ball[i - 1];
+	// (Bouncing away past the line, he picked it up as it stopped there: it stops
+	// there all the same, and lies there.)
+	const out = was?.kind === "bounce" && !was.free && past(was.to);
+	if (s.kind !== "hold" || !tr || (was?.kind !== "rest" && !out)) {
 		return 0;
 	}
 	const from = Math.max(
@@ -349,6 +402,13 @@ const waitsFor = (
 	}
 	const ball = tl.ball.slice();
 	ball[i] = { ...s, t0: s.t0 + late };
+	if (out && was.t1 < s.t0 + late) {
+		ball.splice(i, 0, {
+			kind: "rest",
+			t0: was.t1,
+			at: { ...was.to, z: BALL_R },
+		});
+	}
 	tl.ball = ball;
 	if (bends) {
 		tr.acts = tr.acts.map((a) =>
@@ -356,6 +416,46 @@ const waitsFor = (
 		);
 	}
 	return late;
+};
+const past = (p: Pt): boolean =>
+	p.x < 0 || p.x > COURT_W || p.y < 0 || p.y > COURT_H;
+// (Whether the loose ball he has at `i` can come down somewhere else.)
+const canGive = (ball: readonly BallSeg[], i: number): boolean => {
+	const s = ball[i - 1];
+	return s?.kind === "bounce" && !s.free && !past(s.to);
+};
+// THE LOOSE BALL TO WHERE HE IS: where he has it at `i`, `by` feet over from where it
+// was - off the hand it was knocked from that way, down on the floor as far along.
+const ballTo = (tl: CourtTimeline, i: number, by: Pt): void => {
+	const ball = tl.ball.slice();
+	const last = ball[i - 1];
+	if (last?.kind !== "bounce") {
+		return;
+	}
+	const over = (p: Pt3, w: number): Pt3 => ({
+		x: p.x + by.x * w,
+		y: p.y + by.y * w,
+		z: p.z,
+	});
+	let { from } = last;
+	const fell = ball[i - 2];
+	if (fell?.kind === "fly" && !("pid" in fell.to)) {
+		const off =
+			"pid" in fell.from
+				? runSpotOf(tl.tracks.get(fell.from.pid)!, fell.t0)
+				: fell.from;
+		const down = Math.hypot(from.x - off.x, from.y - off.y);
+		const on = Math.hypot(last.to.x - from.x, last.to.y - from.y);
+		const w = down / Math.max(0.1, down + on);
+		from = over(from, w);
+		ball[i - 2] = { ...fell, to: over(fell.to, w) };
+	}
+	ball[i - 1] = {
+		...last,
+		from,
+		to: { x: last.to.x + by.x, y: last.to.y + by.y },
+	};
+	tl.ball = ball;
 };
 // (Those of them before `till`, what the floor lays next; `since` as above.)
 export const thereToPickUp = (
@@ -381,17 +481,21 @@ export const thereToPickUp = (
 		}
 		const his = run.at[Math.round(FROM / STEP_MS)]!;
 		if (Math.hypot(his.x - at.x, his.y - at.y) < PICKS_FROM) {
+			const gives = canGive(tl.ball, i);
 			const late = waitsFor(tl, i, run, since);
-			thereForIt(
+			const gather = run.gather + late;
+			const lacks = thereForIt(
 				tl,
 				pid,
 				t + late,
-				{ ...run, t0: run.t0 + late, gather: run.gather + late },
+				{ ...run, t0: run.t0 + late, gather },
 				since,
-				// (Nor is he there sooner than he can run it.)
-				t + late,
-				NEAR_IT,
+				gives ? Math.max(gather, t - PICK_GATHER) : gather,
+				gives ? "comes" : "lies",
 			);
+			if (gives && lacks) {
+				ballTo(tl, i, { x: -lacks.x, y: -lacks.y });
+			}
 		}
 	}
 };
