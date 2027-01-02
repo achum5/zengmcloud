@@ -24,7 +24,7 @@ import type {
 	ExhibitionGameAttributes,
 	ExhibitionTeam,
 } from "../../ui/views/Exhibition/index.tsx";
-import { GameSim, player, realRosters, team } from "../core/index.ts";
+import { createGameSim, player, realRosters, team } from "../core/index.ts";
 import { processTeam } from "../core/game/loadTeams.ts";
 import type { CollegeSides } from "../core/GameSim.basketball/index.ts";
 import { gameSimToBoxScore } from "../core/game/writeGameStats.ts";
@@ -682,7 +682,7 @@ export const simExhibitionGame = async (
 	// Box score components use gid as their React key, so each exhibition game needs a different one
 	const gid = gidOutsideSchedule(sids[0] !== undefined);
 
-	const result = new GameSim({
+	const result = createGameSim({
 		gid,
 		day: -1,
 		teams: teamsProcessed,

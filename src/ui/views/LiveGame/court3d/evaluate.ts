@@ -14811,14 +14811,14 @@ const offSpans = new WeakMap<CourtTimeline, (readonly [number, number])[]>();
 const bodyFor = (tl: CourtTimeline, pid: number): Body =>
 	ownBody(tl.gaits?.get(pid)?.inches ?? 78);
 const TURNS_IN = [40, 200, 360] as const;
-// Where whoever is nearest him then is.
-const nearestTo = (
+// Whoever is nearest him then, and where that one is.
+const nearestMan = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
-): { x: number; y: number } | undefined => {
+): Track | undefined => {
 	const me = spotAt(tr, t);
-	let near: { x: number; y: number } | undefined;
+	let near: Track | undefined;
 	let least = Infinity;
 	for (const o of tl.tracks.values()) {
 		if (o.pid >= 0 && o.pid !== tr.pid && shownAt(tl, o.pid, t)) {
@@ -14826,11 +14826,19 @@ const nearestTo = (
 			const d = (s.x - me.x) ** 2 + (s.y - me.y) ** 2;
 			if (d < least) {
 				least = d;
-				near = s;
+				near = o;
 			}
 		}
 	}
 	return near;
+};
+const nearestTo = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): { x: number; y: number } | undefined => {
+	const near = nearestMan(tl, tr, t);
+	return near && spotAt(near, t);
 };
 const GAME: Game = {
 	spot: (tr, t) => spotAt(tr, t),
@@ -14897,6 +14905,7 @@ const GAME: Game = {
 		return s ? Math.hypot(s.x - me.x, s.y - me.y) : Infinity;
 	},
 	beside: (tl, tr, t) => nearestTo(tl, tr, t),
+	nearest: nearestMan,
 	crowd: (tl, t) =>
 		standingAt(tl, t).map((m) => ({
 			...m,
@@ -27332,7 +27341,7 @@ const leanFree = (
 	const leap = actAt(tr, h);
 	return (
 		(leap && upIn(tl, tr, leap, h) ? 1 - smooth01(st.z / 1.2) : 1) *
-		ballFree(tr, h)
+		ballFree(tr, h, false)
 	);
 };
 // (Could the two of them be in each other at a step: how near the line from the
@@ -27776,12 +27785,24 @@ const swayOf = (feet: PlayerState["feet"]): number => {
 const BALL_ACTS =
 	/^(block|tip|catch|board|rebound|snatch|pickup|pass|hack|reach|poke|strip|heave|shoot|setShot|layup|dunk|hook|floater|fade|scoop|finger|reverse|euro|power|windmill|tomahawk|dap|highFive|reachFive|lowFive|waitFive|chestBump|helpUp)/;
 const BALL_EASE = 260;
-const ballFree = (tr: Track, t: number): number => {
+// (Nor losing his feet: a filmed man's weight is where it was, all of him - see
+// fallKeys. Leant over his feet on top of that, his hips were half a foot off his
+// place as he was hit.)
+const WEIGHT_FILMED = /^(offFeet|reel)/;
+// (A hand at the other man's ball, his feet under him: he can lean off somebody
+// all the same, his arm goes where it goes.)
+const REACHES_IN = /^(hack|reach|poke|strip)/;
+const ballFree = (tr: Track, t: number, reaches = true): number => {
 	const k = lastT0(tr.acts, t + BALL_EASE);
 	let w = 1;
 	for (let i = k; i >= 0 && i >= k - 4; i--) {
 		const a = tr.acts[i]!;
-		if (!BALL_ACTS.test(a.anim) || a.flash || a.quiet) {
+		if (
+			!(BALL_ACTS.test(a.anim) || WEIGHT_FILMED.test(a.anim)) ||
+			!(reaches || !REACHES_IN.test(a.anim)) ||
+			a.flash ||
+			a.quiet
+		) {
 			continue;
 		}
 		const off = t < a.t0 ? a.t0 - t : t > a.t1 ? t - a.t1 : 0;

@@ -161,7 +161,11 @@ const GZIP_PREFIX = "GZ1:";
 //      playoffs, so a league mate simming on one would slow everyone's down.
 //  10: games' stories (the gameStories store, DB 110). A build before that has
 //      no such store to put them in.
-export const SYNC_FORMAT = 10;
+//  11: trades of three teams or more (event.tids and teams longer than two,
+//      assets saying who gave them up), and offers of them. A build before that
+//      shows two of the teams, and takes such a trade back as one between those
+//      two: players on the wrong rosters.
+export const SYNC_FORMAT = 11;
 
 const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
 

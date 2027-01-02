@@ -1,4 +1,4 @@
-export { default as GameSim } from "./GameSim.ts";
+export { createGameSim, getGameSim } from "./GameSim.ts";
 export { default as allStar } from "./allStar/index.ts";
 export { default as contractNegotiation } from "./contractNegotiation/index.ts";
 export { default as draft } from "./draft/index.ts";

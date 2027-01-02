@@ -264,19 +264,14 @@ const sideOf = async (
 				!get.players.includes(p) &&
 				[...after.players].sort(byValue).indexOf(p) < HURT_RANK,
 		);
-	// A salary the deal wouldn't be allowed without.
+	// A salary the deal wouldn't be allowed without. (Not for the team he goes
+	// to: without him it only takes in less.)
 	const matches = (p: Player) => {
 		const without = {
 			players: give.players.filter((x) => x !== p),
 			picks: give.picks,
 		};
-		return (
-			give.players.length > 1 &&
-			!(
-				view.salariesWork(tid, without, get) &&
-				view.salariesWork(partner, get, without)
-			)
-		);
+		return give.players.length > 1 && !view.salariesWork(tid, without, get);
 	};
 	const star = [...give.players].sort(byValue)[0];
 	return tidy({

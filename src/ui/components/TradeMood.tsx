@@ -293,28 +293,33 @@ const Breakdown = ({ info }: { info: TradeMoodInfo }) => {
 	);
 };
 
+const numbersOf = (key: string) =>
+	key === "" ? [] : key.split(",").map(Number);
+
 const TradeMoodModal = ({
 	onHide,
 	pids,
 	tid,
-	toTid,
+	toTids,
 }: {
 	onHide: () => void;
 	pids: number[];
 	tid: number;
-	toTid?: number;
+	// Who each of them would go to
+	toTids?: number[];
 }) => {
 	const [info, setInfo] = useState<TradeMoodInfo | undefined>();
 	const pidsKey = pids.join(",");
+	const toTidsKey = toTids?.join(",") ?? "";
 
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
 			const result = await toWorker("main", "getTradeMood", {
 				breakdown: true,
-				pids: pidsKey === "" ? [] : pidsKey.split(",").map(Number),
+				pids: numbersOf(pidsKey),
 				tid,
-				toTid,
+				toTids: numbersOf(toTidsKey),
 			});
 			if (!cancelled) {
 				setInfo(result);
@@ -323,7 +328,7 @@ const TradeMoodModal = ({
 		return () => {
 			cancelled = true;
 		};
-	}, [pidsKey, tid, toTid]);
+	}, [pidsKey, tid, toTidsKey]);
 
 	return (
 		<Modal show onHide={onHide} scrollable>
@@ -342,12 +347,13 @@ export const TradeMoodButton = ({
 	className = "ms-1",
 	pids,
 	tid,
-	toTid,
+	toTids,
 }: {
 	className?: string;
 	pids: number[];
 	tid: number;
-	toTid?: number;
+	// Who each of them would go to
+	toTids?: number[];
 }) => {
 	const [show, setShow] = useState(false);
 	return (
@@ -368,7 +374,7 @@ export const TradeMoodButton = ({
 					}}
 					pids={pids}
 					tid={tid}
-					toTid={toTid}
+					toTids={toTids}
 				/>
 			) : null}
 		</>
@@ -383,7 +389,7 @@ export const TradeMoodLine = ({
 	mood,
 	pids,
 	tid,
-	toTid,
+	toTids,
 }: {
 	className?: string;
 	// Small, unlabeled, never wider than the room it is given
@@ -391,7 +397,8 @@ export const TradeMoodLine = ({
 	mood?: TradeMoodNumbers;
 	pids: number[];
 	tid: number;
-	toTid?: number;
+	// Who each of them would go to
+	toTids?: number[];
 }) => {
 	const [fetched, setFetched] = useState<TradeMoodNumbers | undefined>();
 	const pidsKey = pids.join(",");
@@ -403,7 +410,7 @@ export const TradeMoodLine = ({
 		let cancelled = false;
 		(async () => {
 			const result = await toWorker("main", "getTradeMood", {
-				pids: pidsKey === "" ? [] : pidsKey.split(",").map(Number),
+				pids: numbersOf(pidsKey),
 				tid,
 			});
 			if (!cancelled) {
@@ -431,7 +438,7 @@ export const TradeMoodLine = ({
 					className="me-1 flex-shrink-0"
 					pids={pids}
 					tid={tid}
-					toTid={toTid}
+					toTids={toTids}
 				/>
 				<TradeMoodValue mood={shown} />
 			</div>
@@ -441,7 +448,7 @@ export const TradeMoodLine = ({
 	return (
 		<div className={className}>
 			Traded away: <TradeMoodValue mood={shown} />
-			<TradeMoodButton pids={pids} tid={tid} toTid={toTid} />
+			<TradeMoodButton pids={pids} tid={tid} toTids={toTids} />
 		</div>
 	);
 };

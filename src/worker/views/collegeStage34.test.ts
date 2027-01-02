@@ -24,7 +24,7 @@ import {
 } from "../core/collegeLevel/sim.ts";
 import { playCollegeGame } from "../core/collegeLevel/simGame.ts";
 import api from "../api/index.ts";
-import GameSim from "../core/GameSim.basketball/index.ts";
+import GameSim from "../core/GameSim.basketball/realistic.ts";
 import { schoolTid } from "../../common/college.ts";
 import rotation from "./rotation.ts";
 import draftTeamHistory from "./draftTeamHistory.ts";

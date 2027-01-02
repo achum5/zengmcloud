@@ -4,7 +4,7 @@
 // the page (ui/api startCollegeSim), which hands it a channel to the game's
 // worker. Kept small: the sim and g, none of the rest of the worker.
 import "../common/polyfills.ts";
-import GameSim from "../worker/core/GameSim.basketball/index.ts";
+import GameSim from "../worker/core/GameSim.basketball/realistic.ts";
 import { serveCollegeSim } from "../worker/core/collegeLevel/simGame.ts";
 
 self.addEventListener("message", (event: MessageEvent) => {

@@ -83,6 +83,8 @@ const PULLS_UP = 30;
 const STEPS_OFF = 5;
 // The whistle on one that counts, this long after he lets it go (ms).
 const BLOWN = 180;
+// (And no sooner than so long after they have met.)
+const SEEN_MS = 80;
 
 const len = (p: Pt): number => Math.sqrt(p.x * p.x + p.y * p.y);
 const smooth = (u: number): number =>
@@ -423,6 +425,8 @@ export const takesTheHit = (
 		}
 		const m = meetOf(f, from);
 		if (m) {
+			// (Nor before it has happened.)
+			f.fx.t = Math.max(f.fx.t, m.t + SEEN_MS);
 			out.push(meets(tl, f, m, level, upTo));
 		}
 	}

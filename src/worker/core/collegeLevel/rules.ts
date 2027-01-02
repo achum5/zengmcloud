@@ -30,7 +30,10 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	// 48+ at the 95% cap (Alex 12-08: a 53 FT shooting 97%).
 	ftAccuracyFactor: 1,
 	orbFactor: 1.1,
-	pace: 82,
+	// As many shots a game as before teams played the end of a half by the clock
+	// (1-1), at 82: the engine's sets are a touch quicker to make up for four
+	// periods' last shots, and college has two.
+	pace: 80.5,
 	// The pro league's own tweaks never carry over.
 	twoPointAccuracyFactor: 1,
 	threePointAccuracyFactor: 1.04,

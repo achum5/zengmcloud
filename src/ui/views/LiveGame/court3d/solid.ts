@@ -78,6 +78,7 @@ import {
 	whileStill,
 	yawTarget,
 } from "./evaluate.ts";
+import { hipsAt } from "./moves/falls.ts";
 import { OVER_CLEAR, OVER_ENDS } from "./learned/overTop.ts";
 import { letSide } from "./passHands.ts";
 import {
@@ -121,6 +122,10 @@ const ASIDE_LEAST = 200;
 // from his head to his feet. (But for the one on his way to pull him up, this
 // long before he does, ms.)
 const LAID_MIN = 1.3;
+// (On his way down, his hips still higher than this, feet, he is a man on his
+// feet among others yet: the man who knocked him over was put off him a foot
+// and more as he hit him, in the air, for where his legs would be.)
+const LAID_HIPS = 2;
 const TO_HIM = 900;
 // (Anybody this near his hips may be.)
 const LAID_NEAR = 6;
@@ -446,7 +451,10 @@ export const keepBodiesSolid = (
 				s <= s1;
 				s++
 			) {
-				laid.set(i * n + s, liesOut(a, t0 + s * BODY_STEP - a.t0, k));
+				const into = t0 + s * BODY_STEP - a.t0;
+				if (hipsAt(a.fell, into) < LAID_HIPS) {
+					laid.set(i * n + s, liesOut(a, into, k));
+				}
 			}
 		}
 	}
@@ -1086,7 +1094,7 @@ export const keepBodiesSolid = (
 						Math.max(
 							withHis(r.a, shareA * len, r.t0, r.t1),
 							withHis(r.b, (1 - shareA) * len, r.t0, r.t1),
-							r.by ? (len * ASIDE_FTPS) / BY_FTPS : 0,
+							(len * ASIDE_FTPS) / BY_FTPS,
 						),
 					),
 				),
