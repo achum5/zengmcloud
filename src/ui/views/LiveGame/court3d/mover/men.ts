@@ -13,7 +13,15 @@ import {
 	STAYS,
 	toLength,
 } from "./body.ts";
-import { type Arms, armsAt, newArms } from "./arms.ts";
+import {
+	type Arms,
+	ARMS_TOLD,
+	armsAt,
+	LOW_TOLD,
+	lowOf,
+	newArms,
+	waysOf,
+} from "./arms.ts";
 import { type Bounced, topAt, WRIST_OVER } from "./bounces.ts";
 import {
 	type Contact,
@@ -56,6 +64,7 @@ import {
 	linesOf,
 	setAt,
 	playsOf,
+	laysIn,
 	shoots,
 } from "./plays.ts";
 import { isUpAgainst, type Like, likeWhom, meetingOf } from "./upAgainst.ts";
@@ -706,7 +715,7 @@ export const shootsAt = (
 		if (
 			p.kind !== "finish" ||
 			Math.abs(p.t - t) > SHOT_NEAR ||
-			!shoots(p.act!)
+			!(shoots(p.act!) || laysIn(p.act!))
 		) {
 			continue;
 		}
@@ -842,6 +851,114 @@ const finishAt = (
 		z: at(2) + (leap ? HIPS_OFF + upBy(leap, t) - hips : 0),
 		laid: true,
 	};
+};
+// HOW THE REAL MAN HAD HIMSELF. The game goes by one man's finish off film (see
+// moves/finish.ts): which knee he drove up, how far over he leaned and to which side, where
+// he took the ball round whom. Told only whose hand and where it is at the end of it, every
+// one of them came out the same man's. So he is told all of that one's body, moment by
+// moment, from as he goes into it till he is down - and has it his own way, on his own legs.
+const DOES_EACH = 50;
+const DOES_IN = 260;
+const DOES_OUT = [40, 300] as const;
+// (His arms go with no steps of his then.)
+const DOES_TOLD = ARMS_TOLD + LOW_TOLD;
+// (Worked out a few moments at a time, ahead of when he is told of them: see bit.)
+const DOES_BIT = 4;
+type Does = {
+	t0: number;
+	down: number;
+	n: number;
+	// (So many of them are worked out.)
+	made: number;
+	is: Float32Array;
+};
+const doing = new WeakMap<readonly Play[], Does[]>();
+const NO_DOES: Does[] = [];
+const doesIn = (game: Game, tl: CourtTimeline, tr: Track): Does[] => {
+	const plays = playsIn(game, tl)?.get(tr.pid);
+	if (!plays) {
+		return NO_DOES;
+	}
+	let all = doing.get(plays);
+	if (!all) {
+		all = plays.flatMap(({ kind, act: a }) => {
+			if (kind !== "finish" || !(laysIn(a!) || a!.rim)) {
+				return [];
+			}
+			const down = game.air!(a!)?.[1] ?? a!.t1;
+			const n = Math.ceil((down + DOES_OUT[1] - a!.t0) / DOES_EACH) + 1;
+			const is = new Float32Array(n * DOES_TOLD);
+			return [{ t0: a!.t0, down, n, made: 0, is }];
+		});
+		doing.set(plays, all);
+	}
+	return all;
+};
+const LOWS_OF = new Float64Array(LOW_TOLD);
+const ONE_OF = new Float64Array(DOES_TOLD);
+const doesMore = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	d: Does,
+	to: number,
+): void => {
+	for (; d.made < Math.min(d.n, to); d.made++) {
+		const at = d.made * DOES_TOLD;
+		const him = game.him(tl, tr.pid, d.t0 + d.made * DOES_EACH);
+		if (him) {
+			asKnown(him, LEG / him.leg);
+			waysOf(FRAME, 0, ONE_OF);
+			lowOf(FRAME, 0, LOWS_OF, Math.min(FRAME[32]!, FRAME[35]!) - ANKLE);
+			ONE_OF.set(LOWS_OF, ARMS_TOLD);
+			d.is.set(ONE_OF, at);
+		} else if (at > 0) {
+			d.is.copyWithin(at, at - DOES_TOLD, at);
+		}
+	}
+};
+// (Those he is told of by `till`, not worked out yet: the finish, and how many of them.)
+const doesTill = (
+	game: Game,
+	c: Chain,
+	till: number,
+): { d: Does; to: number } | undefined => {
+	if (!c.says.does) {
+		return undefined;
+	}
+	for (const d of doesIn(game, c.tl, c.tr)) {
+		const to = Math.min(d.n, Math.ceil((till - d.t0) / DOES_EACH) + 1);
+		if (d.made < to && d.down + DOES_OUT[1] > c.st.t0) {
+			return { d, to };
+		}
+	}
+	return undefined;
+};
+const DONE_IT = { w: 0, is: new Float64Array(DOES_TOLD) };
+const doesAt = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): { w: number; is: Float64Array } | undefined => {
+	for (const d of doesIn(game, tl, tr)) {
+		if (t < d.t0 || t > d.down + DOES_OUT[1]) {
+			continue;
+		}
+		const f = (t - d.t0) / DOES_EACH;
+		const i = Math.min(Math.floor(f), d.n - 2);
+		doesMore(game, tl, tr, d, i + 2);
+		for (let k = 0; k < DOES_TOLD; k++) {
+			const x = d.is[i * DOES_TOLD + k]!;
+			DONE_IT.is[k] = x + (d.is[(i + 1) * DOES_TOLD + k]! - x) * (f - i);
+		}
+		DONE_IT.w = Math.min(
+			eased((t - d.t0) / DOES_IN),
+			1 - eased((t - d.down - DOES_OUT[0]) / (DOES_OUT[1] - DOES_OUT[0])),
+		);
+		return DONE_IT;
+	}
+	return undefined;
 };
 const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
 	let is = places.get(p);
@@ -2129,6 +2246,9 @@ const begun = (
 			},
 		}),
 		...(net?.arms ? { arms: (t: number) => armsAt(net!.arms!, arms, t) } : {}),
+		...(net?.arms && handles(game) && net.finishes
+			? { does: (t: number) => doesAt(game, c.tl, c.tr, t) }
+			: {}),
 		seed: (tr.pid * 7919 + Math.round(t0)) | 0,
 	};
 	const st = newStretch(t0, frames, hoopX === undefined);
@@ -2272,6 +2392,17 @@ const bit = (game: Game, c: Chain): void => {
 	// (Where the ball is over it, first: one of them a bit.)
 	if (c.k === 0 && markedTill(c, windowEnd(st)) > 0) {
 		markNext(game, c);
+		return;
+	}
+	const does = c.k === 0 ? doesTill(game, c, windowEnd(st)) : undefined;
+	if (does) {
+		doesMore(
+			game,
+			c.tl,
+			c.tr,
+			does.d,
+			Math.min(does.to, does.d.made + DOES_BIT),
+		);
 		return;
 	}
 	under = c;
@@ -2752,7 +2883,7 @@ const REACH = 1760;
 const REACH_BITS = 10;
 const FURTHER = 600;
 // How many bits till all of him that is wanted by `t` is made.
-const bitsTill = (c: Chain, t: number): number => {
+const bitsTill = (game: Game, c: Chain, t: number): number => {
 	const { st } = c;
 	if (doneAt(c) >= t) {
 		return 0;
@@ -2760,12 +2891,14 @@ const bitsTill = (c: Chain, t: number): number => {
 	const more = (t - doneAt(c)) / FRAME_MS;
 	const windows = Math.min(windowsLeft(st), Math.ceil(more / (FRAMES - PAST)));
 	const ends = windows >= windowsLeft(st);
+	const does = doesTill(game, c, t + (FRAMES - PAST) * FRAME_MS);
 	return (
 		Math.max(0, TOLDS - c.put) +
 		(ends ? 2 * TOLDS - Math.max(TOLDS, c.put) : 0) +
 		windows * stepsOf(net!) -
 		c.k +
-		(c.marks.length > 0 ? markedTill(c, t + (FRAMES - PAST) * FRAME_MS) : 0)
+		(c.marks.length > 0 ? markedTill(c, t + (FRAMES - PAST) * FRAME_MS) : 0) +
+		(does ? Math.ceil((does.to - does.d.made) / DOES_BIT) : 0)
 	);
 };
 // (How much of him there has to be past the picture, the steps looked at ahead of
@@ -2884,12 +3017,12 @@ export const moverAhead = (
 	const list = alive(tl, pids, t, lead + FURTHER);
 	const till = t + lead;
 	const most = till + FURTHER;
-	let all = list.reduce((n, c) => n + bitsTill(c, till), 0);
+	let all = list.reduce((n, c) => n + bitsTill(game, c, till), 0);
 	for (const pid of pids) {
 		const c = wanted(game, tl, pid, t, all, cut);
 		if (c) {
 			list.push(c);
-			all += bitsTill(c, till);
+			all += bitsTill(game, c, till);
 		}
 	}
 	list.sort((a, b) => doneAt(a) - doneAt(b));
@@ -2902,12 +3035,12 @@ export const moverAhead = (
 	// (As many as have to be done in this step for all to be in time.)
 	let bits = 0;
 	if (cut) {
-		bits = list.reduce((n, c) => n + bitsTill(c, t + STEP_MS * 7), 0);
+		bits = list.reduce((n, c) => n + bitsTill(game, c, t + STEP_MS * 7), 0);
 	} else {
 		let n = 0;
 		let soon = 0;
 		for (const c of list) {
-			n += bitsTill(c, till);
+			n += bitsTill(game, c, till);
 			const on = (by: number) =>
 				Math.ceil(n / Math.max(1, (doneAt(c) - by - t) / STEP_MS - 1));
 			bits = Math.max(bits, on(needs(c)));

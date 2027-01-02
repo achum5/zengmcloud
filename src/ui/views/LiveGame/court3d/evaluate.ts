@@ -183,7 +183,6 @@ import {
 	ANIMS,
 	blockContact,
 	LAYUPS,
-	keyedPose,
 	lobbedShown,
 	baseOf,
 	armReaching,
@@ -436,7 +435,7 @@ import {
 } from "./mover/men.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
 import type { Weight } from "./limbWeight.ts";
-import { isFreeThrow, lineOf, shoots, swayAt } from "./mover/plays.ts";
+import { isFreeThrow, laysIn, lineOf, shoots, swayAt } from "./mover/plays.ts";
 import { isUpAgainst } from "./mover/upAgainst.ts";
 import {
 	type Film,
@@ -451,7 +450,14 @@ import {
 	overAt,
 	finishesVersion,
 } from "./moves/finish.ts";
-import { fellKeys, freeMs, goneAt, type Gone, liftAt } from "./moves/falls.ts";
+import {
+	fellKeys,
+	freeMs,
+	goneAt,
+	type Gone,
+	hipsAt,
+	liftAt,
+} from "./moves/falls.ts";
 import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
@@ -621,6 +627,8 @@ export type PlayerState = {
 	// Out of how somebody else who moves him had him posed, so much of it
 	// still (the floor, as he gets to his chair: see scene.ts offFloor).
 	outOf?: { q: Pose; w: number };
+	// Going down and getting up: his hips so high, off film (see poses.ts Posed).
+	hipsAt?: number;
 	// (And how each hand is held, with it: his right, his left.)
 	grips?: readonly [HandGrip, HandGrip];
 	// What goes on his head in his sport (see ownKit.ts onHeads), off it: in
@@ -821,7 +829,7 @@ export type PlayerState = {
 	handPace?: readonly [number, number];
 	// (What his arms and legs are on their way out of, and when this is: see
 	// limbWeight.ts.)
-	weight?: { of: Weight; t: number; ball?: Pt3 };
+	weight?: { of: Weight; t: number; ball?: Pt3; held?: boolean };
 	// The ball his, how far it and his hands on it go to be off the men of
 	// theirs up on him (in his own frame, in steps of KEEP_STEP feet - see
 	// keepBall.ts, keepAt).
@@ -3504,15 +3512,17 @@ const filmedKeys = (
 						draw,
 						dunkKeysOf(anim, act.oneFoot, hungOn(act)),
 					)
-				: MADE.has(act.anim)
-					? madeFor(anim, span, pace, who, draw)
-					: finishFor(
-							anim,
-							span,
-							pace,
-							draw,
-							act.anim === "chaseDown" ? BLOCK : undefined,
-						);
+				: (finishFor(
+						anim,
+						span,
+						pace,
+						draw,
+						act.anim === "chaseDown" ? BLOCK : undefined,
+					) ??
+					// (A floater, a hook: none of a man's own on film he could do it as.)
+					(MADE.has(act.anim)
+						? madeFor(anim, span, pace, who, draw)
+						: undefined));
 		}
 	}
 	filmed.set(act, { v, film, ...(upTo ? { up: upTo } : {}) });
@@ -3658,16 +3668,23 @@ const goneNow = (act: Act, t: number): Gone =>
 	goneAt(act.fell!, t - act.t0, act.mirror === true, fallGone);
 // (Up off his feet - his seat on the floor and them up off it - as far as
 // his legs are long.)
-const fallUp = (act: Act, t: number, inches: number | undefined): number => {
-	const ms = t - act.t0;
+// (As he is drawn: see posed.)
+const fallPose = (act: Act, t: number): Pose =>
+	keyedSmooth(fallKeys(act)!, clamp01((t - act.t0) / (act.t1 - act.t0)));
+const fallUp = (
+	act: Act,
+	t: number,
+	inches: number | undefined,
+	q = fallPose(act, t),
+): number => {
 	const up = liftAt(
 		act.fell!,
-		ms,
-		keyedPose(fallKeys(act)!, clamp01(ms / (act.t1 - act.t0))),
+		t - act.t0,
+		q,
+		inches === undefined ? TYPICAL : ownBody(inches),
 	);
 	return (
 		up *
-		(inches === undefined ? 1 : ownBody(inches).hipH / TYPICAL.hipH) *
 		smooth01((t - act.t0) / FALL_EASE_MS) *
 		smooth01((act.t1 - t) / FALL_EASE_MS)
 	);
@@ -7053,6 +7070,32 @@ const roundYet = (tl: CourtTimeline, tr: Track, t: number): number => {
 		? -round
 		: round;
 };
+// (A finish at the rim from film: his hips round as the filmed man's went - see
+// moves/finish.ts.)
+const finishTurn = (
+	tl: CourtTimeline,
+	tr: Track,
+	a: Act,
+	t: number,
+): number => {
+	const film = filmedKeys(tl, tr, a, actAnimOf(tl, tr.pid, a));
+	const turn = film
+		? filmTurnAt(film, actClock(a, clamp01((t - a.t0) / (a.t1 - a.t0))))
+		: 0;
+	return a.mirror === true || a.oneHand === "L" ? -turn : turn;
+};
+// (And moving by himself through it, he is told of it: none of it, no finish.)
+const roundToRim = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): number | undefined => {
+	const a = actAt(tr, t);
+	if (a) {
+		return filmable(a) && laysIn(a) ? finishTurn(tl, tr, a, t) : undefined;
+	}
+	return roundYet(tl, tr, t) || undefined;
+};
 const spinYawAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -7078,19 +7121,9 @@ const spinYawAt = (
 		// (Down out of a finish into it, still as far round as that left him.)
 		return wrapAngle(fallYaw(tl, tr, fell, t) + roundYet(tl, tr, t));
 	}
-	// (A finish at the rim from film: his hips round as the filmed man's
-	// went - see moves/finish.ts.)
 	if (a && filmable(a)) {
-		const film = filmedKeys(tl, tr, a, actAnimOf(tl, tr.pid, a));
-		const turn = film
-			? filmTurnAt(film, actClock(a, clamp01((t - a.t0) / (a.t1 - a.t0))))
-			: 0;
-		return turn === 0
-			? undefined
-			: wrapAngle(
-					yawAt(tl, tr, t) +
-						(a.mirror === true || a.oneHand === "L" ? -turn : turn),
-				);
+		const turn = finishTurn(tl, tr, a, t);
+		return turn === 0 ? undefined : wrapAngle(yawAt(tl, tr, t) + turn);
 	}
 	const round = a?.anim === "spinMove" ? 0 : roundYet(tl, tr, t);
 	if (round !== 0) {
@@ -14280,6 +14313,19 @@ const withWay = (
 	return ballAt ? { ...st, ballAt } : st;
 };
 const NOT_UPRIGHT: Pick<PlayerState, "upright"> = {};
+// How high his stride's picture has him, this far through it on steps of his own:
+// it comes in as his legs do, out of whatever they were at, a fake or another
+// stride, never all of it in a frame.
+const bobAt = (
+	anim: AnimName,
+	from: Blend | undefined,
+	phase: number,
+): number => {
+	const own = STEP_KINDS[anim] === undefined ? 0 : bounceAt(anim, phase);
+	return from && from.w > 0
+		? own + (bobAt(from.anim, from.from, phase) - own) * from.w
+		: own;
+};
 // How high off the floor he was at `t` as he was drawn, if he was on steps of his
 // own: his stride's picture, counted by how far he has gone, can be at the top
 // of its bound with him on the floor - and a man knocked off his feet in the
@@ -14500,7 +14546,7 @@ const plainNow = (
 			st.z =
 				feet.phase === undefined
 					? 0
-					: bounceAt(st.anim, feet.phase) *
+					: bobAt(st.anim, st.from, feet.phase) *
 						FOOT_BOUNCE *
 						clamp01((feet.pace - FOOT_BOUNCE_V[0]) / FOOT_BOUNCE_V[1]) *
 						(1 - (ride?.[1] ?? 0));
@@ -14808,7 +14854,7 @@ export const standingNear = (tl: CourtTimeline, t: number) => {
 	return all.filter(
 		(p) =>
 			all.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < ALONE) ||
-			selfShare(tl, p.pid, t) < 1,
+			(selfShare(tl, p.pid, t) < 1 && !downAt(tl.tracks.get(p.pid)!, t)),
 	);
 };
 const byHimself = (
@@ -15017,7 +15063,7 @@ const GAME: Game = {
 	// (The way he has meant to face over the moments before: a man takes some
 	// time to come round to it, his own way.)
 	yaw: (tl, tr, t) => {
-		const own = meantYaw(tl, tr, t);
+		const own = meantYaw(tl, tr, t) + (roundToRim(tl, tr, t) ?? 0);
 		const act = shotNext(tr, t);
 		if (!act) {
 			return own;
@@ -15031,7 +15077,9 @@ const GAME: Game = {
 		return d > most ? to + side * most : own;
 	},
 	turns: (tl, tr, t) =>
-		roundToShot(tl, tr, t).w > 0 || shotNext(tr, t) !== undefined,
+		roundToShot(tl, tr, t).w > 0 ||
+		shotNext(tr, t) !== undefined ||
+		roundToRim(tl, tr, t) !== undefined,
 	ball: (tl, t) => ballSpot(tl, t),
 	off: (tl) => {
 		let on = offSpans.get(tl);
@@ -15046,14 +15094,17 @@ const GAME: Game = {
 		return on;
 	},
 	him: (tl, pid, t) => {
-		const st = plainNow(tl, pid, t, true);
-		if (!st.shown) {
+		const bare = plainNow(tl, pid, t, true);
+		if (!bare.shown) {
 			return undefined;
 		}
 		const b = bodyFor(tl, pid);
 		// (His arms on their way to the ball or off it: not all of him worked
 		// out again for where they come from.)
-		st.grip = undefined;
+		bare.grip = undefined;
+		// (Going up, and up there, his legs his own as he is drawn, not on the floor
+		// he is off: see pushing.)
+		const st = pushing(tl, pid, t, bare);
 		return {
 			sk: armsDrawn(st, b, poseOf(st)),
 			on: (p) => bodyPoint(st, p),
@@ -22911,6 +22962,85 @@ export const wouldFace = (tl: CourtTimeline, tr: Track, t: number): number =>
 const SHOT_WANTS = 300;
 // How much more of a breath a man run ragged takes, stood getting it back.
 const EASY_BLOWS = 1.6;
+// DOWN, AND GETTING UP: all of him is the film's then (see moves/falls.ts) - where he
+// is, the way he is turned, how high, his pose - once whatever he lost his feet out of
+// is out of him: no steps, no weight over his feet, no eyes on the ball, none of it
+// worked out only to come to nothing. (That long, ms: his arms the last of it.)
+const FALL_ALL_MS = 240;
+const downAt = (tr: Track, t: number): Act | undefined => {
+	const act = actAt(tr, t);
+	return act?.fell && !plain && t >= act.t0 + FALL_ALL_MS ? act : undefined;
+};
+const downNow = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	bare: boolean,
+): PlayerState | undefined => {
+	const act = downAt(tr, t);
+	if (!act) {
+		return undefined;
+	}
+	const si = lastFirst(tr.shown, t);
+	if (si < 0 || !tr.shown[si]![1]) {
+		return undefined;
+	}
+	const { pid } = tr;
+	// (The ball his, or on its way to him or from him: his hands are on it.)
+	const seg = ballSegAt(tl, t);
+	if (
+		seg?.kind === "hold"
+			? seg.pid === pid
+			: seg?.kind === "fly" &&
+				(("pid" in seg.to && seg.to.pid === pid) ||
+					("pid" in seg.from && seg.from.pid === pid))
+	) {
+		return undefined;
+	}
+	const here = spotAt(tr, t);
+	const u = clamp01((t - act.t0) / (act.t1 - act.t0));
+	offPath(tl, tr, footPlanOf(tl, tr), t);
+	const q = fallPose(act, t);
+	const st: PlayerState = {
+		pid,
+		team: tr.team,
+		shown: true,
+		x: here.x + FOOTING.x,
+		y: here.y + FOOTING.y,
+		z: 0,
+		yaw: spinYawAt(tl, tr, t)!,
+		anim: act.anim,
+		phase: actClock(act, u),
+		moving: here.moving,
+		keys: fallKeys(act),
+		holding: false,
+	};
+	if (act.mirror) {
+		st.mirror = true;
+	}
+	// (His hips where the film has them: coming out of it, on his feet by the end.)
+	if (t <= act.t1 - FALL_EASE_MS) {
+		st.hipsAt = hipsAt(act.fell!, t - act.t0);
+	} else {
+		st.z = fallUp(act, t, tl.gaits?.get(pid)?.inches, q);
+	}
+	movePoses.set(st, act.mirror ? mirror(q) : q);
+	const ahead = chestAhead(tl, tr, t);
+	if (ahead !== 0) {
+		st.ahead = ahead;
+	}
+	if (!bare) {
+		const rooms = roomAt(tl, tr, t);
+		if (rooms) {
+			roomed(st, rooms);
+		}
+		const off = apartAt(tl, tr, t);
+		if (off) {
+			leantOff(st, off);
+		}
+	}
+	return st;
+};
 const playerAt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -22933,6 +23063,10 @@ const playerAt = (
 			phase: 0,
 			moving: false,
 		};
+	}
+	const down = downNow(tl, tr, t, bare);
+	if (down) {
+		return down;
 	}
 	const si = lastFirst(tr.shown, t);
 	const shown = si >= 0 ? tr.shown[si]![1] : false;
@@ -23092,12 +23226,15 @@ const playerAt = (
 		moving: here.moving,
 		...now,
 	};
-	const down = shown && !plain ? cameDown(tl, tr, t) : undefined;
-	if (down) {
-		const q = keyedSmooth(down.film.tail!, down.since);
+	const landed = shown && !plain ? cameDown(tl, tr, t) : undefined;
+	if (landed) {
+		const q = keyedSmooth(landed.film.tail!, landed.since);
 		out.comesDown = {
-			q: down.act.mirror === true || down.act.oneHand === "L" ? mirror(q) : q,
-			w: down.w,
+			q:
+				landed.act.mirror === true || landed.act.oneHand === "L"
+					? mirror(q)
+					: q,
+			w: landed.w,
 		};
 	}
 	if (leap?.rim && now.z > 0) {
@@ -23584,6 +23721,13 @@ const headClear = (
 		? p
 		: { ...p, lean: p.lean - lean, tilt: p.tilt + tilt };
 };
+// (As far out over the floor from under his hips as a man's head gets, bent any way he
+// can be, and tipped over his feet so far.)
+const headOut = (q: Pose): number => {
+	const spine = TYPICAL.torso + TYPICAL.neck + 1.2 * TYPICAL.headR;
+	const tips = Math.abs(q.pitch) + Math.abs(q.roll);
+	return spine + (TYPICAL.hipH + spine) * Math.min(1, (tips * Math.PI) / 180);
+};
 const headKept = (
 	p: Posed,
 	room: number | undefined,
@@ -23616,6 +23760,10 @@ const headKept = (
 		side ? side[0] / 2 - clear : Infinity,
 		side ? side[1] / 2 - clear : Infinity,
 	] as const;
+	// (Further off than his head can be however he is bent: no need to know where it is.)
+	if (Math.min(...most) >= headOut(p)) {
+		return p;
+	}
 	// (His head in his own frame: how far past each it is - forward, to his
 	// left, to his right.)
 	const past = (q: Posed): [number, number, number] => {
@@ -27632,8 +27780,14 @@ const apartNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Apart> => {
 				continue;
 			}
 			// (What the one can't give is the other's to.)
-			const ga = smoothUp(leanFree(tl, a.tr, nearStep(tl, a.tr, h), h), APART_FREE);
-			const gb = smoothUp(leanFree(tl, b.tr, nearStep(tl, b.tr, h), h), APART_FREE);
+			const ga = smoothUp(
+				leanFree(tl, a.tr, nearStep(tl, a.tr, h), h),
+				APART_FREE,
+			);
+			const gb = smoothUp(
+				leanFree(tl, b.tr, nearStep(tl, b.tr, h), h),
+				APART_FREE,
+			);
 			if (ga > 0 || gb > 0) {
 				const all = Math.max(ga, gb);
 				pairs.push({
@@ -28461,7 +28615,11 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const q = st.springs ? { ...q4, carried: pushedTo(q4, st, st.springs) } : q4;
 	if (!st.feet) {
 		return headKept(
-			st.z === 0 ? q : { ...q, up: st.z },
+			st.hipsAt !== undefined
+				? { ...q, hipsAt: st.hipsAt }
+				: st.z === 0
+					? q
+					: { ...q, up: st.z },
 			st.room,
 			st.roomSide,
 			st.goes?.film,

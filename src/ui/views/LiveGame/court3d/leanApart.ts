@@ -278,7 +278,9 @@ const leantBy = (
 };
 // (Each man's lean by his pid, radians, across the floor. Undefined: nobody is in
 // anybody.)
-export const leansOf = (pairs: readonly Two[]): Map<number, Leant> | undefined => {
+export const leansOf = (
+	pairs: readonly Two[],
+): Map<number, Leant> | undefined => {
 	let out: Map<number, Leant> | undefined;
 	const give = (pid: number, x: number, y: number) => {
 		out ??= new Map();
