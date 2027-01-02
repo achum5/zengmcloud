@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { outFrom, SKIN, skinOf, torsoShape } from "./bodyShape.ts";
-import { handOnHim, overHim, rodsOf, whichArm } from "./feel.ts";
+import { handOnHim, overHim, rodsOf, wayOpen, whichArm } from "./feel.ts";
 import { poseFingers } from "./handRig.ts";
 import type { Posed } from "./meshBody.ts";
 import { bodyOf, MESH_BUILD } from "./poses.ts";
@@ -106,6 +106,24 @@ test("a man out of reach: no hand on him", () => {
 			1,
 		),
 	).toBeUndefined();
+});
+
+test("no hand on a man with another between the two", () => {
+	const from = { x: 0, y: 0.75, z: 4.9 };
+	const to = { x: 2.2, y: 0.6, z: 4.2 };
+	expect(wayOpen(from, to, [])).toBe(1);
+	// In the way of it: none. Beside them both, or behind him: all of it.
+	expect(wayOpen(from, to, [man(1.2, 0.6, 0)])).toBe(0);
+	expect(wayOpen(from, to, [man(1.2, 3, 0)])).toBe(1);
+	expect(wayOpen(from, to, [man(-1.5, 0.75, 0)])).toBe(1);
+	// Less and less of it as he comes between them, never all at once.
+	let was = 1;
+	for (let y = 3; y > 0.6; y -= 0.05) {
+		const now = wayOpen(from, to, [man(1.2, y, 0)]);
+		expect(now).toBeLessThanOrEqual(was);
+		expect(was - now).toBeLessThan(0.35);
+		was = now;
+	}
 });
 
 // (A hand laid on a man in front of him, his fingers along him: across his

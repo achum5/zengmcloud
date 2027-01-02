@@ -260,6 +260,17 @@ contender looks at every other team's own side. Permanent test:
 `core/trade/multiTeam.test.ts`; on the owner's 2028 league, 193 sides asked
 both ways, none answered differently (2027-01-01).
 
+"What would make this deal work?" brings each of them to it in turn
+(`core/trade/workForAll.ts`): what a team has left to give goes to the person,
+and what one still wants comes from what the others put in for the person, or
+else from the person's own. What the person put in stays where it is. Every
+answer is asked of `askCpu` before it is shown. Of 301 sides it came up with on
+the same league, 300 were taken straight too; the other was a pick's place,
+moved by trying it straight. Deals made to just pass are where a small
+difference shows: a player bid on by the very team sending him was worth more
+to the next one than straight from the person (`worth.ts`, `notBidding`), so
+that team doesn't bid (2027-01-02).
+
 **The market.** At each market moment every CPU team's tradable players are
 priced by their owner's use and the keenest teams' bids. A player is a
 candidate sale when a keen team bids above both the owner's use and what

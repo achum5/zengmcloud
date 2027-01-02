@@ -15,7 +15,7 @@
 // stays on him as they both go. Who has one on whom, and when, is worked out
 // from the floor, step by step, and eased between: see evaluate.ts feelNow,
 // feelsAt; put on him: see handsOff.ts handsOnThem.
-import { depthAt, onTorso, type Torso } from "./bodyShape.ts";
+import { depthAt, onTorso, outFrom, type Torso } from "./bodyShape.ts";
 import type { Pt3 } from "./geometry.ts";
 import {
 	type AnimName,
@@ -512,6 +512,39 @@ export const handOnHim = (
 		grip: "open",
 		skin: asHeHasIt(T, at, c, s),
 	};
+};
+
+// NOBODY BETWEEN THEM. An arm out to one man goes through nobody else on its
+// way there: another man in the way of it, from his shoulder to his hand, there
+// is no hand on the one behind him - none of it, this near that man's body, all
+// of it from this far off him, shares of his size: see bodyShape.ts outFrom.
+const WAY_OPEN = [1.1, 1.6] as const;
+const WAY_AT = [0.3, 0.45, 0.6, 0.75, 0.9, 1] as const;
+// (No man further off than this, feet, is in the way of an arm.)
+const WAY_NEAR = 4.5;
+export const wayOpen = (
+	from: Pt3,
+	to: Pt3,
+	others: Iterable<Torso>,
+): number => {
+	let open = WAY_OPEN[1] as number;
+	for (const T of others) {
+		if (Math.hypot(T.a.x - from.x, T.a.y - from.y) > WAY_NEAR) {
+			continue;
+		}
+		for (const k of WAY_AT) {
+			open = Math.min(
+				open,
+				outFrom(
+					T,
+					from.x + (to.x - from.x) * k,
+					from.y + (to.y - from.y) * k,
+					from.z + (to.z - from.z) * k,
+				),
+			);
+		}
+	}
+	return smooth01((open - WAY_OPEN[0]) / (WAY_OPEN[1] - WAY_OPEN[0]));
 };
 
 // His hand on its way from one man to another, `k` of the way there (0 to 1).
