@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2595,
+		date: "2027-01-02",
+		text: "Rebounds in the Realistic sim depend on the miss, like the NBA's. The offense gets back over a third of missed layups and two in five blocked shots, about a quarter of missed threes and one in nine missed free throws. It used to be about a quarter of everything. Shooters at the rim grab far more of their own misses, the ball takes an NBA moment to come down, and the shot clock goes to 14 after an offensive rebound. Good players are as good as before, and the Original sim is unchanged.",
+	},
+	{
 		n: 2594,
 		date: "2027-01-02",
 		text: "Substitutes in 3D games check in like real ones. They walk over to the scorer's table, turn round, take a knee with their arms resting on it, get back up, pull off the warm-up top and step onto the floor. Each step used to happen in an instant. Players coming off settle in at their chair the same way.",
