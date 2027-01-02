@@ -65,8 +65,8 @@ const GIVES = 0.8;
 // What he can give back (ft/s of it: a weak man, as much more a strong one,
 // and as much either way by how he was stood): on his feet, or coming down.
 type Hold = readonly [number, number, number];
-const ON_HIS_FEET: Hold = [12, 6.5, 9];
-const COMING_DOWN: Hold = [7.4, 5, 8];
+const ON_HIS_FEET: Hold = [11, 6, 8.3];
+const COMING_DOWN: Hold = [6.9, 4.7, 7.5];
 // (Of that, one at full stretch for a ball, looking straight up at it, has this
 // much. And gone up at the man himself, off both feet, he sees it coming.)
 const STRETCHED = 0.8;
