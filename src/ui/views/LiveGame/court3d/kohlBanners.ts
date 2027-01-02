@@ -79,14 +79,14 @@ export const kohlBanners = (
 	return faces;
 };
 
-// The two flags seen above the name ring from the sideline. Shared cloth
-// proportions and approximate offsets, independent of the video texture.
-export const kohlFlags = (): BannerFace[] => [
+// The sideline pair repeats on the other side, with the poles tangent
+// to the ring. Banner hardware supplies the suspension cables.
+const sidelineFlags = (): BannerFace[] => [
 	{
 		shape: "wide",
 		scale: 1,
 		back: "#b31942",
-		mount: { x: 39, y: 34, z: 74, yaw: 0 },
+		mount: { x: 35, y: 37, z: 74, yaw: Math.PI / 4 },
 		paint(ctx, px) {
 			ctx.scale(px, px);
 			ctx.fillStyle = "#fff";
@@ -109,7 +109,7 @@ export const kohlFlags = (): BannerFace[] => [
 		shape: "wide",
 		scale: 1,
 		back: "#002868",
-		mount: { x: 55, y: 34, z: 74, yaw: 0 },
+		mount: { x: 59, y: 37, z: 74, yaw: -Math.PI / 4 },
 		paint(ctx, px) {
 			ctx.scale(px, px);
 			ctx.fillStyle = "#002868";
@@ -130,6 +130,17 @@ export const kohlFlags = (): BannerFace[] => [
 		},
 	},
 ];
+
+export const kohlFlags = (): BannerFace[] => {
+	const pair = sidelineFlags();
+	return [
+		...pair,
+		...pair.map(face => {
+			const { x, y, z, yaw } = face.mount!;
+			return { ...face, mount: { x: 94 - x, y: 50 - y, z, yaw: yaw + Math.PI } };
+		}),
+	];
+};
 
 // Shared building honors, independent of the basketball league's titles.
 // Opposite the basketball row, facing inward. See kohl.md for estimates.

@@ -801,7 +801,7 @@ def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1, up=CZ + 2, curl=(1.5, 2.2)
         hinge = hinge + down * h
 
 
-def deck(foot, z, rail=3.4):
+def deck(foot, z, rail=3.4, *, cable_top=CZ + 2):
     """The deck on top: the rail round its edge (posts and two bars), the
     hoists that hold it up, the cables from them to the catwalk."""
     n = len(foot)
@@ -824,7 +824,7 @@ def deck(foot, z, rail=3.4):
             x, y = CX + sx * hx, CY + sy * hy
             box((x - 0.9, y - 0.7, z), (x + 0.9, y + 0.7, z + 1.6), "cabinet")
             for o in (-0.35, 0.35):
-                rod((x + o, y, z + 1.6), (x + o * 3, y, CZ + 2), 0.07, "cable", 5)
+                rod((x + o, y, z + 1.6), (x + o * 3, y, cable_top), 0.07, "cable", 5)
 
 
 def truss(foot, z, h=2.2, mat="steel"):
@@ -881,7 +881,10 @@ def build_kohl():
     signs = ["kohlName"] * len(ring)
     screens_of(ring, signs, 3 - 2 * LIP, "name", repeat=4)
     level(ring, ring, 58.2, 61.2, signs, repeat=4, top="deck")
-    deck(ring, 61.2)
+    # college2 roof deck (arenas.py). Default hoists would pierce it by 18 ft.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from arenas import arena_spec
+    deck(ring, 61.2, cable_top=arena_spec("school-MAD")["ROOF_Z"])
     truss(ring, 61.22)
 
 

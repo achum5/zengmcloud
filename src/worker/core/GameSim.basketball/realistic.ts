@@ -1,4 +1,9 @@
-import { truncGauss, uniform } from "../../../common/random.ts";
+import {
+	makeSeededRandom,
+	truncGauss,
+	uniform,
+} from "../../../common/random.ts";
+import { inOrder } from "../../../common/whoGuards.ts";
 import g from "../../util/g.ts";
 import {
 	CALLED_WITHIN,
@@ -19,6 +24,14 @@ import {
 	type MissedFrom,
 } from "./boards.ts";
 import { Coach } from "./coach.ts";
+import {
+	BLOCKS,
+	FOULS,
+	Matchups,
+	STEALS,
+	type Kind,
+	type Won,
+} from "./matchups.ts";
 import type { TeamNum } from "../../../common/types.ts";
 import type { FgaType, FgMissType } from "./PlayByPlayLogger.ts";
 import {
@@ -172,6 +185,18 @@ const TIRES = 0.65;
 const RECOVERS = 0.5;
 const HALFTIME = 5;
 
+// How a trip began, for who has whom (matchups.ts): an own board and it just goes
+// on, any other whistle and there is time to find your own.
+const WON: Record<string, Won | "same"> = {
+	fg: "basket",
+	ft: "basket",
+	drb: "board",
+	stl: "steal",
+	orb: "same",
+};
+// ... and the defense is set this soon, with the ball brought up [seconds]
+const SET_IN = 6;
+
 // A set drawn up in a timeout takes this much longer
 const DRAWN_UP = 1.3; // [seconds]
 
@@ -238,6 +263,13 @@ class RealisticGameSim extends GameSim {
 	// This trip begins out of a timeout
 	drawnUp = false;
 
+	// What only the play-by-play tells, and nothing in the game turns on, is drawn
+	// from here: the game is the same one with and without it.
+	toldRandom: () => number;
+
+	// Who each team's men have on them when it has to defend (matchups.ts)
+	matchups: [Matchups<PlayerGameSim>, Matchups<PlayerGameSim>];
+
 	// Fouled under the boards by the side that missed, which is in the penalty:
 	// his team has the ball now, and first he shoots two
 	atTheLine: PlayerGameSim | undefined;
@@ -250,6 +282,10 @@ class RealisticGameSim extends GameSim {
 			this.shotClock >= COLLEGE_CLOCK ? AGAIN.college : AGAIN.nba,
 		);
 		this.hireCoaches();
+		const matchups = (t: TeamNum) =>
+			new Matchups<PlayerGameSim>(this.college[t]?.pickShift.blocking);
+		this.matchups = [matchups(0), matchups(1)];
+		this.toldRandom = makeSeededRandom(Math.random() * 2 ** 32);
 		this.breakRules =
 			(this.college[0] ?? this.college[1]) ? COLLEGE_BREAKS : NBA_BREAKS;
 		this.tvBreaks = tvBreaks(this.breakRules, this.quarterLength);
@@ -431,8 +467,83 @@ class RealisticGameSim extends GameSim {
 						? "front"
 						: "ownEnd";
 		if (this.throwInFrom && this.playByPlay.active) {
-			this.threwItIn(thrower(this.throwInFrom, this.playersOnCourt[this.o]));
+			this.threwItIn(
+				thrower(
+					this.throwInFrom,
+					this.playersOnCourt[this.o],
+					undefined,
+					this.toldRandom,
+				),
+			);
 		}
+	}
+
+	// Who has whom on this trip
+	matchUp() {
+		const ours = this.playersOnCourt[this.d];
+		const theirs = this.playersOnCourt[this.o];
+		const won = WON[this.prevPossessionOutcome ?? "tip"] ?? "dead";
+		const matchups = this.matchups[this.d];
+		matchups.begin(ours, theirs, won === "same" ? undefined : won);
+		this.sayGuards();
+	}
+
+	// (The next line of the play-by-play says so, for who watches it.)
+	sayGuards() {
+		if (this.playByPlay.active) {
+			const ours = this.playersOnCourt[this.d];
+			const { now } = this.matchups[this.d];
+			this.playByPlay.guards = inOrder(
+				this.playersOnCourt[this.o].map((p, i) => [p.id, ours[now[i]!]!.id]),
+			);
+		}
+	}
+
+	// It comes to something with him: two of the defense may have traded by now
+	comesTo(p: PlayerGameSim, look: Look, passer?: PlayerGameSim) {
+		const theirs = this.playersOnCourt[this.o];
+		const set = upFront(this.startsAt) ? 0 : SET_IN * (1 - look.early);
+		const traded = this.matchups[this.d].trades(
+			theirs.indexOf(p),
+			look.early,
+			Math.max(0, this.possessionLength - set),
+			passer ? theirs.indexOf(passer) : -1,
+		);
+		if (traded) {
+			this.sayGuards();
+		}
+	}
+
+	// The man on him
+	hisMan(p: PlayerGameSim): PlayerGameSim | undefined {
+		const at = this.playersOnCourt[this.o].indexOf(p);
+		return this.playersOnCourt[this.d][this.matchups[this.d].now[at] ?? -1];
+	}
+
+	// Who does it to him: one of theirs, his own man this much likelier
+	pickOnHim(
+		rating: Parameters<GameSim["pickPlayer"]>[0],
+		{ his, power }: { his: number; power: number },
+		p: PlayerGameSim,
+		counts = (ratio: number, _p2: PlayerGameSim) => ratio,
+	) {
+		const man = this.hisMan(p);
+		const five = this.playersOnCourt[this.d];
+		return this.pickPlayer(rating, this.d, power, undefined, (ratio, i) =>
+			counts(five[i] === man ? ratio * his : ratio, five[i]!),
+		);
+	}
+
+	override whoBlocks(p: PlayerGameSim, type: ShotType) {
+		return this.pickOnHim("blocking", BLOCKS[type as Kind], p);
+	}
+
+	override whoFouls(p: PlayerGameSim) {
+		return this.pickOnHim("fouling", FOULS.shot, p);
+	}
+
+	override whoIsDunkedOn(p: PlayerGameSim) {
+		return this.whoBlocks(p, "atRim");
 	}
 
 	threwItIn(throws: PlayerGameSim, catches?: PlayerGameSim) {
@@ -440,16 +551,27 @@ class RealisticGameSim extends GameSim {
 			const five = this.playersOnCourt[this.o];
 			this.playByPlay.thrownIn = [
 				throws.id,
-				(catches ?? catcher(this.throwInFrom, five, throws)).id,
+				(catches ?? catcher(this.throwInFrom, five, throws, this.toldRandom))
+					.id,
 			];
 		}
 	}
 
 	// He did something with it right off the throw-in: then it was thrown to him
 	rightOffTheThrowIn(p: PlayerGameSim, passer?: PlayerGameSim) {
-		if (this.throwInFrom && this.possessionLength < OFF_THE_THROW_IN) {
+		if (
+			this.throwInFrom &&
+			this.playByPlay.active &&
+			this.possessionLength < OFF_THE_THROW_IN
+		) {
 			this.threwItIn(
-				passer ?? thrower(this.throwInFrom, this.playersOnCourt[this.o], p),
+				passer ??
+					thrower(
+						this.throwInFrom,
+						this.playersOnCourt[this.o],
+						p,
+						this.toldRandom,
+					),
 				p,
 			);
 		}
@@ -830,6 +952,7 @@ class RealisticGameSim extends GameSim {
 		}
 
 		this.throwIn();
+		this.matchUp();
 
 		// If winning at end of game, just run out the clock
 		if (clockFactor === "runOutClock") {
@@ -950,7 +1073,7 @@ class RealisticGameSim extends GameSim {
 			}
 
 			if (takeTimeout) {
-				this.playByPlay.thrownIn = undefined;
+				this.playByPlay.tripBegins();
 				this.isClockRunning = false;
 				this.timeouts[this.o] -= 1;
 				this.logTimeouts();
@@ -1074,7 +1197,8 @@ class RealisticGameSim extends GameSim {
 			}
 
 			if (inBonus) {
-				this.doPf({ t: this.d, type: "pfBonus", shooter, onPurpose });
+				const fouler = this.pickOnHim("fouling", FOULS.other, shooter);
+				this.doPf({ t: this.d, type: "pfBonus", shooter, fouler, onPurpose });
 			} else {
 				this.doPf({ t: this.d, type: "pfNonShooting", onPurpose });
 			}
@@ -1218,21 +1342,23 @@ class RealisticGameSim extends GameSim {
 			this.advanceClockSeconds(seconds);
 		}
 
+		this.comesTo(p, this.look());
 		const five = this.playersOnCourt[this.o];
 		this.recordStat(this.o, p, "tov");
 		const kind = soonKind(how, this.possessionLength);
 		const spot = whereLost(kind, this.possessionLength, this.startsAt);
 		this.lostAt = spot[0];
-		const said = {
-			kind,
-			spot,
-			...(kind === "badPass" && five.length > 1
-				? { pidTo: meantFor(p, five).id }
-				: undefined),
-		};
+		const to =
+			kind === "badPass" && five.length > 1 ? meantFor(p, five) : undefined;
+		const said = { kind, spot, ...(to ? { pidTo: to.id } : undefined) };
 
 		if (stolen) {
-			const thief = this.pickPlayer("stealing", this.d, 4);
+			const catchers = to && this.hisMan(to);
+			const thief = to
+				? this.pickOnHim("stealing", STEALS.badPass, p, (ratio, p2) =>
+						p2 === catchers ? ratio * STEALS.badPass.catchers : ratio,
+					)
+				: this.pickOnHim("stealing", STEALS.lostBall, p);
 			this.wonBy = thief;
 			this.recordStat(this.d, thief, "stl");
 			this.playByPlay.logEvent({
@@ -1288,7 +1414,7 @@ class RealisticGameSim extends GameSim {
 
 	// Tied up with it, and the two of them jump for it at the nearest circle
 	heldBall(p: PlayerGameSim): PossessionOutcome {
-		const by = this.pickPlayer("stealing", this.d, 2);
+		const by = this.pickOnHim("stealing", { ...STEALS.lostBall, power: 2 }, p);
 		const spot = whereLost("lostBall", this.possessionLength, this.startsAt);
 		const near = (circle: number) => Math.abs(circle - spot[0]);
 		this.lostAt = CIRCLES.toSorted((a, b) => near(a) - near(b))[0]!;
@@ -1596,6 +1722,9 @@ class RealisticGameSim extends GameSim {
 		if (canBePassedIt && this.probAssisted(p, picked, look) > Math.random()) {
 			passer = this.pickPlayer("passing", this.o, PASSER_POWER, p);
 		}
+		this.comesTo(p, look, passer);
+		const matchups = this.matchups[this.d];
+		const place = this.playersOnCourt[this.o].indexOf(p);
 		let type: ShotType = picked;
 		let fgaLogType: FgaType | "fgaTpFake" | "fgaTp" | "fgaTipIn";
 		if (tipInFromOutOfBounds && passer !== undefined) {
@@ -1662,7 +1791,10 @@ class RealisticGameSim extends GameSim {
 
 		let blocked;
 		const usualBlk = this.probBlk() * (up ? BACK_UP[up].blocked : 1);
-		const probBlk = blockedOdds(usualBlk, type);
+		const probBlk = withOdds(
+			blockedOdds(usualBlk, type),
+			matchups.blocksIt(place, type as Kind),
+		);
 		if (probBlk > Math.random()) {
 			blocked = true;
 		} else {
@@ -1682,7 +1814,8 @@ class RealisticGameSim extends GameSim {
 			probAndOne *= foulFactor;
 			probMake =
 				(probMake -
-					0.25 * this.team[this.d].compositeRating.defense +
+					0.25 * this.team[this.d].compositeRating.defense -
+					matchups.contests(place, type as Kind) +
 					this.synergyFactor *
 						(this.team[this.o].synergy.off - this.team[this.d].synergy.def)) *
 				currentFatigue;
@@ -1897,7 +2030,11 @@ class RealisticGameSim extends GameSim {
 			const said = swatted
 				? {
 						...tipped,
-						goaltend: this.pickPlayer("blocking", this.d, GOALTENDER).id,
+						goaltend: this.pickOnHim(
+							"blocking",
+							{ ...BLOCKS[type as Kind], power: GOALTENDER },
+							p,
+						).id,
 					}
 				: tipped;
 			return this.doFg(p, passer, type, andOne, said);
@@ -1913,6 +2050,7 @@ class RealisticGameSim extends GameSim {
 				t: this.d,
 				type: threePointer ? "pfTP" : "pfFG",
 				shooter: p,
+				fouler: this.whoFouls(p),
 			});
 
 			if (threePointer) {
@@ -2024,26 +2162,21 @@ class RealisticGameSim extends GameSim {
 			return this.foulsForIt(foul);
 		}
 
-		const { ownPower, otherPower, his } = kindOf(miss);
+		const { ownPower, otherPower, his, hisMan } = kindOf(miss);
 		if (Math.random() < probOwn) {
 			if (late) {
 				return this.doOutOfBounds(0);
 			}
 			return this.getBoard(
 				"orb",
-				this.pickPlayer(
-					"rebounding",
-					this.o,
-					ownPower,
-					undefined,
-					(ratio, i) =>
-						this.playersOnCourt[this.o][i] === shooter ? ratio * his : ratio,
+				this.pickPlayer("rebounding", this.o, ownPower, undefined, (ratio, i) =>
+					this.playersOnCourt[this.o][i] === shooter ? ratio * his : ratio,
 				),
 			);
 		}
 		return this.getBoard(
 			"drb",
-			this.pickPlayer("rebounding", this.d, otherPower),
+			this.pickOnHim("rebounding", { his: hisMan, power: otherPower }, shooter),
 		);
 	}
 
@@ -2064,7 +2197,17 @@ class RealisticGameSim extends GameSim {
 						this.playersOnCourt[t][i]!.compositeRating.rebounding,
 				),
 		);
-		const loose = this.pickPlayer("rebounding", t2, IN_THE_WAY);
+		// (Each has the other to box out)
+		const has = (p: PlayerGameSim) =>
+			t === this.d ? this.hisMan(p) === fouler : this.hisMan(fouler) === p;
+		const loose = this.pickPlayer(
+			"rebounding",
+			t2,
+			IN_THE_WAY,
+			undefined,
+			(ratio, i) =>
+				has(this.playersOnCourt[t2][i]!) ? ratio * FOULS.looseBall.his : ratio,
+		);
 		if (this.getNumFoulsUntilBonus(t) > 1) {
 			this.doPf({ t, type: "pfNonShooting", fouler, loose });
 			return foul === "own" ? "outOfBoundsOffense" : "nonShootingFoul";

@@ -329,6 +329,11 @@ const ROD_MIN_PX = 0.9;
 // The pipe they hang from, so far under the roof (the top of it - as
 // bowl.py's BATTEN_Z and its radius).
 export const BATTEN_DROP = 15.6;
+
+// In a low bowl such as college2 the permanent poles can sit above
+// the standard batten. Keep the suspension above every pole in the draw.
+export const bannerCableTop = (roof: number, highestPole: number) =>
+	highestPole >= roof - BATTEN_DROP ? roof : roof - BATTEN_DROP;
 // (So many of each way one hangs, at most.)
 const HUNG_MOST = 64;
 
@@ -2554,7 +2559,10 @@ const bannersDraw = (
 	// thinner than a pixel.
 	gl.useProgram(b.rod.p);
 	gl.uniformMatrix4fv(b.rod.u("uM"), false, m);
-	gl.uniform1f(b.rod.u("uTop"), a.roof - BATTEN_DROP);
+	gl.uniform1f(
+		b.rod.u("uTop"),
+		bannerCableTop(a.roof, hung.reduce((z, h) => Math.max(z, h.z), 0)),
+	);
 	gl.uniform2f(b.rod.u("uView"), W, H);
 	gl.uniform3f(b.rod.u("uRight"), cam.right.x, cam.right.y, cam.right.z);
 	gl.uniform1f(b.rod.u("uGain"), BANNER_LIGHT);

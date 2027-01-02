@@ -28,7 +28,7 @@ at runtime. No new binary needed.
   pitch 2.55 ft, five end floor rows at 2.85 ft pitch. These are model
   measurements. Exact entrance widths, 2025–26 banner inventory, roof
   fixtures, sponsors and curved board dimensions remain unverified.
-  Campus board and shared overhead structure remain approximations.
+  See the replacement board and rigging measurements below.
 
 GPU check used LiveCourt and the production game renderer with a staged
 ten-player possession at 16,838 attendance. Broadcast, baseline and wide
@@ -66,7 +66,7 @@ video stage (14 ft), 5 ft in the score ring and 3 ft in the name header.
 The screen stage tapers from 28 to 26 ft across flats. Preserve the old
 39.2 ft clearance pending rigging data. The 48 chords carry four repeated
 feeds centered on the court axes. In-game team graphics replace ads and
-live arena video. Suspension, flags and exact panel seams remain unresolved.
+live arena video. Exact panel seams remain unresolved.
 
     STYLE=kohl EXPORT="$PWD/public/img/arena/board-kohl.bin" BAKE_SAMPLES=64 blender -b --factory-startup --python tools/court3d-arena/scoreboard.py -- /tmp/kboard
 
@@ -81,7 +81,7 @@ and [UW's 2015 banner video page](https://uwbadgers.com/news/2015/11/14/MBB_1114
 document the coach and finalist honors. The [student-end view](https://aviewfrommyseat.com/medium/pmp1322-20220503212905.jpg)
 shows the red 1941 and white Final Four cloths. Use simplified type for
 the event logos. Earlier photos establish designs, not exact 2026 locations.
-The two UW views linked under Center hang show the US and Wisconsin flags
+The UW views linked under Center hang show the US and Wisconsin flags
 above the ring. Stars and the state arms use simplified distance graphics.
 
 Reuse the Blender wide cloth in banners.bin. The model uses 14.96 ft
@@ -150,3 +150,28 @@ making the student end white. The exact February allocation remains
 unconfirmed. Do not apply this to other opponents or playoff games.
 Use the real-name regular season matchup as the event key since
 simulated schedules need not reproduce the date. No new geometry.
+
+## Roof, lights and suspension audit
+
+The production college2 v6 binary agrees with the photo calibration
+in arenas.py. Its roof is at 82 ft, upper tier at 66.744 ft, catwalk
+at 60 ft. The 208 light-face vertices form 52 quads at 58.375 ft.
+The left/right limits are −66.1875 and 160.1875 ft, and the cross-court
+limits are −20.6875 and 70.6875 ft. All are model measurements in the
+94 × 50 ft court frame. No structural survey or fixture schedule found.
+
+The original board mesh reached 100 ft. Derive the cable tops from
+school-MAD's roof instead of using the default arena hoist height.
+The shared Blender banner model already includes poles and suspension
+wires. Its shader stretched them to 66.4 ft in this bowl, below both
+the 74 ft flags and 76 ft honors. Draw to the roof when the standard
+batten would be below a pole. This models clearance, not attachment hardware.
+
+Compare the January UW oblique above with the
+[SeatGeek center view](https://seatgeek.com/blog/kohl-center-seatgeeks-complete-guide-to-live-sports-at-the-university-of-wisconsin)
+and [fan views](https://aviewfrommyseat.com/venue/Kohl+Center/).
+The oblique shows alternating national and state flags around the ring.
+Model opposite pairs tangent to the ring at 12 ft offsets in both axes
+(about 17 ft radius). Pole angles, symmetry and clearances are estimates.
+The latter references are supplementary and do not independently date
+the rigging to 2025–26.

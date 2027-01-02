@@ -1,3 +1,4 @@
+import { bannerCableTop, BATTEN_DROP } from "./bowlGl.ts";
 import { kohlDedications, kohlLines, kohlStripeOpponent } from "./kohl.ts";
 import { courtInkOf } from "../../../../common/courtInks.ts";
 import { kohlBanners, kohlFlags, kohlHockey, kohlHockeyYears } from "./kohlBanners.ts";
@@ -34,6 +35,20 @@ test("Kohl reserved banks and board use the shipped geometry", async () => {
 	const bowl = parseBowl(read("bowl-college2.bin"));
 	expect(parseBoard(read("board-campus.bin")).style).toBe("campus");
 	const board = parseBoard(read("board-kohl.bin"));
+	const roof = bowl.anchors.roof;
+	expect(roof).toBe(82);
+	const top = bannerCableTop(roof, bowl.anchors.bannersZ);
+	expect(top).toBe(roof);
+	expect(bannerCableTop(120, 76)).toBe(120 - BATTEN_DROP);
+	for (const face of [...kohlFlags(), ...kohlHockey(), ...kohlBanners([], [])]) {
+		expect(face.mount!.z).toBeLessThan(top);
+	}
+	let highest = 0;
+	for (let i = 2; i < board.pos.length; i += 4) {
+		highest = Math.max(highest, board.pos[i]! * board.unit);
+	}
+	expect(highest).toBeCloseTo(roof, 2);
+	expect(board.box[5]).toBeCloseTo(highest, 2);
 	expect(board.style).toBe("kohl");
 	expect(board.regions.kohlName).toBeDefined();
 	expect(board.regions.mainLong!.ft).toEqual(board.regions.mainEnd!.ft);
@@ -100,14 +115,29 @@ test("Kohl cloth keeps permanent bays clear of the board and league duplicates",
 		honors.filter((_, i) => i !== 0 && i !== 6).map(face => face.mount),
 	);
 	const flags = kohlFlags();
-	expect(flags).toHaveLength(2);
+	expect(flags).toHaveLength(4);
+	for (const face of flags) {
+		const { x, y, yaw } = face.mount!;
+		const dx = x - 47;
+		const dy = y - 25;
+		expect(Math.hypot(dx, dy)).toBeLessThan(35 / 2);
+		expect(dx * Math.cos(yaw) + dy * Math.sin(yaw)).toBeCloseTo(0);
+		expect(dy * Math.cos(yaw) - dx * Math.sin(yaw)).toBeGreaterThan(0);
+	}
+	for (const [x, y] of [[47, 120], [47, -70], [-48, 25], [142, 25]] as const) {
+		const visible = flags.filter(({ mount }) =>
+			(y - mount!.y) * Math.cos(mount!.yaw) >= (x - mount!.x) * Math.sin(mount!.yaw));
+		expect(visible.map(f => f.back).sort()).toEqual(["#002868", "#b31942"]);
+	}
 	for (const row of [honors, flags]) {
 		for (const [i, face] of row.entries()) {
 			expect(face.shape).toBe("wide");
 			const bottom = face.mount!.z - 11 * 0.62 * face.scale;
 			expect(bottom).toBeGreaterThan(61.2 + 3.4);
 			if (i > 0) {
-				expect(face.mount!.x - row[i - 1]!.mount!.x).toBeGreaterThan(11 * face.scale);
+				const prev = row[i - 1]!.mount!;
+				expect(Math.hypot(face.mount!.x - prev.x, face.mount!.y - prev.y))
+					.toBeGreaterThan(11 * face.scale);
 			}
 		}
 	}

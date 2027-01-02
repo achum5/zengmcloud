@@ -253,6 +253,7 @@ import {
 	caromOf,
 	downCost,
 	farCost,
+	offIron,
 	upSoonFar,
 } from "./carom.ts";
 import {
@@ -345,7 +346,7 @@ import { byClip } from "./byClip.ts";
 import { type Job, legsOf } from "./legs.ts";
 import { givenUpAt, type LetUp, letUpFrom, type Stroller } from "./letUp.ts";
 import { runBackPace, transitionAim, transitionQ } from "./transitionD.ts";
-import { PICK_UP_AT, pickUps, sizeOf, type PickUpMan } from "./pickUps.ts";
+import { PICK_UP_AT, pickUps, type PickUpMan } from "./pickUps.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
 	type Defender,
@@ -404,6 +405,7 @@ import {
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
 import type { ShotSaid } from "../../../../common/shotKinds.ts";
+import { guardsOf, sizeOf } from "../../../../common/whoGuards.ts";
 import { pickRun } from "./runFives.ts";
 import {
 	COMING,
@@ -2951,9 +2953,6 @@ const PUSH_FT = 15;
 // A man farther off than this (feet) from the ball he pokes away comes to
 // meet it: the man with it brings it on at him, this much of the way.
 const POKE_FAR = 12;
-// A miss come down with when the sim has it (see Director.caromDue): no
-// sooner off the rim than this (ms).
-const CAROM_LEAST = 350;
 // A miss off the rim for the man who gets it (see caromFor): down into his
 // reach about this long after it leaves the rim (s), and him there at an
 // even pace no faster than this, as NBA rebounders are (ft/s).
@@ -5078,6 +5077,8 @@ class Director {
 		t: number;
 		def: Side;
 		men: Map<number, number>;
+		// (As the game says: see matchUp.)
+		said?: boolean;
 		// (Off a ball won live: how quick a trip up the floor it is.)
 		quick?: number;
 		// Each of the five's place among NBA men getting back (see backDraw).
@@ -11140,11 +11141,11 @@ class Director {
 		}
 	}
 
-	// Who picks up whom this trip (see pickUps.ts): settled once, from where
-	// they all are as the ball changes hands - `made`, when it went through,
-	// off a basket; else as the trip begins - and kept the trip through, a man
-	// just brought on taking whoever is left. Dead, and set up from `spots`:
-	// from there.
+	// Who picks up whom this trip: as the game says - or, if it doesn't, settled
+	// once (see pickUps.ts), from where they all are as the ball changes hands -
+	// `made`, when it went through, off a basket; else as the trip begins - and
+	// kept the trip through, a man just brought on taking whoever is left. Dead,
+	// and set up from `spots`: from there.
 	private matchUp(team: Side, spots?: Pt[], made?: number) {
 		const men = this.slots(team);
 		const def = this.slots(other(team));
@@ -11158,8 +11159,9 @@ class Director {
 			}
 		}
 		const board = this.boardOff;
-		let has: Map<number, number> | undefined;
-		if (on) {
+		const said = this.saidToHave(men, def);
+		let has = said;
+		if (!has && on) {
 			has = new Map(
 				[...on].filter(
 					([d, m]) =>
@@ -11203,7 +11205,24 @@ class Director {
 		const turn = this.turns.at(-1);
 		if (turn?.def === other(team)) {
 			turn.men = this.menOf(team);
+			turn.said = said !== undefined;
 		}
+	}
+
+	// Whom each of them has on this trip, if the game says (the realistic sim's do:
+	// see matchups.ts there).
+	private saidToHave(
+		men: readonly number[],
+		def: readonly number[],
+	): Map<number, number> | undefined {
+		for (let i = this.onLine; i < this.events.length; i++) {
+			const said = this.events[i]?.guards;
+			if (said) {
+				const on = guardsOf(said as number[], men, def);
+				return on && new Map([...on].map(([m, d]) => [d, m]));
+			}
+		}
+		return undefined;
 	}
 
 	// Each of the five defending `team`, to the man of theirs he is on.
@@ -13762,7 +13781,10 @@ class Director {
 					this.slots(other(team)).map((pid) => [pid, this.backDraw(pid)]),
 				),
 			});
-			if (this.guarding.size === 0) {
+			if (
+				this.guarding.size === 0 ||
+				this.saidToHave(this.slots(team), this.slots(other(team)))
+			) {
 				this.matchUp(team);
 			}
 		}
@@ -24167,6 +24189,32 @@ class Director {
 		return [at + gap * 1000, at + (gap + Math.max(0, most - lead)) * 1000];
 	}
 
+	// The way a ball only put at the rim (a dunk missed, say: no bounces of it
+	// worked out) comes off it: up off the iron and out towards `r`, who comes
+	// down with it, falling to where a man's hands are up for it `hard` or not
+	// so hard a way out. From there on it goes as a ball does, whenever he gets
+	// to it - not held up in the air till he is there.
+	private offTheIron(
+		r: number,
+		from: Pt3,
+		team: Side,
+		hard: boolean,
+		idx: number,
+	): Pt3 {
+		const toward = offRimWay(
+			unitVec(rimPt(team), this.posOf(r)),
+			attackDir(team),
+		);
+		const out = hard ? this.rand(7, 11) : this.rand(4, 8);
+		// (Right back up with it, it comes to him in there: see upSoonFar.)
+		const backIn =
+			this.backUpBy(idx) === undefined ? undefined : this.backInBy(idx);
+		const far =
+			backIn === undefined ? out : Math.min(out, upSoonFar(backIn) * 0.8);
+		const s = (hard ? this.rand(950, 1150) : this.rand(700, 900)) / 1000;
+		return offIron(from, toward, far, s, BOARD_HANDS);
+	}
+
 	private afterMiss(
 		t: number,
 		from: Pt3,
@@ -24194,80 +24242,31 @@ class Director {
 			// (Come down with when the sim has it, as near as a ball off the
 			// rim can be: see caromDue.)
 			const due = at === undefined ? undefined : this.caromDue(idx, next.e, at);
-			if (vel) {
-				// (Off the rim the way it came off: of the ways it can be
-				// taken, no sooner than the sim has it, if it can be had that
-				// late. Never straight to him instead - the ball swerving
-				// off the rim. Or fought for first: see foughtOver.)
-				const back = this.backUpBy(idx);
-				const won =
-					blocked || back === "tip"
-						? undefined
-						: this.foughtOver(r, t, from, vel, team, due?.[1]);
-				if (won !== undefined) {
-					return won;
-				}
-				return this.reboundOff(
-					r,
-					t,
-					from,
-					vel,
-					team,
-					blocked,
-					start,
-					undefined,
-					due?.[0],
-					back === "tip",
-				);
+			const way = vel ?? this.offTheIron(r, from, team, hard, idx);
+			// (Off the rim the way it came off: of the ways it can be taken, no
+			// sooner than the sim has it, if it can be had that late. Never
+			// straight to him instead - the ball swerving off the rim. Or fought
+			// for first: see foughtOver.)
+			const back = this.backUpBy(idx);
+			const won =
+				blocked || back === "tip"
+					? undefined
+					: this.foughtOver(r, t, from, way, team, due?.[1]);
+			if (won !== undefined) {
+				return won;
 			}
-			const toward = offRimWay(unitVec(rim, this.posOf(r)), dir);
-			const out = blocked
-				? this.rand(4, 7)
-				: hard
-					? this.rand(7, 11)
-					: this.rand(4, 8);
-			// (Right back up with it, it comes to him in there: see upSoonFar.)
-			const backIn =
-				this.backUpBy(idx) === undefined ? undefined : this.backInBy(idx);
-			const k =
-				backIn === undefined ? out : Math.min(out, upSoonFar(backIn) * 0.8);
-			const catchAt = clampPt({
-				x: rim.x + toward.x * k - (blocked ? dir * 2 : 0),
-				y: rim.y + toward.y * k,
-			});
-			const off =
-				t + (blocked ? 820 : hard ? this.rand(950, 1150) : this.rand(700, 900));
-			let catchT = due
-				? Math.max(
-						t + CAROM_LEAST,
-						Math.min(Math.max(off, due[0]), Math.max(due[0], due[1])),
-					)
-				: off;
-			// Out of his box-out (or his fight through one) and after it.
-			this.letGo(r, Math.max(t - 450, this.free.get(r) ?? 0));
-			const arrive = this.goBy(
+			return this.reboundOff(
 				r,
-				catchAt,
-				t - 450,
-				catchT - 380,
-				"run",
-				(rim.x >= catchAt.x ? 1 : -1) as 1 | -1,
-			);
-			// (His as he gets up to it: not in his hands before he is there - down off
-			// his own dunk, say, and back up for it.)
-			catchT = Math.max(catchT, arrive + 420);
-			this.goUpFor(
-				r,
-				Math.max(arrive, catchT - 420),
-				catchAt,
+				t,
+				from,
+				way,
 				team,
-				this.leap(r, blocked ? 1.2 : 2.4),
-				!blocked,
+				blocked,
+				start,
+				undefined,
+				due?.[0],
+				back === "tip",
 			);
-			this.fly(t, catchT, from, { pid: r });
-			this.hold(r, catchT, "hold");
-			this.scramble(r, catchT, catchAt, t);
-			return catchT;
 		}
 		if (
 			next &&

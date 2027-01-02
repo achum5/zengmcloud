@@ -4806,6 +4806,8 @@ export type Turn = {
 	t: number;
 	def: Side;
 	men: ReadonlyMap<number, number>;
+	// (As the game says, not as they pick them up here: see matchUp.)
+	said?: boolean;
 	quick?: number;
 	back?: ReadonlyMap<number, number>;
 	// (Who has it thrown ahead to him on his way in to his shot, and when.)
@@ -10489,7 +10491,11 @@ export const withFloor = (
 								// (By the line it leads to: the same in whichever part.)
 								seed * 1009 + tl.beats[first.beat]!.i,
 								era,
-								turns.findLast((x) => x.t <= ta && x.def !== first.team)?.men,
+								// (The trip it ends, begun by then if not by the time it is
+								// laid from.)
+								turns.findLast(
+									(x) => x.t <= first.release && x.def !== first.team,
+								),
 								cameBy(events, tl.beats[first.beat]!.i),
 								on ? { busy: on.busy } : thrown && { in: thrown.in },
 							)
@@ -10554,6 +10560,9 @@ export const withFloor = (
 											first,
 											job,
 											seed * 1009 + tl.beats[first.beat]!.i + 499,
+											turns.findLast(
+												(x) => x.t <= first.release && x.def !== first.team,
+											),
 										)
 									: undefined;
 							}
