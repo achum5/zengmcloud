@@ -2076,6 +2076,11 @@ const CREEP_UP: Creep = {
 	pace: 9,
 };
 const CREEP_APART = 2.4;
+// (He, or the man who has him, no quicker than this for it, ft/s, over so many
+// frames: the man on one 24 feet in went with him as far, from 12 feet nearer -
+// through the lane at 31 ft/s and ten feet past the baseline.)
+const CREEP_TOP = 22;
+const CREEP_OVER = 6;
 const CREEP_HIS = 8;
 const CREEP_ROUND = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.5, -1.5];
 // And the man of theirs who gets it, off his man on the same spot: the
@@ -2226,8 +2231,26 @@ const creepIn = (
 			const f = inWin[j]!;
 			const m = moved(j, by);
 			const me = { x: f.p[k]![1] + u.x * m, y: f.p[k]![2] + u.y * m };
-			if (!(me.x > 1 && me.x < COURT_W - 1 && me.y > 1 && me.y < COURT_H - 1)) {
-				return false;
+			// (Both of them on the floor, and neither sent quicker than he runs.)
+			for (const i of his >= 0 ? [k, his] : [k]) {
+				const q = f.p[i]!;
+				const x = q[1] + u.x * m;
+				const y = q[2] + u.y * m;
+				if (!(x > 1 && x < COURT_W - 1 && y > 1 && y < COURT_H - 1)) {
+					return false;
+				}
+				const b = Math.max(j0, j - CREEP_OVER);
+				const w = inWin[b]!.p[i]!;
+				const on = m - moved(b, by);
+				const long = (times[j]! - times[b]!) / 1000;
+				const dx = q[1] - w[1];
+				const dy = q[2] - w[2];
+				if (
+					Math.hypot(dx + u.x * on, dy + u.y * on) >
+					Math.max(CREEP_TOP * long, Math.hypot(dx, dy)) + 1e-6
+				) {
+					return false;
+				}
 			}
 			for (let q = 0; q < f.p.length; q++) {
 				if (q === k) {

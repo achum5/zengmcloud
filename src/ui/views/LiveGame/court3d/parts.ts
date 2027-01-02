@@ -342,6 +342,8 @@ export const KEPT = new Set([
 	"motionTeam",
 	"spotFit",
 	"lastClock",
+	// (Shaking hands at the end: once a man, a game's last thing.)
+	"queued",
 	"postUps",
 	"quickIn",
 	"pending",

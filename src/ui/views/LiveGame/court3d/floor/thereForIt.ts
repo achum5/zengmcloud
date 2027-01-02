@@ -36,7 +36,7 @@ const OFF_FT = 130;
 const OFF_LEAST = 600;
 // NO FASTER THAN HE CAN RUN. The floor's own till half a second before he had to be there,
 // a man 15 feet off a miss was over there at 50 ft/s, two feet and more a step. Up for a
-// miss he need not be where the director has him till it comes to him: as much later as
+// miss, or after one on the floor, he need not be where the director has him till it comes to him: as much later as
 // keeps him under this, ft/s - and with that too short still, as far on his way there as
 // it lets him get, in steps of so much of it: it comes off to him where he is.
 const SPRINTS = 24;
@@ -312,8 +312,9 @@ export const pickUpsOf = (tl: CourtTimeline & { from?: number }): PickUp[] => {
 	}
 	return picks;
 };
-// (How long the ball lying there before `i` waits for him, ms: his hold of it, and
-// him bending down for it, as much later.)
+// (How long the ball lying there before `i`, or rolling there, waits for him, ms:
+// his hold of it, and him bending down for it, as much later. Knocked loose and
+// still rolling, it was in his hands on time and he over there at 50 ft/s.)
 const waitsFor = (
 	tl: CourtTimeline,
 	i: number,
@@ -322,7 +323,8 @@ const waitsFor = (
 ): number => {
 	const s = tl.ball[i]!;
 	const tr = s.kind === "hold" ? tl.tracks.get(s.pid) : undefined;
-	if (s.kind !== "hold" || !tr || tl.ball[i - 1]?.kind !== "rest") {
+	const lies = tl.ball[i - 1]?.kind;
+	if (s.kind !== "hold" || !tr || (lies !== "rest" && lies !== "bounce")) {
 		return 0;
 	}
 	const from = Math.max(
@@ -385,6 +387,9 @@ export const thereToPickUp = (
 				t + late,
 				{ ...run, t0: run.t0 + late, gather: run.gather + late },
 				since,
+				// (There as he bends for it, or, too far off for that at a run, by
+				// when he has it.)
+				t + late,
 			);
 		}
 	}
