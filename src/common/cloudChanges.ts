@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2572,
+		date: "2027-01-02",
+		text: '"What would make this deal work?" and "Make it fair" now work in trades of three teams or more. What a team has left to give goes to you, and what another still wants comes from that first, or else from your own players and picks. Everything you picked stays where you put it, and if a team only deals with one of the others, a small extra piece is added so the trade is allowed.',
+	},
+	{
 		n: 2571,
 		date: "2027-01-01",
 		text: "Players in 3D games no longer jump for a rebound they have no chance at. Only a player who can really get a hand to the ball goes up for it, about as often as in the NBA, and a ball knocked loose off somebody's fingertips now really comes off his hand.",
