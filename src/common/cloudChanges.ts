@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2636,
+		date: "2027-01-02",
+		text: "Players knocked off balance in 3D games stumble on their own two feet. Before, they dropped a few inches in an instant and popped back up again.",
+	},
+	{
 		n: 2635,
 		date: "2027-01-02",
 		text: "After a missed dunk in 3D games, the ball comes off the rim the way a real one does. Now and then it flew up to the rafters and hung there until the rebounder was ready.",

@@ -243,4 +243,21 @@ describe("3D: a man down on the floor", () => {
 			assert.isBelow(Math.hypot(p.x - from.x, p.y - from.y), 0.25);
 		}
 	});
+
+	test("knocked back and still on his feet, his hips are never put where the filmed man's were", () => {
+		const tl = play(14);
+		const tr = tl.tracks.get(GUARD)!;
+		const { yaw } = evalPlayer(tl, GUARD, 2100);
+		const { act } = howHeFalls(tl, tr, 2100, {
+			toward: { x: -Math.cos(yaw), y: -Math.sin(yaw) },
+			bad: "reel",
+		})!;
+		assert.strictEqual(act.anim, "reel");
+		tr.acts = [act];
+		for (let t = act.t0 + 20; t < act.t1; t += 20) {
+			const st = evalPlayer(tl, GUARD, t);
+			assert.strictEqual(st.anim, "reel");
+			assert.isUndefined(st.hipsAt, `${t - act.t0}`);
+		}
+	});
 });
