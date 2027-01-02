@@ -158,6 +158,34 @@ describe("the whole possession", () => {
 		expect(farDunk! - far!).toBeGreaterThan(1);
 		expect(roomDunk! - room!).toBeGreaterThan(1);
 	});
+	test("a floater is come to on the move, a fadeaway is not", () => {
+		const sum = { floater: 0, none: 0, fade: 0 };
+		let n = 0;
+		for (const [q, { start, result }] of cases.entries()) {
+			if (result.t < 1.5) {
+				continue;
+			}
+			const shot = {
+				...result,
+				kind: "post" as const,
+				spot: [13, 25] as [number, number],
+			};
+			n++;
+			for (const said of ["floater", undefined, "fade"] as const) {
+				const { xy } = playWhole(W, start, { ...shot, said }, q + 1)!.frames.at(
+					-11,
+				)!;
+				sum[said ?? "none"] +=
+					Math.hypot(
+						xy[2 * shot.shooter]! - 5.25,
+						xy[2 * shot.shooter + 1]! - 25,
+					) - 7.75;
+			}
+		}
+		expect(n).toBeGreaterThanOrEqual(8);
+		expect((sum.floater - sum.none) / n).toBeGreaterThan(1);
+		expect((sum.none - sum.fade) / n).toBeGreaterThan(1);
+	});
 	test("goes on from the shot to the man who has it next, where he has it", () => {
 		for (const [q, { start, result }] of cases.slice(0, 8).entries()) {
 			const by = start.men.findIndex((m) => !m.off);

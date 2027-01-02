@@ -9,8 +9,14 @@
 // The network runs in WebAssembly's own sums (whole.c, in tools/court3d-whole)
 // - the same to the bit in every browser, as the game staged has to be.
 
+import type { ShotSaid } from "../../../../../common/shotKinds.ts";
 import { apartDone } from "../apart.ts";
-import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
+import type {
+	Kind,
+	LearnedFrame,
+	LearnedResult,
+	LearnedStart,
+} from "./engine.ts";
 import { rngOf } from "./rng.ts";
 import type { Settings } from "./nets.ts";
 import { passAirMs, QUICK_PASS } from "./passAir.ts";
@@ -362,8 +368,8 @@ const layIt = (
 	xy: readonly Float32Array[],
 	// (Thrown in: caught between these two tenths, nobody else having it before.)
 	caught?: readonly [number, number],
-	// (He dunks it: see DUNKS.)
-	dunks: readonly [number, number, number] = [0, 0, 0],
+	// (What kind of shot he comes to it for: see COMES.)
+	comes: Comes = NOTHING_MORE,
 ) => {
 	const { e } = W;
 	const at = new Map(od.map((m, i) => [m, i]));
@@ -394,7 +400,7 @@ const layIt = (
 	const hs = f32(M * A * 2 * W.passes);
 	const ox = f32(M * A * 2);
 	const oh = f32(M * A * 2);
-	const job = f32(21);
+	const job = f32(25);
 	const F = new Float32Array(e.memory.buffer);
 	const I = new Int32Array(e.memory.buffer);
 	for (const r of [x, G, att, onat, hason]) {
@@ -476,7 +482,7 @@ const layIt = (
 		],
 		job.p / 4,
 	);
-	F.set(dunks, job.p / 4 + 18);
+	F.set(comes, job.p / 4 + 18);
 	e.play(job.p);
 	// (Its room may have grown, and been laid out afresh.)
 	const R = new Float32Array(e.memory.buffer);
@@ -604,19 +610,63 @@ const caughtIn = (
 		: [by - EVERY, by + EVERY];
 };
 
+// What more there is to how he comes to a shot than where it is from: e^ this much
+// for each foot he is the farther from his spot 1 s before it, and .6 s before; for
+// each foot each of theirs is the farther from him by then; and for each foot he is
+// the farther from the rim than his spot is, and that squared, 1 s before, then .6 s
+// (`comes` in whole.c).
+type Comes = readonly [number, number, number, number, number, number, number];
+const NOTHING_MORE: Comes = [0, 0, 0, 0, 0, 0, 0];
+
 // A DUNK IS NOT ANY SHOT AT THE RIM. All the net is told of one is that it is
 // there. So a man who was to dunk it came in as a layup man does, somebody by
 // him: a second before it 7.5 ft out at 8.9 ft/s, the nearest of theirs 2.9 ft
 // off - NBA men (89 dunks, 21 SportVU games) 10.7 ft at 13.7, 6.1. What makes it a
 // dunk is that way in, and nobody there. So of the ways the net has for them,
-// the ones like that are the likelier (`dunks` in whole.c): by e to this much a
-// foot he comes from farther out a second before it, then .6 s before, and a foot each
-// of theirs is farther from him. Off his own dribble he still comes in at full pace
+// the ones like that are the likelier. Off his own dribble he still comes in at full pace
 // then (18 of them, 15.4 ft/s), off a pass he is gathering himself (71, 9.8).
 const DUNKS = {
-	own: [0.24, 0.22, 0.28],
-	fed: [0.22, 0, 0.26],
+	own: [0.24, 0.22, 0.28, 0, 0, 0, 0],
+	fed: [0.22, 0, 0.26, 0, 0, 0, 0],
 } as const;
+
+// NOR IS A FLOATER ANY SHOT FROM THERE, nor a hook, nor one falling away, nor a
+// layup from five feet: told only where they were from, all of them came as the
+// average of them does. One floater in four went up from where he stood (NBA men's:
+// one in thirty), the men who fall away from it were still coming at it (3.6 ft in
+// the last second; NBA -0.3), and layups from 4 to 9 ft had come 6.6 ft where NBA
+// ones had 11.2. So with each the ways like the NBA's own are the likelier: fitted
+// to the last second of 2,600 of them (81 SportVU games, 2015-16), by how far out he
+// goes up, the far end of each in feet.
+const COMES: Partial<Record<ShotSaid, readonly (readonly [number, Comes])[]>> =
+	{
+		layup: [
+			[4.4, [0, 0, 0.13, 0.13, -0.005, 0.42, 0]],
+			[99, [0, 0, 0.05, 0.03, -0.022, 1.15, 0]],
+		],
+		floater: [
+			[10, [0, 0, 0.19, 0.05, -0.034, 0.85, 0]],
+			[99, [0, 0, 0.17, 0.17, -0.032, 0.95, 0]],
+		],
+		hook: [[99, [0, 0, 0, -0.131, -0.026, -0.05, 0]]],
+		fade: [
+			[10, [0, 0, 0.05, 0.06, -0.026, -0.65, -0.026]],
+			[99, [0, 0, 0, 0.05, -0.027, -1.1, -0.054]],
+		],
+	};
+const howHeComes = (result: LearnedResult): Comes | undefined => {
+	const { made, dunks, ast, kind, spot } = result;
+	if (made === undefined) {
+		return undefined;
+	}
+	if (dunks) {
+		return DUNKS[ast < 0 ? "own" : "fed"];
+	}
+	// (At the rim the game says no more than that: laid in.)
+	const said = result.said ?? (kind === "rim" ? "layup" : undefined);
+	const far = Math.hypot(spot[0] - 5.25, spot[1] - 25);
+	return said && COMES[said]?.find(([to]) => far < to)?.[1];
+};
 
 export const playWhole = (
 	W: Whole,
@@ -702,7 +752,7 @@ export const playWhole = (
 		wide,
 		frames.map((fr) => fr.xy),
 		caughtIn(start, n),
-		result.dunks ? DUNKS[result.ast < 0 ? "own" : "fed"] : undefined,
+		howHeComes(result),
 	);
 
 	// (A man who fouls one off the ball: wherever that one is by then, he is by
