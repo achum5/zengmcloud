@@ -176,6 +176,52 @@ export const whyTookOffer = (
 		)[0];
 	});
 
+// THE DIRECTION A TEAM IS HELD TO, if it has one: a contender's this season and
+// next, a rebuilding team's after that. `past`: how far what it would hold is
+// from the least it takes (titles), below 0 if it's against its direction.
+//
+// A pick of this draft is whoever does the most for its direction, before and
+// after: it can still choose him (choosingFor).
+const directionOf = (
+	view: ReturnType<typeof viewFor>,
+	tid: number,
+	held: Holdings,
+	// Its title chances this season and next
+	near: number,
+) => {
+	const reason =
+		near >= CONTENDER
+			? ("now" as const)
+			: near <= REBUILDING
+				? ("later" as const)
+				: undefined;
+	if (!reason) {
+		return undefined;
+	}
+	// The seasons after as the team counts them, building toward some for more:
+	// by title chances as they stand, a rebuilding team turned down a better
+	// pick for being nearer to that and no nearer to a title before it.
+	const read = (h: Holdings, gone: number) => {
+		const { odds, worths } = view.seasonsNow(
+			tid,
+			view.choosingFor(tid, h, reason),
+			gone,
+		);
+		return reason === "now" ? nearOf(odds) : laterOf(worths);
+	};
+	const was = read(held, 0);
+	const least = was - Math.max(DIRECTION_SLACK, DIRECTION_SHARE * was);
+	return {
+		reason,
+		message: `Trade rejected! "${
+			reason === "now"
+				? "We're trying to win now."
+				: "We're building for later."
+		}"`,
+		past: (h: Holdings, gone = 0) => read(h, gone) - least,
+	};
+};
+
 // The same on a view and outlook of the caller's (the DBA replay's).
 export const guardWith = async (
 	view: ReturnType<typeof viewFor>,
@@ -199,46 +245,10 @@ export const guardWith = async (
 	const cpuAfter = nearOf(view.seasonsNow(cpuTid, cpuGets, gone).odds);
 	const cpuNear = nearOf(view.seasonsNow(cpuTid, cpuHeld).odds);
 	const cpu: [number, number] = [cpuNear, cpuAfter];
-	// A pick of this draft is whoever does the most for its direction, before
-	// and after: it can still choose him (choosingFor).
-	if (cpuNear >= CONTENDER) {
-		const nowOn = (h: Holdings, n: number) =>
-			nearOf(
-				view.seasonsNow(cpuTid, view.choosingFor(cpuTid, h, "now"), n).odds,
-			);
-		const was = nowOn(cpuHeld, 0);
-		if (
-			nowOn(cpuGets, gone) <
-			was - Math.max(DIRECTION_SLACK, DIRECTION_SHARE * was)
-		) {
-			return {
-				ok: false,
-				reason: "now",
-				message: 'Trade rejected! "We\'re trying to win now."',
-				cpu,
-			};
-		}
-	}
-	// The seasons after as the team counts them, building toward some for more:
-	// by title chances as they stand, a rebuilding team turned down a better
-	// pick for being nearer to that and no nearer to a title before it.
-	if (cpuNear <= REBUILDING) {
-		const laterOn = (h: Holdings, n: number) =>
-			laterOf(
-				view.seasonsNow(cpuTid, view.choosingFor(cpuTid, h, "later"), n).worths,
-			);
-		const was = laterOn(cpuHeld, 0);
-		if (
-			laterOn(cpuGets, gone) <
-			was - Math.max(DIRECTION_SLACK, DIRECTION_SHARE * was)
-		) {
-			return {
-				ok: false,
-				reason: "later",
-				message: 'Trade rejected! "We\'re building for later."',
-				cpu,
-			};
-		}
+	const direction = directionOf(view, cpuTid, cpuHeld, cpuNear);
+	if (direction && direction.past(cpuGets, gone) < 0) {
+		const { message, reason } = direction;
+		return { ok: false, reason, message, cpu };
 	}
 	if (cpuNear >= CONTENDER) {
 		for (const { tid, gives, gets } of others) {
@@ -342,3 +352,28 @@ export const ownReadNear = async () => {
 			view.costNear(tid, userTid, x),
 	};
 };
+
+// What the direction a CPU team is held to makes of a deal, for a search that
+// was told no to go by: how far from the least it takes that is, and the same of
+// no deal at all. Undefined if it's held to none.
+export const ownDirection = async (tid: number, gives: Assets, gets: Assets) =>
+	timed("human offers", async () => {
+		const view = await primedView();
+		const held = await view.holdingsOf(tid);
+		const near = nearOf(view.seasonsNow(tid, held).odds);
+		const direction = directionOf(view, tid, held, near);
+		if (!direction) {
+			return undefined;
+		}
+		const o = await view.assetsOf(gives);
+		const i = await view.assetsOf(gets);
+		await ensureRetention(view.outlook, [...o.players, ...i.players], tid);
+		return {
+			reason: direction.reason,
+			past: direction.past(
+				view.swappedFrom(held, o, i),
+				tradedAwayCount(o.players),
+			),
+			past0: direction.past(held),
+		};
+	});

@@ -35,6 +35,10 @@ const clear = async (
 			}
 		}
 
+		if (type === "over" || type === "all") {
+			delete tr.left;
+		}
+
 		await idb.cache.trade.put(tr);
 	}
 };
