@@ -2189,7 +2189,7 @@ describe("a man moving by himself", () => {
 								{ ...tr },
 							]),
 						),
-						seams: [{ at: t + since, since: t + since }],
+						seams: [...(tl.seams ?? []), { at: t + since, since: t + since }],
 					};
 				}
 				const on = pids.filter((pid) => shownAt(tl, pid, t));

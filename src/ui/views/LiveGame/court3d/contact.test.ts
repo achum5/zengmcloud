@@ -200,10 +200,11 @@ describe("hands on the ball", () => {
 			}
 		}
 		deep.sort((a, b) => a - b);
-		const share = deep.filter((d) => d > 0.25).length / deep.length;
+		const share = deep.filter((d) => d > 0.35).length / deep.length;
 		// (Before: a hand an inch and a quarter into it at the middle frame,
-		// over a quarter of an inch in all but one frame in a hundred.)
-		expect(deep[Math.floor(deep.length * 0.9)]!).toBeLessThan(0.1);
+		// over a quarter of an inch in all but one frame in a hundred. Pressed to
+		// it, a hand gives a quarter of an inch: as far as it goes, .28.)
+		expect(deep[Math.floor(deep.length * 0.9)]!).toBeLessThan(0.3);
 		expect(share, worst.join("; ")).toBeLessThan(0.02);
 		expect(worst.length, worst.join("; ")).toBeLessThanOrEqual(4);
 	});

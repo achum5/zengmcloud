@@ -498,6 +498,20 @@ def _(G):
             yield a + q, [c], f"{sp[max(q - 4, 0)]:.0f} to {sp[min(q + 4, b - a - 1)]:.0f} ft/s, {G.act(c, a + q)}", dv[q]
 
 
+@bug("hips_pop", "Hips jerk up or down in one frame", "His hips go .1 ft or more further up or down in one frame than in the one before, on his feet (11 times gravity: legs push off, and give on landing, over a tenth of a second and more).", 2,
+     "evaluate.ts: the push into a jump missing under a man who comes out of moving by himself; his knees' give on landing let go in a frame", "bodies")
+def _(G):
+    for c, a, b in each_run(G):
+        z = G.J[a:b, c, 0, 2].astype(float)
+        d = np.zeros(b - a)
+        d[1:-1] = z[2:] - 2 * z[1:-1] + z[:-2]
+        # (Down on the floor, he meets it: that does stop him dead.)
+        for p, e, q in spells((np.abs(d) > 0.1) & (z > 1.5), np.abs(d), 1):
+            was, now = (z[q] - z[q - 1]) / DT, (z[q + 1] - z[q]) / DT
+            how = "goes up off the floor" if now > 4 and was > -2 else "lands with no give" if was < -4 and d[q] > 0 else "jerks"
+            yield a + q, [c], f"{how}, {was:.0f} to {now:.0f} ft/s, {G.act(c, a + q)}", abs(d[q]) * 10
+
+
 @bug("falls_too_fast", "Goes down faster than anybody falls", "His head comes down at over 20 ft/s (let go from standing it meets the floor at 19).", 3, "moves/falls.ts: how long he is given for the way down; balance.ts", "bodies")
 def _(G):
     for c, a, b in each_run(G):

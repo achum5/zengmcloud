@@ -18417,7 +18417,11 @@ const reachFeet = (
 		// him further than his leg reaches, up on its toes, as it will be
 		// once down: his hips not let down for it as it comes, only to come
 		// back up the moment it lands.)
-		const k = ease((p.swing - (1 - SINK_INTO)) / SINK_INTO) * off;
+		// (Nor for one he goes up off as it does.)
+		const k =
+			ease((p.swing - (1 - SINK_INTO)) / SINK_INTO) *
+			off *
+			(1 - (p.leave ?? 0));
 		if (p.land && k > 0) {
 			const w = Math.min(1, Math.max(0, p.land.w));
 			const { f, s } = p.land;
