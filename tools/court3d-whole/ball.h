@@ -21,7 +21,7 @@ C_ float BW=.8f,STAY=.06f,GIVE=-0.05f,SELF=.81f,ALONE=3.15f;
 C_ float MID[13]={0.78f,0.34f,0.19f,0.22f,0.18f,0.20f,0.12f,0.12f,0.03f,0.03f,-0.03f,-0.03f,0.00f},LAST[13]={2.08f,0.78f,0.16f,0.12f,0.12f,0.58f,0.64f,0.64f,0.64f,0.64f,0.32f,0.32f,0.00f},LAST3[13]={2.57f,0.90f,-0.47f,-0.92f,-0.88f,-0.07f,0.92f,0.92f,0.85f,0.85f,0.67f,0.67f,0.00f};
 /* (and what a pass costs by how far it goes, every 6 ft, and by how near the nearest of theirs is to the way of it, every foot, as often as the NBA's men throw them: without it he was given to the man 30 ft off or behind a defender as gladly as to the next one) */
 /* (HELD: so much less for each frame past the twelfth: now and then he keeps it and keeps it) */
-C_ float HELD=0.012f,LATE=1.81f,FAR[9]={-1.36f,0.92f,-0.11f,0.00f,0.00f,1.01f,1.60f,2.39f,2.80f},LANE[6]={3.91f,1.46f,1.43f,0.92f,1.15f,0.00f};
+C_ float HELD=0.012f,LATE=1.21f,FAR[9]={-1.36f,0.92f,-0.11f,0.00f,0.00f,1.01f,1.60f,2.39f,2.80f},LANE[6]={3.91f,1.46f,1.43f,0.92f,1.15f,0.00f};
 static float inAir(int k,float d){ float m=.98f*__builtin_sqrtf(d+.01f)-LATE,e; if(m<0)m=0; e=((float)k-m)/SDK; e=.5f*e*e; return e<4.5f?e+.44f:4.94f+(e-4.5f)*TAIL; }
 static float bE[256][6],bN[256][5],bC[256],bH[257][5]; static short bJ[256][6],bT[256][6],bA[256][6];      /* best till he lets it go at t, of a touch begun at bA; best till he comes to have it at t, from whom, and when that one let go (-1: nobody; -2: he had it before); the sixth: him who throws it in, still out there with it */
 static float far_(float d){ int i; d*=1/6.f; i=(int)d; return i>7?FAR[8]:FAR[i]+(d-i)*(FAR[i+1]-FAR[i]); }

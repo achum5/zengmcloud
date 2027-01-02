@@ -1,4 +1,5 @@
 import { GRAVITY } from "../evaluate.ts";
+import { place } from "./passAir.ts";
 
 // THE WAY A PASS GOES: up over the top of a man in its way, off the floor,
 // or straight to him - as NBA passes went (see spliceFloor in
@@ -54,7 +55,7 @@ const SIDE_PUSH = 0.9;
 export const SIDE_OUT = 1.85;
 // (He goes no further round than takes it this far off everybody's middle,
 // ft - or as far off as he can.)
-export const AROUND_ROOM = 4;
+export const AROUND_ROOM = 5.5;
 // (And with no way round that keeps it this far off everybody's middle, up
 // over him it goes: 0.4% of NBA passes went nearer a man at body height.)
 export const AROUND_LEAST = 2;
@@ -103,11 +104,42 @@ export const OVER_ENDS = 2.5;
 // this much (ft) - not into his hair (see overAir in ../floor/inGame.ts) -
 // or it goes by him, not over him (see ../solid.ts).
 export const OVER_CLEAR = 0.25;
-// And thrown to go over him with this much room (ft), not skimmed over his
-// hair: the lowest tenth of NBA passes over a man right under them (183, 10
-// SportVU games) had the ball's middle 1 ft over the top of his head - half
-// of them 2 ft.
+// And never thrown to go over him with less room than this (ft), skimmed
+// over his hair.
 export const OVER_ROOM = 0.65;
+// HOW FAR OVER HIM: out of the reach of the arm he puts up, not just of his
+// hair. The middle of the ball over how high he reaches (ft, see
+// standingReach in ../poses.ts; an NBA man's, 8.7) as it goes by him, by how
+// far off its way he is (ROOM_OFF, ft: rows), the lowest tenth of them to the
+// highest (ROOM_QS) - NBA passes over the top, 11 SportVU games, 1,060 of
+// them. A man right under it: 1.5 ft over his hand, 10 ft up, with him near
+// the passer, halfway or near the catcher alike - a 24 ft pass takes a second
+// for it. One 5 ft off: just under it. Farther than ROOM_FAR, nobody it has
+// to get up over.
+const ROOM_OFF = [1.5, 2.5, 3.5, 4.5, 5.5] as const;
+const ROOM_QS = [0.1, 0.25, 0.5, 0.75, 0.9] as const;
+const ROOM = [
+	[0.4, 0.9, 1.5, 2.6, 3.4],
+	[-0.3, 0.5, 1.1, 1.7, 2.2],
+	[-1, -0.5, 0.2, 1, 1.7],
+	[-1.3, -0.9, -0.4, 0.2, 0.9],
+	[-1.4, -1, -0.5, 0, 0.6],
+] as const;
+const ROOM_FAR = 6;
+// (`off`: how far off its way he is, ft; `u` a roll, 0 to 1. None: -Infinity.)
+export const overRoom = (off: number, u: number): number => {
+	if (off >= ROOM_FAR) {
+		return -Infinity;
+	}
+	const x = place(ROOM_OFF, off);
+	const q = place(ROOM_QS, u);
+	const at = (row: readonly number[]) =>
+		row[q.i]! + (row[q.i + 1]! - row[q.i]!) * q.f;
+	return at(ROOM[x.i]!) + (at(ROOM[x.i + 1]!) - at(ROOM[x.i]!)) * x.f;
+};
+// (In the air no longer than this for it, ms, however near the one man or the
+// other he is: as long as NBA passes over a man ever were, but for lobs.)
+export const OVER_AIR_MOST = 1500;
 // How long (ms) a ball has to be in the air to be `lift` ft up over the
 // straight line from the hands it leaves to the ones it comes into, `u` of
 // the way across (0 to 1): under gravity it rises GRAVITY T^2 u (1 - u) / 2

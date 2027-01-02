@@ -279,6 +279,7 @@ import {
 	JUMPER,
 	mirror as mirrorPose,
 	overheadHeights,
+	standingReach,
 	ownWay,
 	poseAt,
 	fadeWith,
@@ -512,10 +513,11 @@ import {
 	outletRelease,
 } from "./outletCatch.ts";
 import {
-	OVER_ROOM,
+	OVER_AIR_MOST,
 	OVER_ENDS,
 	offAt,
 	overAirFor,
+	overRoom,
 	passSide,
 	passWay,
 } from "./learned/overTop.ts";
@@ -1705,10 +1707,6 @@ const THROUGH_LEGS = new Set<AnimName>([
 // A pass over the top goes up over his head first: this much longer from
 // the start of his throw to the ball leaving his hands.
 const OVERHEAD_WIND = 140;
-// (Up over the top, in the air no longer than this, ms, however near the
-// passer the man under it: as long as a pass that long ever is - see
-// passMs.)
-const OVER_AIR_MOST = 1500;
 const RELEASE_MS = 120;
 // Down taking a charge (ms from the contact until he is back up, on his
 // own); going down, till he is sat on the floor (ms); his teammate there to
@@ -11285,6 +11283,10 @@ class Director {
 		// (Any other, thrown as hard as NBA passes that far apart are, up over
 		// the top as well: on a line, not floated - and the better a passer,
 		// the more zip on it. See learned/passAir.ts.)
+		const roll = passRoll(
+			hash01(from * 97 + to, Math.round(t)),
+			this.level(from, "pss"),
+		);
 		let flight =
 			kind === "lob"
 				? Math.max(lobAir(d), passMs(d)) * this.byPassing(from, 1, 1.15, 0.9)
@@ -11295,16 +11297,14 @@ class Director {
 								? "bounce"
 								: "straight",
 						d,
-						passRoll(
-							hash01(from * 97 + to, Math.round(t)),
-							this.level(from, "pss"),
-						),
+						roll,
 						near,
 					);
-		// Over the top, in the air long enough to go up over the top of each
-		// of theirs under its way, as tall as he is - let go from as high as
-		// the passer's arms take it, to as high as the catcher's reach: not
-		// on a line through the top of a man's head (see overAirFor).
+		// Over the top, in the air long enough to go up over each of theirs
+		// near its way, as tall as he is, by as much as NBA passes go over a
+		// man that near (see overRoom) - let go from as high as the passer's
+		// arms take it, to as high as the catcher's reach: not on a line
+		// through the top of a man's head (see overAirFor).
 		const over = kind === "overhead" || kind === "lob";
 		if (over && d > 0) {
 			const let0 = overheadHeights(this.builtOf(from)).let;
@@ -11314,15 +11314,14 @@ class Director {
 				const u = ((P.x - a.x) * (b.x - a.x) + (P.y - a.y) * (b.y - a.y)) / d;
 				const across =
 					Math.abs((P.x - a.x) * (b.y - a.y) - (P.y - a.y) * (b.x - a.x)) / d;
-				if (u > OVER_ENDS && u < d - OVER_ENDS && across < PASS_BODY()) {
+				if (u > OVER_ENDS && u < d - OVER_ENDS) {
 					flight = Math.max(
 						flight,
 						Math.min(
 							OVER_AIR_MOST,
 							overAirFor(
-								overheadHeights(this.builtOf(pid)).crown +
-									BALL_R +
-									OVER_ROOM -
+								standingReach(this.builtOf(pid)) +
+									overRoom(across, 1 - roll) -
 									(let0 + ((caught - let0) * u) / d),
 								u / d,
 							),

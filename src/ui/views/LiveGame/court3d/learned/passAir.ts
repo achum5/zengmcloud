@@ -58,7 +58,9 @@ const HIS = 0.35;
 
 export type Thrown = "straight" | "over" | "bounce";
 
-const place = (list: readonly number[], x: number) => {
+// Where `x` is in a list going up: between which two of it, and how far from
+// the one to the other (either end, for past it).
+export const place = (list: readonly number[], x: number) => {
 	let i = 0;
 	while (i < list.length - 2 && x >= list[i + 1]!) {
 		i++;
