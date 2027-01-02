@@ -39,7 +39,7 @@ const OTHERS = 1.7;
 // (His shoulder so much nearer it than his middle is, his arm and hand so long: the
 // farther off it is, the lower he reaches.)
 const SHOULDER = 0.45;
-export const ARM_LONG = 0.355;
+export const ARM_LONG = 0.343;
 export const lowerBy = (off: number, long: number): number => {
 	const h = Math.min(long * 0.95, Math.max(0, off - SHOULDER));
 	return long - Math.sqrt(long * long - h * h);

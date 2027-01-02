@@ -18,7 +18,7 @@ import {
 	toBody,
 } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
-import { bodyOf, poseAt, skeleton } from "../poses.ts";
+import { bodyOf, poseAt, skeleton, TOE_JOINT } from "../poses.ts";
 import { momentAt } from "../scene.ts";
 import { compile, fakeGame, gidOf } from "../testGame.ts";
 import { compileCourt } from "../director.ts";
@@ -1686,7 +1686,7 @@ describe("a man moving by himself", () => {
 		}
 	});
 
-	test("a foot hung in the air has its toes, the shoe's, as far off the floor as he has them, on as long a leg; one on the floor is let be", () => {
+	test("a foot hung in the air has its toes, as he is drawn, as far off the floor as he has them, on as long a leg", () => {
 		// (His left foot hung down at 60 degrees, his toes so far up.)
 		const man = (off: number) => {
 			const X = new Float64Array(N3);
@@ -1714,15 +1714,18 @@ describe("a man moving by himself", () => {
 			const j = jointsOf(X, 0, 0, 0);
 			return { j, bones: [long(8) / were[0]!, long(10) / were[1]!] };
 		};
-		// (The shoe's toes over where they are stood, as he is drawn.)
+		// (His toes over where they are stood, his own foot as long as it is.)
+		const b = bodyOf();
+		const down = b.ankleH - b.ankleR;
+		const by = LEG / (b.thigh + b.shin);
+		const foot = Math.hypot(b.foot * TOE_JOINT, down);
 		const toes = (j: Float32Array) => {
 			const d = [0, 1, 2].map((c) => j[18 + c]! - j[12 + c]!);
-			return j[13]! * LEG + (0.735 * d[1]!) / Math.hypot(...d) + 0.031;
+			return j[13]! * LEG + ((foot * d[1]!) / Math.hypot(...d) + down) * by;
 		};
 		for (const off of [0.12, 0.18, 0.25]) {
 			const { j, bones } = man(off);
-			assert.isAbove(toes(j), off * 0.75);
-			assert.isBelow(toes(j), off + 0.02);
+			assert.closeTo(toes(j), off, 0.03);
 			assert.closeTo(bones[0]!, 1, 1e-6);
 			assert.closeTo(bones[1]!, 1, 1e-6);
 		}

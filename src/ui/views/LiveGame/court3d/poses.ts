@@ -109,6 +109,9 @@ export type Pose = {
 	// How much his hips flex to keep his feet under him as his knees bend
 	// (0 to 1): all the way standing or crouched, none mid-stride.
 	plant: number;
+	// How much of his weight is on a chair (0 to 1): his hips as high as it is,
+	// however long his legs are (see satOn).
+	seat: number;
 	// His elbows tucked in under the ball (0 to 1): a jumper's arms come up
 	// in front of his face, not out wide past his head.
 	tuck: number;
@@ -289,6 +292,7 @@ const BASE: Pose = {
 	elbowN: 0,
 	elbowF: 0,
 	plant: 1,
+	seat: 0,
 	tuck: 0,
 	free: 0,
 	toe: 0,
@@ -445,6 +449,7 @@ export const lerpPose = (a: Pose, b: Pose, f: number): Pose => {
 		elbowN: a.elbowN + (b.elbowN - a.elbowN) * f,
 		elbowF: a.elbowF + (b.elbowF - a.elbowF) * f,
 		plant: a.plant + (b.plant - a.plant) * f,
+		seat: a.seat + (b.seat - a.seat) * f,
 		tuck: a.tuck + (b.tuck - a.tuck) * f,
 		free: a.free + (b.free - a.free) * f,
 		toe: a.toe + (b.toe - a.toe) * f,
@@ -876,6 +881,7 @@ const CHAIR_SAT = pose({
 	onKneeF: 1,
 	wide: 0.5,
 	plant: 0,
+	seat: 1,
 });
 // On his way down onto it, or up off it: his weight over his feet, his hips
 // going back over the seat.
@@ -2528,14 +2534,51 @@ type GaitFit = {
 };
 // The foot pointed down as `toe` 1 (see skeleton).
 export const POINT = 55;
+// HIS FOOT IS ALL ONE PIECE from his ankle to his toe joint, TOE_JOINT of
+// his foot ahead of it and so far down from it (toeDrop): his ankle is up
+// where a man's is, over the top of his shoe's tongue, his toes' joint down
+// in the front of it. So his foot level on the floor, the line from the one
+// to the other slopes (footSlope) - and pointed, all of it turns, about his
+// ankle or about his toes, whichever stays put.
+export const TOE_JOINT = 0.72;
+const toeDrop = (b: Body) => b.ankleH - b.ankleR;
+export const footSlope = (b: Body) =>
+	Math.atan2(toeDrop(b), b.foot * TOE_JOINT);
+// (The same, as so far along and down of each foot of that line: any man's.)
+export const footWay = (): readonly [on: number, down: number] => {
+	const on = ATHLETE.foot * TOE_JOINT;
+	const down = ATHLETE.ankle - ATHLETE.ankleR;
+	const long = Math.sqrt(on * on + down * down);
+	return [on / long, down / long];
+};
+// (How much higher his ankle is, his foot up so far on his toes, radians.)
+const heelRise = (b: Body, a: number) =>
+	b.foot * TOE_JOINT * Math.sin(a) + toeDrop(b) * (Math.cos(a) - 1);
+// (His toe joint off an ankle at E, his foot pointed down so far from level
+// (radians), the way (df, ds) goes along the floor - and no lower than it is
+// on it, his foot flat.)
+const toeOff = (b: Body, E: V3, point: number, df: number, ds: number): V3 => {
+	const toe = b.foot * TOE_JOINT;
+	const drop = toeDrop(b);
+	const c = Math.cos(point);
+	const sn = Math.sin(point);
+	const on = toe * c - drop * sn;
+	const under = Math.max(0, b.ankleR - (E.u - drop));
+	return v3(
+		E.f + on * df,
+		E.s + on * ds,
+		E.u - drop * c - toe * sn + under * (1 - sn),
+	);
+};
 // HIS FOOT BENDS AT THE BALL. A man's heel comes up off the floor over the
 // ball of his foot, his toes lying flat on it: a shoe tipped up onto its toe
 // cap like a board is nobody's. BALL of the way from his ankle to his toe
 // joint (where his shoe is widest, and a man's toes hinge).
 export const BALL = 0.65;
-// (The middle of the ball of his foot off the floor, his foot flat on it: on
-// the line from his ankle to his toe joint.)
-const ballH = (b: Body) => b.ankleH - BALL * (b.ankleH - b.ankleR);
+// (The middle of the ball of his foot off the floor, his foot flat on it: by
+// how long his foot is.)
+const BALL_UP = 0.1633;
+const ballH = (b: Body) => b.foot * BALL_UP;
 // How far over a foot is pitched with his heel up so high, and how far ahead
 // his ankle comes over his toes: his toes flat on the floor at first, his
 // foot rolling on over the ends of them only as his heel comes right up - so
@@ -2559,7 +2602,7 @@ let heelUps:
 	| undefined;
 const heelUp = (b: Body, of: "pitch" | "over", up: number): number => {
 	if (!heelUps) {
-		const foot = b.foot * 0.72;
+		const foot = b.foot * TOE_JOINT;
 		const back = BALL * foot;
 		const on = foot - back;
 		const ball = ballH(b);
@@ -2640,15 +2683,20 @@ const hipsAt = (g: Gait, phi: number) => hipsBy(g.hips, g.bob, g.duty, phi);
 // A foot while it is down: going back under him, and late on up onto its
 // toes - the toes staying put on the floor as the heel comes up.
 const plantedAt = (g: Gait, b: Body, phi: number): Leg => {
-	const toe = b.foot * 0.72;
-	// (The heel comes up so far before the foot need point - see skeleton.)
-	const lift = b.ankleR - b.ankleH * 0.45;
-	const drop = toe - b.ankleH * 0.55;
+	const toe = b.foot * TOE_JOINT;
+	const drop = toeDrop(b);
 	const r = Math.max(0, Math.min(1, (phi / g.duty - g.flat) / (1 - g.flat)));
-	const z = (lift + drop * Math.sin(g.roll * RAD)) * r * r;
-	const point = Math.asin(Math.min(1, Math.max(0, z - lift) / drop));
+	const z = heelRise(b, g.roll * RAD) * r * r;
+	// (Pointed as far as has his ankle that high over his toes.)
+	const point = Math.max(
+		0,
+		Math.asin(Math.min(1, (z + drop) / Math.hypot(toe, drop))) - footSlope(b),
+	);
 	const f =
-		g.ahead * g.stride * g.duty - g.stride * phi + toe * (1 - Math.cos(point));
+		g.ahead * g.stride * g.duty -
+		g.stride * phi +
+		toe * (1 - Math.cos(point)) +
+		drop * Math.sin(point);
 	// (Onto the hip and knee worked out for it, made just now.)
 	const leg = legTo(b, f, z + b.ankleH - hipsAt(g, phi)) as Leg;
 	leg.z = z;
@@ -4588,6 +4636,7 @@ const SAT = pose({
 	wrF: -10,
 	wide: 0.42,
 	plant: 0,
+	seat: 1,
 });
 const sat = (o: Partial<Pose>): Pose => ({ ...SAT, ...o });
 const stood = (o: Partial<Pose>): Pose => ({ ...P.easy, ...o });
@@ -4788,6 +4837,7 @@ const ON_BENCH = pose({
 	abN: 14,
 	abF: 14,
 	wide: 0.35,
+	seat: 1,
 });
 const benched = (o: Partial<Pose>): Pose => ({ ...ON_BENCH, ...o });
 // Bent forward over his knees, his forearms on his thighs, his hands
@@ -17029,14 +17079,22 @@ export type Proportions = {
 	// head with depth the same size, so it is drawn bigger - its chin where
 	// his is (see figure.ts drawnMiddle).
 	drawnHead?: number;
+	// How much bigger the head is on a man bigger all over, of as much as he
+	// is (all of it, if not said): a center a foot taller than a guard has a
+	// head hardly bigger, on a longer neck.
+	headGrows?: number;
+	// How tall he stands, as a share of `H`, if that is not what his parts
+	// add up to (see standsOf): a head drawn bigger than life is as much over
+	// his own crown as it is under his own chin.
+	stands?: number;
 };
 // A cartoon athlete: a big head - a fifth of him - on a short neck, over a
 // lean body. (What every sport's men were to begin with; football's are
 // built from it still - see field3d/body.ts.)
 export const CARTOON: Proportions = {
-	ankle: 0.03,
+	ankle: 0.0549,
 	thigh: 0.215,
-	shin: 0.205,
+	shin: 0.1801,
 	foot: 0.15,
 	torso: 0.27,
 	neck: 0.05,
@@ -17054,43 +17112,47 @@ export const CARTOON: Proportions = {
 	foreR: 0.027,
 	hand: 0.036,
 };
-// A BASKETBALL PLAYER: nearer a real one's build. His head, crown to chin,
-// is about a sixth of him (a real man's is an eighth) - bigger than
-// life, the game's own look, so his face reads from up in the stands. His
-// shoulders are as high as the cartoon's, his legs and arms longer (below):
-// where his hands meet another man's, the ball, the rim or his own knees is
-// worked out from his own bones, not set in feet, and goes on
-// being right. Across and through he is as a man measures: about 27% of
-// his height across the shoulders, arms and all; an upper arm 14 inches
-// round on a man six and a half feet tall, a forearm 11.5, a thigh 24, a
-// calf 16, an ankle 9. His height and build still tell: a center towers
-// over a point guard, a big man is broad. (His face is drawn a little
-// bigger than headR: crown to chin is 2.45 headR.)
+// A BASKETBALL PLAYER, AS A REAL ONE MEASURES. Every length is a pro's: how
+// high his joints are and how long his bones, off the draft combine's own
+// measures (how tall he is in his shoes, how far he reaches across and up)
+// and a tall lean man's build between them - as shares of how tall he stands
+// in his shoes, which is `H` itself (see `stands`). On a man of 6'6", 79 and
+// a quarter inches in his shoes: his ankle's joint 4.1 inches up, his knee's
+// 24, his hip's 43.2, his shoulder's 64; an upper arm of 12.8 and a forearm
+// of 12.7. So where his hands get to - the rim, the ball, another man's, his
+// own knees - is where a man's do, and nothing that goes by his bones needs
+// to make up for them.
+//
+// ALL BUT HIS HEAD, a quarter bigger than life so that his face reads from
+// up in the stands (Alex, 2027-01-02): 12.1 inches from crown to chin for a
+// real one's 9.7, half the rest of it over his own crown and half under his
+// own chin. His face is drawn a little bigger than headR: crown to chin is
+// 2.45 headR. (His neck's thickness, his long hair's fall and his shade
+// follow this head - see neck.ts neckPieces, tools/hair/groom_long.py.)
 export const ATHLETE: Proportions = {
-	...CARTOON,
-	// (His neck a little longer under the smaller head. His neck's thickness,
-	// his long hair's fall and his shade follow this head - see
-	// neck.ts neckPieces, tools/hair/groom_long.py.)
-	neck: 0.056,
-	head: 0.066,
-	// (LONG IN THE LEG AND THE ARM, as pros are, his head and his shoulders
-	// where they were: his legs 7% longer than the cartoon's out of his
-	// trunk, his arms 11%. A real one's are longer still, but under a head
-	// as big as his the trunk left would be a boy's: Alex 2026-12-21.)
-	thigh: 0.2295,
-	shin: 0.2195,
-	torso: 0.241,
-	upper: 0.155,
-	fore: 0.1275,
+	ankle: 0.0518,
+	shin: 0.25104,
+	thigh: 0.24227,
+	foot: 0.1416,
+	torso: 0.2845,
+	neck: 0.03753,
+	head: 0.06232,
+	headGrows: 0.48,
+	stands: 1,
 	// (Drawn flat, a sixth bigger than one with depth, so his face reads:
 	// Alex 2026-12-17.)
-	drawnHead: 0.077,
-	shoulderW: 0.101,
+	drawnHead: 0.07273,
+	upper: 0.16088,
+	fore: 0.1596,
+	hand: 0.0392,
+	shoulderW: 0.0978,
+	hipW: 0.0442,
+	// (Through and round him, where the mesh of him is not asked: as it is.)
 	depth: 0.104,
 	thighR: 0.047,
 	kneeR: 0.029,
 	calfR: 0.033,
-	ankleR: 0.0215,
+	ankleR: 0.0203,
 	upperR: 0.0295,
 	foreR: 0.0245,
 };
@@ -17121,9 +17183,9 @@ const half = (x: number | undefined) =>
 // the parts of him are shares of `H`, and added up from the floor to his
 // crown they come to standsOf(p) of it. So a 6'6" man's head is 3 ft 5 under
 // the rim, and a head or a leg made longer or shorter is taken up by the
-// rest of him, never by how tall he is. (Every man was 78 inches to a power
-// of 1.25 before - the short ones shorter than life, the tall ones taller -
-// and 5% under even that since his head was made smaller.)
+// rest of him, never by how tall he is. (Where the head drawn is bigger than
+// his own, all of him that is his own stands as high as it does, and `stands`
+// says so: the drawn one's crown is that much over it.)
 //
 // (Inches a basketball shoe's sole has him up off the floor.)
 const SOLES = 1.25;
@@ -17131,7 +17193,12 @@ const SOLES = 1.25;
 // head's middle.)
 const CROWN_OVER = 1.375;
 export const standsOf = (p: Proportions): number =>
+	p.stands ??
 	p.ankle + p.shin + p.thigh + p.torso + p.neck + p.head * (1 + CROWN_OVER);
+// (Where things lie on a hand - the ball on his palm, his fingers round it -
+// is measured in heights, on one this much of his: by how big his own is.)
+export const HAND_MADE = 0.036;
+export const handBy = (b: Pick<Body, "handR">): number => b.handR / HAND_MADE;
 export const bodyOf = (
 	hgt = DEFAULT_HGT,
 	weight = DEFAULT_WEIGHT,
@@ -17142,6 +17209,10 @@ export const bodyOf = (
 	const g = girthOf(hgt, weight);
 	const m = half(ph?.strength);
 	const a = half(ph?.athletic);
+	// (His head for his height: see headGrows. What it is smaller by, his
+	// neck is longer, his crown as high.)
+	const by = hgt / DEFAULT_HGT;
+	const k = (1 + (p.headGrows ?? 1) * (by - 1)) / by;
 	return {
 		H,
 		hipH: H * (p.ankle + p.thigh + p.shin),
@@ -17150,9 +17221,9 @@ export const bodyOf = (
 		shin: H * p.shin,
 		foot: H * p.foot,
 		torso: H * p.torso,
-		neck: H * p.neck,
-		headR: H * p.head,
-		...(p.drawnHead !== undefined ? { drawnR: H * p.drawnHead } : {}),
+		neck: H * (p.neck + p.head * (1 - k) * (1 + CROWN_OVER)),
+		headR: H * p.head * k,
+		...(p.drawnHead !== undefined ? { drawnR: H * p.drawnHead * k } : {}),
 		upper: H * p.upper,
 		fore: H * p.fore,
 		shoulderW: H * p.shoulderW * g * (1 + 0.06 * m),
@@ -17768,12 +17839,15 @@ const ROLL_BEHIND = 0.4;
 // a look or two short of that, his foot was as far up as it goes instead, his
 // ankle thrown up behind him in a frame and dropped again in the next.)
 const REACHED = 0.002;
-// (No further up than this many degrees a foot it is short. Pointing off the
-// other way, as he backs off it, or out to the side, going up over its toes
-// gets his leg next to no nearer: an inch short was all the way up onto them in
-// one frame. What that leaves, the foot gives, drawn along after him - see
-// softReach.)
+// (No further up than ROLL_PER degrees a foot it is short. A foot behind him,
+// pointing his way, comes ROLL_HELPS nearer, feet, right up over its toes: its
+// ankle up, and on toward him. Pointing off the other way, as he backs off it,
+// or out to the side, it comes next to none, and an inch short was all the way
+// up onto them in one frame: so it goes up only as much of the way as it gets
+// him nearer, of that. What that leaves, the foot gives, drawn along after him
+// - see softReach.)
 const ROLL_PER = 200;
+const ROLL_HELPS = 0.6;
 const ROLL_FROM = 0.8;
 const LAND_ROLL_IN = 0.3;
 // (And let down toward a foot coming down before it lands, over the last
@@ -18083,7 +18157,6 @@ const reachFeet = (
 		bentReach(b, KNEE_LAND + (KNEE_LAND_WALK - KNEE_LAND) * (p.walks ?? 0)),
 	);
 	// (Part the way from where his pose has each, as he eases over to them.)
-	const toe = b.foot * 0.72;
 	// (A foot rolling up onto its toes rolls over them: they stay where they
 	// are on the floor, his ankle coming up and forward over them - and on
 	// from there as it comes up off the floor. Up as far as he has it
@@ -18108,8 +18181,9 @@ const reachFeet = (
 		// (Or, under 0, its toes up: over its heel, which stays where it is.)
 		const a = deg * rad;
 		const up =
-			(deg < 0 ? -HEEL_BACK * b.foot : toe) * Math.sin(a) +
-			b.ankleH * (Math.cos(a) - 1);
+			deg < 0
+				? -HEEL_BACK * b.foot * Math.sin(a) + b.ankleH * (Math.cos(a) - 1)
+				: heelRise(b, a);
 		const over =
 			deg < 0
 				? HEEL_BACK * b.foot * (Math.cos(a) - 1) + b.ankleH * Math.sin(a)
@@ -18154,9 +18228,15 @@ const reachFeet = (
 		if (k <= 0) {
 			return [E0, deg0];
 		}
-		// (Just as far up as it takes to reach it: closed in on from either
-		// side, by how far off it is at each.)
-		let hi = Math.min(ROLL_REACH, deg0 + d0 * ROLL_PER);
+		// (As far up as it takes to reach it, but no more of the way than going up
+		// gets him nearer it - see ROLL_HELPS: closed in on from either side, by
+		// how far off it is at each.)
+		const helps = Math.min(1, (d0 - past(at(ROLL_REACH))) / ROLL_HELPS);
+		if (helps <= 0) {
+			return [E0, deg0];
+		}
+		let hi =
+			deg0 + Math.min(ROLL_REACH - deg0, d0 * ROLL_PER) * helps;
 		let d1 = past(at(hi));
 		if (d1 < 0) {
 			let lo = deg0;
@@ -18549,13 +18629,7 @@ const reachFeet = (
 		);
 		// Flat on the floor - or up on its toes as it rolls off, and hanging
 		// as it swings.
-		const point = rolls[i]! * rad;
-		const flat = Math.max(b.ankleR, E.u - b.ankleH * 0.55);
-		const tip = v3(
-			E.f + toe * Math.cos(point) * df,
-			E.s + toe * Math.cos(point) * dsn,
-			flat + (E.u - toe - flat) * Math.sin(point),
-		);
+		const tip = toeOff(b, E, rolls[i]! * rad, df, dsn);
 		const mix = (a: V3, c: V3) =>
 			w >= 1
 				? c
@@ -18574,9 +18648,7 @@ const reachFeet = (
 		// below him (its lift): his toes let hang as he goes up off it, not
 		// held up level with his heels all the way up till his feet are all
 		// his jump's, then dropped in a frame.)
-		const floor =
-			Math.max(b.ankleR, b.ankleH * 0.45) +
-			(p.air ? Math.min(0, p.along ?? p.lift) : 0);
+		const floor = b.ankleR + (p.air ? Math.min(0, p.along ?? p.lift) : 0);
 		const t = l.tip;
 		if (!p.down && t.u < floor && E.u > floor) {
 			const vf = t.f - E.f;
@@ -19144,9 +19216,24 @@ const waistWithin = (q: Posed): Posed => {
 		twist: q.twist - past * (1 - feet),
 	};
 };
-// (An ankle over its foot's sole, the foot's top sloping down from it to its
-// toes: that slope.)
-const footSlope = (b: Body) => Math.atan2(b.ankleH * 0.55, b.foot * 0.72);
+// (Where the ball of his foot is off the line from his ankle to his toe joint,
+// his foot flat: along it, and up square to it - under it - by how long that
+// is. Every foot is the one foot, bigger or smaller.)
+const [BALL_ALONG, BALL_OFF] = (() => {
+	const b = ATHLETE;
+	const toe = b.foot * TOE_JOINT;
+	const drop = b.ankle - b.ankleR;
+	const long2 = toe * toe + drop * drop;
+	const f = BALL * toe;
+	const u = b.foot * BALL_UP - b.ankle;
+	return [(f * toe - u * drop) / long2, (f * drop + u * toe) / long2] as const;
+})();
+// (Where the end of his toes is then, bent up so far on the ball of it: along
+// it, and up.)
+const toesAlong = (toes: number) =>
+	BALL_ALONG + (1 - BALL_ALONG) * Math.cos(toes) + BALL_OFF * Math.sin(toes);
+const toesHigh = (toes: number) =>
+	BALL_OFF * (1 - Math.cos(toes)) + (1 - BALL_ALONG) * Math.sin(toes);
 
 // HOW HIS FOOT LIES. His leg, and any step of his, is planned on a foot of
 // one piece: its ankle so high, its toe joint on the floor. Here it is a
@@ -19236,8 +19323,8 @@ const footLies = (
 	if (down <= 0) {
 		return;
 	}
-	const L = b.foot * 0.72;
-	const rest = Math.atan2(b.ankleH - b.ankleR, L);
+	const L = b.foot * TOE_JOINT;
+	const rest = footSlope(b);
 	const pitch = Math.asin(Math.max(-1, Math.min(1, -dU / foot))) - rest;
 	// (No further over than his ankle opens.)
 	const shin = Math.acos(
@@ -19247,7 +19334,7 @@ const footLies = (
 	const stood = heelUp(b, "pitch", heel - Math.max(0, clear));
 	const more = Math.min(
 		(stood * RAD - pitch) * down,
-		Math.max(0, shin - (90 - JOINT_MOST.ankleOpens) * RAD),
+		Math.max(0, shin + rest - (90 - JOINT_MOST.ankleOpens) * RAD),
 	);
 	const a = pitch + more;
 	LIES.more = more;
@@ -19308,8 +19395,8 @@ const footLaid = (
 	nU /= n;
 	// (Along it so far, up square to it so far: his toes from the ball of
 	// it, his foot over by `more`.)
-	const x = BALL + (1 - BALL) * Math.cos(toes);
-	const y = (1 - BALL) * Math.sin(toes);
+	const x = toesAlong(toes);
+	const y = toesHigh(toes);
 	const c = Math.cos(more);
 	const sn = Math.sin(more);
 	const along = foot * (x * c + y * sn);
@@ -19330,7 +19417,7 @@ const footLaid = (
 // (How far down off the line from his ankle to the end of his toes his foot
 // itself goes, his toes bent up so far.)
 export const footUnder = (toes: number): number =>
-	Math.atan2((1 - BALL) * Math.sin(toes), BALL + (1 - BALL) * Math.cos(toes));
+	Math.atan2(toesHigh(toes), toesAlong(toes));
 
 // No foot goes in through the floor: its toes no lower than TOE_LOW of what
 // their middle is off it with it flat (a foot planned up over them has them
@@ -19413,7 +19500,9 @@ const ankleWithin = (
 	const dS = (e.s - m.s) / shin;
 	const dU = (e.u - m.u) / shin;
 	const hd = hF * dF + hS * dS + hU * dU;
+	// (As the line from his ankle to his toes has them: see footSlope.)
 	const folds = Math.PI / 2 + JOINT_MOST.ankleFolds * RAD - footSlope(b);
+	const opens = JOINT_MOST.ankleOpens * RAD + footSlope(b);
 	footLies(b, e, tip, m, level, step);
 	// The front of his shin: the way his thigh comes down to his knee, square
 	// to it. An ankle folds and opens in that plane, and only its way - so a
@@ -19433,7 +19522,7 @@ const ankleWithin = (
 	let nU = kU + (hU - dU * hd) * q;
 	if (
 		hd >= Math.cos(folds + LIES.more) * foot &&
-		hd <= Math.sin(JOINT_MOST.ankleOpens * RAD) * foot &&
+		hd <= Math.sin(opens) * foot &&
 		hF * nF + hS * nS + hU * nU >= 0
 	) {
 		return l;
@@ -19454,8 +19543,8 @@ const ankleWithin = (
 		const pU = hU / foot - (dU * hd) / foot;
 		const w = Math.max(0, TOES_BY - (pF * nF + pS * nS + pU * nU));
 		const pl = Math.hypot(pF + nF * w, pS + nS * w, pU + nU * w) || 1;
-		const out = (Math.cos(JOINT_MOST.ankleOpens * RAD) * foot) / pl;
-		const along = Math.sin(JOINT_MOST.ankleOpens * RAD) * foot;
+		const out = (Math.cos(opens) * foot) / pl;
+		const along = Math.sin(opens) * foot;
 		return {
 			root: l.root,
 			mid: m,
@@ -19693,12 +19782,21 @@ export const wristGives = (l: Limb): Limb => {
 		: l;
 };
 // SAT LOWER THAN HIS LEGS ARE LONG: a chair is as high as it is, and a tall
-// man in it has his hips nearer the floor than his shins would have them
-// (see Posed.up, less than none). His feet stay on the floor all the same: his
-// ankle no lower than it stands on it, his knee up and over that much more.
+// man in it has his hips nearer the floor than his shins would have them.
+// His feet stay on the floor all the same: his ankle no lower than it stands
+// on it, his knee up and over that much more.
+//
+// How high a chair's seat is, feet; and how far over it his hips' own joints
+// are, of how high they are stood.
+export const CHAIR_SEAT = 1.45;
+export const HIP_OVER = 0.09;
+// (How far down onto it his hips go, of where his pose has them on his own
+// legs - see Pose.seat.)
+const lowOnSeat = (b: Body, hips: number) =>
+	Math.max(0, hips - CHAIR_SEAT - HIP_OVER * b.hipH);
 const onFloorSat = (b: Body, l: Limb, floor: number): Limb => {
 	const rise = floor + b.ankleH - l.end.u;
-	if (floor <= 0 || rise <= 0) {
+	if (rise <= 0) {
 		return l;
 	}
 	const { root, mid, tip } = l;
@@ -19742,7 +19840,8 @@ const legWithin = (
 	floor: number,
 	step: FootAt | undefined,
 ): Limb => {
-	const l = onFloorSat(b, l0, floor);
+	// (Or the floor is higher than his feet would be: see Posed.up.)
+	const l = floor > 0 ? onFloorSat(b, l0, floor) : l0;
 	return l.tip
 		? footLaid(
 				b,
@@ -19871,7 +19970,9 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 			((ride[0] * b.hipH) / TYPICAL.hipH - b.hipH - lower) *
 				Math.min(1, Math.max(0, ride[1]))
 		: lower;
-	const off = rests + ((q.carried ?? 0) * b.hipH) / TYPICAL.hipH;
+	const off0 = rests + ((q.carried ?? 0) * b.hipH) / TYPICAL.hipH;
+	// (Sat on a chair, down onto it.)
+	const off = off0 - lowOnSeat(b, downR.root.u + off0) * q.seat;
 	// (His hips are where his legs put them before his heels come up - so a
 	// man hanging in the air draws his feet up under him, and doesn't sink.)
 	const legR =
@@ -19899,7 +20000,6 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	// Pointed, a foot hangs from the ankle (only ever up in the air: his
 	// ankles still sit where they would on the floor) - or, up on its toes,
 	// rests on them.
-	const toe = b.foot * 0.72;
 	for (let side = 0; side < 2; side++) {
 		const l = side === 0 ? legR : legL;
 		const own = side === 0 ? q.toeN : q.toeF;
@@ -19907,12 +20007,12 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		l.root.u += off;
 		l.mid.u += off;
 		l.end.u += off;
-		const flat = Math.max(b.ankleR, l.end.u - b.ankleH * 0.55);
-		(l as Limb).tip = v3(
-			l.end.f + toe * Math.cos(point),
-			l.end.s,
-			flat + (l.end.u - toe - flat) * Math.sin(point),
-		);
+		if (off < off0) {
+			const on = onFloorSat(b, l, 0);
+			l.mid = on.mid;
+			l.end = on.end;
+		}
+		(l as Limb).tip = toeOff(b, l.end, point, 1, 0);
 		ankleGives(l as Limb, point, side === 0 ? -1 : 1);
 	}
 	// His legs turned under him, round his hips - each with its own turn on
@@ -20348,8 +20448,12 @@ const offFloor = (arm: Limb, side: number): Limb => {
 
 const RAD = Math.PI / 180;
 
-// A cartoon's reach: an arm thrown up over his head stretches and swings a
-// little wide, so the hand clears that big head instead of hiding behind it.
+// AN ARM UP OVER HIS HEAD goes up off a shoulder gone up with it (STRETCH, what
+// is left of that here - see armRisen), and this far out from him (degrees): his
+// hand over the outside of his shoulder, past his ear, as a man's is. (22 till
+// 2027-01-02, out round a cartoon's head: his hands a foot wider than his
+// shoulders, and 2.5 inches lower than his arms get them.)
+const RAISED_OUT = 10;
 const reachOf = (shDeg: number): number => {
 	const up0 = Math.min(1, Math.max(0, (shDeg - 105) / 60));
 	return up0 * up0 * (3 - 2 * up0);
@@ -20459,7 +20563,7 @@ const armLimb = (
 		chest,
 		shDeg,
 		elDeg,
-		(abDeg + Math.max(0, 22 - abDeg) * up * (1 - tuck)) * RAD,
+		(abDeg + Math.max(0, RAISED_OUT - abDeg) * up * (1 - tuck)) * RAD,
 		1 + (stretchOf(shDeg, tuck) - 1) * (1 - girdle),
 		wrDeg,
 		side,
@@ -20618,7 +20722,7 @@ const armTold = (
 	// (Raised, it is a little out from him already: see armLimb.)
 	const out = aim.ab / RAD;
 	const k = Math.min(0.9, reachOf(sh) * (1 - tuck));
-	const ab = out >= 22 ? out : (out - 22 * k) / (1 - k);
+	const ab = out >= RAISED_OUT ? out : (out - RAISED_OUT * k) / (1 - k);
 	// (And his elbow round the line from his shoulder to his hand.)
 	const plain = buildArm(b, WAYS_CHEST, sh, el, aim.ab, 1, 0, side);
 	const far = (q: V3) => Math.hypot(q.f - mid.f, q.s - mid.s, q.u - mid.u);
@@ -22428,11 +22532,11 @@ export const blockContact = (body: Body, arm: Limb): V3 => {
 	const u = tip.u - end.u;
 	const length = Math.hypot(f, s, u);
 	const across = Math.hypot(s, u);
-	const out = BALL_RADIUS + body.H * PALM_THICK;
+	const out = BALL_RADIUS + handBy(body) * PALM_THICK;
 	if (length < 1e-6 || across < 1e-6) {
 		return v3(end.f + out, end.s, end.u);
 	}
-	const along = Math.min(1, (body.H * PALM_AT) / length);
+	const along = Math.min(1, (handBy(body) * PALM_AT) / length);
 	const bend = (out * f) / (length * across);
 	return v3(
 		end.f + f * along + (out * across) / length,
@@ -22713,8 +22817,8 @@ export const holdBetween = (
 		? Math.max(0, Math.min(1, (apart - ONE_HAND[0]) / ONE_HAND[1]))
 		: 0;
 	const on = u * u * (3 - 2 * u) * share;
-	const skin = BALL_RADIUS + b.H * PALM_THICK;
-	const palm = b.H * PALM_AT;
+	const skin = BALL_RADIUS + handBy(b) * PALM_THICK;
+	const palm = handBy(b) * PALM_AT;
 	const reach = Math.sqrt(skin * skin + palm * palm);
 	// (Out the way his hands go, square to the line between them.)
 	const rt = sk.armR.tip ?? r;
@@ -22792,7 +22896,7 @@ const guideHand = (b: Body, ball: V3, { root, end: at }: Limb): V3 => {
 	const s = Math.max(0.3, at.s - ball.s);
 	const u = Math.max(-0.45, Math.min(-0.05, at.u - ball.u));
 	const far =
-		Math.hypot(BALL_RADIUS + b.H * PALM_THICK, b.H * GUIDES_AT) /
+		Math.hypot(BALL_RADIUS + handBy(b) * PALM_THICK, handBy(b) * GUIDES_AT) /
 		Math.hypot(f, s, u);
 	const to = v3(ball.f + f * far, ball.s + s * far, ball.u + u * far);
 	const most =
@@ -22818,7 +22922,7 @@ const guideFingers = (b: Body, ball: V3, arm: Limb, w: number): Limb => {
 	if (w <= 0 || long < 1e-3 || far < 1e-3) {
 		return arm;
 	}
-	const sin = Math.min(1, (BALL_RADIUS + b.H * PALM_THICK) / far);
+	const sin = Math.min(1, (BALL_RADIUS + handBy(b) * PALM_THICK) / far);
 	const cos = Math.sqrt(1 - sin * sin);
 	// (Square to the way to it: out to his side, and up.)
 	const on = (0.8 * x.s + 0.6 * x.u) / (far * far);
@@ -23020,8 +23124,8 @@ export const holdBall = (
 		const ns = e.s - on * d.s;
 		const nu = e.u - on * d.u;
 		const n = Math.hypot(nf, ns, nu) || 1;
-		const along = b.H * PALM_AT;
-		const out = (R + b.H * PALM_THICK) / n;
+		const along = handBy(b) * PALM_AT;
+		const out = (R + handBy(b) * PALM_THICK) / n;
 		one = v3(
 			r.end.f + d.f * along + nf * out,
 			r.end.s + d.s * along + ns * out,
@@ -23030,11 +23134,11 @@ export const holdBall = (
 	} else if (grip === "shot" || grip === "push") {
 		const n = Math.hypot(d.u, d.f) || 1;
 		const gone = grip === "shot" && !palmed ? offFingers(q) : 0;
-		const along = b.H * (PALM_AT + (PADS_AT - PALM_AT) * gone);
+		const along = handBy(b) * (PALM_AT + (PADS_AT - PALM_AT) * gone);
 		const over = (OFF_TIPS + (OFF_PADS - OFF_TIPS) * q.girdle) * gone;
 		// (Rolling up them, over the roots of his fingers: they stand a little proud.)
 		const out =
-			(R + b.H * PALM_THICK + ROLLS_OVER * 4 * gone * (1 - gone)) /
+			(R + handBy(b) * PALM_THICK + ROLLS_OVER * 4 * gone * (1 - gone)) /
 			Math.sqrt(1 + over * over);
 		one = v3(
 			r.end.f + d.f * along + (d.u / n + d.f * over) * out,
@@ -23062,8 +23166,8 @@ export const holdBall = (
 	// hand lets it go; on a layup or a dunk it lets go.
 	const guide = v3(
 		ball.f - R * 0.1,
-		ball.s + R + b.H * PALM_THICK,
-		ball.u - b.H * PALM_AT,
+		ball.s + R + handBy(b) * PALM_THICK,
+		ball.u - handBy(b) * PALM_AT,
 	);
 	const guides = his
 		? mix(mix(side(ball, 1), guideHand(b, ball, l), w), l.end, q.free)
@@ -23083,7 +23187,7 @@ export const holdBall = (
 				? guideFingers(
 						b,
 						ball,
-						offBall(l, guides, ball, q.free > 0 ? R + b.H * PALM_THICK : 0),
+						offBall(l, guides, ball, q.free > 0 ? R + handBy(b) * PALM_THICK : 0),
 						w * (1 - q.free),
 					)
 				: armOff(b, sk, guides, q.wrF, 1, q.tuck);
@@ -23128,10 +23232,9 @@ const DRIBBLE_TOP_AHEAD = { f: 1.3, s: 0.88, u: 0.87 };
 // his beat, slower the more room he has, and a slower bounce a higher one:
 // see longBy in dribbleClock.ts. Bounces as long as each other, 6 games at
 // 25 Hz: 0.046 ft higher a foot further off him the nearest man is - 0.3
-// ft from OPEN_NEAR to OPEN_FAR, 0.26 on our men, 0.85 of a real one to the
-// shoulder. With his room in his beat AND all of it here, the top was had
+// ft from OPEN_NEAR to OPEN_FAR. With his room in his beat AND all of it here, the top was had
 // up under his shoulder by any room at all, his beat no matter.)
-const DRIBBLE_OPEN_UP = 0.26;
+const DRIBBLE_OPEN_UP = 0.3;
 // The top of a fine handler's bounce, that much lower (feet) - and a poor
 // one's that much higher (see dribbleArm).
 const DRIBBLE_LOWER = 0.2;

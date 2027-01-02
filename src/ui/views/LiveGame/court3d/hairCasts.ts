@@ -55,7 +55,7 @@ export type CutCast = {
 	groomed?: Float32Array;
 	px: Uint8Array;
 };
-export const CASTS_URL = "/img/hair/casts.bin?v=2";
+export const CASTS_URL = "/img/hair/casts.bin?v=3";
 export const parseCuts = (b: ArrayBuffer): Map<string, CutCast> => {
 	const out = new Map<string, CutCast>();
 	const v = new DataView(b);

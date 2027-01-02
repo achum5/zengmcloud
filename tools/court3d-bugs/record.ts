@@ -454,6 +454,8 @@ writeFileSync(
 				pos: p?.pos,
 				inches: tl.gaits?.get(tr.pid)?.inches,
 				headR: bodyFor(tr.pid).headR,
+				ankleH: bodyFor(tr.pid).ankleH,
+				ankleR: bodyFor(tr.pid).ankleR,
 				ratings: p?.ratings,
 			};
 		}),

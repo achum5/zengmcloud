@@ -3049,15 +3049,16 @@ const pokeHand = (mirrored: boolean): V3 => {
 // A dunk, for a typical player (taller ones jump less to get there, shorter
 // ones more - see withBody): how high he gets (feet) - his hands up over the
 // rim far enough to have the ball down through it, and no further.
-const DUNK_LEAP = RIM_Z + 1.4 - standingReach(bodyOf());
+const DUNK_LEAP = RIM_Z + 1.25 - standingReach(bodyOf());
 // (And one of this height, inches.)
 const dunkLeapOf = (inches: number): number =>
 	DUNK_LEAP + standingReach(bodyOf()) - standingReach(bodyOf(inches));
 // (How high the ball is over the rim as he throws it down: over the iron on
 // its way, however he has his arms - both of them up with it reach less high
 // than the one, his shoulder up under it - so he gets up that much more or
-// less for it: see slamLeap.)
-const SLAM_OVER = 0.7;
+// less for it: see slamLeap. Over the iron by a couple of inches: NBA men get up
+// about 30 inches for one, no more than they need to.)
+const SLAM_OVER = 0.55;
 // (What takes him longer up there: something done with it before it goes down.)
 const SHOW_DUNKS = new Set<AnimName>([
 	"dunkPump",

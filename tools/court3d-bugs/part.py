@@ -81,6 +81,11 @@ class Part:
         self.info = {p["pid"]: p for p in M["players"]}
         self.team = np.array([self.info[p]["team"] for p in self.pids.tolist()])
         self.head_r = np.array([self.info[p]["headR"] for p in self.pids.tolist()])
+        # (How high his ankle's joint and his toes' are with his foot flat on the
+        # floor: on the body before 2027-01-02, whose recordings do not say, .215 and
+        # .152 ft.)
+        up = lambda k, old: np.array([self.info[p].get(k, old) for p in self.pids.tolist()])
+        self.ankle_up, self.toe_up = up("ankleH", 0.215), up("ankleR", 0.152)
         self.on = np.zeros((n, P), bool)
         self.on[fi, ci] = True
 
@@ -124,7 +129,7 @@ class Part:
         self.live = d > 0.012
         # Feet off the floor: how far up the lower of the two is.
         a, t = self.J[:, :, [self.j["ankleL"], self.j["ankleR"]], 2], self.J[:, :, [self.j["toeL"], self.j["toeR"]], 2]
-        self.foot_z = np.minimum(a - 0.27, t - 0.05)
+        self.foot_z = np.minimum(a - self.ankle_up[None, :, None] - 0.055, t - self.toe_up[None, :, None] + 0.102)
         self.low = self.foot_z.min(-1)
         self.tip_hands = self.J[:, :, [self.j["handL"], self.j["handR"]]]
         self.hand_ball = np.linalg.norm(self.tip_hands - self.ball[:, None, None], axis=-1).min(-1)
