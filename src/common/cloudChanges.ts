@@ -11,6 +11,16 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2624,
+		date: "2027-01-02",
+		text: "At the end of a quarter in 3D games, the five men who sit down in front of their coach have chairs under them again. Before, if there had been a timeout earlier in the game, the chairs were carried straight back to the bench and they sat on nothing. And you hear it again when a player falls to the floor.",
+	},
+	{
+		n: 2623,
+		date: "2027-01-02",
+		text: "Dunkers in 3D games bring the ball up in front of the rim and throw it down over the top, the way NBA players do. Before, about six times a game the ball came up through the hoop from underneath before it was slammed.",
+	},
+	{
 		n: 2622,
 		date: "2027-01-02",
 		text: "After a college game in 3D, everybody goes through the whole handshake line again. Now and then a player walked slowly across the floor instead and only joined at the end of it, past nearly all of the other team.",
