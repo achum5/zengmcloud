@@ -13,7 +13,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2595,
 		date: "2027-01-02",
-		text: "Players in 3D games lose their feet as often as NBA players do, about 39 times a game instead of 5. Hard contact at the rim, on the boards or in the open floor can put a man down, and a stronger man is harder to knock over. They fall the way real men do, filmed off real games: hands and hips take the floor, and they get up at their own pace.",
+		text: "Players in 3D games lose their feet as often as NBA players do, about 37 times a game instead of 5. Hard contact at the rim, on the boards or in the open floor can put a man down, and a stronger man is harder to knock over. They fall the way real men do, filmed off real games: hands and hips take the floor, and they get up at their own pace.",
 	},
 	{
 		n: 2594,

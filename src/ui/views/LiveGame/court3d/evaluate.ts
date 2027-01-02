@@ -189,7 +189,6 @@ import {
 	ANIMS,
 	blockContact,
 	LAYUPS,
-	keyedPose,
 	lobbedShown,
 	baseOf,
 	armReaching,
@@ -457,7 +456,14 @@ import {
 	overAt,
 	finishesVersion,
 } from "./moves/finish.ts";
-import { fellKeys, freeMs, goneAt, type Gone, liftAt } from "./moves/falls.ts";
+import {
+	fellKeys,
+	freeMs,
+	goneAt,
+	type Gone,
+	hipsAt,
+	liftAt,
+} from "./moves/falls.ts";
 import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
@@ -627,6 +633,8 @@ export type PlayerState = {
 	// Out of how somebody else who moves him had him posed, so much of it
 	// still (the floor, as he gets to his chair: see scene.ts offFloor).
 	outOf?: { q: Pose; w: number };
+	// Going down and getting up: his hips so high, off film (see poses.ts Posed).
+	hipsAt?: number;
 	// (And how each hand is held, with it: his right, his left.)
 	grips?: readonly [HandGrip, HandGrip];
 	// What goes on his head in his sport (see ownKit.ts onHeads), off it: in
@@ -3664,16 +3672,23 @@ const goneNow = (act: Act, t: number): Gone =>
 	goneAt(act.fell!, t - act.t0, act.mirror === true, fallGone);
 // (Up off his feet - his seat on the floor and them up off it - as far as
 // his legs are long.)
-const fallUp = (act: Act, t: number, inches: number | undefined): number => {
-	const ms = t - act.t0;
+// (As he is drawn: see posed.)
+const fallPose = (act: Act, t: number): Pose =>
+	keyedSmooth(fallKeys(act)!, clamp01((t - act.t0) / (act.t1 - act.t0)));
+const fallUp = (
+	act: Act,
+	t: number,
+	inches: number | undefined,
+	q = fallPose(act, t),
+): number => {
 	const up = liftAt(
 		act.fell!,
-		ms,
-		keyedPose(fallKeys(act)!, clamp01(ms / (act.t1 - act.t0))),
+		t - act.t0,
+		q,
+		inches === undefined ? TYPICAL : ownBody(inches),
 	);
 	return (
 		up *
-		(inches === undefined ? 1 : ownBody(inches).hipH / TYPICAL.hipH) *
 		smooth01((t - act.t0) / FALL_EASE_MS) *
 		smooth01((act.t1 - t) / FALL_EASE_MS)
 	);
@@ -14805,7 +14820,7 @@ export const standingNear = (tl: CourtTimeline, t: number) => {
 	return all.filter(
 		(p) =>
 			all.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < ALONE) ||
-			selfShare(tl, p.pid, t) < 1,
+			(selfShare(tl, p.pid, t) < 1 && !downAt(tl.tracks.get(p.pid)!, t)),
 	);
 };
 const byHimself = (
@@ -22905,6 +22920,85 @@ export const wouldFace = (tl: CourtTimeline, tr: Track, t: number): number =>
 const SHOT_WANTS = 300;
 // How much more of a breath a man run ragged takes, stood getting it back.
 const EASY_BLOWS = 1.6;
+// DOWN, AND GETTING UP: all of him is the film's then (see moves/falls.ts) - where he
+// is, the way he is turned, how high, his pose - once whatever he lost his feet out of
+// is out of him: no steps, no weight over his feet, no eyes on the ball, none of it
+// worked out only to come to nothing. (That long, ms: his arms the last of it.)
+const FALL_ALL_MS = 240;
+const downAt = (tr: Track, t: number): Act | undefined => {
+	const act = actAt(tr, t);
+	return act?.fell && !plain && t >= act.t0 + FALL_ALL_MS ? act : undefined;
+};
+const downNow = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	bare: boolean,
+): PlayerState | undefined => {
+	const act = downAt(tr, t);
+	if (!act) {
+		return undefined;
+	}
+	const si = lastFirst(tr.shown, t);
+	if (si < 0 || !tr.shown[si]![1]) {
+		return undefined;
+	}
+	const { pid } = tr;
+	// (The ball his, or on its way to him or from him: his hands are on it.)
+	const seg = ballSegAt(tl, t);
+	if (
+		seg?.kind === "hold"
+			? seg.pid === pid
+			: seg?.kind === "fly" &&
+				(("pid" in seg.to && seg.to.pid === pid) ||
+					("pid" in seg.from && seg.from.pid === pid))
+	) {
+		return undefined;
+	}
+	const here = spotAt(tr, t);
+	const u = clamp01((t - act.t0) / (act.t1 - act.t0));
+	offPath(tl, tr, footPlanOf(tl, tr), t);
+	const q = fallPose(act, t);
+	const st: PlayerState = {
+		pid,
+		team: tr.team,
+		shown: true,
+		x: here.x + FOOTING.x,
+		y: here.y + FOOTING.y,
+		z: 0,
+		yaw: spinYawAt(tl, tr, t)!,
+		anim: act.anim,
+		phase: actClock(act, u),
+		moving: here.moving,
+		keys: fallKeys(act),
+		holding: false,
+	};
+	if (act.mirror) {
+		st.mirror = true;
+	}
+	// (His hips where the film has them: coming out of it, on his feet by the end.)
+	if (t <= act.t1 - FALL_EASE_MS) {
+		st.hipsAt = hipsAt(act.fell!, t - act.t0);
+	} else {
+		st.z = fallUp(act, t, tl.gaits?.get(pid)?.inches, q);
+	}
+	movePoses.set(st, act.mirror ? mirror(q) : q);
+	const ahead = chestAhead(tl, tr, t);
+	if (ahead !== 0) {
+		st.ahead = ahead;
+	}
+	if (!bare) {
+		const rooms = roomAt(tl, tr, t);
+		if (rooms) {
+			roomed(st, rooms);
+		}
+		const off = apartAt(tl, tr, t);
+		if (off) {
+			leantOff(st, off);
+		}
+	}
+	return st;
+};
 const playerAt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -22927,6 +23021,10 @@ const playerAt = (
 			phase: 0,
 			moving: false,
 		};
+	}
+	const down = downNow(tl, tr, t, bare);
+	if (down) {
+		return down;
 	}
 	const si = lastFirst(tr.shown, t);
 	const shown = si >= 0 ? tr.shown[si]![1] : false;
@@ -23086,12 +23184,15 @@ const playerAt = (
 		moving: here.moving,
 		...now,
 	};
-	const down = shown && !plain ? cameDown(tl, tr, t) : undefined;
-	if (down) {
-		const q = keyedSmooth(down.film.tail!, down.since);
+	const landed = shown && !plain ? cameDown(tl, tr, t) : undefined;
+	if (landed) {
+		const q = keyedSmooth(landed.film.tail!, landed.since);
 		out.comesDown = {
-			q: down.act.mirror === true || down.act.oneHand === "L" ? mirror(q) : q,
-			w: down.w,
+			q:
+				landed.act.mirror === true || landed.act.oneHand === "L"
+					? mirror(q)
+					: q,
+			w: landed.w,
 		};
 	}
 	if (leap?.rim && now.z > 0) {
@@ -23578,6 +23679,13 @@ const headClear = (
 		? p
 		: { ...p, lean: p.lean - lean, tilt: p.tilt + tilt };
 };
+// (As far out over the floor from under his hips as a man's head gets, bent any way he
+// can be, and tipped over his feet so far.)
+const headOut = (q: Pose): number => {
+	const spine = TYPICAL.torso + TYPICAL.neck + 1.2 * TYPICAL.headR;
+	const tips = Math.abs(q.pitch) + Math.abs(q.roll);
+	return spine + (TYPICAL.hipH + spine) * Math.min(1, (tips * Math.PI) / 180);
+};
 const headKept = (
 	p: Posed,
 	room: number | undefined,
@@ -23610,6 +23718,10 @@ const headKept = (
 		side ? side[0] / 2 - clear : Infinity,
 		side ? side[1] / 2 - clear : Infinity,
 	] as const;
+	// (Further off than his head can be however he is bent: no need to know where it is.)
+	if (Math.min(...most) >= headOut(p)) {
+		return p;
+	}
 	// (His head in his own frame: how far past each it is - forward, to his
 	// left, to his right.)
 	const past = (q: Posed): [number, number, number] => {
@@ -28427,7 +28539,11 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const q = st.springs ? { ...q4, carried: pushedTo(q4, st, st.springs) } : q4;
 	if (!st.feet) {
 		return headKept(
-			st.z === 0 ? q : { ...q, up: st.z },
+			st.hipsAt !== undefined
+				? { ...q, hipsAt: st.hipsAt }
+				: st.z === 0
+					? q
+					: { ...q, up: st.z },
 			st.room,
 			st.roomSide,
 			st.goes?.film,
