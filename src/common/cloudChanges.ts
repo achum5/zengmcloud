@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2571,
+		date: "2027-01-02",
+		text: "Free throws in 3D games look like real ones now. The shooter bends his knees, leans in, rises up onto his toes and keeps his hands up to watch the ball, all in one flowing movement learned from real NBA players at the line. Jump shooters also turn to the rim sooner when they have the time.",
+	},
+	{
 		n: 2570,
 		date: "2027-01-01",
 		text: "Fouls in 3D games are real contact now. About four times a game a foul was called with nobody touched, and a player could fall over from a hit that never reached him. Now the two players meet, and the whistle comes right after. Players also go through each other about half as often when bodies get close.",
