@@ -215,7 +215,11 @@ export const newArms = (
 	at: number,
 ): Arms => ({ says, pid, t0, pieces: [], X, at });
 // (His two arms as a man's here are told, off his points.)
-const waysOf = (X: ArrayLike<number>, at: number, out: Float64Array): void => {
+export const waysOf = (
+	X: ArrayLike<number>,
+	at: number,
+	out: Float64Array,
+): void => {
 	const f = facingOf(X, at);
 	const [c, s] = [Math.cos(f), Math.sin(f)];
 	for (let q = 0; q < 4; q++) {
@@ -235,7 +239,13 @@ const waysOf = (X: ArrayLike<number>, at: number, out: Float64Array): void => {
 
 // (How low he is and the rest of it, off them too.)
 const FOOT = 0.32;
-const lowOf = (X: ArrayLike<number>, at: number, out: Float64Array): void => {
+// (`lifted`: that high off the floor, the foot nearest to it.)
+export const lowOf = (
+	X: ArrayLike<number>,
+	at: number,
+	out: Float64Array,
+	lifted = 0,
+): void => {
 	const p = (k: number, c: number) => X[at + k * 3 + c]!;
 	const f = facingOf(X, at);
 	let leg = 0;
@@ -248,7 +258,7 @@ const lowOf = (X: ArrayLike<number>, at: number, out: Float64Array): void => {
 		leg += Math.hypot(...[0, 1, 2].map((c) => p(a, c) - p(b, c))) / 2;
 	}
 	leg = Math.max(1e-6, leg);
-	out[0] = ((p(6, 2) + p(7, 2)) / 2 - FOOT) / leg;
+	out[0] = ((p(6, 2) + p(7, 2)) / 2 - FOOT - lifted) / leg;
 	const [c, s] = [Math.cos(f), Math.sin(f)];
 	const [fx, fy] = [p(10, 0) - p(11, 0), p(10, 1) - p(11, 1)];
 	out[1] = Math.abs(fy * c - fx * s) / leg;

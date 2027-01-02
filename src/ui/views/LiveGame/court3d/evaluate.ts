@@ -442,7 +442,7 @@ import {
 } from "./mover/men.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
 import type { Weight } from "./limbWeight.ts";
-import { isFreeThrow, lineOf, shoots, swayAt } from "./mover/plays.ts";
+import { isFreeThrow, laysIn, lineOf, shoots, swayAt } from "./mover/plays.ts";
 import { isUpAgainst } from "./mover/upAgainst.ts";
 import {
 	type Film,
@@ -3510,15 +3510,17 @@ const filmedKeys = (
 						draw,
 						dunkKeysOf(anim, act.oneFoot, hungOn(act)),
 					)
-				: MADE.has(act.anim)
-					? madeFor(anim, span, pace, who, draw)
-					: finishFor(
-							anim,
-							span,
-							pace,
-							draw,
-							act.anim === "chaseDown" ? BLOCK : undefined,
-						);
+				: (finishFor(
+						anim,
+						span,
+						pace,
+						draw,
+						act.anim === "chaseDown" ? BLOCK : undefined,
+					) ??
+					// (A floater, a hook: none of a man's own on film he could do it as.)
+					(MADE.has(act.anim)
+						? madeFor(anim, span, pace, who, draw)
+						: undefined));
 		}
 	}
 	filmed.set(act, { v, film, ...(upTo ? { up: upTo } : {}) });
@@ -7059,6 +7061,32 @@ const roundYet = (tl: CourtTimeline, tr: Track, t: number): number => {
 		? -round
 		: round;
 };
+// (A finish at the rim from film: his hips round as the filmed man's went - see
+// moves/finish.ts.)
+const finishTurn = (
+	tl: CourtTimeline,
+	tr: Track,
+	a: Act,
+	t: number,
+): number => {
+	const film = filmedKeys(tl, tr, a, actAnimOf(tl, tr.pid, a));
+	const turn = film
+		? filmTurnAt(film, actClock(a, clamp01((t - a.t0) / (a.t1 - a.t0))))
+		: 0;
+	return a.mirror === true || a.oneHand === "L" ? -turn : turn;
+};
+// (And moving by himself through it, he is told of it: none of it, no finish.)
+const roundToRim = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): number | undefined => {
+	const a = actAt(tr, t);
+	if (a) {
+		return filmable(a) && laysIn(a) ? finishTurn(tl, tr, a, t) : undefined;
+	}
+	return roundYet(tl, tr, t) || undefined;
+};
 const spinYawAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -7084,19 +7112,9 @@ const spinYawAt = (
 		// (Down out of a finish into it, still as far round as that left him.)
 		return wrapAngle(fallYaw(tl, tr, fell, t) + roundYet(tl, tr, t));
 	}
-	// (A finish at the rim from film: his hips round as the filmed man's
-	// went - see moves/finish.ts.)
 	if (a && filmable(a)) {
-		const film = filmedKeys(tl, tr, a, actAnimOf(tl, tr.pid, a));
-		const turn = film
-			? filmTurnAt(film, actClock(a, clamp01((t - a.t0) / (a.t1 - a.t0))))
-			: 0;
-		return turn === 0
-			? undefined
-			: wrapAngle(
-					yawAt(tl, tr, t) +
-						(a.mirror === true || a.oneHand === "L" ? -turn : turn),
-				);
+		const turn = finishTurn(tl, tr, a, t);
+		return turn === 0 ? undefined : wrapAngle(yawAt(tl, tr, t) + turn);
 	}
 	const round = a?.anim === "spinMove" ? 0 : roundYet(tl, tr, t);
 	if (round !== 0) {
@@ -15011,7 +15029,7 @@ const GAME: Game = {
 	// (The way he has meant to face over the moments before: a man takes some
 	// time to come round to it, his own way.)
 	yaw: (tl, tr, t) => {
-		const own = meantYaw(tl, tr, t);
+		const own = meantYaw(tl, tr, t) + (roundToRim(tl, tr, t) ?? 0);
 		const act = shotNext(tr, t);
 		if (!act) {
 			return own;
@@ -15025,7 +15043,9 @@ const GAME: Game = {
 		return d > most ? to + side * most : own;
 	},
 	turns: (tl, tr, t) =>
-		roundToShot(tl, tr, t).w > 0 || shotNext(tr, t) !== undefined,
+		roundToShot(tl, tr, t).w > 0 ||
+		shotNext(tr, t) !== undefined ||
+		roundToRim(tl, tr, t) !== undefined,
 	ball: (tl, t) => ballSpot(tl, t),
 	off: (tl) => {
 		let on = offSpans.get(tl);
@@ -15040,14 +15060,17 @@ const GAME: Game = {
 		return on;
 	},
 	him: (tl, pid, t) => {
-		const st = plainNow(tl, pid, t, true);
-		if (!st.shown) {
+		const bare = plainNow(tl, pid, t, true);
+		if (!bare.shown) {
 			return undefined;
 		}
 		const b = bodyFor(tl, pid);
 		// (His arms on their way to the ball or off it: not all of him worked
 		// out again for where they come from.)
-		st.grip = undefined;
+		bare.grip = undefined;
+		// (Going up, and up there, his legs his own as he is drawn, not on the floor
+		// he is off: see pushing.)
+		const st = pushing(tl, pid, t, bare);
 		return {
 			sk: armsDrawn(st, b, poseOf(st)),
 			on: (p) => bodyPoint(st, p),

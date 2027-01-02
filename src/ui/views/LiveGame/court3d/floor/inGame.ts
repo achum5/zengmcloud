@@ -74,6 +74,7 @@ import {
 	BACKSPIN,
 } from "../evaluate.ts";
 import { dunkSideFrom, SLAM_OWN_SIDE, sideOf } from "../dunkSide.ts";
+import { BOUNCE_LEAST, hasItFrom } from "../noCarry.ts";
 import { ballInPlay, kindOf, missStyleOf } from "../physics.ts";
 import {
 	type Finish,
@@ -9403,9 +9404,9 @@ export const spliceFloor = (
 					a.t0 >= R - SHOT_ACT &&
 					a.t0 < R &&
 					a.t1 > R &&
-					(gather === undefined || a.t0 < gather)
+					(gather === undefined || hasItFrom(a) < gather)
 				) {
-					gather = a.t0;
+					gather = Math.min(R - WIND, hasItFrom(a));
 				}
 			}
 			// (His own move into it: in his hands from its pick-up - see ownMove.)
@@ -9421,6 +9422,19 @@ export const spliceFloor = (
 					if (s.t0 <= G) {
 						on = s;
 					}
+				}
+				// (Put down on the floor with less than a bounce to go: he never was.)
+				const was = on && segs[segs.indexOf(on) - 1];
+				if (
+					on &&
+					dribbled(on) &&
+					G - on.t0 < BOUNCE_LEAST &&
+					was?.kind === "hold" &&
+					was.pid === win.shooter &&
+					was.style === "hold"
+				) {
+					segs.splice(segs.indexOf(on), 1);
+					on = was;
 				}
 				const kept = segs.filter((s) => !(s.t0 > G && dribbled(s)));
 				if (dribbled(on)) {
