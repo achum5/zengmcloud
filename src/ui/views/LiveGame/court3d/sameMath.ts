@@ -1119,6 +1119,12 @@ export function sameHypot(x?: number, y?: number, z?: number): number {
 	}
 }
 
+// (The same to the bit, for what is asked thousands of times a frame: the browser's own
+// hypot, as the picture is drawn by, writes down a list of what it is given each time.)
+export const far2 = (x: number, y: number): number => Math.sqrt(x * x + y * y);
+export const far3 = (x: number, y: number, z: number): number =>
+	Math.sqrt(x * x + y * y + z * z);
+
 // ---- expm1, tanh: fdlibm's, as V8 has them ---------------------------------
 
 const EM1_HUGE = 1e300;
