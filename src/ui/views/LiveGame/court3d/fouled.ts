@@ -53,7 +53,8 @@ const DOWN_LEAST = 90;
 // more for each foot of it).
 const STEP_MOST = 2.3;
 const STEP_TIME: [number, number] = [340, 220];
-// Worth so many feet of step: a tenth of a second off when they ought to meet, to be stood in front of him for it, and each ft/s they come together at.
+// Worth so many feet of step: a tenth of a second off when they ought to meet,
+// to be stood in front of him for it, and each ft/s they come together at.
 const LATE_COST = 0.35;
 const FRONT_WORTH = 0.5;
 const HARD_WORTH = 0.06;

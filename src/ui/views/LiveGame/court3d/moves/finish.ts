@@ -888,7 +888,7 @@ export type Struck = { ms: number; way: readonly [number, number] };
 // ms, radians - and none any further off it than that altogether.)
 const HIT_WHEN = 170;
 const HIT_ROUND = 0.9;
-const HIT_LIKE = 2.6;
+const HIT_LIKE = 2;
 const offHit = (fin: Finish, hit: Struck): number => {
 	const {
 		at,
