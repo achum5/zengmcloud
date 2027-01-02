@@ -14,6 +14,7 @@ import {
 	type TradeMoodPlayer,
 } from "../../../common/tradeMood.ts";
 import { PHASE } from "../../../common/constants.ts";
+import { gaveIn } from "../../../common/tradeSides.ts";
 import { findRatingsRow } from "../../util/findRatingsRow.ts";
 import type { Phase, Player, TeamSeason } from "../../../common/types.ts";
 
@@ -105,13 +106,13 @@ export const getTradeMood = async ({
 	breakdown,
 	pidsAway,
 	tid,
-	toTid,
+	toTids,
 }: {
 	breakdown?: boolean;
 	pidsAway: number[];
 	tid: number;
-	// Who the trade on screen sends them to, if it is known.
-	toTid?: number;
+	// Who the trade on screen sends each of them to, if it is known.
+	toTids?: number[];
 }): Promise<TradeMoodInfo> => {
 	const season = g.get("season");
 	const teamSeasons = await idb.cache.teamSeasons.indexGetAll(
@@ -190,7 +191,7 @@ export const getTradeMood = async ({
 				...entry,
 				pos: ratings?.pos,
 				ovr: ratings?.ovr,
-				toTid,
+				toTid: toTids?.[pidsAway.indexOf(entry.pid)],
 			});
 		}
 
@@ -217,13 +218,7 @@ export const getTradeMood = async ({
 					if (event.type !== "trade" || !event.teams) {
 						continue;
 					}
-					const j = event.tids.indexOf(tid);
-					if (j < 0) {
-						continue;
-					}
-					const k = j === 0 ? 1 : 0;
-					// Each side's assets are what it received
-					for (const asset of event.teams[k].assets) {
+					for (const { asset, toTid } of gaveIn(event, tid)) {
 						if (!("pid" in asset)) {
 							continue;
 						}
@@ -241,7 +236,7 @@ export const getTradeMood = async ({
 							name: asset.name,
 							pos: ratings?.pos,
 							ovr: ratings?.ovr,
-							toTid: event.tids[k],
+							toTid,
 						};
 						if (recordedEids.has(event.eid)) {
 							fromEvents.set(`${event.eid}-${asset.pid}`, row);

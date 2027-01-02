@@ -40,13 +40,17 @@ describe("worker/util/leagueNews", () => {
 				{
 					tid: 1,
 					team: "Riots",
-					players: [person(1, { name: "Jack Connor", fame: 30 })],
+					players: [
+						{ ...person(1, { name: "Jack Connor", fame: 30 }), fromTid: 2 },
+					],
 					picks: 0,
 				},
 				{
 					tid: 2,
 					team: "Lowriders",
-					players: [person(2, { name: "Tyler Johnson", fame: 8 })],
+					players: [
+						{ ...person(2, { name: "Tyler Johnson", fame: 8 }), fromTid: 1 },
+					],
 					picks: 1,
 				},
 			],

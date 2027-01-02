@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2569,
+		n: 2571,
 		date: "2027-01-01",
 		text: "Players in 3D games now play the whole floor the way they learned to from real NBA games, not just the half court: the rebound, the fast break and the run back, steals, blocked shots and throw-ins all run on from one another. Players also no longer jolt as a play begins.",
+	},
+	{
+		n: 2570,
+		date: "2027-01-01",
+		text: "Fouls in 3D games are real contact now. About four times a game a foul was called with nobody touched, and a player could fall over from a hit that never reached him. Now the two players meet, and the whistle comes right after. Players also go through each other about half as often when bodies get close.",
+	},
+	{
+		n: 2569,
+		date: "2027-01-01",
+		text: 'Trades can have three teams or more, up to five. On the Trade page, "Add team" puts another team in, and every player and pick says which team it goes to. Every CPU team in it has to like its own side, every league mate in it has to agree, and each team has to trade with at least two of the others, as in the NBA.',
 	},
 	{
 		n: 2568,

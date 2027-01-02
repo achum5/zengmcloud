@@ -10,6 +10,7 @@ import PickText from "./TradeSummary/PickText.tsx";
 import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import { bySport } from "../../common/sportFunctions.ts";
 import { useLocal } from "../util/local.ts";
+import { range } from "../../common/utils.ts";
 import { wrappedActionCell } from "../components/wrappedActionCell.ts";
 
 const PlayerInfo = ({
@@ -69,30 +70,30 @@ const FrivolitiesTrades = ({
 		"userTid",
 	]);
 
+	// Two, or as many as the trade here with the most
+	const sides = range(
+		Math.max(2, ...trades.map((trade) => trade.teams.length)),
+	);
+
 	const cols = getCols([
 		"#",
 		"Season",
-		"Team",
-		"Received",
-		`stat:${bySport({
-			baseball: "war",
-			basketball: "ws",
-			football: "av",
-			hockey: "ps",
-		})}`,
-		"Team",
-		"Received",
-		`stat:${bySport({
-			baseball: "war",
-			basketball: "ws",
-			football: "av",
-			hockey: "ps",
-		})}`,
+		...sides.flatMap(() => [
+			"Team",
+			"Received",
+			`stat:${bySport({
+				baseball: "war",
+				basketball: "ws",
+				football: "av",
+				hockey: "ps",
+			})}`,
+		]),
 		"Links",
 	]);
-	for (const i of [4, 7]) {
-		if (cols[i]!.desc) {
-			cols[i]!.desc += " (Total After Trade)";
+	for (const side of sides) {
+		const col = cols[4 + 3 * side]!;
+		if (col.desc) {
+			col.desc += " (Total After Trade)";
 		}
 	}
 
@@ -101,14 +102,10 @@ const FrivolitiesTrades = ({
 			title: "",
 			colspan: 2,
 		},
-		{
-			title: "Team 1",
+		...sides.map((side) => ({
+			title: `Team ${side + 1}`,
 			colspan: 3,
-		},
-		{
-			title: "Team 2",
-			colspan: 3,
-		},
+		})),
 		{
 			title: "",
 			colspan: 1,
@@ -225,15 +222,13 @@ const FrivolitiesTrades = ({
 					sortValue: trade.season + (trade.phase + 10) / 1000,
 					exportValue: seasonText,
 				},
-				...teamCols[0]!,
-				...teamCols[1]!,
+				...sides.flatMap((side) => teamCols[side] ?? [null, null, null]),
 				wrappedActionCell(
 					<a href={helpers.leagueUrl(["trade_summary", trade.eid])}>Details</a>,
 				),
 			],
 			classNames: {
-				"table-info":
-					trade.teams[0].tid === userTid || trade.teams[1].tid === userTid,
+				"table-info": trade.teams.some((t) => t.tid === userTid),
 			},
 		};
 	});
@@ -246,7 +241,7 @@ const FrivolitiesTrades = ({
 				className="align-top-all"
 				cols={cols}
 				defaultSort={[0, "asc"]}
-				name={`FrivolitiesTrades_${type}`}
+				name={`FrivolitiesTrades_${type}${sides.length > 2 ? sides.length : ""}`}
 				rows={rows}
 				superCols={superCols}
 			/>

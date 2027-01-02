@@ -1,20 +1,19 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import type api from "../../../worker/api/index.ts";
 import type { MissingAsset } from "../../../worker/views/savedTrades.ts";
-import { OvrChange } from "../../views/Trade/Summary.tsx";
+import { getToTids, OvrChange } from "../../views/Trade/Summary.tsx";
 import { formatWhen } from "../AutoPlayScheduleTable.tsx";
 import { SaveTrade } from "../SaveTrade.tsx";
 import { TradeMoodLine } from "../TradeMood.tsx";
 
 export type OfferType = Omit<
 	Awaited<ReturnType<(typeof api)["main"]["getTradingBlockOffers"]>>[0],
-	"missing" | "missingUser" | "willing"
+	"missing" | "willing"
 > & {
 	missing?: MissingAsset[];
-	missingUser?: MissingAsset[];
 	willing?: boolean;
 	// (Another GM's, which stands so long.)
 	endsAt?: number;
@@ -29,11 +28,6 @@ type OfferProps = {
 	hideTradeMood?: boolean;
 	onNegotiate: () => void;
 	onRemove?: () => void;
-	teamInfo: {
-		abbrev: string;
-		name: string;
-		region: string;
-	};
 } & OfferType &
 	Pick<LocalStateUI, "salaryCap" | "salaryCapType">;
 
@@ -41,32 +35,33 @@ export const Offer = (props: OfferProps) => {
 	const {
 		challengeNoRatings,
 		children,
-		dpids,
-		dpidsUser,
 		endsAt,
 		first,
 		hideTopTeamOvrs,
 		hideTradeMood,
 		onNegotiate,
 		onRemove,
-		payroll,
-		pids,
-		pidsUser,
 		salaryCap,
 		salaryCapType,
+		sides,
 		summary,
-		tid,
-		teamInfo,
+		teams,
 	} = props;
 
-	const salaryCapOrPayroll =
-		salaryCapType === "none" ? payroll : salaryCap - payroll;
 	const salaryCapOrPayrollText =
 		salaryCapType === "none" ? "payroll" : "cap space";
 
-	const { hideTeamRatings, userTid } = useLocal(["hideTeamRatings", "userTid"]);
+	const { hideTeamRatings, teamInfoCache } = useLocal([
+		"hideTeamRatings",
+		"teamInfoCache",
+	]);
 
-	if (!teamInfo) {
+	const [user, ...others] = summary.teams;
+	const otherSides = sides.slice(1).flatMap((side) => {
+		const teamInfo = teamInfoCache[side.tid];
+		return teamInfo ? [{ ...side, teamInfo }] : [];
+	});
+	if (otherSides.length !== others.length) {
 		return null;
 	}
 
@@ -74,25 +69,21 @@ export const Offer = (props: OfferProps) => {
 		<div className={first ? undefined : "mt-4"} style={{ maxWidth: 1125 }}>
 			<div className="d-flex align-items-center mb-2">
 				<h2 className="mb-0">
-					<a href={helpers.leagueUrl(["roster", `${teamInfo.abbrev}_${tid}`])}>
-						{teamInfo.region} {teamInfo.name}
-					</a>
+					{otherSides.map(({ teamInfo, tid }, i) => (
+						<Fragment key={tid}>
+							{i > 0 ? ", " : null}
+							<a
+								href={helpers.leagueUrl([
+									"roster",
+									`${teamInfo.abbrev}_${tid}`,
+								])}
+							>
+								{teamInfo.region} {teamInfo.name}
+							</a>
+						</Fragment>
+					))}
 				</h2>
-				<SaveTrade
-					className="ms-4"
-					tradeTeams={[
-						{
-							pids: pidsUser,
-							dpids: dpidsUser,
-							tid: userTid,
-						},
-						{
-							pids,
-							dpids,
-							tid,
-						},
-					]}
-				/>
+				<SaveTrade className="ms-4" tradeTeams={teams} />
 				{onRemove ? (
 					<button
 						type="button"
@@ -107,35 +98,42 @@ export const Offer = (props: OfferProps) => {
 				style={{ maxWidth: 500 }}
 			>
 				<div>
-					{helpers.formatRecord(props)},{" "}
-					{helpers.formatCurrency(salaryCapOrPayroll / 1000, "M")}{" "}
-					{salaryCapOrPayrollText}
+					{otherSides.map((side) => (
+						<div key={side.tid}>
+							{otherSides.length > 1 ? `${side.teamInfo.abbrev}: ` : null}
+							{helpers.formatRecord(side)},{" "}
+							{helpers.formatCurrency(
+								(salaryCapType === "none"
+									? side.payroll
+									: salaryCap - side.payroll) / 1000,
+								"M",
+							)}{" "}
+							{salaryCapOrPayrollText}
+						</div>
+					))}
 				</div>
 				{endsAt === undefined ? null : <div>Ends {formatWhen(endsAt)}</div>}
-				{summary.teams[0].tradeMood && !hideTradeMood ? (
+				{user.tradeMood && !hideTradeMood ? (
 					<TradeMoodLine
-						mood={summary.teams[0].tradeMood}
-						pids={pidsUser}
-						tid={userTid}
-						toTid={tid}
+						mood={user.tradeMood}
+						pids={user.trade.map((p) => p.pid)}
+						tid={user.tid}
+						toTids={getToTids(summary, user)}
 					/>
 				) : null}
 				{!challengeNoRatings && !hideTopTeamOvrs ? (
 					<>
 						<div>
 							Your ovr{hideTeamRatings ? " change" : ""}:{" "}
-							<OvrChange
-								before={summary.teams[1].ovrBefore}
-								after={summary.teams[1].ovrAfter}
-							/>
+							<OvrChange before={user.ovrBefore} after={user.ovrAfter} />
 						</div>
-						<div>
-							{teamInfo.abbrev} ovr{hideTeamRatings ? " change" : ""}:{" "}
-							<OvrChange
-								before={summary.teams[0].ovrBefore}
-								after={summary.teams[0].ovrAfter}
-							/>
-						</div>
+						{others.map((t) => (
+							<div key={t.tid}>
+								{teamInfoCache[t.tid]!.abbrev} ovr
+								{hideTeamRatings ? " change" : ""}:{" "}
+								<OvrChange before={t.ovrBefore} after={t.ovrAfter} />
+							</div>
+						))}
 					</>
 				) : null}
 			</div>

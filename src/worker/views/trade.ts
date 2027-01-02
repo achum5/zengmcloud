@@ -3,7 +3,12 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { player, team, trade } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import type { TradeSummary, TradeTeams } from "../../common/types.ts";
+import type {
+	TradeSummary,
+	TradeTeam,
+	TradeTeams,
+} from "../../common/types.ts";
+import { tradeSides } from "../../common/tradeSides.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { groupByUnique, orderBy } from "../../common/utils.ts";
 import isUntradable from "../core/trade/isUntradable.ts";
@@ -13,35 +18,21 @@ import { getTradeMood } from "../core/trade/tradeMood.ts";
 import type { TradeMoodNumbers } from "../../common/tradeMood.ts";
 
 const getSummaryTeam = async (
-	summary: TradeSummary,
-	teams: TradeTeams,
-	i: 0 | 1,
+	{ name, ...summaryTeam }: TradeSummary["teams"][number],
+	{ pids, tid }: TradeTeams[number],
 ) => {
-	const tid = teams[i].tid;
-
 	// The trades part of his players' mood, for a person's team: what it is and
 	// where this trade takes it.
 	let tradeMood: TradeMoodNumbers | undefined;
 	if (g.get("userTids").includes(tid)) {
 		const { before, after, hitBefore, hitAfter } = await getTradeMood({
-			pidsAway: teams[i].pids,
+			pidsAway: pids,
 			tid,
 		});
 		tradeMood = { before, after, hitBefore, hitAfter };
 	}
 
-	return {
-		tid,
-		tradeMood,
-		name: summary.teams[i].name,
-		ovrAfter: summary.teams[i].ovrAfter,
-		ovrBefore: summary.teams[i].ovrBefore,
-		payrollAfterTrade: summary.teams[i].payrollAfterTrade,
-		total: summary.teams[i].total,
-		trade: summary.teams[i].trade,
-		picks: summary.teams[i].picks,
-		other: i === 0 ? (1 as const) : (0 as const), // Index of other team
-	};
+	return { ...summaryTeam, name, tid, tradeMood };
 };
 
 // Stats shown for players in trades
@@ -55,70 +46,72 @@ export const TRADE_STATS = bySport({
 // This relies on vars being populated, so it can't be called in parallel with updateTrade
 export const getSummary = async (teams: TradeTeams) => {
 	const summary = await trade.summary(teams);
-	const summary2 = {
+	const summaryTeams = [];
+	for (const [i, t] of teams.entries()) {
+		summaryTeams.push(await getSummaryTeam(summary.teams[i]!, t));
+	}
+	const [first, second, ...others] = summaryTeams;
+	return {
 		enablePropose:
 			!summary.warning &&
-			(teams[0].pids.length > 0 ||
-				teams[0].dpids.length > 0 ||
-				teams[1].pids.length > 0 ||
-				teams[1].dpids.length > 0),
+			teams.some(({ pids, dpids }) => pids.length > 0 || dpids.length > 0),
 		warning: summary.warning,
 		warningAmount: summary.warningAmount,
-		teams: [
-			await getSummaryTeam(summary, teams, 0),
-			await getSummaryTeam(summary, teams, 1),
-		] as const,
+		teams: [first!, second!, ...others] as const,
 	};
-	return summary2;
 };
+
+const emptyTeam = (tid: number): TradeTeam => ({
+	tid,
+	pids: [],
+	pidsExcluded: [],
+	dpids: [],
+	dpidsExcluded: [],
+});
 
 // Validate that the stored player IDs correspond with the active team ID
 const validateTeams = async () => {
-	const { teams } = helpers.deepCopy(await trade.get());
+	const stored = helpers.deepCopy((await trade.get()).teams);
+	const userTid = g.get("userTid");
 
-	if (teams[0].tid !== g.get("userTid")) {
-		teams[0] = {
-			tid: g.get("userTid"),
-			pids: [],
-			pidsExcluded: [],
-			dpids: [],
-			dpidsExcluded: [],
-		};
-	}
+	const user = stored[0].tid === userTid ? stored[0] : emptyTeam(userTid);
 
-	const allTeams = await idb.cache.teams.getAll();
-	const t1 = allTeams.find((t) => t.tid === teams[1].tid);
-	if (!t1 || teams[1].tid === g.get("userTid") || t1.disabled) {
-		// Invalid trading partner
-		const newT1 = allTeams.find(
-			(t) => t.tid !== g.get("userTid") && !t.disabled,
+	// Each of the others: a team there still is, once
+	const allTeams = (await idb.cache.teams.getAll()).filter(
+		(t) => !t.disabled && t.tid !== userTid,
+	);
+	const others = stored
+		.slice(1)
+		.filter(
+			({ tid }, i, all) =>
+				allTeams.some((t) => t.tid === tid) &&
+				all.findIndex((t) => t.tid === tid) === i,
 		);
-		if (newT1) {
-			teams[1] = {
-				tid: newT1.tid,
-				pids: [],
-				pidsExcluded: [],
-				dpids: [],
-				dpidsExcluded: [],
-			};
-		}
-	}
 
-	const validatedTeams = await trade.updatePlayers(teams);
+	// Invalid trading partner
+	const other = others.shift() ?? (allTeams[0] && emptyTeam(allTeams[0].tid));
+
+	const validatedTeams = await trade.updatePlayers([
+		user,
+		other ?? stored[1],
+		...others,
+	]);
 
 	// This is just for debugging
-	void new ValueChangeCalculator()
-		.evaluate({
-			tid: validatedTeams[1].tid,
-			pidsAdd: validatedTeams[0].pids,
-			pidsRemove: validatedTeams[1].pids,
-			dpidsAdd: validatedTeams[0].dpids,
-			dpidsRemove: validatedTeams[1].dpids,
-			tradingPartnerTid: g.get("userTid"),
-		})
-		.then((dv) => {
-			console.log(dv);
-		});
+	for (const { tid, gives, gets } of tradeSides(validatedTeams).slice(1)) {
+		void new ValueChangeCalculator()
+			.evaluate({
+				tid,
+				pidsAdd: gets.pids,
+				pidsRemove: gives.pids,
+				dpidsAdd: gets.dpids,
+				dpidsRemove: gives.dpids,
+				tradingPartnerTid: g.get("userTid"),
+			})
+			.then((dv) => {
+				console.log(dv);
+			});
+	}
 
 	return validatedTeams;
 };
@@ -140,12 +133,6 @@ export const augmentOffers = async (offers: TradeTeams[]) => {
 	// Take the pids and dpids in each offer and get the info needed to display the offer
 	return Promise.all(
 		offers.map(async (offerRaw) => {
-			const tid = offerRaw[1].tid;
-			const t = teamsByTid[tid];
-			if (!t) {
-				throw new Error("No team found");
-			}
-
 			const formatPicks = async (tid: number, dpids: number[]) => {
 				let picks = await idb.merged.draftPicks.getAll({ tid });
 				picks = picks.filter((dp) => dpids.includes(dp.dpid));
@@ -192,23 +179,38 @@ export const augmentOffers = async (offers: TradeTeams[]) => {
 				);
 			};
 
-			const payroll = await team.getPayroll(tid);
+			// Each team in it, and what it gives up
+			const [user, other, ...others] = await Promise.all(
+				offerRaw.map(async ({ tid, pids, dpids }) => {
+					const t = teamsByTid[tid];
+					if (!t) {
+						throw new Error("No team found");
+					}
+					return {
+						tid,
+						strategy: t.strategy,
+						won: t.seasonAttrs.won,
+						lost: t.seasonAttrs.lost,
+						tied: t.seasonAttrs.tied,
+						otl: t.seasonAttrs.otl,
+						pids,
+						dpids,
+						payroll: await team.getPayroll(tid),
+						picks: await formatPicks(tid, dpids),
+						players: await formatPlayers(tid, pids),
+					};
+				}),
+			);
+
 			return {
-				tid,
-				strategy: t.strategy,
-				won: t.seasonAttrs.won,
-				lost: t.seasonAttrs.lost,
-				tied: t.seasonAttrs.tied,
-				otl: t.seasonAttrs.otl,
-				pids: offerRaw[1].pids,
-				dpids: offerRaw[1].dpids,
-				pidsUser: offerRaw[0].pids,
-				dpidsUser: offerRaw[0].dpids,
-				payroll,
-				picks: await formatPicks(tid, offerRaw[1].dpids),
-				players: await formatPlayers(tid, offerRaw[1].pids),
-				picksUser: await formatPicks(g.get("userTid"), offerRaw[0].dpids),
-				playersUser: await formatPlayers(g.get("userTid"), offerRaw[0].pids),
+				// (The team it is with, where there is only one.)
+				...other!,
+				pidsUser: user!.pids,
+				dpidsUser: user!.dpids,
+				picksUser: user!.picks,
+				playersUser: user!.players,
+				teams: offerRaw,
+				sides: [user!, other!, ...others] as const,
 				summary: await getSummary(offerRaw),
 			};
 		}),
@@ -219,20 +221,8 @@ export default defineView({
 	id: "trade",
 	load: async ({ updateEvents }) => {
 		const teams = await validateTeams();
-		const userRosterAll = await idb.cache.players.indexGetAll(
-			"playersByTid",
-			g.get("userTid"),
-		);
+		const userTid = g.get("userTid");
 
-		// The user's "untouchable" players (protected on the roster), so the trade
-		// screen can bulk-exclude them from an offer in one click.
-		const userUntouchablePids = userRosterAll
-			.filter((p) => p.untouchableTid === g.get("userTid"))
-			.map((p) => p.pid);
-
-		const userPicks = await idb.merged.draftPicks.getAll({
-			tid: g.get("userTid"),
-		});
 		const attrs = [
 			"pid",
 			"firstName",
@@ -247,133 +237,106 @@ export default defineView({
 		] as const;
 		const ratings = ["ovr", "pot", "skills", "pos"] as const;
 		const stats = TRADE_STATS;
-		const userRoster = addFirstNameShort(
-			await player.formatAll(userRosterAll, {
+
+		// Everything each team has to trade, and what of it is in this one
+		const getTeam = async (tradeTeam: TradeTeam) => {
+			const { tid } = tradeTeam;
+			const t = await team.getFormatted({
 				liveShown: await getLiveShown(),
-				attrs,
-				ratings,
-				stats,
+				tid,
 				season: g.get("season"),
-				tid: g.get("userTid"),
-				showNoStats: true,
-				showRookies: true,
-				fuzz: true,
-			}),
-		);
+				seasonAttrs: ["won", "lost", "tied", "otl"],
+				addDummySeason: true,
+			});
+			if (t === undefined) {
+				return undefined;
+			}
 
-		const userRosterWithIncluded = userRoster.map((p) => ({
-			...p,
-			included: teams[0].pids.includes(p.pid),
-			excluded: teams[0].pidsExcluded.includes(p.pid),
-		}));
+			const rosterAll = await idb.cache.players.indexGetAll(
+				"playersByTid",
+				tid,
+			);
+			const roster = addFirstNameShort(
+				await player.formatAll(rosterAll, {
+					liveShown: await getLiveShown(),
+					attrs,
+					ratings,
+					stats,
+					season: g.get("season"),
+					tid,
+					showNoStats: true,
+					showRookies: true,
+					fuzz: true,
+				}),
+			).map((p) => ({
+				...p,
+				included: tradeTeam.pids.includes(p.pid),
+				excluded: tradeTeam.pidsExcluded.includes(p.pid),
+			}));
 
-		const userPicks2 = await Promise.all(
-			userPicks.map(async (dp) => {
-				return {
+			const picks = await Promise.all(
+				(await idb.merged.draftPicks.getAll({ tid })).map(async (dp) => ({
 					...dp,
 					desc: await helpers.pickDesc(dp, "short"),
-					included: teams[0].dpids.includes(dp.dpid),
-					excluded: teams[0].dpidsExcluded.includes(dp.dpid),
-				};
-			}),
-		);
+					included: tradeTeam.dpids.includes(dp.dpid),
+					excluded: tradeTeam.dpidsExcluded.includes(dp.dpid),
+				})),
+			);
 
-		const otherTid = teams[1].tid;
-		const otherRosterAll = await idb.cache.players.indexGetAll(
-			"playersByTid",
-			otherTid,
-		);
-		const otherPicks = await idb.merged.draftPicks.getAll({ tid: otherTid });
-		const t = await team.getFormatted({
-			liveShown: await getLiveShown(),
-			tid: otherTid,
-			season: g.get("season"),
-			seasonAttrs: ["won", "lost", "tied", "otl"],
-			addDummySeason: true,
-		});
-
-		if (t === undefined) {
-			// https://stackoverflow.com/a/59923262/786644
-			const returnValue = {
-				errorMessage: `Invalid team ID "${otherTid}".`,
+			return {
+				...tradeTeam,
+				...t.seasonAttrs,
+				name: `${g.get("teamInfoCache")[tid]?.region} ${
+					g.get("teamInfoCache")[tid]?.name
+				}`,
+				abbrev: g.get("teamInfoCache")[tid]?.abbrev ?? "",
+				roster,
+				picks,
 			};
-			return returnValue;
+		};
+
+		// The teams in the trade, the user's first
+		const inTrade = [];
+		for (const tradeTeam of teams) {
+			const t = await getTeam(tradeTeam);
+			if (!t) {
+				// https://stackoverflow.com/a/59923262/786644
+				const returnValue = {
+					errorMessage: `Invalid team ID "${tradeTeam.tid}".`,
+				};
+				return returnValue;
+			}
+			inTrade.push(t);
 		}
 
-		const otherRoster = addFirstNameShort(
-			await player.formatAll(otherRosterAll, {
-				liveShown: await getLiveShown(),
-				attrs,
-				ratings,
-				stats,
-				season: g.get("season"),
-				tid: otherTid,
-				showNoStats: true,
-				showRookies: true,
-				fuzz: true,
-			}),
-		);
-
-		const otherRosterWithIncluded = otherRoster.map((p) => ({
-			...p,
-			included: teams[1].pids.includes(p.pid),
-			excluded: teams[1].pidsExcluded.includes(p.pid),
-		}));
-
-		const otherPicks2 = await Promise.all(
-			otherPicks.map(async (dp) => {
-				return {
-					...dp,
-					desc: await helpers.pickDesc(dp, "short"),
-					included: teams[1].dpids.includes(dp.dpid),
-					excluded: teams[1].dpidsExcluded.includes(dp.dpid),
-				};
-			}),
-		);
+		// The user's "untouchable" players (protected on the roster), so the trade
+		// screen can bulk-exclude them from an offer in one click.
+		const userUntouchablePids = (
+			await idb.cache.players.indexGetAll("playersByTid", userTid)
+		)
+			.filter((p) => p.untouchableTid === userTid)
+			.map((p) => p.pid);
 
 		const summary = await getSummary(teams); // Always run this, for multi team mode
 
-		let teams2: {
-			name: string;
-			region: string;
-			tid: number;
-		}[] = (await idb.cache.teams.getAll())
-			.filter((t) => !t.disabled && t.tid !== g.get("userTid"))
-			.map((t) => ({
-				name: t.name,
-				region: t.region,
-				tid: t.tid,
-			}));
-
-		teams2 = orderBy(teams2, ["region", "name", "tid"]);
-
-		const userTeamName = `${
-			g.get("teamInfoCache")[g.get("userTid")]?.region
-		} ${g.get("teamInfoCache")[g.get("userTid")]?.name}`;
+		// Everybody there is to trade with
+		const otherTeams = orderBy(
+			(await idb.cache.teams.getAll())
+				.filter((t) => !t.disabled && t.tid !== userTid)
+				.map((t) => ({
+					name: t.name,
+					region: t.region,
+					tid: t.tid,
+				})),
+			["region", "name", "tid"],
+		);
 
 		return {
-			userDpids: teams[0].dpids,
-			userDpidsExcluded: teams[0].dpidsExcluded,
-			userPicks: userPicks2,
-			userPids: teams[0].pids,
-			userPidsExcluded: teams[0].pidsExcluded,
-			userRoster: userRosterWithIncluded,
-			userUntouchablePids,
-			otherDpids: teams[1].dpids,
-			otherDpidsExcluded: teams[1].dpidsExcluded,
-			otherPicks: otherPicks2,
-			otherPids: teams[1].pids,
-			otherPidsExcluded: teams[1].pidsExcluded,
-			otherRoster: otherRosterWithIncluded,
-			otherTid,
+			inTrade,
+			otherTeams,
 			stats,
 			summary,
-			won: t.seasonAttrs.won,
-			lost: t.seasonAttrs.lost,
-			teams: teams2,
-			tied: t.seasonAttrs.tied,
-			otl: t.seasonAttrs.otl,
-			userTeamName,
+			userUntouchablePids,
 			forceTrade: false,
 			numDraftRounds: g.get("numDraftRounds"),
 			multiTeamMode: g.get("userTids").length > 1,
