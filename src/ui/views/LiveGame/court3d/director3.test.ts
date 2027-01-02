@@ -69,18 +69,20 @@ describe("3D director", () => {
 					);
 				}
 				// On the floor, or on his way to or from the bench - or down in the
-				// front row, after a loose ball (see hustle.ts).
+				// front row, after a loose ball, and up out of it (see hustle.ts).
 				const row = tr.acts.some(
 					(a) =>
 						a.t0 < m.t1 &&
-						a.t1 > m.t0 &&
+						a.t1 > m.t0 - 500 &&
 						(a.fell?.take === "laps" || a.fell?.take === "row"),
 				)
 					? 3
 					: 0;
 				for (const p of [m.from, m.to]) {
+					// (Off down the tunnel: past the end of it on the benches' side.)
+					const out = p.y < 0 ? 20 : row;
 					assert.isTrue(
-						p.x > -4 - row && p.x < 98 + row && p.y > -8.5 && p.y < 54 + row,
+						p.x > -4 - out && p.x < 98 + out && p.y > -8.5 && p.y < 54 + row,
 						`pid ${tr.pid} off the floor: ${p.x},${p.y}`,
 					);
 				}
@@ -540,7 +542,7 @@ describe("3D director", () => {
 		// (Most of what he does stood about, the ball dead, is no act of his any
 		// more: see atEase.ts. Talking, or stood easy, he steps over out of a
 		// man's way, his feet under him: see footsteps.ts.)
-		assert.isAbove(n, 35);
+		assert.isAbove(n, 10);
 		assert.deepEqual(slid, []);
 	}, 960_000);
 

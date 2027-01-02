@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 const SHOTS = new Set([
 	"shoot",
@@ -30,7 +30,7 @@ describe("3D post play", () => {
 			// (Four games: a fadeaway is one low-post shot in twenty-five or so,
 			// and two games' worth can go without one.)
 			for (const seed of ["p1", "p2", "p3", "p4"]) {
-				const { tl, events } = compile(seed, 160);
+				const { tl, events } = compileStepped(seed, 160);
 				for (const b of tl.beats) {
 					const e = events[b.i]!;
 					if (e.type !== "fgaLowPost") {

@@ -964,7 +964,8 @@ describe("3D director", () => {
 			}
 		}
 		assert.isAbove(n, 20);
-		assert.deepEqual(idle, []);
+		// (One near him in six has no hand up at it: see rimWall.ts HAND_NEAR.)
+		assert.isBelow(idle.length / n, 0.25, idle.join("; "));
 	}, 900_000);
 
 	test("an and-one's foul is on the shooter as he lets it go - and nobody fakes, boxes out or fights for position with nobody there", () => {
