@@ -70,6 +70,7 @@ class Part:
         self.rim0 = h["rim0"]
         # (Not in recordings from before they were kept.)
         self.uv = np.stack([h["u"], h["v"]], 1) if "u" in h else None
+        self.phone_uv = np.stack([h["phoneU"], h["phoneV"]], 1) if "phoneU" in h else None
         self.wide = h.get("wide")
         self.refs = np.stack([np.stack([h[f"r{k}x"], h[f"r{k}y"]], 1) for k in range(3)], 1) if "r0x" in h else None
         # Every man of either team who is on at some point of it, a column each.
@@ -97,6 +98,7 @@ class Part:
         self.holding = grid(mc["holding"], 0) > 0.5
         self.down = np.stack([grid(mc["downL"], -1), grid(mc["downR"], -1)], -1)
         self.man_uv = np.stack([grid(mc["u"]), grid(mc["v"])], -1) if "u" in mc else None
+        self.phone_man_uv = np.stack([grid(mc["phoneU"]), grid(mc["phoneV"])], -1) if "phoneU" in mc else None
         # (Where the game sends him: what learned movement adds taken off.)
         self.sent = self.root[:, :, :2] - np.stack([grid(mc["offX"]), grid(mc["offY"])], -1) if "offX" in mc else None
         J = np.full((n, P, nj, 3), np.nan, np.float32)

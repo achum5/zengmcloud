@@ -420,10 +420,13 @@ export const outThere = (
 // too long - an attacker STAYS_MOST, a defender ALONE_MOST (Rule 10 VI, VII) -
 // takes that step where he is nearest to it in his last two seconds or so, no
 // faster than STEP_OUT ft/s on top of how he goes: eased out to it and back again.
+// (His count up before he has had the time for it since the play began, he hurries:
+// as much as it takes, up to STEP_LATE.)
 // (`so`: how long each has been in there by then.)
 const ALONE_MOST = 30;
 const FROM_ON = 10;
 const STEP_OUT = 6;
+const STEP_LATE = 10;
 const STEP_LEAST = 8;
 const PAUSE = 1;
 export const clearCounts = (
@@ -495,7 +498,11 @@ export const clearCounts = (
 			for (let j = Math.max(looked, since + FROM_ON); j <= k; j++) {
 				const by = step(j, m);
 				const ft = Math.hypot(by[0], by[1]);
-				const h = Math.max(STEP_LEAST, Math.ceil((15 * ft) / STEP_OUT));
+				const h = Math.max(
+					STEP_LEAST,
+					Math.ceil((15 * ft) / STEP_LATE),
+					Math.min(j - PAUSE, Math.ceil((15 * ft) / STEP_OUT)),
+				);
 				if (ft >= least || j - h - PAUSE < 0 || j + h + PAUSE > n) {
 					continue;
 				}
