@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2594,
+		n: 2595,
 		date: "2027-01-02",
 		text: "Players in 3D games have momentum now. They slow down before they turn back and build up speed from a standstill, as hard as NBA players do and no harder, where they used to change speed in an instant now and then. Nobody is moved over a few feet in the middle of a run anymore either.",
+	},
+	{
+		n: 2594,
+		date: "2027-01-02",
+		text: "Substitutes in 3D games check in like real ones. They walk over to the scorer's table, turn round, take a knee with their arms resting on it, get back up, pull off the warm-up top and step onto the floor. Each step used to happen in an instant. Players coming off settle in at their chair the same way.",
 	},
 	{
 		n: 2593,

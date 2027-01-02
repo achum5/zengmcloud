@@ -149,6 +149,13 @@ import {
 	type ScorersTable,
 } from "./scorersTable.ts";
 import { STRIP_MS } from "./timelineBits.ts";
+import {
+	checkingInAt,
+	checkInWay,
+	kneltAt,
+	onWay,
+	readyFrom,
+} from "./checkInWalk.ts";
 import type {
 	ArenaShot,
 	Beat,
@@ -1907,68 +1914,79 @@ export const inWarmup = (
 	return !ci || t < ci.strip + STRIP_MS * 0.55;
 };
 
-// Where a man checking in is at t: walking from his chair to the table,
-// down on a knee there, then up and pulling his top off.
+// Where a man checking in is at t: walking from his chair to the table, down
+// onto a knee there, up off it and pulling his top off (see checkInWalk.ts).
 const checkInState = (
+	tl: CourtTimeline,
 	ci: CheckIn,
 	t: number,
 	// Whether he has a top to pull off: not if he has played already.
-	warmup: boolean,
+	top: boolean,
 ): PlayerState => {
 	const base = { pid: ci.pid, team: ci.team, shown: true, z: 0 };
-	if (t < ci.kneel) {
-		const total = ci.path.reduce(
-			(sum, p, n) =>
-				n === 0
-					? 0
-					: sum + Math.hypot(p.x - ci.path[n - 1]!.x, p.y - ci.path[n - 1]!.y),
-			0,
+	const walked = ci.path.length > 1;
+	const way = walked ? checkInWay(ci.path) : undefined;
+	if (way && t < ci.kneel) {
+		const { x, y, yaw, phase, len } = onWay(
+			way,
+			((t - ci.t0) / (ci.kneel - ci.t0)) * way.ms,
 		);
-		let along =
-			(total * Math.max(0, t - ci.t0)) / Math.max(1, ci.kneel - ci.t0);
-		const walked = along;
 		// (Set off from in front of his chair, stood there.)
 		const into = 1 - (t - ci.t0) / GREET_EASE;
-		for (let n = 1; n < ci.path.length; n++) {
-			const a = ci.path[n - 1]!;
-			const b = ci.path[n]!;
-			const len = Math.hypot(b.x - a.x, b.y - a.y);
-			if (along <= len || n === ci.path.length - 1) {
-				const u = len > 0 ? Math.min(1, along / len) : 1;
-				// (Into his place backwards, turned round to face the floor.)
-				const backing = n === ci.path.length - 1 && b.y < a.y;
-				const before = ci.path[n - 2];
-				const was = before ? Math.atan2(a.y - before.y, a.x - before.x) : 0;
-				return {
-					...base,
-					x: a.x + (b.x - a.x) * u,
-					y: a.y + (b.y - a.y) * u,
-					yaw: backing
-						? turnTo(was, Math.PI / 2, u / 0.4)
-						: Math.atan2(b.y - a.y, b.x - a.x),
-					anim: "walk",
-					phase: backing ? (walked - 2 * along) / 4.8 : walked / 4.8,
-					moving: true,
-					...(into > 0 ? { from: { anim: "easy", phase: 0, w: into } } : {}),
-				};
-			}
-			along -= len;
-		}
+		return {
+			...base,
+			x,
+			y,
+			yaw,
+			anim: "walk",
+			phase,
+			moving: true,
+			...(len < 1 ? { stepLen: [len, len] as [number, number] } : {}),
+			...(into > 0 ? { from: { anim: "easy", phase: 0, w: into } } : {}),
+		};
 	}
-	const at = ci.path.at(-1)!;
-	const still = { ...base, x: at.x, y: at.y, yaw: Math.PI / 2, moving: false };
-	if (t < ci.strip) {
+	// (Done there, he is as the floor has him, coming round to how it has him
+	// facing by the time he goes.)
+	const done = top ? ci.strip + STRIP_MS : readyFrom(ci);
+	if (t >= done) {
+		const st = evalPlayer(tl, ci.pid, t);
+		const u = (t - done) / Math.max(1, ci.t1 - done);
+		return { ...st, shown: true, yaw: turnTo(Math.PI / 2, st.yaw, u) };
+	}
+	const still = {
+		...base,
+		...checkingInAt(ci, t, top),
+		yaw: Math.PI / 2,
+		moving: false,
+	};
+	// (Out of the last of his walk there, as he gets there.)
+	const stop = 1 - (t - ci.kneel) / GREET_EASE;
+	const last = way && stop > 0 ? onWay(way, way.ms) : undefined;
+	const from: Pick<PlayerState, "from"> = last
+		? {
+				from: {
+					anim: "walk",
+					phase: last.phase,
+					stepLen: [last.len, last.len],
+					w: stop * stop * (3 - 2 * stop),
+				},
+			}
+		: {};
+	const knelt = kneltAt(ci, t, top);
+	if (knelt >= 1) {
 		return {
 			...still,
 			anim: "kneel",
 			phase: (t / 1000) * 0.15 + ci.pid * 0.37,
 		};
 	}
-	return {
-		...still,
-		anim: warmup && t < ci.strip + STRIP_MS ? "strip" : "ready",
-		phase: Math.min(1, (t - ci.strip) / STRIP_MS),
-	};
+	if (top && t >= ci.strip && t < ci.strip + STRIP_MS) {
+		return { ...still, anim: "strip", phase: (t - ci.strip) / STRIP_MS };
+	}
+	// (Stood there otherwise: on his way down or up, or with no time for it.)
+	return knelt > 0
+		? { ...still, anim: "kneelDown", phase: knelt, ...from }
+		: { ...still, anim: "easy", phase: 0, ...from };
 };
 
 // The players who are not in the game, sitting in order on their bench -
@@ -2385,6 +2403,44 @@ const inGreet = (
 	b >= g.t - GREET_BEFORE &&
 	a < g.end &&
 	(g.pid === pid || g.with.includes(pid));
+// OFF THE FLOOR AND AT HIS CHAIR, from t0 on: into how he is there (`st`) from
+// how the floor had him last, all of him and where he had got to, over a moment.
+const OFF_FLOOR = 450;
+// (How it had him, worked out the once.)
+type LeftFloor = { t0: number; was: PlayerState; q: ReturnType<typeof poseOf> };
+const leftFloor = new WeakMap<CourtTimeline, Map<number, LeftFloor>>();
+const leftFloorAt = (tl: CourtTimeline, pid: number, t0: number): LeftFloor => {
+	let men = leftFloor.get(tl);
+	if (!men) {
+		leftFloor.set(tl, (men = new Map()));
+	}
+	let had = men.get(pid);
+	if (had?.t0 !== t0) {
+		const was = evalPlayer(tl, pid, t0 - 1);
+		men.set(pid, (had = { t0, was, q: poseOf(was) }));
+	}
+	return had!;
+};
+const offFloor = (
+	tl: CourtTimeline,
+	t0: number,
+	t: number,
+	st: PlayerState,
+): PlayerState => {
+	const u = (t - t0) / OFF_FLOOR;
+	if (u >= 1) {
+		return st;
+	}
+	const w = 1 - u * u * (3 - 2 * u);
+	const { was, q } = leftFloorAt(tl, st.pid, t0);
+	return {
+		...st,
+		x: st.x + (was.x - st.x) * w,
+		y: st.y + (was.y - st.y) * w,
+		...(was.moved ? { moved: { ...was.moved, w: was.moved.w * w } } : {}),
+		outOf: { q, w },
+	};
+};
 // A man in on a greeting at t - the man coming off, or a man greeting him -
 // or undefined.
 const greetState = (
@@ -2468,13 +2524,14 @@ const greetState = (
 				: k === 0
 					? turnTo(how.yaw, gr.face, (t - g.t) / how.turn)
 					: gr.face;
-			const arrive = 1 - (t - g.t) / 250;
-			const was = arrive > 0 ? evalPlayer(tl, pid, g.t - 1) : undefined;
-			return stood(
-				standSpot(how.seat),
-				yaw,
-				was ? { anim: was.anim, phase: was.phase, w: arrive } : undefined,
-				{ t0: gr.slap, mirror: false },
+			return offFloor(
+				tl,
+				g.t,
+				t,
+				stood(standSpot(how.seat), yaw, undefined, {
+					t0: gr.slap,
+					mirror: false,
+				}),
 			);
 		}
 		const gr = how.greeters.find((x) => x.pid === pid);
@@ -2587,19 +2644,15 @@ const sitDownState = (
 	const seat = seatSpot(team, k);
 	const base = { pid, team, shown: true, z: 0 };
 	if (t < sd.t + SIT_TURN) {
-		const arrive = 1 - (t - sd.t) / 250;
-		const was = evalPlayer(tl, pid, sd.t - 1);
-		return {
+		const { was } = leftFloorAt(tl, pid, sd.t);
+		return offFloor(tl, sd.t, t, {
 			...base,
 			...standSpot(seat),
 			yaw: turnTo(was.yaw, Math.PI / 2, (t - sd.t) / SIT_TURN),
 			anim: "easy",
 			phase: 0,
 			moving: false,
-			...(arrive > 0
-				? { from: { anim: was.anim, phase: was.phase, w: arrive } }
-				: {}),
-		};
+		});
 	}
 	const w = 1 - (t - sd.t - SIT_TURN) / BENCH_EASE;
 	const pose = underEase(rest(), { anim: "easy", phase: 0, w });
@@ -2696,7 +2749,7 @@ export const benchStates = (
 		const ci = checkInAt(tl, p.pid, t);
 		if (ci) {
 			out.push({
-				st: checkInState(ci, t, firstOnOf(tl, p.pid) > ci.strip),
+				st: checkInState(tl, ci, t, firstOnOf(tl, p.pid) > ci.strip),
 				warm,
 			});
 			continue;
