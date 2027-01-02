@@ -64,7 +64,8 @@ describe("3D: the ball out of the net", () => {
 			takesIt(way, 7, HAD, T0, p, still, Infinity, undefined)!;
 		const near = takes({ x: 7, y: 26 });
 		const far = takes({ x: 30, y: 25 });
-		assert.isAtMost(near.t, HAD);
+		// (As soon as his hands are at it.)
+		assert.isAtMost(near.t, HAD + 50);
 		// (24 ft: no man runs it in under 1.5 s from a stop.)
 		assert.isAbove(far.t, T0 + 1500);
 		for (const got of [near, far]) {

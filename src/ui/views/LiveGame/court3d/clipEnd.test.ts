@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { cutReel } from "../../../../common/recapReel.ts";
-import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
+import type { CourtPlayer, RawEvent } from "./director.ts";
 import { recentFx } from "./evaluate.ts";
 import { makeFollow } from "./follow.ts";
 import {
@@ -12,6 +12,7 @@ import {
 	wipeAt,
 } from "./playback.ts";
 import { makePlayClock } from "./show.ts";
+import { playedCourt } from "./testGame.ts";
 
 const WINNER = 2;
 
@@ -58,7 +59,7 @@ const reel = (clock: number, after: RawEvent[] = []) => {
 	const lines = cut.events.map((e, i) =>
 		i >= last - 3 ? e : { ...e, replay: false },
 	);
-	const tl = compileCourt({ events: lines, players, gid: 3 });
+	const tl = playedCourt({ events: lines, players, gid: 3 });
 	return { tl, events: lines, until: last + 1, last };
 };
 

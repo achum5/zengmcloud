@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { evalPlayer } from "./evaluate.ts";
 import { rimX } from "./geometry.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // UP ON THE BALL, A DEFENDER STAYS DOWN IN HIS STANCE: in front of the man
 // with it - within a couple of steps of him, nearer the rim he goes at -
@@ -13,7 +13,7 @@ describe("up on the ball", () => {
 		let n = 0;
 		let upright = 0;
 		for (const seed of ["onball-a", "onball-b"]) {
-			const { tl } = compile(seed, 120);
+			const { tl } = compileStepped(seed, 120);
 			const tracks = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 			let k = 0;
 			for (let t = 0; t < tl.end; t += 100) {

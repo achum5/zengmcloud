@@ -21,3 +21,9 @@ export const kohlDedications = [
 	{ x: 24, y: 46, turn: 0 },
 	{ x: 70, y: 4, turn: 180 },
 ] as const;
+
+export const kohlStripeOpponent = (
+	away: { region?: string; abbrev?: string } | undefined,
+	sid: number | undefined,
+) => sid !== undefined && BUILT_IN_ABBREVS[sid] === "ELA" &&
+	away?.abbrev === "ELA" && away.region === "Michigan State";

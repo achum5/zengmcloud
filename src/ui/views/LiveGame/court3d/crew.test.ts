@@ -21,7 +21,7 @@ import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { buildClocks, gameClockAt } from "./clock.ts";
 import { reviewAt } from "./reviews.ts";
-import { compile, fakeGame, gidOf, inParts } from "./testGame.ts";
+import { compileStepped, fakeGame, gidOf, inParts } from "./testGame.ts";
 
 const AWAY = {
 	region: "Golden State",
@@ -96,7 +96,7 @@ const overtime = () => {
 
 // A game and everyone working it.
 const working = (seed: string) => {
-	const { events, tl } = compile(seed);
+	const { events, tl } = compileStepped(seed);
 	return { events, tl, crew: crewFor(gidOf(seed), AWAY, HOME) };
 };
 
@@ -625,7 +625,7 @@ describe("3D crew", () => {
 	}, 120_000);
 
 	test("the sideline reporter sits in her own seat through the game, clear of the bench, watching it", () => {
-		const { tl } = compile("crew-reporter", 60);
+		const { tl } = compileStepped("crew-reporter", 60);
 		const crew = crewFor(gidOf("crew-reporter"), AWAY, HOME);
 		const m = crew.find((x) => x.role === "staff" && x.dress.outfit?.mic)!;
 		// (Nobody else's: no fan put in it.)
@@ -653,7 +653,7 @@ describe("3D crew", () => {
 	}, 240_000);
 
 	test("the reporter goes out for the interview and back without a jump", () => {
-		const { tl } = compile("interview-a", 150);
+		const { tl } = compileStepped("interview-a", 150);
 		const iv = tl.interview!;
 		const crew = crewFor(gidOf("interview-a"), AWAY, HOME);
 		const m = crew.find((x) => x.role === "staff" && x.dress.outfit?.mic)!;

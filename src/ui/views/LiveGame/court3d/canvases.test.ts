@@ -20,9 +20,9 @@ const PAGE_ONLY = new Set([
 	// (Text fitted to the page's own overlays: measured as the page lays
 	// it out.)
 	"court3d/fitText.ts",
-	// (What a thread's own canvases can do, asked of them as they are:
-	// a graphics card.)
-	"court3d/threadProbe.ts",
+	// (The one place a graphics card is asked of a canvas, as canvases.ts
+	// asks for the 2d pen: whatever canvas it is given.)
+	"court3d/glOf.ts",
 ]);
 const ROOT = "src/ui/views/LiveGame";
 type Entry = { name: string; isDirectory: () => boolean };
@@ -61,7 +61,10 @@ test("no painter makes a page canvas or a page image of its own", () => {
 		if (PAGE_ONLY.has(file)) {
 			continue;
 		}
-		const text = fs.readFileSync(`${ROOT}/${file}`, "utf8");
+		// (One made off the page, and asked as it is made: no page's.)
+		const text = fs
+			.readFileSync(`${ROOT}/${file}`, "utf8")
+			.replaceAll(/new OffscreenCanvas\(1, 1\)\s*\.getContext\(/g, "");
 		for (const [what, re] of PAGE_CALLS) {
 			if (re.test(text)) {
 				found.push(`${file}: ${what}`);

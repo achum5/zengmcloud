@@ -1,7 +1,7 @@
 import { kohlBanners, kohlFlags, kohlHockey } from "./kohlBanners.ts";
 import { kohlCrest } from "./kohlMark.ts";
-import { kohlStudents, seatKohl } from "./kohlStudents.ts";
-import { atKohl, kohlLines } from "./kohl.ts";
+import { kohlStudents, kohlStripes, seatKohl } from "./kohlStudents.ts";
+import { atKohl, kohlLines, kohlStripeOpponent } from "./kohl.ts";
 import { mackeyBanners, mackeyConference } from "./mackeyBanners.ts";
 import { mackeyCrest } from "./mackeyMark.ts";
 import { ruppBanners } from "./ruppBanners.ts";
@@ -1292,6 +1292,10 @@ export const makeCourtLooks = ({
 				hype: building?.hype,
 				...(host ? { sold: true as const } : {}),
 			};
+			const kohlHome = bowlKey === "college2" && !host && !site &&
+				!practiceGym && !h.own && atKohl(home, h.sid, season);
+			const stripe = kohlHome && !playoffs && h.region === "Wisconsin" &&
+				kohlStripeOpponent(away, schoolSideSid(away));
 			const looks = fanLooks(
 				h,
 				a,
@@ -1301,14 +1305,13 @@ export const makeCourtLooks = ({
 				houseEnergy({ ...houseNight, playoffs }),
 				undefined,
 				!!host,
+				stripe ? ["#c5050c", "#ffffff"] :
 				!host && !site && building?.phillyHome && bowlKey === "philadelphia" &&
 				away?.abbrev === "ANN"
 					? ["#ffffff", "#ffffff"]
 					: undefined,
 			);
 			const spec = arenaSpecFor(host ?? h, bowlKey);
-			const kohlHome = bowlKey === "college2" && !host && !site &&
-				!practiceGym && !h.own && atKohl(home, h.sid, season);
 			const mackeyHome = bowlKey === "college3" && !host && !site &&
 				!practiceGym && !h.own && atMackey(home, h.sid, season);
 			const crowd = seatCrowd(
@@ -1343,6 +1346,7 @@ export const makeCourtLooks = ({
 								? fiservStudents(bowlData)
 								: undefined,
 				mackeyHome && h.region === "Purdue" && !playoffs ? paintCrew(bowlData, looks) : undefined,
+				stripe ? kohlStripes(bowlData) : undefined,
 			);
 			if (kohlHome) seatKohl(bowlData, crowd);
 			if (mackeyHome) seatMackey(bowlData, crowd);

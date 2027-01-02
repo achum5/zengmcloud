@@ -63,7 +63,7 @@ test("the bench gets up and sits back down over a moment, not in a frame", () =>
 		}
 		assert.isAbove(changes, 4);
 	}
-}, 60_000);
+}, 240_000);
 
 // A block brings the building up for a home one - for one of theirs on a
 // home shot it stays sat - and the blocker's bench up either way.

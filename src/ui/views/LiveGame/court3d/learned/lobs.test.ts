@@ -3,7 +3,6 @@
 // passer's head, in the air as long as an NBA lob that long, and meets him
 // up in his jump; and no other pass is caught up there.
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { compileCourt } from "../director.ts";
 import { evalBall, floorSpotOf } from "../evaluate.ts";
 import { shotWindows } from "../floor/inGame.ts";
 import { bodyOf, holdBall, LAYUPS, poseAt, skeleton } from "../poses.ts";
@@ -21,6 +20,7 @@ import {
 	lobDraw,
 	lobOdds,
 } from "./lobs.ts";
+import { playedCourt } from "../testGame.ts";
 
 // (The plays the engine's floor took up, from when to the shot of each: the
 // rest are as the director stages them, and no lob is drawn there.)
@@ -134,7 +134,7 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 		const real = await simRealGame(seed);
 		const events = withShotsAt(real.events);
 		onFloor.length = 0;
-		const tl = compileCourt({
+		const tl = playedCourt({
 			events,
 			players: real.players,
 			gid: seed,

@@ -3,7 +3,7 @@ import type { CourtTimeline } from "./director.ts";
 import { evalBall, evalPlayer, handWorld } from "./evaluate.ts";
 import { COURT_H, COURT_W, RIM_R, RIM_Z, rimX, type Side } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 const body = bodyOf();
 const bodyFor = () => body;
@@ -142,7 +142,7 @@ describe("3D out of bounds", () => {
 		(seed) => {
 			let checked = 0;
 			const wrong: string[] = [];
-			const { tl, players } = compile(seed, 160);
+			const { tl, players } = compileStepped(seed, 160);
 			// Gone out, it is out: lying (or still rolling) past the line when the
 			// whistle goes - not turned back in round a man stood in its way to lie
 			// on the floor inside it while the play is called dead.

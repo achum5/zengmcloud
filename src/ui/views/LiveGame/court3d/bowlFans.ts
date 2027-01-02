@@ -478,6 +478,8 @@ export const seatCrowd = (
 	barnHome = false,
 	studentMask?: Uint8Array,
 	studentLook?: (seat: number, draw: number, usual: number) => number,
+	// 1 or 2 selects a promotion shirt pool. Zero keeps the ordinary draw.
+	shirtBanks?: Uint8Array,
 ): SeatedCrowd => {
 	const rng = makeCourtRng(`bowl-seats|${seed}`);
 	// (How loud the home team's hype has it, and who of those who clap
@@ -490,7 +492,7 @@ export const seatCrowd = (
 	const u = bowl.unit;
 	const half = Math.floor(pool.n / 2);
 	const students = (barnHome || studentMask) && !split
-		? barnStudents(bowl, looks, playoffs, studentMask)
+		? barnStudents(bowl, looks, playoffs || !!shirtBanks, studentMask)
 		: undefined;
 	const press = barnHome && students
 		? looks.flatMap((look, i) =>
@@ -507,8 +509,11 @@ export const seatCrowd = (
 		// it, the next section over in its other (see fanLooks).
 		const section =
 			stands === 0 ? Math.floor((x + 13) / 26) : Math.floor((y + 12) / 25);
+		const bank = shirtBanks?.[j];
 		const drawn = split
 			? neutralWho(x, split, rng, pool.n)
+			: bank
+				? (bank - 1) * half + Math.floor(rng() * half)
 			: playoffs
 				? (((section % 2) + 2) % 2) * half + Math.floor(rng() * half)
 				: Math.floor(rng() * pool.n);

@@ -59,6 +59,9 @@ const isFive = (anim: AnimName): anim is Five => FIVES.has(anim);
 export const CLASPS: ReadonlySet<AnimName> = new Set([...DAPS, ...FIVES]);
 // (A slap is an arm's length each: further than any of the rest.)
 const FIVE_NEAR = 6.5;
+// What takes the two of them, one in the other's arms or by the hand: nothing
+// to see of it unless both are there (see floor/inGame.ts).
+export const EMBRACES: ReadonlySet<AnimName> = new Set([...HUGS, ...DAPS]);
 // A hand on the one beside him (see poses.ts sitComfort); his phone to his
 // ear (sitCall). How much of the way there his arm is: Pose.hugN.
 const COMFORTS: AnimName = "sitComfort";

@@ -134,3 +134,19 @@ height and spacing, mirrored across midcourt. The side, order, typography
 and exact offsets are reconstruction choices. The reference is a hockey
 view and does not establish visibility at every 2025–26 basketball game.
 These displays do not add to team records. No new mesh bake required.
+
+## February 13, 2026 stripe-out
+
+[UW preview](https://uwbadgers.com/news/2026/2/12/mens-basketball-five-things-to-know-wisconsin-hosts-no-10-michigan-state)
+identifies the sold-out Michigan State game and its section-based
+cardinal and white promotion. [Game photos](https://uwbadgers.com/news/2026/2/13/mens-basketball-badgers-power-past-no-10-michigan-state-92-71)
+show contrasting banks and some spectators out of color. Use the
+existing promotional shirt share and normal simulated attendance.
+The game center now links to a rolling promotions page. Estimate the
+section split from the matching [November 2024 diagram](https://uwbadgers.com/news/2024/11/13/mens-basketball-starting-five-uw-hosts-arizona-in-stripe-out-game)
+and [December 2026 diagram](https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/uwbadgers.com/images/2026/12/5/mbb-purdue-120826.png).
+Both put even sections in cardinal except 14 and 16 on each deck,
+making the student end white. The exact February allocation remains
+unconfirmed. Do not apply this to other opponents or playoff games.
+Use the real-name regular season matchup as the event key since
+simulated schedules need not reproduce the date. No new geometry.

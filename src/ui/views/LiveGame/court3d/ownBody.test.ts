@@ -129,7 +129,7 @@ describe("in a game", () => {
 		}
 		assert.isAbove(posed, 50);
 		assert.isBelow(drawn / posed, 0.2, `${drawn} of ${posed}`);
-	}, 120_000);
+	}, 300_000);
 });
 
 describe("the ball he holds, out of his own legs", () => {

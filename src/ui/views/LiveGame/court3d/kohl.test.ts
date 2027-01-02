@@ -1,4 +1,4 @@
-import { kohlDedications, kohlLines } from "./kohl.ts";
+import { kohlDedications, kohlLines, kohlStripeOpponent } from "./kohl.ts";
 import { courtInkOf } from "../../../../common/courtInks.ts";
 import { kohlBanners, kohlFlags, kohlHockey, kohlHockeyYears } from "./kohlBanners.ts";
 import { expect, test } from "vitest";
@@ -8,7 +8,7 @@ import { homeBenchLeft, parseBowl } from "./bowlData.ts";
 import { houseSeats, houseSections } from "./seatMap.ts";
 import { sectionPlaces } from "./seatSections.ts";
 import { realRows } from "./seatRows.ts";
-import { kohlStudents, seatKohl } from "./kohlStudents.ts";
+import { kohlStudents, kohlStripes, seatKohl } from "./kohlStudents.ts";
 
 test("Madison and Wisconsin play in Kohl for 2025–26 only", () => {
 	const sid = BUILT_IN_ABBREVS.indexOf("MAD");
@@ -40,6 +40,15 @@ test("Kohl reserved banks and board use the shipped geometry", async () => {
 	expect((board.regions.barLong!.ft[0] + 0.24) * 4).toBeCloseTo(48 * 35 * Math.sin(Math.PI / 48), 1);
 	expect(read("board-kohl-light.png").byteLength).toBeGreaterThan(0);
 	const groups = houseSections(bowl, sectionPlaces("college2"), realRows("college2"));
+	const stripes = kohlStripes(bowl);
+	for (const name of ["101", "102", "114", "215", "316", "322"]) {
+		const expected = ["102", "322"].includes(name) ? 1 : 2;
+		const section = groups.find(g => g.name === name)!;
+		for (const row of section.rows) {
+			expect(row.seats.every(i => stripes[i] === expected)).toBe(true);
+		}
+		expect(section.spare.every(i => stripes[i] === 0)).toBe(true);
+	}
 	const mask = kohlStudents(bowl);
 	expect(bowl.seats).toBe(17678);
 	expect(groups).toHaveLength(89);
@@ -129,4 +138,12 @@ test("Kohl hockey honors face center from the opposite rail", () => {
 			expect(hockey[i - 1]!.mount!.x - mount.x).toBeGreaterThan(11 * face.scale);
 		}
 	}
+});
+
+test("Kohl stripe night requires the built-in Spartans and their real name", () => {
+	const sid = BUILT_IN_ABBREVS.indexOf("ELA");
+	const opponent = { region: "Michigan State", abbrev: "ELA" };
+	expect(kohlStripeOpponent(opponent, sid)).toBe(true);
+	expect(kohlStripeOpponent(opponent, sid + 1)).toBe(false);
+	expect(kohlStripeOpponent({ ...opponent, region: "East Lansing" }, sid)).toBe(false);
 });
