@@ -268,6 +268,8 @@ export type WholePlay = {
 // from where he plays counts as.)
 const FAR_OFF = 60;
 const LIKE_HIM = 8;
+// (Told he has him: before all of that.)
+const HIS_MAN = -1000;
 // (A catch this much too late for the shot he has begun by then, tenths, is
 // thrown him that much sooner.)
 const SOONER = 6;
@@ -302,8 +304,9 @@ const wasOf =
 
 // The ten as the net has them: the five with the ball, then the man each
 // of them has on him.
-// (Whom each has is told, and so it goes: the men near them who play where
-// they do, as the NBA's take them up - tools/court3d-whole/whom.py.)
+// (Whom each has is told, and so it goes: as the trip has them - or, where
+// nobody says, the men near them who play where they do, as the NBA's take
+// them up - tools/court3d-whole/whom.py.)
 const tenOf = (
 	start: LearnedStart,
 	was: ReturnType<typeof wasOf>,
@@ -313,13 +316,17 @@ const tenOf = (
 	const O = start.men.flatMap((m, i) => (m.off ? [i] : []));
 	const D = start.men.flatMap((m, i) => (m.off ? [] : [i]));
 	const away = O.map((o) =>
-		D.map(
-			(d) =>
-				Math.min(
-					FAR_OFF,
-					Math.hypot(was(0, o, 0) - was(0, d, 0), was(0, o, 1) - was(0, d, 1)),
-				) +
-				LIKE_HIM * Math.abs(start.men[o]!.posc - start.men[d]!.posc),
+		D.map((d) =>
+			start.has?.[d] === o
+				? HIS_MAN
+				: Math.min(
+						FAR_OFF,
+						Math.hypot(
+							was(0, o, 0) - was(0, d, 0),
+							was(0, o, 1) - was(0, d, 1),
+						),
+					) +
+					LIKE_HIM * Math.abs(start.men[o]!.posc - start.men[d]!.posc),
 		),
 	);
 	let best = ORDERS[0]!;

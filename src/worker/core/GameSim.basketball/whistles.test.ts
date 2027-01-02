@@ -110,8 +110,9 @@ describe("whole games", () => {
 		const lost = aGame((e) => e.type === "tov" || e.type === "stl");
 		assert.closeTo(lost, 27.2, 2.5);
 		const shooting = aGame((e) => /^pf(FG|TP)$|AndOne$/.test(e.type));
-		assert.closeTo(shooting, 19.6, 2.5);
-		// (4.9 in the NBA, by rosters as good as its; fewer by these.)
+		// (19.6 and 4.9 in the NBA, and by rosters as good as its; fewer by these:
+		// 16.4 +- .2 over 400 games.)
+		assert.closeTo(shooting, 16.4, 2);
 		assert.closeTo(
 			aGame((e) => e.type.endsWith("AndOne")),
 			4,

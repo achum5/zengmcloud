@@ -346,7 +346,7 @@ import { byClip } from "./byClip.ts";
 import { type Job, legsOf } from "./legs.ts";
 import { givenUpAt, type LetUp, letUpFrom, type Stroller } from "./letUp.ts";
 import { runBackPace, transitionAim, transitionQ } from "./transitionD.ts";
-import { PICK_UP_AT, pickUps, sizeOf, type PickUpMan } from "./pickUps.ts";
+import { PICK_UP_AT, pickUps, type PickUpMan } from "./pickUps.ts";
 import { bodyOf as ownBodyOf } from "./possession/body.ts";
 import {
 	type Defender,
@@ -405,6 +405,7 @@ import {
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
 import type { ShotSaid } from "../../../../common/shotKinds.ts";
+import { guardsOf, sizeOf } from "../../../../common/whoGuards.ts";
 import { pickRun } from "./runFives.ts";
 import {
 	COMING,
@@ -5076,6 +5077,8 @@ class Director {
 		t: number;
 		def: Side;
 		men: Map<number, number>;
+		// (As the game says: see matchUp.)
+		said?: boolean;
 		// (Off a ball won live: how quick a trip up the floor it is.)
 		quick?: number;
 		// Each of the five's place among NBA men getting back (see backDraw).
@@ -11138,11 +11141,11 @@ class Director {
 		}
 	}
 
-	// Who picks up whom this trip (see pickUps.ts): settled once, from where
-	// they all are as the ball changes hands - `made`, when it went through,
-	// off a basket; else as the trip begins - and kept the trip through, a man
-	// just brought on taking whoever is left. Dead, and set up from `spots`:
-	// from there.
+	// Who picks up whom this trip: as the game says - or, if it doesn't, settled
+	// once (see pickUps.ts), from where they all are as the ball changes hands -
+	// `made`, when it went through, off a basket; else as the trip begins - and
+	// kept the trip through, a man just brought on taking whoever is left. Dead,
+	// and set up from `spots`: from there.
 	private matchUp(team: Side, spots?: Pt[], made?: number) {
 		const men = this.slots(team);
 		const def = this.slots(other(team));
@@ -11156,8 +11159,9 @@ class Director {
 			}
 		}
 		const board = this.boardOff;
-		let has: Map<number, number> | undefined;
-		if (on) {
+		const said = this.saidToHave(men, def);
+		let has = said;
+		if (!has && on) {
 			has = new Map(
 				[...on].filter(
 					([d, m]) =>
@@ -11201,7 +11205,24 @@ class Director {
 		const turn = this.turns.at(-1);
 		if (turn?.def === other(team)) {
 			turn.men = this.menOf(team);
+			turn.said = said !== undefined;
 		}
+	}
+
+	// Whom each of them has on this trip, if the game says (the realistic sim's do:
+	// see matchups.ts there).
+	private saidToHave(
+		men: readonly number[],
+		def: readonly number[],
+	): Map<number, number> | undefined {
+		for (let i = this.onLine; i < this.events.length; i++) {
+			const said = this.events[i]?.guards;
+			if (said) {
+				const on = guardsOf(said as number[], men, def);
+				return on && new Map([...on].map(([m, d]) => [d, m]));
+			}
+		}
+		return undefined;
 	}
 
 	// Each of the five defending `team`, to the man of theirs he is on.
@@ -13760,7 +13781,10 @@ class Director {
 					this.slots(other(team)).map((pid) => [pid, this.backDraw(pid)]),
 				),
 			});
-			if (this.guarding.size === 0) {
+			if (
+				this.guarding.size === 0 ||
+				this.saidToHave(this.slots(team), this.slots(other(team)))
+			) {
 				this.matchUp(team);
 			}
 		}

@@ -54,9 +54,13 @@ const mean = (
 	return sum / men.length;
 };
 
-const pick = <T>(list: readonly T[], weight: (x: T) => number): T => {
+const pick = <T>(
+	list: readonly T[],
+	weight: (x: T) => number,
+	random = Math.random,
+): T => {
 	const weights = list.map(weight);
-	let r = Math.random() * weights.reduce((sum, x) => sum + x, 0);
+	let r = random() * weights.reduce((sum, x) => sum + x, 0);
 	for (const [i, x] of weights.entries()) {
 		r -= x;
 		if (r < 0) {
@@ -305,29 +309,36 @@ const pickFor = <T extends Man>(
 	part: Part,
 	five: readonly T[],
 	exempt?: T,
+	random?: () => number,
 ): T =>
-	pick(five, (p) => {
-		if (p === exempt) {
-			return 0;
-		}
-		let x = 0;
-		for (const [rating, per] of Object.entries(part)) {
-			x += per * p.compositeRating[rating as keyof Part];
-		}
-		return Math.exp(x);
-	});
+	pick(
+		five,
+		(p) => {
+			if (p === exempt) {
+				return 0;
+			}
+			let x = 0;
+			for (const [rating, per] of Object.entries(part)) {
+				x += per * p.compositeRating[rating as keyof Part];
+			}
+			return Math.exp(x);
+		},
+		random,
+	);
 
 export const thrower = <T extends Man>(
 	from: ThrowInFrom,
 	five: readonly T[],
 	catches?: T,
-) => pickFor(THROWS[from], five, catches);
+	random?: () => number,
+) => pickFor(THROWS[from], five, catches, random);
 
 export const catcher = <T extends Man>(
 	from: ThrowInFrom,
 	five: readonly T[],
 	throws: T,
-) => pickFor(CATCHES[from], five, throws);
+	random?: () => number,
+) => pickFor(CATCHES[from], five, throws, random);
 
 // Of the turnovers on trips that begin with one, these were the throw-in itself:
 // picked off, out of bounds or never thrown.

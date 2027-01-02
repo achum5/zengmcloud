@@ -954,6 +954,12 @@ const menOf = (
 	}));
 };
 
+// Whom each defender has on the trip, and whether the game says so (see Turn).
+type Whom = { men: ReadonlyMap<number, number>; said?: boolean };
+const hasOf = ({ men }: Whom, pids: readonly number[]) => ({
+	has: pids.map((pid) => pids.indexOf(men.get(pid) ?? -1)),
+});
+
 // ON FROM THE SHOT - or from as he loses it (whole.ts, afterWhole): where each
 // of the ten is from as it leaves his hand till somebody has it, as NBA men went from how they were and
 // were going. `at`: where the k-th of them is then, and was before it.
@@ -974,6 +980,7 @@ export const learnedAfter = (
 	win: ShotWindow,
 	on: OnFromShot,
 	seed: number,
+	whom?: Whom,
 ): ((k: number, t: number) => Pt) | undefined => {
 	const { pids } = on;
 	const n = Math.max(2, Math.ceil((on.t - win.release) / FRAME));
@@ -1004,6 +1011,7 @@ export const learnedAfter = (
 			men: menOf(W.settings.rt, players, ten, win.team),
 			hist,
 			holder: shooter,
+			...(whom?.said ? hasOf(whom, pids) : {}),
 			sc: 24,
 			ballWas: ballWas(tl, idx, t0),
 		},
@@ -1062,7 +1070,7 @@ export const learnedFrames = (
 	seed: number,
 	era?: number,
 	// (Whom each defender has this trip: see ../pickUps.ts.)
-	onWhom?: ReadonlyMap<number, number>,
+	whom?: Whom,
 	// (How they came by the ball: see whole.ts.)
 	came: Came = "cut",
 	// Begun as he has it off the shot, on from there - not free to do anything
@@ -1083,6 +1091,7 @@ export const learnedFrames = (
 	const ta = learnedTa(win);
 	const n = Math.round((win.release - ta) / FRAME);
 	const toE = framer(win.team);
+	const onWhom = whom?.men;
 	const pids = [...ten.keys()];
 	const idx = new Map(pids.map((p, i) => [p, i]));
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -1181,11 +1190,9 @@ export const learnedFrames = (
 		men,
 		hist,
 		holder,
-		...(onWhom
-			? {
-					has: pids.map((pid) => idx.get(onWhom.get(pid) ?? -1) ?? -1),
-				}
-			: {}),
+		// (The whole possession's net goes by what the game says alone: where it
+		// says nothing, by who is near whom - see whole.ts tenOf.)
+		...(whom && (whom.said || !isWhole(N)) ? hasOf(whom, pids) : {}),
 		...(sets
 			? {
 					sys: systemsOf(sets, tidOf(win.team), tidOf(win.team === 0 ? 1 : 0)),
