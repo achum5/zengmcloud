@@ -4162,7 +4162,7 @@ const SPIN_LOW = pose({
 	shF: 40,
 	elF: 70,
 	abF: 34,
-	lean: 32,
+	lean: 18,
 	tilt: -6,
 	wide: 0.52,
 });
@@ -4178,7 +4178,7 @@ const SPIN_DEEP = pose({
 	shF: 56,
 	elF: 66,
 	abF: 44,
-	lean: 38,
+	lean: 22,
 	tilt: -9,
 	wide: 0.62,
 });
@@ -10185,11 +10185,11 @@ export const ANIMS = animsMade(() => ({
 		]),
 	},
 	// A spin move (the ball in his right hand; mirrored for his left):
-	// planted, then down low and round, and out of it going - bent well over
-	// his knees all through it, his head down over the ball, as men spinning
-	// in motion capture are (CMU 78, trials 13, 14 and 17: leaning 25 to 60
-	// degrees, the hips nearly as high as stood). (He turns right round with
-	// it - see spinYawAt in evaluate.ts.)
+	// planted, then down in his legs and round, and out of it going - over his
+	// feet as he comes round, as nine men spinning on NBA and cup film are (their
+	// trunks 5 to 20 degrees over in the quick of it, 20 to 30 into it and out of
+	// it: bent over further his head swings round them quicker than any man's).
+	// (He turns right round with it - see spinYawAt in evaluate.ts.)
 	spinMove: {
 		kind: "act",
 		n: 8,
@@ -10208,7 +10208,7 @@ export const ANIMS = animsMade(() => ({
 					shF: 40,
 					elF: 70,
 					abF: 40,
-					lean: 34,
+					lean: 24,
 					wide: 0.4,
 				}),
 			],
@@ -10228,7 +10228,7 @@ export const ANIMS = animsMade(() => ({
 					shF: 30,
 					elF: 60,
 					abF: 30,
-					lean: 34,
+					lean: 24,
 					wide: 0.3,
 				}),
 			],
@@ -10253,7 +10253,7 @@ export const ANIMS = animsMade(() => ({
 					shF: 40,
 					elF: 70,
 					abF: 40,
-					lean: 34,
+					lean: 24,
 					wide: 0.4,
 				}),
 			],
@@ -10273,7 +10273,7 @@ export const ANIMS = animsMade(() => ({
 					shF: 30,
 					elF: 60,
 					abF: 30,
-					lean: 34,
+					lean: 24,
 					wide: 0.3,
 				}),
 			],
