@@ -666,9 +666,9 @@ export type PlayerState = {
 	// givesDown.)
 	gives?: number;
 	// (Pushing up off the floor into a jump: how high his hips are over where
-	// they are stood up straight, a typical man's feet, and how much of that is
-	// so - see pushesUp.)
-	springs?: readonly [number, number];
+	// they are stood up straight, a typical man's feet, how much of that is so,
+	// and how far gone off his feet he is by then - see pushesUp.)
+	springs?: readonly [number, number, number];
 	// (And his legs, right and left, as men's are going up off that foot or
 	// those feet: thigh, knee, how much of that is so - see legsOff - and how
 	// much of a foot he is not pushing off is still his step's.)
@@ -12984,7 +12984,7 @@ const pushesUp = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
-): readonly [number, number] | undefined => {
+): readonly [number, number, number] | undefined => {
 	const ai = lastT0(tr.acts, t);
 	const last = Math.min(tr.acts.length - 1, ai + 3);
 	for (let k = Math.max(0, ai - 3); k <= last; k++) {
@@ -13026,17 +13026,26 @@ const pushesUp = (
 		const toes = SPRING_TOES * Math.min(1, v / 0.007);
 		if (t >= up[0]) {
 			const s = (t - up[0]) / ((up[1] - up[0]) * 0.5 * SPRING_OFF);
-			return s < 1 ? [toes, 1 - smooth01(s)] : undefined;
+			return s < 1 ? [toes, 1 - smooth01(s), 1] : undefined;
 		}
 		const over = Math.min(most, (2 * (a.form ? SHOT_DEEP : SPRING_DEEP)) / v);
 		const s = up[0] - t;
 		const into =
 			t < down ? 0 : smooth01((t - down) / Math.min(SPRING_LOW, up[0] - down));
+		// (Off both his feet as he comes up, however lately one came down: it rolls
+		// up over its toes under him. Still flat on it till he was in the air, it
+		// held his hips down - and let go of them, he was 2 to 5 inches up in a
+		// frame.)
 		return s <= over
-			? [toes - v * s + (v * s * s) / (2 * over), into]
+			? [
+					toes - v * s + (v * s * s) / (2 * over),
+					into,
+					smooth01(1 - s / over) * into,
+				]
 			: [
 					toes - (v * over) / 2,
 					Math.min(into, 1 - smooth01((s - over) / SPRING_LOW)),
+					0,
 				];
 	}
 	return undefined;
@@ -13533,7 +13542,7 @@ const pushing = (
 const pushedTo = (
 	q: Posed,
 	st: PlayerState,
-	[to, w]: readonly [number, number],
+	[to, w]: readonly [number, number, number],
 ): number => {
 	const had = q.carried ?? 0;
 	return had + (to - hipsRest(q, st.ride) - had) * w;
@@ -28626,7 +28635,9 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			st.goes?.film,
 		);
 	}
-	// (His planned feet, in his own frame - see reachFeet.)
+	// (His planned feet, in his own frame - see reachFeet. Pushing up off them
+	// into a jump, he is leaving them both, however lately one came down.)
+	const off = st.springs?.[2] ?? 0;
 	const feetAt = st.feet.map((p): FootAt => {
 		// (Off the floor itself, wherever he is up off it.)
 		const v = toBody(st, { x: p.x, y: p.y, z: 0 });
@@ -28666,8 +28677,13 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			}
 		}
 		if ((p.down || p.air) && p.stance !== undefined) {
-			at.leave = smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM));
+			at.leave = Math.max(
+				smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM)),
+				off,
+			);
 			at.deep = p.deep;
+		} else if (off > 0) {
+			at.leave = off;
 		}
 		if (p.land) {
 			at.land = bodySpot(st, p.land);
@@ -28677,7 +28693,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		}
 		if (p.landed && p.keep) {
 			at.landed = bodySpot(st, p.landed);
-			at.keep = p.keep;
+			at.keep = p.keep * (1 - off);
 		}
 		return at;
 	}) as [FootAt, FootAt];

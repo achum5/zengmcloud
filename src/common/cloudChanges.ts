@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2611,
+		date: "2027-01-02",
+		text: "Players in 3D games push up off the floor for a rebound, a shot or a contest the way real ones do, rolling up onto their toes. About nine times a game, one used to be lifted 2 to 5 inches in a single frame as he left the floor.",
+	},
+	{
 		n: 2610,
 		date: "2027-01-02",
 		text: "Dunkers in 3D games get their hands on the rim again. They throw it down, grab the iron and let go as quickly as NBA players do, and now and then one hangs on it for a moment. Before, most of them came down hardly touching it.",
