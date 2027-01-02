@@ -1,6 +1,7 @@
 import { assert, beforeEach, describe, test } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
+import { setSyncEngine } from "../sync/engineHolder.ts";
 import { HIGH_UPSIDE_POT, highUpsideSigningPot } from "./sign.ts";
 
 // The free-agency notification quotes a potential, so it has to answer to the
@@ -65,6 +66,23 @@ describe("announcing a high-upside signing", () => {
 		// Coarsened AFTER the fuzz, so the band shown is the one that qualified
 		// him rather than the band his true rating sits in.
 		assert.strictEqual(highUpsideSigningPot({ pot: 58, fuzz: 4 }), 6);
+	});
+
+	test("signed by a user team the league shows in full: the exact potential", () => {
+		g.setWithoutSavingToDB("hideRatingsOnesDigit", true);
+		g.setWithoutSavingToDB("hideRatingsOnesDigitExceptUserTeam", true);
+		g.setWithoutSavingToDB("userTids", [0, 4]);
+		const quoted = (tid: number) =>
+			highUpsideSigningPot({ pot: 67, fuzz: 0 }, tid);
+		setSyncEngine({} as any);
+		try {
+			assert.strictEqual(quoted(4), 6);
+			g.setWithoutSavingToDB("hideRatingsOnesDigitAllUserTeams", true);
+			assert.strictEqual(quoted(4), 67);
+			assert.strictEqual(quoted(5), 6);
+		} finally {
+			setSyncEngine(undefined);
+		}
 	});
 
 	test("who gets announced does not change with the display mode", () => {
