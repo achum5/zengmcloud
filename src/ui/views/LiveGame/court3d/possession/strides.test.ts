@@ -1,5 +1,4 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt } from "../director.ts";
 import {
 	bodyPoint,
 	evalPlayer,
@@ -9,7 +8,7 @@ import {
 } from "../evaluate.ts";
 import { fastAt } from "../pictureSpeed.ts";
 import { bodyOf, skeleton } from "../poses.ts";
-import { fakeGame, gidOf } from "../testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "../testGame.ts";
 import { stepsPerSecond } from "./gait.ts";
 
 // A game staged by the new possession sim, each man getting about his own
@@ -38,7 +37,7 @@ describe("3D possession sim: his own stride", () => {
 					},
 				};
 			});
-			const tl = compileCourt({
+			const tl = playedCourt({
 				events,
 				players: rated,
 				gid: gidOf(seed),

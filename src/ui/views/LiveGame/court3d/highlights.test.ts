@@ -5,7 +5,7 @@ import {
 	filterPlayerHighlights,
 	isLine,
 } from "../../../util/filterPlayerHighlights.ts";
-import { compileCourt, snapForCursor } from "./director.ts";
+import { snapForCursor } from "./director.ts";
 import { clipDipAt } from "./timelineBits.ts";
 import { clipStopAt } from "./playback.ts";
 import { buildFouls, foulsAt } from "./scoreBug.ts";
@@ -17,7 +17,7 @@ import { crewAt } from "./crew.ts";
 import { crewFor } from "./crewWho.ts";
 import { COURT_W } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 const body = bodyOf();
 
@@ -31,7 +31,7 @@ describe("3D highlight reels", () => {
 			const reel = filterPlayerHighlights(events, pid);
 			const starts = reel.filter((e) => e.clipStart === true).length;
 			assert.isAbove(starts, 5);
-			const tl = compileCourt({ events: reel, players, gid: gidOf(seed) });
+			const tl = playedCourt({ events: reel, players, gid: gidOf(seed) });
 			assert.strictEqual(tl.clips?.length, starts);
 			for (const c of tl.clips!) {
 				assert.strictEqual(clipDipAt(tl, c), 1);
@@ -75,7 +75,7 @@ describe("3D highlight reels", () => {
 					continue;
 				}
 				const reel = filterPlayerHighlights(events, p.pid);
-				const tl = compileCourt({ events: reel, players, gid: 1 });
+				const tl = playedCourt({ events: reel, players, gid: 1 });
 				assert.isAbove(tl.end, 0, `${seed}: ${p.pid}`);
 				reels += 1;
 			}
@@ -114,7 +114,7 @@ describe("3D highlight reels", () => {
 			}
 			const clip = clipOfPlay(events, first, i + 1);
 			const at0 = performance.now();
-			const tl = compileCourt({ events: clip.events, players, gid: 1 });
+			const tl = playedCourt({ events: clip.events, players, gid: 1 });
 			const ms = performance.now() - at0;
 			assert.isBelow(ms, 1500);
 			assert.isAtMost(tl.clips?.length ?? 0, 1);
@@ -157,7 +157,7 @@ describe("3D highlight reels", () => {
 				continue;
 			}
 			const clip = clipOfPlay(events, i, i + 1);
-			const tl = compileCourt({ events: clip.events, players, gid: 1 });
+			const tl = playedCourt({ events: clip.events, players, gid: 1 });
 			const cut = tl.clips?.[0];
 			const first = clip.events.find((x) => x.clipStart === true);
 			if (cut === undefined || typeof first?.clock !== "number") {
@@ -210,7 +210,7 @@ describe("3D highlight reels", () => {
 				}
 			}
 			const clip = clipOfPlay(events, i, i + 1);
-			const tl = compileCourt({ events: clip.events, players, gid: 1 });
+			const tl = playedCourt({ events: clip.events, players, gid: 1 });
 			const play = tl.beats.find((b) => b.i === clip.end - 1)!;
 			assert.deepEqual(
 				foulsAt(buildFouls(tl, clip.events), play.actionStart).fouls,

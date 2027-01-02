@@ -12,8 +12,8 @@ import {
 } from "./evaluate.ts";
 import { BALL_R } from "./geometry.ts";
 import { bodyOf, dribbleIn, skeleton } from "./poses.ts";
-import { compile, fakeGame, gidOf } from "./testGame.ts";
-import { compileCourt, type CourtTimeline } from "./director.ts";
+import { compile, fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import type { CourtTimeline } from "./director.ts";
 
 const body = bodyOf();
 
@@ -68,7 +68,7 @@ describe("the ball in his hands", () => {
 	});
 
 	test("the dribbling hand and ball keep their height across crossover boundaries", () => {
-		const tl = compileCourt({
+		const tl = playedCourt({
 			...fakeGame("hands", 70),
 			gid: gidOf("hands"),
 			step: true,
@@ -211,7 +211,7 @@ describe("the ball in his hands", () => {
 	// as it goes - nor as the ball goes out of his dribble and away, his
 	// hands eased on from it as out of any move.
 	test("a change of stride during a pass does not hold the throwing arm back", () => {
-		const tl = compileCourt({
+		const tl = playedCourt({
 			...fakeGame("hands", 70),
 			gid: gidOf("hands"),
 			step: true,

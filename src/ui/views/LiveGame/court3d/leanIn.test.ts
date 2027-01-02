@@ -1,9 +1,8 @@
 import { assert, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import { bodyPoint, evalPlayer, poseOf, withBody } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import { bodyOf, skeleton } from "./poses.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 // Running round a turn, a man leans into it: his head over to the inside of
 // it, the way the floor pushes him round - not thrown out over the outside
@@ -12,7 +11,7 @@ import { fakeGame, gidOf } from "./testGame.ts";
 test("running round a turn, his head goes over to the inside of it", () => {
 	const seed = "lean";
 	const { events, players } = fakeGame(seed, 30);
-	const tl = compileCourt({
+	const tl = playedCourt({
 		events,
 		players,
 		gid: gidOf(seed),

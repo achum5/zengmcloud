@@ -15,11 +15,11 @@ import {
 import { courtsideFor } from "./arena.ts";
 import { arenaSpecFor } from "./arenaSpec.ts";
 import { BENCH_SAT } from "./benchLife.ts";
-import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
+import type { CourtPlayer, RawEvent } from "./director.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { buildClocks, gameClockAt } from "./clock.ts";
 import { reviewAt } from "./reviews.ts";
-import { compile, fakeGame, gidOf } from "./testGame.ts";
+import { compile, fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 const AWAY = {
 	region: "Golden State",
@@ -75,7 +75,7 @@ const overtime = () => {
 		{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	return { events, tl: compileCourt({ events, players, gid: 5 }) };
+	return { events, tl: playedCourt({ events, players, gid: 5 }) };
 };
 
 // A game and everyone working it.
@@ -332,7 +332,7 @@ describe("3D crew", () => {
 					events[k]!.clock = 5;
 				}
 			});
-			const tl = compileCourt({ events, players, gid: gidOf(seed) });
+			const tl = playedCourt({ events, players, gid: gidOf(seed) });
 			const crew = crewFor(gidOf(seed), AWAY, HOME);
 			const clocks = buildClocks(tl, events);
 			const cuts = cameraCuts(tl);

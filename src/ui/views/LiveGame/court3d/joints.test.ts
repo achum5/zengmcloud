@@ -1,5 +1,4 @@
 import { assert, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import {
 	evalPlayer,
 	gripped,
@@ -17,7 +16,7 @@ import {
 	type Limb,
 	type V3,
 } from "./poses.ts";
-import { compile, fakeGame, gidOf } from "./testGame.ts";
+import { compile, fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 // HIS JOINTS GO WHERE A MAN'S GO. Through whole games, every man on the
 // floor, sampled: no foot down wrung round from where its leg points past
@@ -175,7 +174,7 @@ test("easing onto planned feet, a leg's bones keep their length, and his trunk i
 			},
 		};
 	});
-	const tl = compileCourt({
+	const tl = playedCourt({
 		events,
 		players,
 		gid: gidOf(seed),

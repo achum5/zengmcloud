@@ -1,7 +1,6 @@
 import { assert, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import { ftDefenseSpot, ftOffenseSpot } from "./geometry.ts";
-import { fakeGame } from "./testGame.ts";
+import { fakeGame, playedCourt } from "./testGame.ts";
 
 // THE FREE THROW LINEUP NEVER RUNS OUT OF SPOTS.
 //
@@ -39,5 +38,5 @@ test("a free throw by a man the court has on the bench doesn't crash", () => {
 		{ type: "missFt", t: 0, pid: 8, clock },
 		{ type: "drb", t: 1, pid: 12, clock: clock - 1 },
 	);
-	assert.doesNotThrow(() => compileCourt({ events, players, gid: 1 }));
+	assert.doesNotThrow(() => playedCourt({ events, players, gid: 1 }));
 });

@@ -1,10 +1,9 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import { evalPlayer, facingAt } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import { FACE_INPUTS, type FaceSees, facesLike, facesOut } from "./facing.ts";
 import { COURT_H, rimX } from "./geometry.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 const D = 180 / Math.PI;
 const wrap = (a: number) => a - 360 * Math.round(a / 360);
@@ -97,7 +96,7 @@ describe("which way he faces", () => {
 test("half the time a defender on his way back goes backward", () => {
 	const seed = "facing";
 	const { events, players } = fakeGame(seed, 16);
-	const tl = compileCourt({
+	const tl = playedCourt({
 		events,
 		// (With ratings, so each is the possession sim's - see CourtTimeline.gaits.)
 		players: players.map((p) => ({

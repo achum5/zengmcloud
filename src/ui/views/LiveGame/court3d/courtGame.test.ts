@@ -3,13 +3,12 @@ import { buildClocks } from "./clock.ts";
 import { courtHears, makeHeard } from "./courtEnd.ts";
 import { type CourtLook, makeCourtGame } from "./courtGame.ts";
 import type { GameOf } from "./pageTells.ts";
-import { compileCourtPart } from "./director.ts";
 import { makeFollow, saidAs, stagedAs, stagedFully } from "./follow.ts";
 import { KEY_PLAY_DEFAULTS, planKeyPlays } from "./keyPlays.ts";
 import { clipStopAt, type PlayClock } from "./playback.ts";
 import { mergeCourt, partsOf, type Staged, stagedSpan } from "./parts.ts";
 import { buildFouls } from "./scoreBug.ts";
-import { fakeGame, stepped } from "./testGame.ts";
+import { fakeGame, playedPart } from "./testGame.ts";
 import { type Controls, type CourtSays, makeWall } from "./wall.ts";
 
 // THE GAME AS THE COURT HAS IT (see courtGame.ts): worked out on the court's
@@ -87,8 +86,8 @@ const sofar: Staged[] = [];
 {
 	let m: Staged | undefined;
 	for (let k = 0; k < parts.length; k++) {
-		const tl = compileCourtPart(
-			{ events, players, gid: 3, step: stepped, oneEnd: true },
+		const tl = playedPart(
+			{ events, players, gid: 3, oneEnd: true },
 			parts[k]!,
 			k === parts.length - 1,
 		);

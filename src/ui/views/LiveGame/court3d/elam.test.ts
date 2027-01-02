@@ -1,7 +1,6 @@
 import { assert, test } from "vitest";
 import { buildClocks, gameClockAt } from "./clock.ts";
-import { compileCourt } from "./director.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 // An Elam Ending: the game clock goes off (the sim's reads Infinity from there)
 // and the game is played to a target score. The bug shows the target where the
@@ -18,7 +17,7 @@ test("an Elam Ending puts the target where the clock was", () => {
 			events[i]!.clock = Infinity;
 		}
 	}
-	const tl = compileCourt({ events, players, gid: gidOf("elam") });
+	const tl = playedCourt({ events, players, gid: gidOf("elam") });
 	const clocks = buildClocks(tl, events);
 	assert.strictEqual(clocks.elam?.target, 131);
 	const from = clocks.elam!.t;

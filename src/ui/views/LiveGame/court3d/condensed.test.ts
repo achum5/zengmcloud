@@ -1,8 +1,7 @@
 import { assert, describe, test } from "vitest";
-import { compile, fakeGame, gidOf } from "./testGame.ts";
+import { compile, fakeGame, gidOf, playedPart } from "./testGame.ts";
 import { CONDENSED_KEYS, isCondensedKeys, planCondensed } from "./condensed.ts";
 import { fastAt } from "./pictureSpeed.ts";
-import { compileCourtPart } from "./director.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import type { KeySegment } from "./keyPlays.ts";
 
@@ -66,7 +65,7 @@ describe("3D condensed game", () => {
 		const staged: Staged[] = [];
 		const plans: KeySegment[][] = [];
 		for (let k = 0; k < parts.length; k++) {
-			const part = compileCourtPart(input, parts[k]!, k === parts.length - 1);
+			const part = playedPart(input, parts[k]!, k === parts.length - 1);
 			part.staging = 1;
 			const m = staged.at(-1);
 			staged.push(m ? mergeCourt(m, part) : part);

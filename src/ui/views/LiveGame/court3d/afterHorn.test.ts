@@ -1,17 +1,13 @@
 import { assert, describe, test } from "vitest";
 import { cutsAfter } from "./afterHorn.ts";
 import { makeCamera, project } from "./camera.ts";
-import {
-	compileCourt,
-	type CourtPlayer,
-	type RawEvent,
-	type Stakes,
-} from "./director.ts";
+import type { CourtPlayer, RawEvent, Stakes } from "./director.ts";
 import { whereIs } from "./evaluate.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
 import { mobSpot } from "./mob.ts";
 import { bodyOf } from "./poses.ts";
 import { closeUpAim, momentAt } from "./scene.ts";
+import { playedCourt } from "./testGame.ts";
 
 // A game won by `pts` in its last seconds: on the horn's own shot, or not.
 const won = (buzzer: boolean, stakes?: Stakes) => {
@@ -38,7 +34,7 @@ const won = (buzzer: boolean, stakes?: Stakes) => {
 		{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	const tl = compileCourt({ events, players, gid: 3, stakes });
+	const tl = playedCourt({ events, players, gid: 3, stakes });
 	const horn = tl.beats.at(-1)!.actionStart;
 	return { tl, horn, players, cuts: cutsAfter(tl, horn, 1) };
 };

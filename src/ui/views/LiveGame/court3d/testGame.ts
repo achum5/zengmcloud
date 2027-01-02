@@ -7,6 +7,8 @@ import {
 	type CourtPlayer,
 	type RawEvent,
 } from "./director.ts";
+import { netsForTests } from "./learned/forTests.ts";
+import { netsNow, setNets } from "./learned/load.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 
 // FOR THE TESTS: when in an act its move is that far along (see Act.clock:
@@ -26,6 +28,13 @@ export const whenOf = (a: Act, phase: number): number => {
 		phase > 1 ? phase : u0 + ((u1 - u0) * (phase - p0)) / (p1 - p0 || 1);
 	return a.t0 + u * (a.t1 - a.t0);
 };
+
+// (The ball dead after it, and no shot or board to come.)
+const isDead = (e: RawEvent) =>
+	["ft", "outOfBounds", "period", "pfNonShooting", "timeout", "tov"].includes(
+		e.type,
+	) ||
+	(e.type === "stl" && e.outOfBounds);
 
 // FOR THE TESTS: a small stand-in for GameSim.basketball's play-by-play,
 // made up from a seed. The same event shapes, in the same orders the sim
@@ -140,6 +149,10 @@ export const fakeGame = (
 		}
 	};
 
+	// (Nobody subbed in with the ball live, as the sim never does.)
+	let sub:
+		| { type: "sub"; t: 0 | 1; pids: number[]; pidsOff: number[] }
+		| undefined;
 	let trips = 0;
 	for (let n = 0; n < possessions; n++) {
 		const d = (1 - o) as 0 | 1;
@@ -174,8 +187,17 @@ export const fakeGame = (
 			const team = (rng() < 0.5 ? 0 : 1) as 0 | 1;
 			const off = [pick(onCourt[team])];
 			const on = [pick(roster[team].filter((p) => !onCourt[team].includes(p)))];
-			onCourt[team] = [...onCourt[team].filter((p) => !off.includes(p)), ...on];
-			events.push({ type: "sub", t: team, pids: on, pidsOff: off, clock });
+			sub ??= { type: "sub", t: team, pids: on, pidsOff: off };
+		}
+		if (sub && isDead(events.findLast((e) => e.type !== "stat")!)) {
+			const { t: team, pids: on, pidsOff: off } = sub;
+			// (Unless a new period has swapped one of them already.)
+			const five = onCourt[team];
+			if (five.includes(off[0]!) && !five.includes(on[0]!)) {
+				onCourt[team] = [...five.filter((p) => !off.includes(p)), ...on];
+				events.push({ ...sub, clock });
+			}
+			sub = undefined;
 		}
 
 		if (putbackFor !== undefined && onCourt[o].includes(putbackFor)) {
@@ -322,34 +344,52 @@ export const fakeGame = (
 	return { events, players };
 };
 
-// A game as every device has it: its parts, each put on the end of the ones
-// before (see parts.ts).
-export const inParts = (input: CourtInput): Staged => {
-	const parts = partsOf(input.events);
-	return parts
-		.map((part, k) => compileCourtPart(input, part, k === parts.length - 1))
-		.reduce((a, b) => mergeCourt(a, b));
-};
-
 export const gidOf = (seed: string) =>
 	[...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 100_000, 7);
 
-// (Every test game stepped, as every game is - see stepper.ts - unless
-// COURT3D_STEP=0.)
-export const stepped =
-	(globalThis as { process?: { env?: Record<string, string | undefined> } })
-		.process?.env?.COURT3D_STEP !== "0";
-
-// (As the director stages it, never stepped: for what it decides itself,
-// read off its own runs.)
-export const compileLaid = (seed: string, possessions = 120) => {
-	const { events, players } = fakeGame(seed, possessions);
-	const tl = compileCourt({ events, players, gid: gidOf(seed) });
-	return { events, players, tl };
+// A game a part at a time, as every device stages it, each part put on the end
+// of the ones before (see parts.ts).
+export const inParts = (
+	input: CourtInput,
+	stage: typeof compileCourtPart = compileCourtPart,
+): Staged => {
+	const parts = partsOf(input.events);
+	return parts
+		.map((part, k) => stage(input, part, k === parts.length - 1))
+		.reduce((a, b) => mergeCourt(a, b));
 };
+
+// STAGED AS DEVICES STAGE IT: in parts, the ten moved a step at a time by their
+// own bodies, and the plays the learned ones (see learned/load.ts). Every test
+// stages its games with these. Staged any other way, as no device does it, a
+// move can be seen ten times as often, or never - and passes go through the rim.
+// (A test in a browser only wants the lines of a game: see courtLooks.)
+const PLAYS = "process" in globalThis ? await netsForTests() : undefined;
+const AS_PLAYED = { step: true, possession: true, learned: true };
+export const playedPart: typeof compileCourtPart = (input, part, last) => {
+	const was = netsNow();
+	setNets(was ?? PLAYS);
+	try {
+		return compileCourtPart({ ...AS_PLAYED, ...input }, part, last);
+	} finally {
+		setNets(was);
+	}
+};
+// (Each team at the one end all game, so that a test can ask anything of it
+// without first saying which half it is - see geometry.ts withEndsAt.)
+export const playedCourt = (input: CourtInput): Staged =>
+	inParts({ oneEnd: true, ...input }, playedPart);
 
 export const compile = (seed: string, possessions = 120, late?: number) => {
 	const { events, players } = fakeGame(seed, possessions, late);
-	const tl = compileCourt({ events, players, gid: gidOf(seed), step: stepped });
+	const tl = playedCourt({ events, players, gid: gidOf(seed) });
+	return { events, players, tl };
+};
+
+// (As the director lays it down, nothing of it played out: for what he decides
+// himself, read off his own runs.)
+export const compileLaid = (seed: string, possessions = 120) => {
+	const { events, players } = fakeGame(seed, possessions);
+	const tl = compileCourt({ events, players, gid: gidOf(seed) });
 	return { events, players, tl };
 };

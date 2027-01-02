@@ -1,10 +1,11 @@
 import { assert, beforeAll, describe, test } from "vitest";
-import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
+import type { CourtPlayer, RawEvent } from "./director.ts";
 import { evalPlayer, whereIs } from "./evaluate.ts";
 import { setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
 import { givenUpAt } from "./letUp.ts";
 import { benchStates } from "./scene.ts";
+import { playedCourt } from "./testGame.ts";
 
 // The last trip of a game, only run out, with the side that has it so far
 // ahead: five and eight on the bench a side.
@@ -48,7 +49,7 @@ const ending = (ahead: number, gid = 3) => {
 		{ type: "gameOver" },
 	);
 	return {
-		tl: compileCourt({
+		tl: playedCourt({
 			events,
 			players,
 			gid,

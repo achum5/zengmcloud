@@ -4,12 +4,7 @@ import {
 	realTrophyShapesSchema,
 } from "../../../../common/realTrophyShapes.ts";
 import { stakesOf } from "./courtInput.ts";
-import {
-	compileCourt,
-	type CourtPlayer,
-	type RawEvent,
-	type Stakes,
-} from "./director.ts";
+import type { CourtPlayer, RawEvent, Stakes } from "./director.ts";
 import { COMMISSIONER } from "./draftStage.ts";
 import { holdOn } from "./embrace.ts";
 import { bodyPoint, poseOf, whereIs } from "./evaluate.ts";
@@ -30,6 +25,7 @@ import { TITLE_AT } from "./titleTimes.ts";
 import { handsOnTrophy } from "./trophyHands.ts";
 import { trophyPlace } from "./trophyHold.ts";
 import { PLAIN_PLAQUE, PLAIN_TROPHY } from "./trophyShape.ts";
+import { playedCourt } from "./testGame.ts";
 
 // The last seconds of a game, side `side` winning it (1 the home team).
 const won = (stakes: Stakes | undefined, side: 0 | 1, gid = 3) => {
@@ -59,7 +55,7 @@ const won = (stakes: Stakes | undefined, side: 0 | 1, gid = 3) => {
 		{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	const tl = compileCourt({ events, players, gid, stakes });
+	const tl = playedCourt({ events, players, gid, stakes });
 	return { tl, horn: tl.beats.at(-1)!.actionStart };
 };
 const TITLE: Stakes = {

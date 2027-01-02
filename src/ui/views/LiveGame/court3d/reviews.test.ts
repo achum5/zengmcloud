@@ -1,6 +1,6 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { buildClocks, gameClockAt } from "./clock.ts";
-import { compileCourt, type CourtTimeline, type RawEvent } from "./director.ts";
+import type { CourtTimeline, RawEvent } from "./director.ts";
 import { whereIs } from "./evaluate.ts";
 import { officialsAt } from "./officials.ts";
 import {
@@ -14,7 +14,7 @@ import {
 	threeReview,
 	whistledAt,
 } from "./reviews.ts";
-import { fakeGame } from "./testGame.ts";
+import { fakeGame, playedCourt } from "./testGame.ts";
 
 const asked = (over: Partial<Asked> = {}): Asked => ({
 	season: 2026,
@@ -126,8 +126,8 @@ describe("a game with them in it", () => {
 	beforeAll(() => {
 		const s = scene("reviews9");
 		events = s.events;
-		tl = compileCourt({ ...s, season: 2026 });
-		plain = compileCourt({ ...s, season: 1990 });
+		tl = playedCourt({ ...s, season: 2026 });
+		plain = playedCourt({ ...s, season: 1990 });
 	}, 120_000);
 
 	test("the sim's game, line for line", () => {

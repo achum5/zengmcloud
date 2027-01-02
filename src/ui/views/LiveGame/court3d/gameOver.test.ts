@@ -1,11 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { COLLEGE_GID_MIN } from "../../../../common/college.ts";
-import {
-	compileCourt,
-	type CourtPlayer,
-	type RawEvent,
-	type Stakes,
-} from "./director.ts";
+import type { CourtPlayer, RawEvent, Stakes } from "./director.ts";
 import { bodyPoint, evalBall, evalPlayer, poseOf } from "./evaluate.ts";
 import {
 	atLastOfficial,
@@ -21,7 +16,7 @@ import { makeCamera, project } from "./camera.ts";
 import { crewAt } from "./crew.ts";
 import { crewFor } from "./crewWho.ts";
 import { closeUpAim, momentAt } from "./scene.ts";
-import { compile, gidOf } from "./testGame.ts";
+import { compile, gidOf, playedCourt } from "./testGame.ts";
 
 const RATED = Object.fromEntries(
 	[
@@ -80,7 +75,7 @@ const ending = (
 		horn,
 		{ type: "gameOver" },
 	);
-	return compileCourt({ events, players, gid, stakes, possession });
+	return playedCourt({ events, players, gid, stakes, possession });
 };
 
 describe("3D end of game", () => {
@@ -306,7 +301,7 @@ describe("3D end of game", () => {
 			{ type: "endOfPeriod", t: 1, reason: "noShot", clock: 0 },
 			{ type: "gameOver" },
 		);
-		const tl = compileCourt({ events, players, gid: 4 });
+		const tl = playedCourt({ events, players, gid: 4 });
 		const horn = tl.beats.find((b) => b.type === "endOfPeriod")!;
 		assert.isAbove(horn.actionStart - horn.preStart, 3000);
 		const t = horn.actionStart - 400;
@@ -340,7 +335,7 @@ describe("3D end of game", () => {
 			{ type: "endOfPeriod", t: 1, reason: "noShot", clock: 0 },
 			{ type: "gameOver" },
 		);
-		const tl = compileCourt({ events, players, gid: 6 });
+		const tl = playedCourt({ events, players, gid: 6 });
 		const brk = tl.beats.find((b) => b.type === "period")!;
 		for (const pid of [1, 2, 3, 4, 5, 11, 12, 13, 14, 15]) {
 			const team = players.find((p) => p.pid === pid)!.team;

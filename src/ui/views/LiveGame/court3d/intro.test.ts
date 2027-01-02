@@ -1,5 +1,4 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import {
@@ -10,14 +9,14 @@ import {
 	rowSpot,
 	tunnelSpot,
 } from "./intro.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 const game = (seed: string, intro?: "regular" | "playoffs") => {
 	const { events, players } = fakeGame(seed, 30);
 	return {
 		events,
 		players,
-		tl: compileCourt({ events, players, gid: gidOf(seed), intro }),
+		tl: playedCourt({ events, players, gid: gidOf(seed), intro }),
 	};
 };
 

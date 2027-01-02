@@ -8,7 +8,6 @@ import {
 import { courtsideFor, courtsideSeats } from "./arena.ts";
 import { arenaSpecFor } from "./arenaSpec.ts";
 import { chairsFor } from "./benchChairs.ts";
-import { compileCourtPart } from "./director.ts";
 import {
 	attacks,
 	benchEnd,
@@ -25,7 +24,7 @@ import { evalPlayer, shownAt } from "./evaluate.ts";
 import { homeLeftOf } from "./neutralSite.ts";
 import { inSecondHalf, mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { benchStates } from "./scene.ts";
-import { fakeGame, stepped } from "./testGame.ts";
+import { fakeGame, playedPart } from "./testGame.ts";
 
 // THE HOME TEAM AT ITS OWN BENCH (see geometry.ts, bowlData.ts homeBench):
 // the left one as seen on TV in one building, the right one in another - and
@@ -187,7 +186,7 @@ describe("3D: the home team's bench", () => {
 			events,
 			players,
 			gid: 7,
-			step: stepped,
+
 			homeLeft: true as const,
 		};
 		const parts = partsOf(events);
@@ -197,7 +196,7 @@ describe("3D: the home team's bench", () => {
 		);
 		let all: Staged | undefined;
 		for (const [k, part] of parts.entries()) {
-			const tl = compileCourtPart(input, part, k === parts.length - 1);
+			const tl = playedPart(input, part, k === parts.length - 1);
 			tl.staging = 1;
 			assert.isTrue(tl.homeLeft);
 			assert.strictEqual(tl.switchedFrom !== undefined, k >= half);

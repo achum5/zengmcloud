@@ -1,6 +1,5 @@
 import { assert, describe, test } from "vitest";
 import {
-	compileCourt,
 	linesBetween,
 	snapForCursor,
 	targetForCursor,
@@ -24,7 +23,13 @@ import {
 	runsOn,
 } from "./clock.ts";
 import { attackDir, COURT_H, COURT_W, rimX } from "./geometry.ts";
-import { compile, compileLaid, fakeGame, gidOf, stepped } from "./testGame.ts";
+import {
+	compile,
+	compileLaid,
+	fakeGame,
+	gidOf,
+	playedCourt,
+} from "./testGame.ts";
 import { finishOf } from "../../../util/liveGameWording.basketball.ts";
 import { bodyFor, cutBetween, sampleTimes } from "./directorTesting.ts";
 import { liveBall } from "./liveBall.ts";
@@ -38,11 +43,10 @@ describe("3D director", () => {
 		compile("another game in between");
 		// (IndexedDB stores a structured clone.)
 		const saved = structuredClone(live.events);
-		const again = compileCourt({
+		const again = playedCourt({
 			events: saved,
 			players: live.players,
 			gid: gidOf("replay"),
-			step: stepped,
 		});
 		const dump = (tl: CourtTimeline) =>
 			JSON.stringify({ ...tl, tracks: [...tl.tracks.entries()] });
@@ -126,7 +130,7 @@ describe("3D director", () => {
 				}
 			}
 			events.push({ type: "gameOver" });
-			const tl = compileCourt({ events, players, gid });
+			const tl = playedCourt({ events, players, gid });
 			tl.beats.forEach((bt, j) => {
 				if (bt.type !== "orb") {
 					return;
@@ -542,7 +546,7 @@ describe("3D director", () => {
 			events.push({ type: "period", period, clock: 720 });
 		}
 		events.push({ type: "gameOver" });
-		const tl = compileCourt({ events, players, gid: 7 });
+		const tl = playedCourt({ events, players, gid: 7 });
 		const clocks = buildClocks(tl, events);
 		let heaves = 0;
 		let far = 0;
@@ -1054,7 +1058,7 @@ describe("3D director", () => {
 		let posters = 0;
 		for (const seed of ["posters", "posters2", "posters4"]) {
 			const { events, players } = fakeGame(seed, 400);
-			const tl = compileCourt({ events, players, gid });
+			const tl = playedCourt({ events, players, gid });
 			const beatOf = new Map(tl.beats.map((b) => [b.i, b]));
 			events.forEach((e, i) => {
 				if (

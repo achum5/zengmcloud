@@ -20,8 +20,7 @@ import {
 import type { Staged } from "../parts.ts";
 import { bodyOf, poseAt, skeleton } from "../poses.ts";
 import { momentAt } from "../scene.ts";
-import { compile, fakeGame, gidOf } from "../testGame.ts";
-import { compileCourt } from "../director.ts";
+import { compile, fakeGame, gidOf, playedCourt } from "../testGame.ts";
 import { filterPlayerHighlights } from "../../../../util/filterPlayerHighlights.ts";
 import {
 	armsRound,
@@ -1873,7 +1872,7 @@ describe("a man moving by himself", () => {
 	// (A highlight begins on a cut, and a reel goes from one to the next.)
 	test("cut to, he is himself from there on: nothing of where he was before it", () => {
 		const { events, players } = fakeGame("hl1", 120);
-		const tl = compileCourt({
+		const tl = playedCourt({
 			events: filterPlayerHighlights(events, 1),
 			players,
 			gid: 1,
@@ -1973,7 +1972,7 @@ describe("a man moving by himself", () => {
 		// (Rated, each has steps of his own to push off.)
 		const { events, players } = fakeGame("a", 48);
 		const ratings = { hgt: 50, spd: 60, jmp: 60, stre: 50, diq: 50, oiq: 50 };
-		const tl = compileCourt({
+		const tl = playedCourt({
 			events,
 			players: players.map((p) => ({ ...p, ratings })),
 			gid: gidOf("a"),

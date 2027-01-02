@@ -1,10 +1,9 @@
 import { assert, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import { evalPlayer, poseOf, sideOnAt, withBody } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 // SIDE ON TO HIS MAN (see sideOnAt in evaluate.ts). Up on a man in front of
 // him, stood with it, a man with the ball turns side on to him - his hips
@@ -41,7 +40,7 @@ test("up on a man in front of him, stood with it, he turns side on to him", () =
 			},
 		};
 	});
-	const tl = compileCourt({
+	const tl = playedCourt({
 		events,
 		players: rated,
 		gid: gidOf(seed),

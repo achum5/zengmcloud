@@ -1,9 +1,10 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
+import type { CourtPlayer, RawEvent } from "./director.ts";
 import { BALL_R, rimX, type Side } from "./geometry.ts";
 import { evalBall, evalPlayer } from "./evaluate.ts";
 import { wallHitAt } from "./floorRoll.ts";
 import { bodyFor } from "./directorTesting.ts";
+import { playedCourt } from "./testGame.ts";
 
 // A quarter's last few seconds, the sim's way: whatever came before, then a
 // desperation three with the clock all but gone.
@@ -65,7 +66,7 @@ describe("3D heaves at the buzzer", () => {
 		() => {
 			const cases = buzzerCases();
 			for (const [k, { events, players }] of cases.entries()) {
-				const tl = compileCourt({ events, players, gid: 7 + k });
+				const tl = playedCourt({ events, players, gid: 7 + k });
 				const shot = tl.beats.find((b) => events[b.i]!.desperation === true)!;
 				const pid = events[shot.i]!.pid as number;
 				const team = tl.tracks.get(pid)!.team as Side;
@@ -99,7 +100,7 @@ describe("3D heaves at the buzzer", () => {
 		() => {
 			let seen = 0;
 			for (const [k, { events, players }] of buzzerCases().entries()) {
-				const tl = compileCourt({ events, players, gid: 7 + k });
+				const tl = playedCourt({ events, players, gid: 7 + k });
 				const shot = tl.beats.find((b) => events[b.i]!.desperation === true)!;
 				const drop = tl.ball.find(
 					(s) => s.kind === "bounce" && s.free && s.t0 > shot.actionStart,
@@ -176,7 +177,7 @@ describe("3D heaves at the buzzer", () => {
 						{ type: "ft", t, pid: shooter, clock: 0 },
 						...plain.slice(at + 1),
 					];
-					const tl = compileCourt({ events, players, gid: 7 + k });
+					const tl = playedCourt({ events, players, gid: 7 + k });
 					const shot = tl.beats.find((b) => events[b.i]!.desperation === true)!;
 					// (Up from deep - a heave, or a jumper if it is in range.)
 					const up = tl.tracks

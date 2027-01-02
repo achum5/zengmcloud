@@ -1,6 +1,5 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import {
-	compileCourt,
 	compileStaged,
 	type CourtTimeline,
 } from "../../../ui/views/LiveGame/court3d/director.ts";
@@ -11,6 +10,7 @@ import { netsForTests } from "../../../ui/views/LiveGame/court3d/learned/forTest
 import { setNets } from "../../../ui/views/LiveGame/court3d/learned/load.ts";
 import { partsOf } from "../../../ui/views/LiveGame/court3d/parts.ts";
 import { simRealGame } from "./realGameForTests.ts";
+import { playedCourt } from "../../../ui/views/LiveGame/court3d/testGame.ts";
 
 // A game the real sim played, as the 3D court plays it: at real speed (not
 // the lead-in to a play, run through fast), where the evaluator has each man
@@ -31,13 +31,13 @@ let lines: any[];
 beforeAll(async () => {
 	const { events, players } = await simRealGame(25);
 	lines = events;
-	tl = compileCourt({ events, players, gid: 1 });
+	tl = playedCourt({ events, players, gid: 1 });
 }, 120_000);
 // (Another, for what there is little of in one.)
 let more: Promise<{ tl: CourtTimeline; lines: any[] }> | undefined;
 const another = () =>
 	(more ??= simRealGame(23).then(({ events, players }) => ({
-		tl: compileCourt({ events, players, gid: 1 }),
+		tl: playedCourt({ events, players, gid: 1 }),
 		lines: events,
 	})));
 

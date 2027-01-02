@@ -8,12 +8,12 @@ import { createGameSim } from "../GameSim.ts";
 import { processTeam } from "../game/loadTeams.ts";
 import { createRandomPlayers } from "../league/create/createRandomPlayers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
-import { compileCourt } from "../../../ui/views/LiveGame/court3d/director.ts";
 import {
 	buildClocks,
 	gameClockAt,
 	shotClockAt,
 } from "../../../ui/views/LiveGame/court3d/clock.ts";
+import { playedCourt } from "../../../ui/views/LiveGame/court3d/testGame.ts";
 
 // THE SHOT CLOCK ON THE 3D COURT IS THE SIM'S.
 //
@@ -122,7 +122,7 @@ test("every line with a game clock carries the sim's shot clock", () => {
 });
 
 test("the court shows the sim's shot clock, and never 0 with the ball alive", () => {
-	const tl = compileCourt({ events, players: roster as any, gid: 1 });
+	const tl = playedCourt({ events, players: roster as any, gid: 1 });
 	const clocks = buildClocks(tl, events);
 
 	// On each line, exactly what the sim had. The exceptions are all lines

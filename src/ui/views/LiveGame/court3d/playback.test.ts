@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import type { Through } from "./between.ts";
-import { compile, gidOf } from "./testGame.ts";
+import { compile, gidOf, playedCourt } from "./testGame.ts";
 import {
 	KEY_PLAY_DEFAULTS,
 	planKeyPlays,
@@ -27,7 +27,6 @@ import {
 } from "./playback.ts";
 import { FAST, fastAtIn } from "./pictureSpeed.ts";
 import {
-	compileCourt,
 	isLineItem,
 	targetForCursor,
 	type CourtPlayer,
@@ -458,7 +457,7 @@ const freezes = (run: ReturnType<typeof watch>, from: number) => {
 // Staged by another build: the same game, one man's skills read otherwise
 // (so other sets get run).
 const otherBuild = (events: RawEvent[], players: CourtPlayer[]) =>
-	compileCourt({
+	playedCourt({
 		events,
 		players: players.map((q, k) =>
 			k === 2 ? { ...q, skills: ["3", "B"] } : q,
@@ -1073,7 +1072,7 @@ describe("plays shown again", () => {
 			{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 			{ type: "gameOver" },
 		);
-		const tl = compileCourt({ events, players, gid: 3 });
+		const tl = playedCourt({ events, players, gid: 3 });
 		const makes = tl.fx.filter((f) => f.kind === "swish");
 		assert.strictEqual(makes.length, 2);
 		// (Not the first, with time left.)

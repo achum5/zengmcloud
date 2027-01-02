@@ -6,10 +6,9 @@ import {
 } from "../../../../common/shotSpots.ts";
 import { clipOfPlay, isLine } from "../../../util/filterPlayerHighlights.ts";
 import { withShotSpots } from "../gamecast/HighlightClip.tsx";
-import { compileCourt } from "./director.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import { shotSpots } from "./shotSpots.ts";
-import { compile, fakeGame } from "./testGame.ts";
+import { compile, fakeGame, playedCourt } from "./testGame.ts";
 
 describe("the shot chart's spots", () => {
 	test("every shot where the court had it let go from, at his own end", () => {
@@ -32,10 +31,10 @@ describe("the shot chart's spots", () => {
 	// for it as any other is - not the ball just handed to him there.
 	test("a game with its shots' spots: jumpers from them, its sets still run", () => {
 		const { events, players } = fakeGame("spots", 90);
-		const bare = compileCourt({ events, players, gid: 1 });
+		const bare = playedCourt({ events, players, gid: 1 });
 		pickShotSpots(events, 1);
 		const chart = chartShots(events)!;
-		const tl = compileCourt({ events: withShotsAt(events), players, gid: 1 });
+		const tl = playedCourt({ events: withShotsAt(events), players, gid: 1 });
 		const court = new Map(shotSpots(tl).map((s) => [s.cursor, s]));
 		let jumpers = 0;
 		let off = 0;
@@ -58,10 +57,10 @@ describe("the shot chart's spots", () => {
 		for (const seed of ["spots2", "spots3", "spots4", "spots5"]) {
 			const game = fakeGame(seed, 90);
 			const at = { players: game.players, gid: 1 };
-			had += compileCourt({ ...at, events: game.events }).screens?.length ?? 0;
+			had += playedCourt({ ...at, events: game.events }).screens?.length ?? 0;
 			pickShotSpots(game.events, 1);
 			run +=
-				compileCourt({ ...at, events: withShotsAt(game.events) }).screens
+				playedCourt({ ...at, events: withShotsAt(game.events) }).screens
 					?.length ?? 0;
 		}
 		assert.isAbove(run, had * 0.8);
@@ -84,7 +83,7 @@ describe("the shot chart's spots", () => {
 				first -= 1;
 			}
 			const clip = clipOfPlay(marked, first, last);
-			const ctl = compileCourt({ events: clip.events, players, gid: 1 });
+			const ctl = playedCourt({ events: clip.events, players, gid: 1 });
 			const got = shotSpots(ctl).find((x) => x.pid === s.pid);
 			if (!got) {
 				continue;
@@ -109,7 +108,7 @@ describe("the shot chart's spots", () => {
 		const gid = 10_000_001;
 		const { events, players } = fakeGame("college", 90);
 		pickShotSpots(events, gid);
-		const tl = compileCourt({ events: withShotsAt(events), players, gid });
+		const tl = playedCourt({ events: withShotsAt(events), players, gid });
 		const behind = (s: { x: number; y: number; side: 0 | 1 }) => {
 			const depth = Math.abs(s.x - rimX(s.side)) + 5.25;
 			return depth < 5.25 + Math.sqrt(22.146 ** 2 - 21.656 ** 2)

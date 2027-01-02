@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
+import type { CourtPlayer, RawEvent } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
+import { playedCourt } from "./testGame.ts";
 
 // Ten men on the floor, then whatever lines are given.
 const game = (lines: RawEvent[], gid = 1) => {
@@ -19,7 +20,7 @@ const game = (lines: RawEvent[], gid = 1) => {
 		...lines,
 		{ type: "gameOver" },
 	);
-	return { tl: compileCourt({ events, players, gid }), events };
+	return { tl: playedCourt({ events, players, gid }), events };
 };
 
 describe("3D clock running out", () => {

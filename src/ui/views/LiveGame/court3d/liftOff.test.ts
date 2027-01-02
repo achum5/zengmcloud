@@ -1,10 +1,9 @@
 import { assert, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import { bodyPoint, evalPlayer, poseOf, withBody } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import type { Pt3 } from "./geometry.ts";
 import { bodyOf, skeleton } from "./poses.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 // Jogging and running, a foot pushing off comes up off the floor as it was
 // rolling up onto its toes - its knee going on as it was going, not flicked
@@ -30,7 +29,7 @@ test("pushing off on the run, the knee goes on as it was going", () => {
 			},
 		};
 	});
-	const tl = compileCourt({
+	const tl = playedCourt({
 		events,
 		players: rated,
 		gid: gidOf(seed),

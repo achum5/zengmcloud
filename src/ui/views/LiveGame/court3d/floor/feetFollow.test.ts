@@ -1,8 +1,7 @@
 import { assert, test } from "vitest";
-import { compileCourt } from "../director.ts";
 import { evalPlayer } from "../evaluate.ts";
 import { fastAt } from "../pictureSpeed.ts";
-import { fakeGame, gidOf } from "../testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "../testGame.ts";
 
 // The floor's plays (3D Plays) reshape where men go after the director has
 // had a look at them: each man's steps are planned along where he goes now
@@ -26,7 +25,7 @@ test("with the floor's plays, every man's feet go with him", () => {
 			},
 		};
 	});
-	const tl = compileCourt({
+	const tl = playedCourt({
 		events,
 		players: rated,
 		gid: gidOf(seed),

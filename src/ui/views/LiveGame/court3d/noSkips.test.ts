@@ -1,10 +1,9 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import { floorSpotOf } from "./evaluate.ts";
 import { setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
 import { movesOf } from "./runs.ts";
-import { fakeGame, gidOf, inParts } from "./testGame.ts";
+import { fakeGame, gidOf, inParts, playedCourt } from "./testGame.ts";
 
 beforeAll(async () => {
 	setNets(await netsForTests());
@@ -32,7 +31,7 @@ test("a man on the floor sets off from where his last run left him, and never fl
 	const flies: string[] = [];
 	for (const seed of ["ftfeet", "a1", "a2"]) {
 		const { events, players } = fakeGame(seed, 160);
-		const tl = compileCourt({
+		const tl = playedCourt({
 			events,
 			players,
 			gid: gidOf(seed),

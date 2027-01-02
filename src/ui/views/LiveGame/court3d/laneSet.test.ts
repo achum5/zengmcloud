@@ -1,11 +1,10 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
 import { PRO_MARKS } from "../../../../common/courtMarks.ts";
-import { compileCourt } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { COURT_H, COURT_W, endX, FT_LINE_DEPTH } from "./geometry.ts";
 import { setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 // EVERYBODY SET ON THE LANE BEFORE THE SHOOTER HAS IT (see laneSet.ts).
 //
@@ -30,7 +29,7 @@ test(
 	() => {
 		const seed = "ftfeet";
 		const { events, players } = fakeGame(seed, 160);
-		const tl = compileCourt({
+		const tl = playedCourt({
 			events,
 			players,
 			gid: gidOf(seed),

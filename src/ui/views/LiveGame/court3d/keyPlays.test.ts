@@ -1,6 +1,12 @@
 import { assert, describe, test, vi } from "vitest";
 import { skippedIn } from "./coverage.ts";
-import { compile, fakeGame, gidOf } from "./testGame.ts";
+import {
+	compile,
+	fakeGame,
+	gidOf,
+	playedCourt,
+	playedPart,
+} from "./testGame.ts";
 import {
 	FINISH_MS,
 	getKeyPlays,
@@ -18,12 +24,7 @@ import { makeFollow } from "./follow.ts";
 import { askForHighlights } from "../../../util/highlightsAsk.ts";
 import { stepPlay, type PlayClock } from "./playback.ts";
 import { fastAt } from "./pictureSpeed.ts";
-import {
-	compileCourt,
-	compileCourtPart,
-	isLineItem,
-	type RawEvent,
-} from "./director.ts";
+import { isLineItem, type RawEvent } from "./director.ts";
 import { mergeCourt, partsOf, startsPeriod, type Staged } from "./parts.ts";
 import type { KeySegment } from "./keyPlays.ts";
 
@@ -290,7 +291,7 @@ describe("3D key plays", () => {
 			{ type: "endOfPeriod", t: winning, reason: "runOutClock", clock: 0 },
 			{ type: "gameOver" },
 		];
-		const tl = compileCourt({ events, players: game.players, gid: 3 });
+		const tl = playedCourt({ events, players: game.players, gid: 3 });
 		const horn = tl.beats.findLast((b) => b.type === "endOfPeriod")!;
 		assert.isAbove(horn.actionStart - horn.preStart, 10_000);
 		const from = horn.actionStart - 3000;
@@ -313,7 +314,7 @@ describe("3D key plays", () => {
 		const game = fakeGame("spread", 88);
 		return {
 			...game,
-			tl: compileCourt({
+			tl: playedCourt({
 				events: game.events,
 				players: game.players,
 				gid: gidOf("spread"),
@@ -328,7 +329,7 @@ describe("3D key plays", () => {
 	test("a game ending on a shot: still the length asked, not the whole last quarter", () => {
 		const k = four.events.findLastIndex((e) => e.type === "endOfPeriod");
 		const lines = four.events.filter((_e, j) => j !== k);
-		const game = compileCourt({
+		const game = playedCourt({
 			events: lines,
 			players: four.players,
 			gid: gidOf("spread"),
@@ -399,7 +400,7 @@ describe("3D key plays", () => {
 		const staged: Staged[] = [];
 		const plans: KeySegment[][] = [];
 		for (let k = 0; k < parts.length; k++) {
-			const tl = compileCourtPart(input, parts[k]!, k === parts.length - 1);
+			const tl = playedPart(input, parts[k]!, k === parts.length - 1);
 			tl.staging = 1;
 			const m = staged.at(-1);
 			staged.push(m ? mergeCourt(m, tl) : tl);

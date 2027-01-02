@@ -1,12 +1,12 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt, isLineItem } from "./director.ts";
+import { isLineItem } from "./director.ts";
 import { FAST, fastAt } from "./pictureSpeed.ts";
 import { evalBall, evalPlayer, poseOf, tensionAt } from "./evaluate.ts";
 import { crowdAt } from "./scene.ts";
 import { COURT_H, COURT_W, FT_LINE_DEPTH, rimX } from "./geometry.ts";
 import { baseOf, LAYUPS } from "./poses.ts";
 import { kindOf, playShot } from "./physics.ts";
-import { compile, fakeGame } from "./testGame.ts";
+import { compile, fakeGame, playedCourt } from "./testGame.ts";
 import { finishOf } from "../../../util/liveGameWording.basketball.ts";
 import {
 	bodyFor,
@@ -775,7 +775,7 @@ describe("3D director", () => {
 		for (const gender of ["male", "female"] as const) {
 			const { events, players } = fakeGame(`words-${gender}`, 220);
 			const gid = 4242;
-			const tl = compileCourt({ events, players, gid, gender });
+			const tl = playedCourt({ events, players, gid, gender });
 			const beatOf = new Map(tl.beats.map((b) => [b.i, b]));
 			let checked = 0;
 			let dunks = 0;

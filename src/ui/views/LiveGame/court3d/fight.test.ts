@@ -1,6 +1,5 @@
 import { assert, describe, test } from "vitest";
 import { boardBall } from "./board.ts";
-import { compileCourt } from "./director.ts";
 import {
 	ACROSS_MOST,
 	fightOver,
@@ -13,7 +12,7 @@ import {
 	standing,
 	TAP,
 } from "./fight.ts";
-import { fakeGame, gidOf } from "./testGame.ts";
+import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 const GRAVITY = 32.2;
 
@@ -158,7 +157,7 @@ describe("3D game: misses fought for", () => {
 	test("the man the game gives the rebound to has it off the last of the hands on it", () => {
 		const seed = "fight";
 		const { events, players } = fakeGame(seed, 150);
-		const tl = compileCourt({ events, players, gid: gidOf(seed) });
+		const tl = playedCourt({ events, players, gid: gidOf(seed) });
 		let fought = 0;
 		let boards = 0;
 		tl.ball.forEach((s, i) => {
