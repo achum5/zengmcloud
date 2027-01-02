@@ -14304,6 +14304,19 @@ const withWay = (
 	return ballAt ? { ...st, ballAt } : st;
 };
 const NOT_UPRIGHT: Pick<PlayerState, "upright"> = {};
+// How high his stride's picture has him, this far through it on steps of his own:
+// it comes in as his legs do, out of whatever they were at, a fake or another
+// stride, never all of it in a frame.
+const bobAt = (
+	anim: AnimName,
+	from: Blend | undefined,
+	phase: number,
+): number => {
+	const own = STEP_KINDS[anim] === undefined ? 0 : bounceAt(anim, phase);
+	return from && from.w > 0
+		? own + (bobAt(from.anim, from.from, phase) - own) * from.w
+		: own;
+};
 // How high off the floor he was at `t` as he was drawn, if he was on steps of his
 // own: his stride's picture, counted by how far he has gone, can be at the top
 // of its bound with him on the floor - and a man knocked off his feet in the
@@ -14524,7 +14537,7 @@ const plainNow = (
 			st.z =
 				feet.phase === undefined
 					? 0
-					: bounceAt(st.anim, feet.phase) *
+					: bobAt(st.anim, st.from, feet.phase) *
 						FOOT_BOUNCE *
 						clamp01((feet.pace - FOOT_BOUNCE_V[0]) / FOOT_BOUNCE_V[1]) *
 						(1 - (ride?.[1] ?? 0));
