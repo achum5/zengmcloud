@@ -4945,7 +4945,7 @@ const LEGS_DUNK_ONE: FinishRow[] = [
 	[0.25, { hipN: 90, kneeN: 98, hipF: -20, kneeF: 34, toe: 1, lean: 0 }],
 	[0.34, { hipN: 70, kneeN: 92, hipF: -16, kneeF: 48, toe: 1, lean: -3 }],
 	[0.4, { hipN: 48, kneeN: 76, hipF: -10, kneeF: 50, toe: 1, lean: -3 }],
-	[0.445, { hipN: 36, kneeN: 58, hipF: -2, kneeF: 42, toe: 1, lean: 9 }],
+	[0.445, { hipN: 36, kneeN: 58, hipF: -2, kneeF: 42, toe: 1, lean: 6 }],
 	[0.502, { hipN: 18, kneeN: 40, hipF: -4, kneeF: 38, toe: 1, lean: 6 }],
 	[0.66, { hipN: 6, kneeN: 28, hipF: 8, kneeF: 34, toe: 1, lean: 2 }],
 	[0.78, { hipN: 18, kneeN: 34, hipF: 4, kneeF: 28, toe: 0.6, lean: 4 }],
@@ -4977,7 +4977,7 @@ const LEGS_DUNK_TWO: FinishRow[] = [
 	],
 	[
 		0.445,
-		{ hipN: 24, kneeN: 44, hipF: 18, kneeF: 50, wide: 0.24, toe: 1, lean: 9 },
+		{ hipN: 24, kneeN: 44, hipF: 18, kneeF: 50, wide: 0.24, toe: 1, lean: 6 },
 	],
 	[
 		0.502,
@@ -5033,8 +5033,8 @@ const SLAM_N: ArmRow[] = [
 	[0.25, { shN: 110, elN: 94, abN: 6, wrN: 14 }],
 	[0.33, { shN: 156, elN: 58, abN: 0, wrN: 20 }],
 	[0.374, { shN: 185, elN: 36, abN: -10, wrN: 16 }],
-	[0.412, { shN: 176, elN: 20, abN: -10, wrN: -20 }],
-	[0.446, { shN: 160, elN: 5, abN: -10, wrN: -58 }],
+	[0.412, { shN: 182, elN: 20, abN: -10, wrN: -20 }],
+	[0.446, { shN: 178, elN: 5, abN: -10, wrN: -58 }],
 	[0.502, { shN: 170, elN: 6, abN: -8, wrN: -30 }],
 	[0.66, { shN: 174, elN: 4, abN: -6, wrN: 0 }],
 	[0.78, { shN: 126, elN: 34, abN: 6, wrN: 0 }],
@@ -5112,6 +5112,19 @@ const REACHES: ArmRow[] = [
 	[0.9, { tilt: 0 }],
 	[1, { tilt: 0 }],
 ];
+// (In both of them he is no more square under it: NBA men off film, 8 two-handed
+// dunks, had it a third of a foot and more off to one side of the middle of their
+// hips as it went.)
+const OVER_ONE: FinishRow[] = [
+	[0.25, { tilt: 0 }],
+	[0.374, { tilt: -9 }],
+	[0.446, { tilt: -12 }],
+	[0.502, { tilt: -10 }],
+	[0.66, { tilt: -4 }],
+	[0.78, { tilt: 0 }],
+];
+const overOne = (rows: FinishRow[]): FinishRow[] =>
+	rows.map(([t, r]) => [t, { ...r, tilt: rowAt(OVER_ONE, t, "tilt") }]);
 const armsOf = (n: ArmRow[], f: ArmRow[]): FinishRow[] =>
 	[...new Set([...n, ...f].map(([t]) => t))]
 		.sort((a, b) => a - b)
@@ -5307,14 +5320,14 @@ const LEGS_LOB_ONE = legsBy(LEGS_DUNK_ONE, [
 	[0.28, { hipN: 66, kneeN: 88, hipF: -10, kneeF: 16, toe: 1, lean: -6 }],
 	[0.35, { hipN: 44, kneeN: 76, hipF: -8, kneeF: 26, toe: 1, lean: -7 }],
 	[0.4, { hipN: 36, kneeN: 66, hipF: -5, kneeF: 34, toe: 1, lean: -2 }],
-	[0.445, { hipN: 36, kneeN: 58, hipF: -2, kneeF: 42, toe: 1, lean: 9 }],
+	[0.445, { hipN: 36, kneeN: 58, hipF: -2, kneeF: 42, toe: 1, lean: 6 }],
 ]);
 const LEGS_LOB_SPLIT = legsBy(LEGS_DUNK_ONE, [
 	[0.22, { hipN: 90, kneeN: 88, hipF: -12, kneeF: 12, toe: 1, lean: -1 }],
 	[0.28, { hipN: 84, kneeN: 64, hipF: -10, kneeF: 16, toe: 1, lean: -5 }],
 	[0.35, { hipN: 72, kneeN: 50, hipF: -8, kneeF: 26, toe: 1, lean: -6 }],
 	[0.4, { hipN: 58, kneeN: 52, hipF: -5, kneeF: 34, toe: 1, lean: -2 }],
-	[0.445, { hipN: 42, kneeN: 56, hipF: -2, kneeF: 42, toe: 1, lean: 9 }],
+	[0.445, { hipN: 42, kneeN: 56, hipF: -2, kneeF: 42, toe: 1, lean: 6 }],
 ]);
 const LEGS_LOB_TWO = legsBy(LEGS_DUNK_TWO, [
 	[
@@ -5335,7 +5348,7 @@ const LEGS_LOB_TWO = legsBy(LEGS_DUNK_TWO, [
 	],
 	[
 		0.445,
-		{ hipN: 24, kneeN: 44, hipF: 18, kneeF: 50, wide: 0.24, toe: 1, lean: 9 },
+		{ hipN: 24, kneeN: 44, hipF: 18, kneeF: 50, wide: 0.24, toe: 1, lean: 6 },
 	],
 ]);
 // (His heels, up behind him as he goes up and arches back for it, and down
@@ -5394,7 +5407,7 @@ const dunkKeys = (
 		: ((one && name !== "dunk360" ? LEGS_DUNK_ONE : legs) ?? LEGS_DUNK_TWO);
 	const arms = f
 		? armsOf(rows, f)
-		: bothOn(rows, lob && lobApart, lob && lobTuck);
+		: overOne(bothOn(rows, lob && lobApart, lob && lobTuck));
 	if (lob) {
 		const heels = one ? (lob.split ? HEELS_SPLIT : HEELS_ONE) : HEELS_TWO;
 		const swung = hung ? SWUNG : [];
