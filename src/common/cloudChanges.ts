@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2649,
+		date: "2027-01-02",
+		text: "On iPhones, the game now clears out memory that simming leaves behind, right after you sim and again as a 3D game starts. That leaves more room for the 3D, so the page is less likely to crash and reload during a game.",
+	},
+	{
 		n: 2648,
 		date: "2027-01-02",
 		text: "Heads in 3D games are now the size of real ones. They were drawn a quarter bigger than life. Necks are as thick as a real player's too, and long hair falls to fit. That goes for everybody: players, benches, coaches and referees.",
