@@ -76,7 +76,7 @@ import {
 	withBody,
 } from "./evaluate.ts";
 import { BALL_R } from "./geometry.ts";
-import { DAPS, dapsOn } from "./embrace.ts";
+import { CLASPS, DAPS, dapsOn } from "./embrace.ts";
 import {
 	type Feel,
 	handBetween,
@@ -1833,7 +1833,10 @@ const gripped = (
 	a: { p: PlayerState; hand: "R" | "L" },
 	b: { p: PlayerState; hand: "R" | "L" },
 ) =>
-	a.hand === "R" && b.hand === "R" && DAPS.has(a.p.anim) && DAPS.has(b.p.anim)
+	a.hand === "R" &&
+	b.hand === "R" &&
+	CLASPS.has(a.p.anim) &&
+	CLASPS.has(b.p.anim)
 		? Math.min(a.p.hold?.R?.w ?? 0, b.p.hold?.R?.w ?? 0)
 		: 0;
 

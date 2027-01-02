@@ -11366,8 +11366,8 @@ export const ANIMS = animsMade(() => ({
 		n: 5,
 		keys: [
 			[0, P.ready],
-			[0.4, pose({ shN: 148, elN: 22, abN: 18, wrN: 20, lean: -4 })],
-			[0.6, pose({ shN: 140, elN: 30, abN: 18, wrN: 10, lean: -3 })],
+			[0.4, pose({ shN: 148, elN: 22, abN: 18, wrN: 20, lean: -4, shake: 1 })],
+			[0.6, pose({ shN: 140, elN: 30, abN: 18, wrN: 10, lean: -3, shake: 1 })],
 			[1, P.ready],
 		],
 	},
@@ -11378,8 +11378,14 @@ export const ANIMS = animsMade(() => ({
 		n: 5,
 		keys: [
 			[0, P.easy],
-			[0.4, { ...P.easy, shN: 138, elN: 10, abN: 0, wrN: 30, lean: 0 }],
-			[0.6, { ...P.easy, shN: 134, elN: 14, abN: 0, wrN: 20, lean: 0 }],
+			[
+				0.4,
+				{ ...P.easy, shN: 138, elN: 10, abN: 0, wrN: 30, lean: 0, shake: 1 },
+			],
+			[
+				0.6,
+				{ ...P.easy, shN: 134, elN: 14, abN: 0, wrN: 20, lean: 0, shake: 1 },
+			],
 			[1, P.easy],
 		],
 	},
@@ -11401,6 +11407,7 @@ export const ANIMS = animsMade(() => ({
 					kneeN: 14,
 					kneeF: 12,
 					lean: 6,
+					shake: 0.4,
 				}),
 			],
 			// Palm to palm, out in front of him at his hip, across his body to
@@ -11415,6 +11422,7 @@ export const ANIMS = animsMade(() => ({
 					kneeN: 16,
 					kneeF: 14,
 					lean: 9,
+					shake: 1,
 				}),
 			],
 			[
@@ -11427,6 +11435,7 @@ export const ANIMS = animsMade(() => ({
 					kneeN: 12,
 					kneeF: 10,
 					lean: 6,
+					shake: 0.7,
 				}),
 			],
 			[1, P.ready],
