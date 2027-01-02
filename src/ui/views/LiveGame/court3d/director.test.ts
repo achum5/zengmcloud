@@ -1,12 +1,12 @@
 import { assert, describe, test } from "vitest";
-import { isLineItem } from "./director.ts";
+import { compileCourt, isLineItem } from "./director.ts";
 import { FAST, fastAt } from "./pictureSpeed.ts";
 import { evalBall, evalPlayer, poseOf, tensionAt } from "./evaluate.ts";
 import { crowdAt } from "./scene.ts";
 import { COURT_H, COURT_W, FT_LINE_DEPTH, rimX } from "./geometry.ts";
 import { baseOf, LAYUPS } from "./poses.ts";
 import { kindOf, playShot } from "./physics.ts";
-import { compile, fakeGame, playedCourt } from "./testGame.ts";
+import { compileStepped, fakeGame } from "./testGame.ts";
 import { finishOf } from "../../../util/liveGameWording.basketball.ts";
 import {
 	bodyFor,
@@ -18,7 +18,7 @@ import {
 describe("3D director", () => {
 	test("every play-by-play line gets one beat, in order, tiling the timeline", () => {
 		for (const seed of ["a", "b", "c"]) {
-			const { events, tl } = compile(seed);
+			const { events, tl } = compileStepped(seed);
 			const lines = events
 				.map((e, i) => ({ e, i }))
 				.filter(({ e }) => isLineItem(e))
@@ -43,7 +43,7 @@ describe("3D director", () => {
 	}, 240_000);
 
 	test("in the air, the ball falls at gravity's pace", () => {
-		const { tl } = compile("gravity", 120);
+		const { tl } = compileStepped("gravity", 120);
 		for (const seg of tl.ball) {
 			if (seg.kind !== "fly" || seg.t1 - seg.t0 < 300) {
 				continue;
@@ -63,7 +63,7 @@ describe("3D director", () => {
 	// from wherever the last one left it - never faster than a thrown ball.
 	test("the ball travels - it never jumps between frames", () => {
 		for (const seed of ["ball", "a"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			let prev: { x: number; y: number; z: number } | undefined;
 			let last = -Infinity;
 			for (const t of sampleTimes(tl, 20)) {
@@ -102,7 +102,7 @@ describe("3D director", () => {
 		// either side of it as the games come out; and in three, a corner
 		// left open now and then tips closing back out under its line.)
 		for (const seed of ["a", "kick", "b", "c", "d"]) {
-			const { tl, players } = compile(seed, 140);
+			const { tl, players } = compileStepped(seed, 140);
 			const big = new Set(
 				players
 					.filter((p) => ["PF", "FC", "C"].includes(p.pos ?? ""))
@@ -215,7 +215,7 @@ describe("3D director", () => {
 		// (Stood 36 ft+ from the rim - half court - and 31 ft+.)
 		const lines = [36, 31].map((at) => ({ at, stood: [] as string[] }));
 		for (const seed of ["a", "b", "c", "d", "e", "f"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
 			const runs = lines.map(
 				() => new Map<number, { t: number; x: number; y: number }>(),
@@ -298,7 +298,7 @@ describe("3D director", () => {
 		let stood = 0;
 		const still: string[] = [];
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			// (The beat after the basket: play on, or stopped.)
 			const live = (t: number) => {
 				const k = tl.beats.findIndex((b) => b.actionStart <= t && b.end > t);
@@ -339,7 +339,7 @@ describe("3D director", () => {
 	// Turning right round, he turns one way and keeps turning - he never
 	// flicks between facings from one frame to the next.
 	test("players turn smoothly - no snap in which way anybody faces", () => {
-		const { tl } = compile("turns", 140);
+		const { tl } = compileStepped("turns", 140);
 		const pids = [...tl.tracks.keys()];
 		let prev = new Map<number, ReturnType<typeof evalPlayer>>();
 		let last = -Infinity;
@@ -377,7 +377,7 @@ describe("3D director", () => {
 	// seconds of it - and only then does the picture build up speed, over
 	// the best part of half a second, rather than lurching away.
 	test("after a basket the picture lets it sink in, then builds up speed", () => {
-		const { tl } = compile("cuts", 160);
+		const { tl } = compileStepped("cuts", 160);
 		let makes = 0;
 		for (const b of tl.beats) {
 			if (!/^(fg|tp)/.test(b.type) || b.type.startsWith("fga")) {
@@ -436,7 +436,7 @@ describe("3D director", () => {
 			"break7",
 			"break8",
 		]) {
-			const { events, tl } = compile(seed, 160);
+			const { events, tl } = compileStepped(seed, 160);
 			tl.beats.forEach((b, j) => {
 				const e = events[b.i]!;
 				if (!/^fga/.test(e.type) || j === 0) {
@@ -520,7 +520,7 @@ describe("3D director", () => {
 			"break7",
 			"break8",
 		]) {
-			const { events, tl } = compile(seed, 160);
+			const { events, tl } = compileStepped(seed, 160);
 			tl.beats.forEach((b, j) => {
 				const e = events[b.i]!;
 				if (!/^fga/.test(e.type) || j === 0) {
@@ -580,7 +580,7 @@ describe("3D director", () => {
 	}, 480_000);
 
 	test("whoever holds the ball is on the floor", () => {
-		const { tl } = compile("holder", 140);
+		const { tl } = compileStepped("holder", 140);
 		for (const t of sampleTimes(tl, 50)) {
 			const b = evalBall(tl, t, bodyFor);
 			if (b.holder !== undefined) {
@@ -593,7 +593,7 @@ describe("3D director", () => {
 	}, 240_000);
 
 	test("a make swishes and a miss rattles, right when its line shows", () => {
-		const { tl } = compile("fx", 140);
+		const { tl } = compileStepped("fx", 140);
 		for (const b of tl.beats) {
 			const near = (kind: string) =>
 				tl.fx.some(
@@ -627,7 +627,7 @@ describe("3D director", () => {
 	}, 240_000);
 
 	test("up to the rim, off it and into the hands of the man who gets it, the ball never swerves", () => {
-		const { tl } = compile("a", 140);
+		const { tl } = compileStepped("a", 140);
 		const speed = (t: number) => {
 			const a = evalBall(tl, t, bodyFor);
 			const b = evalBall(tl, t + 5, bodyFor);
@@ -668,7 +668,7 @@ describe("3D director", () => {
 		const SHOTS = new Set(["shoot", "fade", "setShot"]);
 		const held = { L: 0, R: 0 };
 		for (const seed of ["a", "b"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			for (const tr of tl.tracks.values()) {
 				// Off his own hand: the ball gone, that arm the higher (or as
 				// high, the other not down from it yet).
@@ -735,7 +735,7 @@ describe("3D director", () => {
 		// (Twelve games: one in two hundred is one or two of the ~300 in
 		// eight, either side of the line as the games come out.)
 		for (const seed of "abcdefghijkl") {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			const tracks = [...tl.tracks.values()];
 			for (const tr of tracks) {
 				for (const a of tr.acts) {
@@ -775,7 +775,7 @@ describe("3D director", () => {
 		for (const gender of ["male", "female"] as const) {
 			const { events, players } = fakeGame(`words-${gender}`, 220);
 			const gid = 4242;
-			const tl = playedCourt({ events, players, gid, gender });
+			const tl = compileCourt({ events, players, gid, gender });
 			const beatOf = new Map(tl.beats.map((b) => [b.i, b]));
 			let checked = 0;
 			let dunks = 0;
@@ -848,7 +848,7 @@ describe("3D director", () => {
 		let fed = 0;
 		let parked = 0;
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			tl.ball.forEach((s, i) => {
 				if (s.kind !== "fly" || !("pid" in s.to)) {
 					return;
@@ -930,7 +930,7 @@ describe("3D director", () => {
 	test("a handoff is taken on the move", () => {
 		const ons: number[] = [];
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			tl.ball.forEach((s, i) => {
 				if (
 					s.kind !== "fly" ||
@@ -985,7 +985,7 @@ describe("3D director", () => {
 		// (Twelve games: over eight, a side is ~90 of them and comes out anywhere
 		// from 74% to 89%; over sixteen, 80 to 84%.)
 		for (const seed of "abcdefghijkl") {
-			const { tl } = compile(seed);
+			const { tl } = compileStepped(seed);
 			const tracks = [...tl.tracks.values()];
 			for (const tr of tracks) {
 				for (const a of tr.acts) {
@@ -1043,7 +1043,7 @@ describe("3D director", () => {
 		const out: string[] = [];
 		let checked = 0;
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed);
+			const { tl } = compileStepped(seed);
 			const since = new Map<number, number>();
 			for (const t of sampleTimes(tl, 100)) {
 				const b = evalBall(tl, t, bodyFor);
@@ -1088,7 +1088,7 @@ describe("3D director", () => {
 
 	test("a free throw has the shooter's routine", () => {
 		for (const seed of ["a", "b"]) {
-			const { events, tl } = compile(seed);
+			const { events, tl } = compileStepped(seed);
 			let checked = 0;
 			for (const b of tl.beats) {
 				const e = events[b.i]!;
@@ -1141,7 +1141,7 @@ describe("3D director", () => {
 	// yet, till the ball is tipped - nobody gives away who wins it.
 	test("the tip-off gives nothing away before the ball is tipped", () => {
 		// (A game where the winners would otherwise set off early.)
-		const { tl } = compile("arena-lab", 70);
+		const { tl } = compileStepped("arena-lab", 70);
 		const toss = tl.fx.find((f) => f.kind === "toss")!.t;
 		const [, tip] = tl.jumps![0]!;
 		assert.isAbove(tip, toss);
@@ -1182,7 +1182,7 @@ describe("3D director", () => {
 	// holds his follow-through up till his shot gets there. One arm - never
 	// the one on the ball - and the rest of him goes on as it was.
 	test("players talk with a hand on the move", () => {
-		const { tl } = compile("a", 140);
+		const { tl } = compileStepped("a", 140);
 		const kinds = {
 			point: 0,
 			hand: 0,
@@ -1270,7 +1270,7 @@ describe("3D director", () => {
 	test("a tight finish has the crowd on its feet", () => {
 		let tense = 0;
 		for (const seed of ["e", "f", "j", "n"]) {
-			const { events, tl } = compile(seed);
+			const { events, tl } = compileStepped(seed);
 			const fourth = tl.beats.find((b) => {
 				const e = events[b.i]!;
 				return e.type === "period" && e.period === 4;

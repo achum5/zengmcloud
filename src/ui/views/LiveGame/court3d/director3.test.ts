@@ -22,7 +22,7 @@ import { readNet } from "./mover/net.ts";
 import { ringBy } from "./ironHands.ts";
 import { momentAt } from "./scene.ts";
 import { bodyOf, posed, skeleton, LAYUPS } from "./poses.ts";
-import { compile, whenOf } from "./testGame.ts";
+import { compileStepped, whenOf } from "./testGame.ts";
 import {
 	body,
 	bodyFor,
@@ -33,11 +33,11 @@ import {
 } from "./directorTesting.ts";
 
 // (Staged once for the dunk tests.)
-const dunkGames = new Map<string, ReturnType<typeof compile>>();
+const dunkGames = new Map<string, ReturnType<typeof compileStepped>>();
 const dunkGame = (seed: string) => {
 	let g = dunkGames.get(seed);
 	if (!g) {
-		g = compile(seed);
+		g = compileStepped(seed);
 		dunkGames.set(seed, g);
 	}
 	return g;
@@ -45,8 +45,8 @@ const dunkGame = (seed: string) => {
 
 describe("3D director", () => {
 	test("the same game stages the same way every time (every device agrees)", () => {
-		const a = compile("same").tl;
-		const b = compile("same").tl;
+		const a = compileStepped("same").tl;
+		const b = compileStepped("same").tl;
 		assert.strictEqual(JSON.stringify(a.beats), JSON.stringify(b.beats));
 		assert.strictEqual(JSON.stringify(a.ball), JSON.stringify(b.ball));
 		assert.strictEqual(
@@ -56,7 +56,7 @@ describe("3D director", () => {
 	}, 240_000);
 
 	test("a player's moves never overlap and stay near the floor", () => {
-		const { tl } = compile("moves", 160);
+		const { tl } = compileStepped("moves", 160);
 		for (const tr of tl.tracks.values()) {
 			for (let k = 0; k < tr.moves.length; k++) {
 				const m = tr.moves[k]!;
@@ -89,7 +89,7 @@ describe("3D director", () => {
 	}, 240_000);
 
 	test("bodies glide - nobody on the floor teleports between frames", () => {
-		const { tl } = compile("glide", 140);
+		const { tl } = compileStepped("glide", 140);
 		const pids = [...tl.tracks.keys()];
 		let prev = new Map<number, ReturnType<typeof evalPlayer>>();
 		let last = -Infinity;
@@ -116,7 +116,7 @@ describe("3D director", () => {
 	// standing there until the next step of the set sends him.
 	test("defenders move with their men", () => {
 		for (const seed of ["a", "b"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			const tracks = [...tl.tracks.values()];
 			let running = 0;
 			let left = 0;
@@ -172,7 +172,7 @@ describe("3D director", () => {
 		let contact = 0;
 		let close = 0;
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			const tracks = [...tl.tracks.values()];
 			for (const tr of tracks) {
 				for (const a of tr.acts) {
@@ -235,7 +235,7 @@ describe("3D director", () => {
 		let looks = 0;
 		let bunched = 0;
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { events, tl } = compile(seed, 150);
+			const { events, tl } = compileStepped(seed, 150);
 			const pids = [...tl.tracks.keys()];
 			for (const b of tl.beats) {
 				if (b.type !== "drb" && b.type !== "stl") {
@@ -277,7 +277,7 @@ describe("3D director", () => {
 		let n = 0;
 		let back = 0;
 		for (const seed of ["a", "b", "c"]) {
-			const { events, tl } = compile(seed, 140);
+			const { events, tl } = compileStepped(seed, 140);
 			for (const b of tl.beats) {
 				const e = events[b.i];
 				if (!e || !/^fga/.test(e.type)) {
@@ -367,7 +367,7 @@ describe("3D director", () => {
 			"catch",
 		]);
 		for (const seed of ["a", "b"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			const tracks = [...tl.tracks.values()];
 			const doing = (pid: number, t: number) =>
 				tl.tracks
@@ -424,7 +424,7 @@ describe("3D director", () => {
 		let unused = 0;
 		let late = 0;
 		for (const seed of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			const set: { team: number; t0: number; used: boolean }[] = [];
 			for (const tr of tl.tracks.values()) {
 				for (const a of tr.acts) {
@@ -506,7 +506,7 @@ describe("3D director", () => {
 		let n = 0;
 		const slid: string[] = [];
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			for (const tr of tl.tracks.values()) {
 				for (const a of tr.acts) {
 					if (
@@ -549,7 +549,7 @@ describe("3D director", () => {
 	// the scorer turning back up the floor. (Barely one between free throws,
 	// and none after a substitution.)
 	test("after a play the picture holds a moment before it hurries on", () => {
-		const { tl } = compile("cuts", 160);
+		const { tl } = compileStepped("cuts", 160);
 		const FT = /^(ft|missFt)$/;
 		let afterScore = 0;
 		for (const [a] of tl.fast) {
@@ -594,7 +594,7 @@ describe("3D director", () => {
 	}, 240_000);
 
 	test("a shot is played out at the rim the way its line says it went - free throws too", () => {
-		const { events, tl } = compile("a", 140);
+		const { events, tl } = compileStepped("a", 140);
 		const beatOf = new Map(tl.beats.map((b) => [b.i, b]));
 		let made = 0;
 		let missed = 0;
@@ -645,7 +645,7 @@ describe("3D director", () => {
 		let shots = 0;
 		const parked: string[] = [];
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			const teamOf = (pid: number) => tl.tracks.get(pid)?.team;
 			const flies = tl.ball.filter(
 				(s) => s.kind === "fly" && "pid" in s.from,
@@ -717,7 +717,7 @@ describe("3D director", () => {
 		// (Eight games: which way each goes up is a draw on when it does, so
 		// four swing it on any change to the play before.)
 		for (const seed of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
-			const { tl, players } = compile(seed, 150);
+			const { tl, players } = compileStepped(seed, 150);
 			for (const tr of tl.tracks.values()) {
 				const pos = players.find((p) => p.pid === tr.pid)?.pos ?? "";
 				const k = GUARD.has(pos) ? "guard" : BIG.has(pos) ? "big" : undefined;
@@ -745,7 +745,7 @@ describe("3D director", () => {
 	}, 480_000);
 
 	test("a shot goes up from the zone the sim says", () => {
-		const { events, tl } = compile("zones", 160);
+		const { events, tl } = compileStepped("zones", 160);
 		const beatOf = new Map(tl.beats.map((b) => [b.i, b]));
 		const band: Record<string, [number, number]> = {
 			fgaAtRim: [0, 6],
@@ -803,7 +803,7 @@ describe("3D director", () => {
 		let fed = 0;
 		const waited: string[] = [];
 		for (const seed of ["a", "b", "c", "d", "e", "f"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			tl.ball.forEach((s, i) => {
 				if (
 					s.kind !== "fly" ||
@@ -884,7 +884,7 @@ describe("3D director", () => {
 		let backs = 0;
 		const blind: string[] = [];
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			for (const s of tl.ball) {
 				if (s.kind !== "fly" || !("pid" in s.from) || "pid" in s.to) {
 					continue;
@@ -939,7 +939,7 @@ describe("3D director", () => {
 		};
 		let threes = 0;
 		for (const seed of ["a", "b", "c"]) {
-			const { events, tl } = compile(seed);
+			const { events, tl } = compileStepped(seed);
 			for (const b of tl.beats) {
 				const e = events[b.i]!;
 				if (e.type !== "fgaTp") {
@@ -1008,7 +1008,7 @@ describe("3D director", () => {
 			"k",
 			"l",
 		]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			tl.beats.forEach((b, k) => {
 				const prev = tl.beats[k - 1];
 				if (
@@ -1074,7 +1074,7 @@ describe("3D director", () => {
 		let passes = 0;
 		let stood = 0;
 		for (const seed of ["a", "b"]) {
-			const { tl } = compile(seed);
+			const { tl } = compileStepped(seed);
 			tl.ball.forEach((seg, i) => {
 				const held = tl.ball[i - 1];
 				const was = tl.ball[i - 2];
@@ -1118,7 +1118,7 @@ describe("3D director", () => {
 		let passes = 0;
 		let stood = 0;
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed);
+			const { tl } = compileStepped(seed);
 			for (const seg of tl.ball) {
 				if (
 					seg.kind !== "fly" ||
@@ -1393,7 +1393,7 @@ describe("3D director", () => {
 			["a", 120],
 			["b", 120],
 		] as const) {
-			const { tl } = compile(seed, n);
+			const { tl } = compileStepped(seed, n);
 			// (Through a cut or a stretch run through fast, anything goes.)
 			const skipped = (a: number, b: number) =>
 				tl.fast.some(([x, y]) => a < y && b > x) ||

@@ -386,6 +386,16 @@ export const compile = (seed: string, possessions = 120, late?: number) => {
 	return { events, players, tl };
 };
 
+// The director's own plans and the clips' own feet, none of the learned plays over
+// them: for the tests of just that, of hundreds of moves of a kind (five files of
+// them - as devices stage it, the learned plays have most of those moves their own
+// way, and these would take an hour and more each).
+export const compileStepped = (seed: string, possessions = 120) => {
+	const { events, players } = fakeGame(seed, possessions);
+	const tl = compileCourt({ events, players, gid: gidOf(seed), step: true });
+	return { events, players, tl };
+};
+
 // (As the director lays it down, nothing of it played out: for what he decides
 // himself, read off his own runs.)
 export const compileLaid = (seed: string, possessions = 120) => {

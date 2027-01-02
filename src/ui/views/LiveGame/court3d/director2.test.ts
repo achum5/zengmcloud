@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import {
+	compileCourt,
 	linesBetween,
 	snapForCursor,
 	targetForCursor,
@@ -23,13 +24,7 @@ import {
 	runsOn,
 } from "./clock.ts";
 import { attackDir, COURT_H, COURT_W, rimX } from "./geometry.ts";
-import {
-	compile,
-	compileLaid,
-	fakeGame,
-	gidOf,
-	playedCourt,
-} from "./testGame.ts";
+import { compileStepped, compileLaid, fakeGame, gidOf } from "./testGame.ts";
 import { finishOf } from "../../../util/liveGameWording.basketball.ts";
 import { bodyFor, cutBetween, sampleTimes } from "./directorTesting.ts";
 import { liveBall } from "./liveBall.ts";
@@ -39,14 +34,15 @@ describe("3D director", () => {
 	// A saved replay is the play-by-play read back out of the database and
 	// staged again, on whatever device, after whatever else was watched.
 	test("a saved replay stages exactly like the game did, every viewing", () => {
-		const live = compile("replay");
-		compile("another game in between");
+		const live = compileStepped("replay");
+		compileStepped("another game in between");
 		// (IndexedDB stores a structured clone.)
 		const saved = structuredClone(live.events);
-		const again = playedCourt({
+		const again = compileCourt({
 			events: saved,
 			players: live.players,
 			gid: gidOf("replay"),
+			step: true,
 		});
 		const dump = (tl: CourtTimeline) =>
 			JSON.stringify({ ...tl, tracks: [...tl.tracks.entries()] });
@@ -130,7 +126,7 @@ describe("3D director", () => {
 				}
 			}
 			events.push({ type: "gameOver" });
-			const tl = playedCourt({ events, players, gid });
+			const tl = compileCourt({ events, players, gid });
 			tl.beats.forEach((bt, j) => {
 				if (bt.type !== "orb") {
 					return;
@@ -168,7 +164,7 @@ describe("3D director", () => {
 	// offense stands around back there either (the trailer comes up).
 	test("once the ball is over half court, nobody is left at the other end", () => {
 		for (const seed of ["a", "b"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			const tracks = [...tl.tracks.values()];
 			// (Dead balls: a substitution, the walk to the line - and a timeout
 			// or the break between periods, the ball taken to the huddle, till
@@ -273,7 +269,7 @@ describe("3D director", () => {
 	test("over half court already, nobody runs along the line for a backcourt spot", () => {
 		const along: string[] = [];
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { tl } = compile(seed, 140);
+			const { tl } = compileStepped(seed, 140);
 			// (Over once the game is: walking over to shake hands is no run for
 			// a spot - nor is a sub's walk on from the table, off the floor, nor
 			// a man's run out to where he throws it in from, nor over to guard
@@ -319,7 +315,7 @@ describe("3D director", () => {
 	test("off the ball, nobody stands frozen in place for long", () => {
 		// (Of the ball in play, the clock running: lined up for a free throw, or
 		// on his chair at a time-out, he stands and sits as men do.)
-		const { tl, events } = compile("a", 140);
+		const { tl, events } = compileStepped("a", 140);
 		const clocks = buildClocks(tl, events);
 		const runs = (t: number) =>
 			gameClockAt(clocks, t + STEP)! < gameClockAt(clocks, t)!;
@@ -375,7 +371,7 @@ describe("3D director", () => {
 	// turning flat out from a standstill in a frame and stopped dead in the
 	// next, like a turret.
 	test("turning eases in and out - never flat out from one frame to the next", () => {
-		const { tl } = compile("turns", 40);
+		const { tl } = compileStepped("turns", 40);
 		const pids = [...tl.tracks.keys()];
 		const STEP = 16;
 		// Turning speed (radians a second) gained or lost in a frame.
@@ -431,7 +427,7 @@ describe("3D director", () => {
 	// The clock on screen never stops while the ball is live - the shot in
 	// the air, the rebound - and stays stopped through a whistle.
 	test("the game clock runs on through live play and stops for a whistle", () => {
-		const { events, tl } = compile("clock", 160);
+		const { events, tl } = compileStepped("clock", 160);
 		const clocks = buildClocks(tl, events);
 		let live = 0;
 		let whistles = 0;
@@ -546,7 +542,7 @@ describe("3D director", () => {
 			events.push({ type: "period", period, clock: 720 });
 		}
 		events.push({ type: "gameOver" });
-		const tl = playedCourt({ events, players, gid: 7 });
+		const tl = compileCourt({ events, players, gid: 7 });
 		const clocks = buildClocks(tl, events);
 		let heaves = 0;
 		let far = 0;
@@ -602,7 +598,7 @@ describe("3D director", () => {
 	// events, not lines - so the page taking all of them at once is one line
 	// on, not a jump ahead to cut past.
 	test("a line and the stats that come with it are one line on", () => {
-		const { tl } = compile("a", 140);
+		const { tl } = compileStepped("a", 140);
 		for (let k = 0; k + 1 < tl.beats.length; k++) {
 			const a = tl.beats[k]!;
 			const b = tl.beats[k + 1]!;
@@ -619,7 +615,7 @@ describe("3D director", () => {
 		// (One laid up in a while got to a moment later, as real ones are.)
 		let later = 0;
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			for (const s of tl.ball) {
 				if (s.kind !== "fly" || !("pid" in s.from) || !("pid" in s.to)) {
 					continue;
@@ -646,7 +642,7 @@ describe("3D director", () => {
 	}, 480_000);
 
 	test("the playback target only moves forward as lines are shown", () => {
-		const { events, tl } = compile("cursor", 60);
+		const { events, tl } = compileStepped("cursor", 60);
 		let prev = -1;
 		for (let c = 0; c <= events.length; c++) {
 			const t = targetForCursor(tl, c);
@@ -670,7 +666,7 @@ describe("3D director", () => {
 		const backed: string[] = [];
 		const long: string[] = [];
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			for (const tr of tl.tracks.values()) {
 				for (const a of tr.acts) {
 					if (a.anim !== "shoot") {
@@ -733,7 +729,7 @@ describe("3D director", () => {
 		let near = 0;
 		const idle: string[] = [];
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			for (const tr of tl.tracks.values()) {
 				for (const a of tr.acts) {
 					if (!CLOSE.has(a.anim)) {
@@ -779,7 +775,7 @@ describe("3D director", () => {
 		const stood: string[] = [];
 		// (Over eight games: off a ball screen, for three, only now and then.)
 		for (const seed of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			const tracks = [...tl.tracks.values()];
 			for (const s of tl.ball) {
 				if (s.kind !== "fly" || !("pid" in s.from) || "pid" in s.to) {
@@ -845,7 +841,7 @@ describe("3D director", () => {
 		let pairs = 0;
 		const stops: string[] = [];
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			const holds = new Map<number, [number, number][]>();
 			tl.ball.forEach((b, i) => {
 				if (b.kind === "hold") {
@@ -904,7 +900,7 @@ describe("3D director", () => {
 		const close: string[] = [];
 		// (Over six games: a handoff into a jumper only now and then.)
 		for (const seed of ["a", "b", "c", "d", "e", "f"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			tl.ball.forEach((s, i) => {
 				if (
 					s.kind !== "fly" ||
@@ -1058,7 +1054,7 @@ describe("3D director", () => {
 		let posters = 0;
 		for (const seed of ["posters", "posters2", "posters4"]) {
 			const { events, players } = fakeGame(seed, 400);
-			const tl = playedCourt({ events, players, gid });
+			const tl = compileCourt({ events, players, gid });
 			const beatOf = new Map(tl.beats.map((b) => [b.i, b]));
 			events.forEach((e, i) => {
 				if (
@@ -1125,7 +1121,7 @@ describe("3D director", () => {
 		const through: string[] = [];
 		let loose = 0;
 		for (const seed of ["a", "b", "c"]) {
-			const { tl } = compile(seed);
+			const { tl } = compileStepped(seed);
 			const tracks = [...tl.tracks.values()];
 			const since = new Map<number, number>();
 			let k = 0;
@@ -1174,7 +1170,7 @@ describe("3D director", () => {
 	// no break has him bring it back to the spot it brings it up to.
 	test("over half court with it, nobody takes it back over", () => {
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { tl } = compile(seed, 150);
+			const { tl } = compileStepped(seed, 150);
 			let k = 0;
 			for (const b of tl.beats) {
 				let side: number | undefined;
@@ -1219,7 +1215,7 @@ describe("3D director", () => {
 	// ever played out while it does.
 	test("a look round the building only ever covers dead time", () => {
 		for (const seed of ["a", "b", "c"]) {
-			const { events, tl } = compile(seed);
+			const { events, tl } = compileStepped(seed);
 			assert.isAbove(tl.shots.length, 1);
 			const first = tl.beats[0]!;
 			assert.strictEqual(events[first.i]!.type, "jumpBall");
@@ -1273,7 +1269,7 @@ describe("3D director", () => {
 	// A pass coming his way: his hands come up for it before it gets there.
 	test("a receiver shows his hands for a pass", () => {
 		for (const seed of ["a", "b"]) {
-			const { tl } = compile(seed);
+			const { tl } = compileStepped(seed);
 			let passes = 0;
 			let shown = 0;
 			for (const seg of tl.ball) {
@@ -1307,7 +1303,7 @@ describe("3D director", () => {
 	// the passing lane - and it comes and goes, never jumping from one arm
 	// to the other.
 	test("one pass away, a defender gets an arm in the lane", () => {
-		const { tl } = compile("a", 140);
+		const { tl } = compileStepped("a", 140);
 		let cand = 0;
 		let denied = 0;
 		let flips = 0;
@@ -1369,7 +1365,7 @@ describe("3D director", () => {
 	test("a rebounder comes down with it in both hands before he goes anywhere with it", () => {
 		let boards = 0;
 		for (const seed of ["a", "b"]) {
-			const { tl } = compile(seed);
+			const { tl } = compileStepped(seed);
 			for (const [pid, tr] of tl.tracks) {
 				for (const a of tr.acts) {
 					if (a.anim !== "board") {
