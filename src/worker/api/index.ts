@@ -8585,6 +8585,12 @@ const tradeCounterOffer = async () => {
 	return response;
 };
 
+const fitTradeCap = async (put: { pids: number[]; dpids: number[] }) => {
+	const response = await trade.fitCapTrade(put);
+	await toUI("realtimeUpdate", []);
+	return response;
+};
+
 const updateTrade = async (teams: TradeTeams) => {
 	await trade.updatePlayers(teams);
 	await toUI("realtimeUpdate", []);
@@ -9936,6 +9942,7 @@ const api = {
 		setTradesAfterDeadline,
 		smartMarketNow,
 		tradeCounterOffer,
+		fitTradeCap,
 		onLiveSimOver,
 		liveWatchAlive,
 		liveFollowPreview,

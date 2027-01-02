@@ -104,15 +104,16 @@ test("Mackey reserved banks and seat cameras use the shipped geometry", async ()
 				expect(fallback(i, 0, 0)).toBe(0);
 				mapped.add(i);
 			}
-			const i = row.seats[Math.floor(row.seats.length / 2)]!;
-			if (sitsUp(bowl, h => seatStand(bowl, i, 1, h).seat!.seat.eye) === undefined) {
-				blocked.push(name + "/" + row.name);
+			for (const i of [row.seats[0]!, row.seats[Math.floor(row.seats.length / 2)]!, row.seats.at(-1)!]) {
+				if (sitsUp(bowl, h => seatStand(bowl, i, 1, h).seat!.seat.eye) === undefined) {
+					blocked.push(name + "/" + row.name + "/" + i);
+				}
 			}
 		}
 	}
 	expect(blocked).toEqual([]);
 	expect(mapped.size).toBe(14405);
-});
+}, 60000);
 
 test("a neutral Purdue game keeps its assigned building", () => {
 	const home = {
@@ -211,4 +212,51 @@ test("Mackey medallion and Purdue fascia stay independent of live feeds", async 
 	expect(picture(purdue, "lower")).toBe("mackey-lower-name");
 	expect(picture(board("WLA", "mackey"), "lower")).not.toBe("mackey-lower-name");
 	expect(picture(board("PUR", "campus"), "belly")).not.toBe("mackey-basketball");
+});
+
+test("Mackey upper aisle entrances have clear approaches in the baked bowl", async () => {
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const bowl = parseBowl(Uint8Array.from(fs.readFileSync("public/img/arena/bowl-college3.bin")).buffer);
+	const { index, opaque, pos, unit, seat } = bowl;
+	const floor = bowl.anchors.upperFront;
+	// bowl.py divides each passage wall into three panels. Find the
+	// floor-to-soffit edges, ignoring UV seams and triangle winding.
+	const banks = Array.from({ length: 18 }, () => new Map<string, { x: number; y: number }>());
+	for (let i = 0; i < opaque; i++) {
+		const a = index[i]! * 3;
+		const b = index[i % 3 === 2 ? i - 2 : i + 1]! * 3;
+		if (pos[a] !== pos[b] || pos[a + 1] !== pos[b + 1]) continue;
+		const z = pos[a + 2]! * unit;
+		const other = pos[b + 2]! * unit;
+		if (Math.abs(Math.min(z, other) - floor) > unit ||
+			Math.abs(Math.abs(z - other) - 6.3) > 0.1) continue;
+		const x = pos[a]! * unit - 47;
+		const y = pos[a + 1]! * unit - 25;
+		const sector = Math.floor((Math.atan2(y, x) / Math.PI + 1) * 9) % 18;
+		banks[sector]!.set(`${x},${y}`, { x, y });
+	}
+	for (const bank of banks) {
+		expect(bank.size).toBe(8);
+		const sides = [...bank.values()].sort((a, b) =>
+			Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+		const a = sides[0]!;
+		const b = sides[1]!;
+		const width = Math.hypot(b.x - a.x, b.y - a.y);
+		expect(width).toBeGreaterThan(6.9);
+		const ux = (b.x - a.x) / width;
+		const uy = (b.y - a.y) / width;
+		const inward = Math.sign(a.y * ux - a.x * uy);
+		for (let i = 0; i < bowl.seats; i++) {
+			const z = seat[i * 4 + 2]! * unit;
+			if (z < floor || z >= floor + 6.3) continue;
+			const dx = seat[i * 4]! * unit - 47 - a.x;
+			const dy = seat[i * 4 + 1]! * unit - 25 - a.y;
+			const across = dx * ux + dy * uy;
+			const depth = (dx * uy - dy * ux) * inward;
+			// Four rows of two-foot treads in front of the soffit.
+			if (depth > 0 && depth < 8 && Math.abs(across - width / 2) < 3.5) {
+				throw new Error(`Seat ${i} in passage at ${a.x},${a.y}`);
+			}
+		}
+	}
 });

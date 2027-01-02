@@ -38,7 +38,7 @@ REAL = json.load(open(os.path.join(HERE, "real.json")))["film"]["a_man_a_minute"
 NBA = json.load(open(nba.KEPT))
 # What the film reader tells well enough to hold ours against (feet and crossed
 # shins it does not: it swaps legs, and its feet swim).
-FILM = {"glides", "backward_sprint", "steps_in_place", "hang", "jolt", "snap_arm", "snap_trunk", "man_skips", "mannequin"}
+FILM = {"glides", "backward_sprint", "steps_in_place", "hang", "jolt", "snap_arm", "snap_trunk", "man_skips", "mannequin", "spins_round", "turns_and_back"}
 # Shown at up to this much quicker than real, by default, it is seen.
 SEEN_FAST = 1.5
 

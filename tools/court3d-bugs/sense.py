@@ -224,12 +224,14 @@ def _(G):
 
 
 @det("ball_sky_high", "live10", "Ball goes up into the lights",
-     "The ball over 19 ft up, off a shot or the rim.")
+     "The ball over 19 ft up, off a shot or the rim (a heave of 50 ft and more goes there).")
 def _(G):
     fl = []
     last = -99
     for a, b in _runs(G["ball"][:, 2] > 19):
-        if a - last > 10 and b - a >= 2 and G["L"][max(0, a - 10) : b].any():
+        u, v = max(0, a - 10), min(len(G["ball"]) - 1, b + 10)
+        far = np.linalg.norm(G["ball"][v, :2] - G["ball"][u, :2]) > 50
+        if a - last > 10 and b - a >= 2 and G["L"][max(0, a - 10) : b].any() and not far:
             fl.append(flag(G, a, (), f"{G['ball'][a:b, 2].max():.0f} ft"))
         last = b
     return fl, live_min(G)

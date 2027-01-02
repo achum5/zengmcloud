@@ -202,7 +202,7 @@ def reach(G, c, f):
     a = f
     while a > max(0, f - 60) and G.cont[a] and G.low[a, c] > 0.15:
         a -= 1
-    hoop = HOOPS[int(G.ball[min(f + 15, G.n - 1), 0] > 47)]
+    hoop = G.rim_of(G.team[c], f)
     toes = G.J[a, c, [G.j["toeL"], G.j["toeR"]], :2]
     k = G.foot_z[a, c] < 0.3
     toes = toes[k] if k.any() else toes
@@ -295,7 +295,7 @@ def _(G):
 def way_off(G, c, f, a="hipL", b="hipR"):
     """Degrees his hips are turned off the rim the ball is going to."""
     v = G.J[f, c, G.j[a], :2] - G.J[f, c, G.j[b], :2]
-    hoop = HOOPS[int(G.ball[min(f + 27, G.n - 1), 0] > 47)]
+    hoop = G.rim_of(G.team[c], f)
     r = hoop - G.xy[f, c]
     d = np.degrees(np.arctan2(v[0], -v[1]) - np.arctan2(r[1], r[0]))
     return abs(float((d + 180) % 360 - 180))
@@ -310,7 +310,7 @@ def _(G):
         f = G.f(s["t"]) - 12
         if f < 0 or not np.isfinite(G.xy[f, c]).all():
             continue
-        hoop = HOOPS[int(G.ball[min(f + 27, G.n - 1), 0] > 47)]
+        hoop = G.rim_of(G.team[c], f)
         far = float(np.linalg.norm(G.xy[f, c] - hoop))
         d = way_off(G, c, f)
         if far > 9 and d > 60:

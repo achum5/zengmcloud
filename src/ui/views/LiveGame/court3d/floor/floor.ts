@@ -275,6 +275,7 @@ export type TapeFrame = {
 	t: number;
 	f: number;
 	b: [number, number, number, number];
+	// (The same man in the same place of it in every frame of a play.)
 	p: [number, number, number, number, string, number][];
 };
 

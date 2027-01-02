@@ -197,7 +197,7 @@ import {
 	SEP_STEP,
 	TURN_RATE,
 	airIn,
-	evalBall,
+	ballSpotAt,
 	plainly,
 	floorSpotOf,
 	forgetRuns,
@@ -1904,6 +1904,10 @@ const READ_MS = 180;
 // - reading it off the shot - and how long before the top of his jump for
 // it he can still be on his way there, the last stride carrying him up.
 const REBOUND_READ = 1200;
+// With a board this much farther out than his last strides begin (ft), he goes straight
+// back up with it all the same, the strides that much longer: put down for a foot or two,
+// he was stood under the rim with it again after, and 2.3 s over what takes 1.1.
+const STRIDES_IN = 2;
 const BOARD_CARRY = 150;
 // (On his way to it no faster than this if he can still have it, ft/s: NBA
 // men's top speed on theirs, 7.5 at the median.)
@@ -4756,6 +4760,14 @@ type Phase =
 	| "dead"
 	| "shootout";
 
+// Play dead and the ball to be fetched, there is no hurry: he walks right up to it, this
+// near (ft), and bends for it there, this long after (ms). (It was in his hands as he
+// came, 3 and 4 feet off it.)
+const PICKUP_OVER = 1.5;
+const PICKUP_STILL = 250;
+// Missed as he is fouled: the ball free on the floor this long at most (ms), and an
+// official has it.
+const FOULED_ROLLS = 1300;
 type ShotPlan = {
 	kind: "make" | "miss" | "block" | "foul";
 	assist?: number;
@@ -9799,6 +9811,8 @@ class Director {
 		speed: number,
 		style: "hold" | "dribble" = "hold",
 		effort = 1,
+		// (Stood over it this long first, ms: see PICKUP_STILL.)
+		still = 0,
 	): number {
 		if (this.official) {
 			const got = this.fromOfficial(pid, t);
@@ -9811,12 +9825,13 @@ class Director {
 		const from = this.posOf(pid);
 		this.ownRun(pid, t);
 		// (Off the floor for it if that is where it is.)
+		const reach = still > 0 ? PICKUP_OVER : PICKUP_REACH;
 		const stop =
-			dist(from, b) > PICKUP_REACH
+			dist(from, b) > reach
 				? (() => {
 						const u = unitVec(from, b);
-						const x = b.x - u.x * PICKUP_REACH;
-						const y = b.y - u.y * PICKUP_REACH;
+						const x = b.x - u.x * reach;
+						const y = b.y - u.y * reach;
 						return {
 							x: Math.min(COURT_W + OUT_CAP, Math.max(-OUT_CAP, x)),
 							y: Math.min(COURT_H + OUT_CAP, Math.max(-OUT_CAP, y)),
@@ -9827,7 +9842,7 @@ class Director {
 		// is still getting up off the floor himself.)
 		const last = this.ball.at(-1);
 		const got = Math.max(
-			this.go(pid, stop, t, speed, "run", undefined, { effort }),
+			this.go(pid, stop, t, speed, "run", undefined, { effort }) + still,
 			last?.kind === "rest" ? last.t0 - 150 : -Infinity,
 			...(this.track(pid)?.acts ?? [])
 				.filter((a) => FLOORED.has(a.anim) && a.t1 > t - 200)
@@ -10340,7 +10355,7 @@ class Director {
 		if (near === undefined) {
 			return t;
 		}
-		const got = this.pickUp(near, t, JOG);
+		const got = this.pickUp(near, t, JOG, "hold", 1, PICKUP_STILL);
 		return near === pid
 			? got + 300
 			: this.passTo(near, pid, got + 400, "chest", true);
@@ -10434,7 +10449,7 @@ class Director {
 		)[0];
 		if (near !== undefined) {
 			// Nowhere with it, nor rid of it, till he has it.
-			const got = this.pickUp(near, t, JOG);
+			const got = this.pickUp(near, t, JOG, "hold", 1, PICKUP_STILL);
 			this.free.set(near, Math.max(this.free.get(near) ?? 0, got + 300));
 		}
 	}
@@ -10473,7 +10488,7 @@ class Director {
 				this.official = { ...to };
 				return t0 + 650;
 			}
-			start = this.pickUp(pid, t, JOG) + 350;
+			start = this.pickUp(pid, t, JOG, "hold", 1, PICKUP_STILL) + 350;
 		}
 		start = Math.max(start, this.free.get(pid) ?? 0);
 		// (On his way somewhere, he throws it from wherever he has got to by
@@ -21305,13 +21320,13 @@ class Director {
 			plan.kind !== "foul" &&
 			(plan.finish === "dunk" || plan.finish === "poster");
 		// A putback off a long rebound - swatted out, say: he takes it back in
-		// to the rim first.
+		// to the rim first. (Not for a step: see STRIDES_IN.)
 		const drove =
 			putback &&
 			lob === undefined &&
 			this.holder === shooter &&
 			P !== undefined &&
-			dist(this.posOf(shooter), rim) > gatherRadius(dunkFinish);
+			dist(this.posOf(shooter), rim) > gatherRadius(dunkFinish) + STRIDES_IN;
 		if (drove && P) {
 			t = this.driveTo(shooter, P, t, dir, "plain");
 			t = Math.max(t, this.hold(shooter, t, "hold"));
@@ -22406,6 +22421,29 @@ class Director {
 						: floater
 							? 760 + d * 24
 							: shotFlightMs(fingers.u, d);
+					const played = (as: ShotPlan) =>
+						this.shootAtRim(
+							team,
+							shooter,
+							zone,
+							as,
+							release,
+							close ? [380, 560] : [flight * 0.92, flight * 1.08],
+							fingers,
+						) ??
+						// Let go of in under the rim, it takes a higher one to get up
+						// over the iron and come down through it.
+						(close
+							? this.shootAtRim(
+									team,
+									shooter,
+									zone,
+									as,
+									release,
+									[560, 900],
+									fingers,
+								)
+							: undefined);
 					// The man who fouls him on it: there as he goes up - from a way
 					// off, setting off in time to get there (not stood waiting for
 					// the moment to go flat out: on his way as soon as he is free) -
@@ -22579,38 +22617,24 @@ class Director {
 						if (f !== undefined) {
 							foulHim(f);
 						}
-						target = {
-							x: rim.x - dir * (RIM_R + 0.1),
-							y: 24.7,
-							z: RIM_Z + 0.1,
-						};
-						this.fly(release, release + flight, { pid: shooter }, target);
+						// (Short, or off: it hits the iron as any other miss does.)
+						atRim = played({ kind: "miss" });
 						decided = release + 130;
-						arrive = release + flight;
+						if (atRim) {
+							const p = atRim.found.play;
+							arrive = atRim.t0 + p.end.t;
+							target = playAt(p.pts, p.end.t, p.impacts);
+						} else {
+							target = {
+								x: rim.x - dir * (RIM_R + 0.1),
+								y: 24.7,
+								z: RIM_Z + 0.1,
+							};
+							this.fly(release, release + flight, { pid: shooter }, target);
+							arrive = release + flight;
+						}
 					} else {
-						atRim =
-							this.shootAtRim(
-								team,
-								shooter,
-								zone,
-								plan,
-								release,
-								close ? [380, 560] : [flight * 0.92, flight * 1.08],
-								fingers,
-							) ??
-							// Let go of in under the rim, it takes a higher one to get up
-							// over the iron and come down through it.
-							(close
-								? this.shootAtRim(
-										team,
-										shooter,
-										zone,
-										plan,
-										release,
-										[560, 900],
-										fingers,
-									)
-								: undefined);
+						atRim = played(plan);
 						if (atRim) {
 							const p = atRim.found.play;
 							decided = atRim.t0 + atRim.line;
@@ -25188,7 +25212,7 @@ class Director {
 			y: spot.y + back.y * TIP_AT.f,
 			z: TIP_AT.u + peak,
 		};
-		this.fly(t, top, start ?? from, at);
+		this.fly(t, top, start ?? from, at, false, undefined, r);
 		return knock(at, top);
 	}
 
@@ -26033,7 +26057,7 @@ class Director {
 				}
 				if (out) {
 					const at = { ...c, z: h };
-					this.fly(t, top, leaves ?? from, at);
+					this.fly(t, top, leaves ?? from, at, false, undefined, r);
 					return out(at, top);
 				}
 				this.fly(t, top, leaves ?? from, { pid: r });
@@ -26263,7 +26287,7 @@ class Director {
 					this.stoop(r, tc - 350, tc + 150, B);
 				}
 				if (inAir) {
-					this.fly(land, tc, F, B);
+					this.fly(land, tc, F, B, false, undefined, r);
 				} else {
 					this.bounce(land, tc, F, B, 1, h0);
 				}
@@ -27701,9 +27725,20 @@ class Director {
 					x: rimX(rimTeam) - attackDir(rimTeam) * this.rand(4, 8),
 					y: 25 + this.rand(-6, 6),
 				});
-				this.effect("clank", hits, { rim: rimTeam });
-				// (Down off the rim from up there: as long as that takes.)
-				this.bounce(hits, hits + 2000, target, land, 2, 2.5);
+				const played = inAir?.rim;
+				if (played) {
+					// Off the rim, and nobody's: down, and on till it stops.
+					this.rimClanks(played, rimTeam);
+					const { end } = played.found.play;
+					const floor = this.toFloor(played.t0 + end.t, end.p, end.v);
+					if (floor.v) {
+						this.rollFree(floor.t, floor.at, floor.v, FOULED_ROLLS);
+					}
+				} else {
+					this.effect("clank", hits, { rim: rimTeam });
+					// (Down off the rim from up there: as long as that takes.)
+					this.bounce(hits, hits + 2000, target, land, 2, 2.5);
+				}
 				if (hard) {
 					const r = this.lookAgain({ kind: "flagrant", team: rimTeam }, T);
 					this.beat(i, type, T, r.over);
@@ -38549,11 +38584,14 @@ class Director {
 	private clearTheLooseBall(view: CourtTimeline, fast: [number, number][]) {
 		// How near his middle it may come (ft: as near as his arms and legs
 		// reach - see knocksTo in evaluate.ts), how far past that he steps,
-		// how long he is over (ms, either side of it going by), and the step.
+		// how long he is over (ms, either side of it going by, and his step there and
+		// back: that long at the least, and no quicker than a step is, ms a foot),
+		// and how often that is looked at.
 		const NEAR = 3.2;
 		const ROOM = 0.4;
-		const SPAN = 700;
+		const OVER = 400;
 		const RAMP = 300;
+		const RAMP_FT = 220;
 		const STEP_MS = 30;
 		// (Over his head, it goes over him.)
 		const BODY = 6.9;
@@ -38561,16 +38599,23 @@ class Director {
 		const bodyFor = () => body;
 		const live = (t: number) => !fast.some(([a, b]) => t >= a && t < b);
 		const men = [...this.tracks.values()].filter((tr) => tr.pid >= 0);
-		for (const s of this.ball) {
+		for (const [i, s] of this.ball.entries()) {
 			if (s.kind !== "bounce" || !s.free || !live(s.t0)) {
 				continue;
 			}
+			// (Not the man who goes and gets it: he is on his way to it.)
+			const got = this.ball.slice(i + 1, i + 4).find((b) => b.kind === "hold");
+			const taker = got?.kind === "hold" ? got.pid : undefined;
 			const { ux, uy } = s.free;
+			// (The way it has of its own: not as the men in it would knock it about.)
 			const way: Pt3[] = [];
 			for (let t = s.t0 + STEP_MS; t < s.t1; t += STEP_MS) {
-				way.push(evalBall(view, t, bodyFor));
+				way.push(ballSpotAt(view, t, bodyFor));
 			}
 			for (const tr of men) {
+				if (tr.pid === taker) {
+					continue;
+				}
 				let hit: { t: number; d: number; side: number } | undefined;
 				for (const [k, B] of way.entries()) {
 					const t = s.t0 + STEP_MS * (k + 1);
@@ -38596,8 +38641,9 @@ class Director {
 				if (dist(inPlay(Q), Q) > 0.01) {
 					continue;
 				}
+				const ramp = Math.max(RAMP, k * RAMP_FT);
 				const list = (tr.nudges ??= []);
-				list.push({ t0: t - SPAN, t1: t + SPAN, dx, dy, ramp: RAMP });
+				list.push({ t0: t - OVER - ramp, t1: t + OVER + ramp, dx, dy, ramp });
 				list.sort((x, y) => x.t0 - y.t0);
 			}
 		}

@@ -269,3 +269,25 @@ and fictional West Lafayette retain their existing wardrobe.
 were indexed but playback was unavailable. The older ESPN venue shot
 has a different centerhung and cannot establish current baseline text.
 No change to the baked entrances or court lettering on that evidence.
+
+### Upper entrance and aisle camera audit
+
+Purdue's May 2025 map above shows the 101–118 ring. The ESPN venue
+photograph above shows repeated light-colored tunnel faces at aisle
+bases. Its older scoreboard rules it out as a dated floor reference.
+Neither the chart nor that photograph establishes clear opening sizes.
+
+Measured from the shipped college3 v4 opaque triangles in court feet,
+the 18 passages have floor z ≈ 19.2, soffit z ≈ 25.5 and jamb spacing
+7.00–7.43 ft at the front of the covered portion. The design width
+in arenas.py is 7 ft. The walls diverge with the bowl. The test uses
+the three wall panels on each side from bowl.py to locate the jambs.
+No seat center below the soffit lies in the central 7 ft of the
+8 ft approach across four treads. This does not test rail clearance,
+spectator bodies or the real building's circulation.
+
+The camera sweep now checks both ends and the middle of every mapped
+row, including Floor, Home and Vis. All pass sitsUp, which can accept
+a standing view of midcourt. For visual review the additional camera
+looks from (47, 30, 11) to (47, -78, 22) at a 60 ft framing width.
+Keep the existing Blender bake pending stronger dimensional evidence.
