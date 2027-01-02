@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2593,
+		date: "2027-01-02",
+		text: "Players in 3D games step round each other instead of running through each other. Two men about to meet each give way by half a step, as much as NBA players do on real tracking data, so there are far fewer bodies, arms and legs through one another.",
+	},
+	{
 		n: 2592,
 		date: "2027-01-02",
 		text: "Substitutions and timeouts now go like the NBA's. Players get real turns on the floor, about seven minutes at a time, instead of somebody changing at nearly every whistle, and the starters open both halves together. Each team has seven timeouts: coaches call one to stop a run, and there are TV timeouts too. College teams have four, with TV timeouts on top. How good everybody is hasn't changed.",

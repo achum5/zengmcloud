@@ -28,6 +28,12 @@ game runs it, `learned/whole.ts`. Here is what its file is made from:
   how long ago it was; the shooter once it has left his hand; the man who throws it in;
   the shooter and the man on him as he lets go, by what kind of shot it is (`lets`); two
   men going by each other between one moment and the next (`by`).
+- `aside.py` (`fitaside.py`, `past.py`, `putas.py`): after the last pass, two men about
+  to go through each other step round each other: how far, for how long and which of
+  them more, out of how near they would come, how fast, mates or not, and who has the
+  ball. About a hundred weights of its own, fitted on what the network plays till men
+  come as near to each other at speed as the NBA's do, and no nearer. **After any
+  change of the network, fit it again** (five minutes), and put it in with `putas.py`.
 - `whom.py`: whom each guards as it begins, by where they are and what they play,
   beside whom he comes to have.
 - `export.py`, `bin.py`: the weights as `whole.c` wants them, and the file. `mean.py`:
@@ -45,13 +51,18 @@ Tests (50 in 100: nobody can tell; the same starts and the same shots as the NBA
 - `tellfull.py`: the same of our whole games, as the picture has them.
 - `aftnet.py`, `throwin.py`, `atboard.py`: how the shooter goes on, from where it is
   thrown in, who is how near whoever gets the rebound.
+- `cross.py`: every time two men go past each other, how near and how fast, beside the
+  NBA's from the same starts; `nearg.py`: the same of our whole games.
 - `tellmix.py`: our whole games, as the picture has them, by the same kinds of shots.
 
 What teaching it taught us: judges' word is late, so small steps and a long average, or
 it circles the best there is; sums in all can be right while the same sums apart are
 not (`two` in `sums.py`); sums looked at over too few plays sit at their own noise
-(`BE`, `HZ`); and look at each pass by itself, begun from a real play with
-its noise on it (`FROM=2 fair.py`): what is wrong is often one pass's doing.
+(`BE`, `HZ`); look at each pass by itself, begun from a real play with
+its noise on it (`FROM=2 fair.py`): what is wrong is often one pass's doing; and ask
+whether that pass can do it at all. Each pass moves a man about as far as the noise it
+takes off: two men who met in the third could not step round each other in the last,
+whatever they were taught, and 2,500 steps of teaching changed nothing. Hence `aside.py`.
 
 The tracking it is taught on (SportVU, 2015-16: 631 games, 185,000 stretches of play)
 never goes into the repo; how it is read, and the program that teaches on it (`trunk`,
