@@ -91,7 +91,6 @@ import {
 	pickUpsOf,
 	thereForIt,
 	thereToPickUp,
-	thereToTip,
 } from "./thereForIt.ts";
 import {
 	layTaken,
@@ -10160,7 +10159,6 @@ export const withFloor = (
 	}
 	thereToPickUp(tl, picks, Infinity, played.at(-1)?.[1] ?? -Infinity);
 	shortTill(Infinity);
-	thereToTip(tl);
 	return { played, tried: wins.length };
 };
 // A turnover as the game has it: the thief with it on the tick, off a

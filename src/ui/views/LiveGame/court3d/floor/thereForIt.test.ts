@@ -7,7 +7,6 @@ import {
 	pickUpsOf,
 	thereForIt,
 	thereToPickUp,
-	thereToTip,
 } from "./thereForIt.ts";
 
 // THERE FOR HIS SHOT, AND FOR THE BALL HE PICKS UP (see thereForIt.ts): from
@@ -76,37 +75,6 @@ describe("3D: there for it", () => {
 		thereToPickUp(tl, picks, Infinity, -Infinity);
 		assert.isBelow(gap(runSpotOf(tr, 5000), at), 2);
 		assert.lengthOf(picks, 0);
-	});
-
-	test("under one he only gets a hand to, as he gets it", () => {
-		const tr = man({ x: 70, y: 25 });
-		const off = { x: 66, y: 30, z: 9 };
-		const tl = game(tr, [
-			{ kind: "fly", t0: 2000, t1: 3000, from: { pid: 2 }, to: off },
-			{
-				kind: "fly",
-				t0: 3000,
-				t1: 4600,
-				from: off,
-				to: { x: 74, y: 25, z: 9 },
-				by: 1,
-			},
-			{
-				kind: "fly",
-				t0: 4600,
-				t1: 5000,
-				from: { x: 74, y: 25, z: 9 },
-				to: { pid: 3 },
-			},
-		]);
-		const at = { x: 74, y: 25 };
-		assert.isAbove(gap(runSpotOf(tr, 4600), at), 5);
-		thereToTip(tl);
-		assert.isBelow(gap(runSpotOf(tr, 4600), at), 2);
-		for (let t = 1000; t < 6500; t += 50) {
-			const v = gap(runSpotOf(tr, t), runSpotOf(tr, t + 50)) / 0.05;
-			assert.isBelow(v, 26, `${t}`);
-		}
 	});
 
 	test("up for a miss of a shot the floor does not play, where it comes off", () => {
