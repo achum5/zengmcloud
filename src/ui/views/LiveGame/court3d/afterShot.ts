@@ -54,7 +54,7 @@ const IN = 1;
 // at the 90th of a hundred, ft.)
 const OVER_SIDE = 1;
 // (Come down from a finish, over the baseline too.)
-const OVER_BASE = 1;
+const OVER_BASE = 3;
 export const AFTER_SHOT_TILL = WAY_AT.at(-1)!;
 
 const HEAD = FROM_WORTH.length;

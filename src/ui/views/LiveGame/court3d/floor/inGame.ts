@@ -25,6 +25,7 @@ import type {
 	CourtTimeline,
 	Move,
 	RawEvent,
+	Sep,
 	Track,
 } from "../director.ts";
 import type { Staged } from "../parts.ts";
@@ -69,6 +70,7 @@ import {
 	GRAVITY,
 	runSpotOf,
 	runSpotTo,
+	SEP_MS,
 	BACKSPIN,
 } from "../evaluate.ts";
 import { dunkSideFrom, SLAM_OWN_SIDE, sideOf } from "../dunkSide.ts";
@@ -1209,6 +1211,22 @@ const PERMS: number[][] = (() => {
 	go([], [0, 1, 2, 3, 4]);
 	return out;
 })();
+
+// ON A WAY OF THE FLOOR'S OWN from `from` till `to`: the director's steps aside
+// on the way it would have had him go, off men who would have been there, are
+// not his (see keepApart) - he is kept off whoever is really by him as he goes.
+// Left in, a man down from a dunk went four feet over and back in a second,
+// round nobody, at 16 ft/s. (One of them still on at either end is left.)
+const noStepsAside = (tr: Track, from: number, to: number): void => {
+	const all = (t0: number, t1: number) => t0 >= from && t1 <= to;
+	if (tr.nudges?.some((n) => !n.thrown && all(n.t0, n.t1))) {
+		tr.nudges = tr.nudges.filter((n) => n.thrown || !all(n.t0, n.t1));
+	}
+	const over = (q: Sep) => q.t0 + (q.dx.length - 1) * SEP_MS;
+	if (tr.sep?.some((q) => all(q.t0, over(q)))) {
+		tr.sep = tr.sep.filter((q) => !all(q.t0, over(q)));
+	}
+};
 
 // The floor at the window's start, from where the director has each man: his
 // spot and how he is going, who has the ball, who comes to screen for him,
@@ -6621,6 +6639,7 @@ export const spliceFloor = (
 					glassEnd = settled;
 					holdTill = till;
 					glassed.set(pid, settled);
+					noStepsAside(tr, R, settled);
 					const leads =
 						off <= till + SETTLE_MOST
 							? leadsOf(
