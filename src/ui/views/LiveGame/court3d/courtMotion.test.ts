@@ -145,7 +145,7 @@ test(
 	async () => {
 		const { compile } = await import("./testGame.ts");
 		const { evalPlayer } = await import("./evaluate.ts");
-		const { tl } = compile("b", 70);
+		const { tl } = compileStepped("b", 70);
 		const seen = new Set<string>();
 		for (const tr of tl.tracks.values()) {
 			for (const a of tr.acts) {
@@ -178,7 +178,7 @@ test(
 	async () => {
 		const { compile } = await import("./testGame.ts");
 		const { evalPlayer, withBody } = await import("./evaluate.ts");
-		const { tl } = compile("b", 70);
+		const { tl } = compileStepped("b", 70);
 		const body = bodyOf(79, 215);
 		const DT = 1000 / 60;
 		let seen = 0;

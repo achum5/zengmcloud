@@ -121,7 +121,7 @@ describe("3D: what a man shows of what has just happened to him", () => {
 	});
 
 	test("in a game: his arms his own for it, one thing at a time, the hand never there in a frame", () => {
-		const { tl } = compileStepped("moods", 140);
+		const { tl } = compileStepped("moods", 220);
 		const B = bodyOf();
 		const ways = new Set(
 			Object.values(WAYS as Record<string, Way>).flatMap((w) =>

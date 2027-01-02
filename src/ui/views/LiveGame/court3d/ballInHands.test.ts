@@ -12,8 +12,8 @@ import {
 } from "./evaluate.ts";
 import { BALL_R } from "./geometry.ts";
 import { bodyOf, dribbleIn, skeleton } from "./poses.ts";
-import { compile, fakeGame, gidOf, playedCourt } from "./testGame.ts";
-import type { CourtTimeline } from "./director.ts";
+import { compileStepped, fakeGame, gidOf } from "./testGame.ts";
+import { compileCourt, type CourtTimeline } from "./director.ts";
 
 const body = bodyOf();
 
@@ -68,7 +68,7 @@ describe("the ball in his hands", () => {
 	});
 
 	test("the dribbling hand and ball keep their height across crossover boundaries", () => {
-		const tl = playedCourt({
+		const tl = compileCourt({
 			...fakeGame("hands", 70),
 			gid: gidOf("hands"),
 			step: true,
@@ -102,7 +102,7 @@ describe("the ball in his hands", () => {
 	test("the ball stays in place as a shot fake gives way to another hold", () => {
 		let transitions = 0;
 		// (Two games: one this short may not have one in it.)
-		for (const tl of ["b", "c"].map((seed) => compile(seed, 90).tl)) {
+		for (const tl of ["b", "c"].map((seed) => compileStepped(seed, 90).tl)) {
 			for (const [i, seg] of tl.ball.entries()) {
 				if (seg.kind !== "hold" || seg.style !== "hold") {
 					continue;
@@ -142,7 +142,7 @@ describe("the ball in his hands", () => {
 			if (contacts > 0) {
 				break;
 			}
-			const { tl } = compile(game, 50);
+			const { tl } = compileStepped(game, 50);
 			for (const [i, seg] of tl.ball.entries()) {
 				const prev = tl.ball[i - 1];
 				if (
@@ -170,7 +170,7 @@ describe("the ball in his hands", () => {
 		const GAMES = ["hands", "a", "b"];
 		const snaps: string[] = [];
 		for (const game of GAMES) {
-			const { tl } = compile(game, 70);
+			const { tl } = compileStepped(game, 70);
 			const fast = (t: number) =>
 				tl.fast.some(([a, b]) => t >= a - 80 && t < b + 80);
 			const DT = 16;
@@ -211,7 +211,7 @@ describe("the ball in his hands", () => {
 	// as it goes - nor as the ball goes out of his dribble and away, his
 	// hands eased on from it as out of any move.
 	test("a change of stride during a pass does not hold the throwing arm back", () => {
-		const tl = playedCourt({
+		const tl = compileCourt({
 			...fakeGame("hands", 70),
 			gid: gidOf("hands"),
 			step: true,
@@ -264,7 +264,7 @@ describe("the ball in his hands", () => {
 	// A pass goes out of his hands - not up off the floor out of a bounce
 	// of his dribble, as if it had passed itself.
 	test("a pass leaves from the hands", () => {
-		const { tl } = compile("hands", 70);
+		const { tl } = compileStepped("hands", 70);
 		let passes = 0;
 		const bad: string[] = [];
 		const thrown: string[] = [];

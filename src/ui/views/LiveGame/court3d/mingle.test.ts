@@ -1,9 +1,13 @@
 import { assert, describe, test } from "vitest";
-import type { CourtPlayer, CourtTimeline, RawEvent } from "./director.ts";
+import {
+	compileCourt,
+	type CourtPlayer,
+	type CourtTimeline,
+	type RawEvent,
+} from "./director.ts";
 import { evalPlayer, shownAt } from "./evaluate.ts";
 import { bodyOf } from "./poses.ts";
 import { benchStates, momentAt } from "./scene.ts";
-import { playedCourt } from "./testGame.ts";
 
 const HURT = 113;
 // A game with thirteen men a side - one of them out hurt - over: a win like
@@ -46,7 +50,7 @@ const ending = (buzzer: boolean) => {
 		{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	const tl = playedCourt({ events, players, gid: 3 });
+	const tl = compileCourt({ events, players, gid: 3 });
 	return { tl, players, horn: tl.beats.at(-1)!.actionStart };
 };
 const benchOf = (tl: CourtTimeline, horn: number, players: CourtPlayer[]) =>

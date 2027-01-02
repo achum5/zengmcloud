@@ -17,7 +17,7 @@ import {
 	type Limb,
 	type V3,
 } from "./poses.ts";
-import { compile, fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { compileStepped, fakeGame, gidOf, playedCourt } from "./testGame.ts";
 
 // HIS JOINTS GO WHERE A MAN'S GO. Through whole games, every man on the
 // floor, sampled: no foot down wrung round from where its leg points past
@@ -50,7 +50,7 @@ test("his joints go where a man's go", () => {
 	};
 	let samples = 0;
 	for (const seed of ["joints-a", "joints-b"]) {
-		const { tl, players } = compile(seed, 45);
+		const { tl, players } = compileStepped(seed, 45);
 		for (let t = 0; t < tl.end; t += 137) {
 			if (tl.fast.some(([a, b]) => t >= a && t < b)) {
 				continue;
