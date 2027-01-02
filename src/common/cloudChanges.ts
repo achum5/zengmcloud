@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2572,
+		date: "2027-01-01",
+		text: "Players' arms, legs and heads in 3D games no longer snap from one place to another in an instant. They now have weight, so they swing over as fast as a real player's can. Arms used to snap about 220 times a game, and now fewer than 60.",
+	},
+	{
 		n: 2571,
 		date: "2027-01-01",
 		text: "Players in 3D games no longer jump for a rebound they have no chance at. Only a player who can really get a hand to the ball goes up for it, about as often as in the NBA, and a ball knocked loose off somebody's fingertips now really comes off his hand.",

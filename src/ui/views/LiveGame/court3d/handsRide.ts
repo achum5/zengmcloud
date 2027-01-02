@@ -28,7 +28,7 @@ import {
 } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
 import { onBallShare } from "./keepBall.ts";
-import type { Body, Limb, V3 } from "./poses.ts";
+import type { Body, Limb, Skeleton, V3 } from "./poses.ts";
 
 const less = (p: Pt3, by: Pt3): Pt3 => ({
 	x: p.x - by.x,
@@ -162,6 +162,56 @@ const offOwn = (
 	}
 	return out;
 };
+// HOW HE HAS IT AT THE MOMENT IT LEAVES THEM, or comes into them: the same all the way
+// there, so worked out once for it, not again each frame.
+type Then = {
+	at: number;
+	pid: number;
+	body: Body;
+	// (How much on it each hand is.)
+	R: number;
+	L: number;
+	// (Where he has it, and his arms, drawn.)
+	own?: V3;
+	arms: Skeleton;
+};
+const thens = new WeakMap<CourtTimeline, Then[]>();
+const thenOf = (
+	tl: CourtTimeline,
+	pid: number,
+	at: number,
+	body: Body,
+): Then => {
+	let kept = thens.get(tl);
+	if (!kept) {
+		kept = [];
+		thens.set(tl, kept);
+	}
+	const had = kept.find((x) => x.at === at && x.pid === pid && x.body === body);
+	if (had) {
+		return had;
+	}
+	const st = withBody(evalPlayer(tl, pid, at), body);
+	const held =
+		st.holding || st.grip !== undefined
+			? holdOf(st, body, poseOf(st))
+			: undefined;
+	const hand = dribblesWith(st);
+	const out: Then = {
+		at,
+		pid,
+		body,
+		R: held ? onBallShare(held.sk.armR, held.ball) : hand === "R" ? 1 : 0,
+		L: held ? onBallShare(held.sk.armL, held.ball) : hand === "L" ? 1 : 0,
+		own: held?.ball,
+		arms: armsDrawn(st, body),
+	};
+	kept.push(out);
+	if (kept.length > OFFS_KEPT) {
+		kept.shift();
+	}
+	return out;
+};
 const handsCarry = (
 	tl: CourtTimeline,
 	t: number,
@@ -233,16 +283,7 @@ const handsCarry = (
 			continue;
 		}
 		// (As much as each hand was on it as it left them, or will be as it comes.)
-		const body = bodyFor(pid);
-		const then = withBody(evalPlayer(tl, pid, at), body);
-		const with1 = dribblesWith(then);
-		let R = with1 === "R" ? 1 : 0;
-		let L = with1 === "L" ? 1 : 0;
-		if (then.holding || then.grip !== undefined) {
-			const { sk, ball: own } = holdOf(then, body, poseOf(then));
-			R = onBallShare(sk.armR, own);
-			L = onBallShare(sk.armL, own);
-		}
+		const { R, L } = thenOf(tl, pid, at, bodyFor(pid));
 		// (One hand done with it, the other already on its way to it.)
 		const go = toBody({ ...q, x: 0, y: 0, z: 0 }, by);
 		q.withBall = {
@@ -266,9 +307,10 @@ const handsBoth = (
 			continue;
 		}
 		const body = bodyFor(pid);
-		const then = withBody(evalPlayer(tl, pid, at), body);
-		const { sk, ball: own } = holdOf(then, body, poseOf(then));
-		const had = armsDrawn(then, body);
+		const { R, L, own, arms: had } = thenOf(tl, pid, at, body);
+		if (!own) {
+			continue;
+		}
 		const now = armsDrawn(p, body);
 		const b = toBody(p, ball);
 		const by = (had: Limb, now: Limb, share: number): V3 | undefined =>
@@ -281,8 +323,8 @@ const handsBoth = (
 				w * share,
 			);
 		p.withBall = {
-			R: both(p.withBall?.R, by(had.armR, now.armR, onBallShare(sk.armR, own))),
-			L: both(p.withBall?.L, by(had.armL, now.armL, onBallShare(sk.armL, own))),
+			R: both(p.withBall?.R, by(had.armR, now.armR, R)),
+			L: both(p.withBall?.L, by(had.armL, now.armL, L)),
 		};
 	}
 };

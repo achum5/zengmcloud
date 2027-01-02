@@ -42,7 +42,7 @@ import {
 	legWith,
 } from "./legsApart.ts";
 import { keepIn } from "./keepRound.ts";
-import { bonesOwn, elbowsOn, offOn } from "./limbWeight.ts";
+import { bonesOwn, elbowsOn, heldOwn, offOn, offRests } from "./limbWeight.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
 	armsDrawn,
@@ -52,7 +52,6 @@ import {
 	evalStep,
 	feelsAt,
 	handDribbles,
-	holdOf,
 	holdOnto,
 	inOnePicture,
 	mixLimb,
@@ -183,7 +182,7 @@ const keptShare = (
 	if (on === 1 || (!p.holding && p.grip === undefined)) {
 		return 1 - on;
 	}
-	return offBall(end, ball ?? bodyPoint(p, holdOf(p, body, poseOf(p)).ball));
+	return offBall(end, ball ?? bodyPoint(p, heldOwn(p, body, poseOf(p))!.ball));
 };
 
 // HIS ARM AGAINST THEM, AS A SOLID THING. Each place looked at along it
@@ -1869,7 +1868,10 @@ export const handsOffBodies = (
 	// (And how far that is with an arm's own weight, as far as it is not back in
 	// anybody for it.)
 	for (const p of players) {
-		if (!p.weight) {
+		// (Nothing kept off anybody, nor left of when it was: as nearly all are.)
+		const restsR = !p.weight || (!p.handsOff?.R && offRests(p.weight, 0));
+		const restsL = !p.weight || (!p.handsOff?.L && offRests(p.weight, 1));
+		if (!p.weight || (restsR && restsL)) {
 			continue;
 		}
 		const body = bodyFor(p.pid);
@@ -1878,6 +1880,9 @@ export const handsOffBodies = (
 			[0, "R", sk.armR],
 			[1, "L", sk.armL],
 		] as const) {
+			if (i === 0 ? restsR : restsL) {
+				continue;
+			}
 			const v = (p.handsOff?.[hand] ?? NONE).map((x) => x * q);
 			const clear = (at: readonly number[]) => {
 				const them = nearOf(p, players, torsoAt);
@@ -1994,6 +1999,15 @@ const legsOffBodies = (
 		const s = Math.sin(p.yaw);
 		for (let k = 0; k < 2; k++) {
 			const { by } = two[k]!;
+			if (
+				by[0] === 0 &&
+				by[1] === 0 &&
+				by[2] === 0 &&
+				by[3] === 0 &&
+				(!p.weight || offRests(p.weight, k === 0 ? 2 : 3))
+			) {
+				continue;
+			}
 			const v = [
 				by[0] * c + by[1] * s,
 				by[0] * s - by[1] * c,

@@ -131,7 +131,13 @@ import {
 	turnsOf,
 } from "./physics.ts";
 import { floorRollAt } from "./floorRoll.ts";
-import { pow, sameCos, sameEverywhere, sameHypot } from "./sameMath.ts";
+import {
+	plainHypot,
+	pow,
+	sameCos,
+	sameEverywhere,
+	sameHypot,
+} from "./sameMath.ts";
 import {
 	LEG_SHARE,
 	type OwnGait,
@@ -1484,7 +1490,7 @@ export const inOnePicture = <T>(f: () => T): T => {
 	}
 	showing = true;
 	try {
-		return whileStill(() => inOneFrame(f));
+		return plainHypot(() => whileStill(() => inOneFrame(f)));
 	} finally {
 		showing = false;
 	}
