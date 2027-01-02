@@ -1,0 +1,93 @@
+# The 3D tests on GitHub's machines, for this branch only: never red (no
+# emails), each part's results in its log. Never on master.
+name: 3D tests, the rest
+on:
+  push:
+    branches: [claude/project-thread-n90k3b]
+permissions:
+  contents: read
+jobs:
+  part:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      # (Leaves room for the deploys.)
+      max-parallel: 8
+      matrix:
+        include:
+          - {
+              name: rest-1,
+              args: "court3d/scoreBug.test.ts court3d/openLane.test.ts court3d/finishTravel.test.ts court3d/fouled.test.ts court3d/outOfBounds.test.ts",
+            }
+          - {
+              name: rest-2,
+              args: "court3d/intro.test.ts court3d/checkIn.test.ts court3d/ballInHands.test.ts court3d/keepOff.test.ts court3d/clockOut.test.ts",
+            }
+          - {
+              name: rest-3,
+              args: "court3d/officials.test.ts court3d/board.test.ts court3d/beaten.test.ts court3d/leanApart.test.ts",
+            }
+          - {
+              name: rest-4,
+              args: "court3d/poster.test.ts court3d/mingle.test.ts court3d/blocks.test.ts court3d/kept.test.ts court3d/benchLife.test.ts",
+            }
+          - {
+              name: rest-5,
+              args: "court3d/halftime.test.ts court3d/turning.test.ts court3d/gameBall.test.ts court3d/huddle.test.ts court3d/leanIn.test.ts",
+            }
+          - {
+              name: rest-6,
+              args: "court3d/deliberateFoul.test.ts court3d/tempo.test.ts court3d/joints.test.ts court3d/squareUp.test.ts court3d/courtMotion.test.ts",
+            }
+          - {
+              name: rest-7,
+              args: "court3d/benchRing.test.ts court3d/tipOff.test.ts court3d/hustle.test.ts court3d/ownBody.test.ts court3d/floor/feetFollow.test.ts",
+            }
+          - {
+              name: rest-8,
+              args: "court3d/rimWall.test.ts court3d/crew.test.ts court3d/lastTouch.test.ts court3d/afterHorn.test.ts court3d/sound/score.test.ts",
+            }
+          - {
+              name: rest-9,
+              args: "court3d/injury.test.ts court3d/camera.test.ts court3d/benchUp.test.ts court3d/crowdSeats.test.ts court3d/sound/cues.test.ts",
+            }
+          - {
+              name: rest-10,
+              args: "court3d/momentum.test.ts court3d/courtGame.test.ts court3d/afterIt.test.ts court3d/recapPlays.test.ts court3d/sound/contact.test.ts",
+            }
+          - {
+              name: rest-11,
+              args: "court3d/ratings.test.ts court3d/reviews.test.ts court3d/overFeet.test.ts court3d/highlights.test.ts court3d/possession/strides.test.ts",
+            }
+          - {
+              name: rest-12,
+              args: "court3d/condensed.test.ts court3d/backcourtWait.test.ts court3d/ownTime.test.ts court3d/between.test.ts GameSim.basketball/court3dRealSpeed.test.ts",
+            }
+          - {
+              name: rest-13,
+              args: "court3d/elam.test.ts court3d/hotHand.test.ts court3d/topples.test.ts court3d/liftOff.test.ts common/recapReel.test.ts",
+            }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22.x"
+      - run: VERCEL=1 pnpm install --frozen-lockfile
+      - run: node --run pre-test
+      # (No test's own time limit: these machines are slower than some want.)
+      - run: >-
+          sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
+      - if: ${{ matrix.args }}
+        run: npx vitest --run --project basketball ${{ matrix.args }} --maxWorkers=3 --testTimeout=3600000 --reporter=verbose || true
+        timeout-minutes: 75
+      - if: ${{ matrix.rest }}
+        run: >-
+          npx vitest --run --project basketball court3d GameSim.basketball --shard=${{ matrix.rest }} --maxWorkers=3 --testTimeout=3600000 --reporter=verbose
+          --exclude '**/node_modules/**' --exclude '**/director.test.ts' --exclude '**/director[234].test.ts' --exclude '**/footwork.test.ts' --exclude '**/mover/mover.test.ts' --exclude '**/noSkips.test.ts' --exclude '**/stageCourt.test.ts' || true
+        timeout-minutes: 75
