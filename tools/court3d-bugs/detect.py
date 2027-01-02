@@ -234,8 +234,23 @@ def in_flight(G):
     return free
 
 
+# How near the middle of the ball is to the middle of the nearest leg (ft).
+OFF_LEG = 0.95
+
+
+def off_leg(G, f):
+    near = np.inf
+    for S in "LR":
+        for a, b in (("hip", "knee"), ("knee", "ankle")):
+            p, u = G.J[f, :, G.j[a + S]], G.J[f, :, G.j[b + S]] - G.J[f, :, G.j[a + S]]
+            d = G.ball[f] - p
+            x = np.clip((d * u).sum(-1) / ((u * u).sum(-1) + 1e-9), 0, 1)[:, None]
+            near = min(near, np.nanmin(np.linalg.norm(d - u * x, axis=-1)))
+    return near
+
+
 @bug("ball_bends", "Ball changes its way in mid air",
-     "Off everything (1.3 ft from any hand, off the floor, rim and glass), the ball's way turns or jumps in a frame by more than a fifth of a foot, gravity aside.", 3,
+     "Off everything (1.3 ft from any hand, off the floor, rim, glass and legs), the ball's way turns or jumps in a frame by more than a fifth of a foot, gravity aside.", 3,
      "ballTrue.ts, where two pieces of its path meet", "ball")
 def _(G):
     b = G.ball
@@ -249,6 +264,9 @@ def _(G):
     ok[1:] &= fr[:-1]
     ok[:-1] &= fr[1:]
     for a, e, q in spells(ok & (k > 0.2), k, 1, 20):
+        # (Off somebody's leg: a ball and a leg thick, and a bit.)
+        if min(off_leg(G, f) for f in (q - 1, q, q + 1)) < OFF_LEG:
+            continue
         yield q, [], f"{k[q]:.2f} ft off its way in a frame, {G.pieces[G.piece[q]]['k']}", k[q]
 
 

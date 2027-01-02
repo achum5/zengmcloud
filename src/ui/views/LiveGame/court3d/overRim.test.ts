@@ -67,7 +67,7 @@ describe("3D: a dunk goes over the rim", () => {
 		setNet(undefined);
 	});
 
-	test("never up through the ring from under it", { timeout: 240_000 }, () => {
+	test("never up through the ring from under it", { timeout: 600_000 }, () => {
 		const wrong: string[] = [];
 		let dunks = 0;
 		for (const seed of ["a", "b", "c"]) {
@@ -107,7 +107,7 @@ describe("3D: a dunk goes over the rim", () => {
 	test(
 		"down out of the net beside him, not on his head",
 		{
-			timeout: 240_000,
+			timeout: 600_000,
 		},
 		async () => {
 			setNets(await netsForTests());

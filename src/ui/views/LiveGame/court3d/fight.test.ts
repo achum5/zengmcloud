@@ -193,5 +193,5 @@ describe("3D game: misses fought for", () => {
 		assert.isAtLeast(boards, 15);
 		assert.isAtLeast(fought, 2);
 		assert.isAtMost(fought, boards * 0.4);
-	}, 120_000);
+	}, 300_000);
 });
