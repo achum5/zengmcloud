@@ -19,8 +19,9 @@ export type BugTeam = {
 	imgURL?: string;
 	imgURLSmall?: string;
 	pts: number;
-	// Timeouts left, if the game keeps them.
+	// Timeouts left, if the game keeps them, and how many it started with.
 	timeouts?: number;
+	startingTimeouts?: number;
 	// Its record going into the game ("41-12"), if it has one.
 	record?: string;
 	// A school's Top 25 rank going in, before its abbreviation ("5 DUR"), as

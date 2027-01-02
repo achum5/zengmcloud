@@ -128,9 +128,18 @@ test("a man coming off is greeted at his chair: up, a slap of the hands, sat bac
 	const greets = greetsFor(tl, roster);
 	for (const sd of tl.sitDowns ?? []) {
 		// Who stands up for him, and his own first moment at his chair.
-		const g = greets
+		const greet = greets
 			.near(sd.t, sd.t)
 			.find((x) => x.pid === sd.pid && x.t === sd.t);
+		const g = greet?.how();
+		if (g) {
+			// (Nobody in on it taken for free before it is over.)
+			assert.sameMembers(
+				[...greet!.with],
+				g.greeters.map((x) => x.pid),
+			);
+			assert.isAtLeast(greet!.end, g.end - 1e-6);
+		}
 		const up = new Set(g?.greeters.map((x) => x.pid));
 		let prev: Map<number, PlayerState> | undefined;
 		for (let t = sd.t - 3000; t < sd.t + 4500; t += FRAME) {
@@ -223,3 +232,32 @@ test("a man coming off is greeted at his chair: up, a slap of the hands, sat bac
 	assert.isAtLeast(greeted, 5);
 	assert.isAtLeast(slaps, 3);
 }, 120_000);
+
+// (Each frame of it a second or two on from the last: what anybody on the bench
+// does there by what went on round him would be worked out for all of it, and
+// nobody sees any - see scene.ts's benchRunThrough.)
+test("run through quick, everybody on the bench is sat in his own chair", () => {
+	const { tl, players } = compile("bench greets", 160);
+	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
+	const last = tl.sitDowns!.at(-1)!.t;
+	for (let t = 0, now = 0; t < last; t += 1600, now += 1000 / 60) {
+		const onFloor = new Set(
+			roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid),
+		);
+		const there = benchStates(
+			{ tl, roster, now, moment: { t, lapse: true } },
+			onFloor,
+		);
+		const chairs = chairsFor(tl, roster, onFloor);
+		assert.sameMembers(
+			there.map((x) => x.st.pid),
+			roster
+				.filter((p) => !onFloor.has(p.pid) && chairs.at(p.pid, t) !== undefined)
+				.map((p) => p.pid),
+		);
+		for (const { st } of there) {
+			assert.isTrue(BENCH_SAT.has(st.anim), `${st.pid}: ${st.anim}`);
+			assert.isFalse(onFloor.has(st.pid));
+		}
+	}
+});
