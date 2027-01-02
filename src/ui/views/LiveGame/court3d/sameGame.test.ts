@@ -164,8 +164,10 @@ describe("3D: the same game staged on every device", () => {
 			}
 			return undefined;
 		}
-		const ka = Object.keys(a);
-		const kb = Object.keys(b);
+		// (Whichever was put on it first: a dunk found to go off one foot after all has
+		// that on it last.)
+		const ka = Object.keys(a).toSorted();
+		const kb = Object.keys(b).toSorted();
 		if (ka.join() !== kb.join()) {
 			return `${at}: fields ${ka.join()} vs ${kb.join()}`;
 		}

@@ -17,9 +17,14 @@ import { fakeGame, stepped } from "./testGame.ts";
 // whatever else the two of them are doing.
 
 describe("hands that meet", () => {
-	const { events, players } = fakeGame("bench ring", 90, undefined, 14);
-	const tl = compileCourt({ events, players, gid: 5, step: stepped });
-	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
+	const gameOf = (seed: string) => {
+		const { events, players } = fakeGame(seed, 90, undefined, 14);
+		return {
+			tl: compileCourt({ events, players, gid: 5, step: stepped }),
+			roster: players.map((p) => ({ pid: p.pid, team: p.team })),
+		};
+	};
+	let { tl, roster } = gameOf("bench ring");
 	const body = bodyOf();
 	const frame = (t: number) => ({ tl, roster, now: t, moment: { t } });
 	const all = (t: number) => {
@@ -42,36 +47,43 @@ describe("hands that meet", () => {
 		let men = 0;
 		let slaps = 0;
 		let far = 0;
-		for (const sd of tl.sitDowns ?? []) {
-			const seen = new Map<number, Hands & { kind: "slap" }>();
-			for (let t = sd.t - 8000; t < sd.t; t += 100) {
-				for (const h of handsAt(frame(t))) {
-					if (h.kind === "slap" && h.a === sd.pid) {
-						seen.set(h.t, h);
+		const first = { tl, roster };
+		for (const seed of ["", "b1", "b2", "b3", "b4", "b5"]) {
+			({ tl, roster } = seed ? gameOf(seed) : first);
+			for (const sd of tl.sitDowns ?? []) {
+				const seen = new Map<number, Hands & { kind: "slap" }>();
+				for (let t = sd.t - 8000; t < sd.t; t += 100) {
+					for (const h of handsAt(frame(t))) {
+						if (h.kind === "slap" && h.a === sd.pid) {
+							seen.set(h.t, h);
+						}
 					}
+				}
+				men++;
+				slaps += seen.size;
+				for (const h of seen.values()) {
+					const at = met([h], h.t + 20);
+					let close = Infinity;
+					for (const p of at(h.a)) {
+						for (const q of at(h.b)) {
+							close = Math.min(
+								close,
+								Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z),
+							);
+						}
+					}
+					far += close > 0.35 ? 1 : 0;
 				}
 			}
-			men++;
-			slaps += seen.size;
-			for (const h of seen.values()) {
-				const at = met([h], h.t + 20);
-				let close = Infinity;
-				for (const p of at(h.a)) {
-					for (const q of at(h.b)) {
-						close = Math.min(
-							close,
-							Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z),
-						);
-					}
-				}
-				far += close > 0.35 ? 1 : 0;
+			if (!seed) {
+				// (By chance a few more or fewer in any one game: 0.35 to 1 a man over
+				// whole games, more on a long bench like this one.)
+				assert.isAtLeast(slaps / men, 1);
 			}
 		}
-		// (By chance a few more or fewer in any one game: 0.35 to 1 a man over
-		// whole games, more on a long bench like this one.)
-		assert.isAtLeast(slaps / men, 1);
-		// (9% over 31 games, 326 slaps; one game has 18 or so of them: 1 or 2
-		// short, as the game comes out.)
+		({ tl, roster } = first);
+		// (9% over 31 games, 326 slaps. One game has 18 at the most, and came out
+		// anywhere from none short to 5: so six of them, 75 or so.)
 		assert.isBelow(far / slaps, 0.2);
 	});
 

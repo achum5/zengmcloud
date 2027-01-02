@@ -328,9 +328,12 @@ import { DEFAULT_LEVEL } from "../../common/budgetLevels.ts";
 import getWinner from "../../common/getWinner.ts";
 import formatScoreWithShootout from "../../common/formatScoreWithShootout.ts";
 import { getStats } from "../../common/advancedPlayerSearch.ts";
-import type { LookingFor } from "../core/trade/makeItWork.ts";
+import type { LookingFor, TradeValuer } from "../core/trade/makeItWork.ts";
+import { thirdTeamSearch } from "../core/trade/thirdTeam.ts";
+import { hashSavedTrade } from "../../common/hashSavedTrade.ts";
+import { isMultiTeam } from "../../common/tradeSides.ts";
 import { getTradeMood as getTradeMoodCore } from "../core/trade/tradeMood.ts";
-import { searchProgress, type SearchProgress } from "../util/searchProgress.ts";
+import { searchProgress } from "../util/searchProgress.ts";
 import type { LookingForState } from "../../ui/views/TradingBlock/useLookingForState.ts";
 import {
 	isWanted,
@@ -2256,7 +2259,9 @@ const evalOnWorker = async (code: string) => {
 // The college level's export (export_stats/college): its seasons, players
 // and games, as the pros'.
 type ExportStatsArg =
-	number | "all" | { season: number | "all"; level: "pro" | "college" };
+	| number
+	| "all"
+	| { season: number | "all"; level: "pro" | "college" };
 const exportStatsArg = (arg: ExportStatsArg) =>
 	typeof arg === "object"
 		? { season: arg.season, college: arg.level === "college" }
@@ -2845,7 +2850,8 @@ const getPlayerFaces = async (
 		}
 
 		let value:
-			{ colors: [string, string, string]; jersey?: string } | undefined;
+			| { colors: [string, string, string]; jersey?: string }
+			| undefined;
 		if (tid >= 0) {
 			const index = idb.league
 				.transaction("teamSeasons")
@@ -3966,26 +3972,18 @@ const getOffers = async (
 	userPids: number[],
 	userDpids: number[],
 	lookingFor: LookingFor,
-	progress?: SearchProgress,
+	tids: number[],
+	valueChangeCalculator: TradeValuer,
+	step: (i: number) => void,
 ) => {
-	const teams = await idb.cache.teams.getAll();
-	const tids = orderBy(
-		teams.filter((t) => !t.disabled),
-		["region", "name", "tid"],
-	).map((t) => t.tid);
 	const offers = [];
 
-	// The smart CPU on vanilla's rules: only what the team would take by its
-	// own read too (smartCpu/humanTrades.ts).
-	const valueChangeCalculator = smartVanillaOn()
-		? await ownReadValuer(new ValueChangeCalculator(), progress?.setup)
-		: new ValueChangeCalculator();
 	// The smart CPU on vanilla's rules: CPU teams only - not a league-mate's
 	// team, priced as if CPU.
 	const skip = smartVanillaOn() ? g.get("userTids") : [g.get("userTid")];
 
 	for (const [i, tid] of tids.entries()) {
-		progress?.step(i, tids.length);
+		step(i);
 		const teams: TradeTeams = [
 			{
 				tid: g.get("userTid"),
@@ -4101,43 +4099,38 @@ const getTradeMood = async ({
 
 // The trading block as it is on the page, every time it changes: what going
 // away from it and back finds.
-const saveTradingBlock = async (
-	block: Omit<SavedTradingBlock, "rid" | "tid">,
-) => {
+const saveTradingBlock = async ({
+	offers,
+	...block
+}: Omit<SavedTradingBlock, "multiTeamOffers" | "offers" | "rid" | "tid"> & {
+	offers: { teams: TradeTeams }[];
+}) => {
+	const all = offers.map(({ teams }) => teams);
+	const multiTeamOffers = all
+		.filter((teams) => isMultiTeam(teams))
+		.map((teams) => hashSavedTrade(teams));
 	await idb.cache.savedTradingBlock.put({
 		...block,
+		offers: all
+			.filter((teams) => !isMultiTeam(teams))
+			.map(([user, other]) => ({
+				dpids: other.dpids,
+				dpidsUser: user.dpids,
+				pids: other.pids,
+				pidsUser: user.pids,
+				tid: other.tid,
+			})),
+		...(multiTeamOffers.length > 0 ? { multiTeamOffers } : undefined),
 		rid: 0,
 		tid: g.get("userTid"),
 	});
 };
 
-const getTradingBlockOffers = async (
-	{
-		pids,
-		dpids,
-		lookingFor,
-	}: {
-		pids: number[];
-		dpids: number[];
-		lookingFor: LookingForState;
-	},
-	conditions: Conditions,
+// Of the offers teams make, those with what was asked for in them.
+const withAskedFor = async (
+	offers: TradeTeams[],
+	lookingFor: LookingForState,
 ) => {
-	// The button fills as each team answers (util/searchProgress.ts).
-	const progress = searchProgress(conditions);
-	progress.step(0, 1);
-	let offers;
-	try {
-		offers = await getOffers(
-			pids,
-			dpids,
-			toConciseLookingFor(lookingFor),
-			progress,
-		);
-	} finally {
-		progress.end();
-	}
-
 	let positionAndNotDraftPicks = false;
 	let draftPicksAndNothingElse = lookingFor.assets.draftPicks;
 	for (const [type, obj] of helpers.entries(lookingFor)) {
@@ -4204,6 +4197,65 @@ const getTradingBlockOffers = async (
 		offers = kept;
 	}
 
+	return offers;
+};
+
+// About how long the search for a third team takes, as so many teams answering.
+const THIRD_TEAM_STEPS = 4;
+
+const getTradingBlockOffers = async (
+	{
+		pids,
+		dpids,
+		lookingFor,
+	}: {
+		pids: number[];
+		dpids: number[];
+		lookingFor: LookingForState;
+	},
+	conditions: Conditions,
+) => {
+	const teams = (await idb.cache.teams.getAll()).filter((t) => !t.disabled);
+	const tids = orderBy(teams, ["region", "name", "tid"]).map((t) => t.tid);
+
+	// The button fills as each team answers (util/searchProgress.ts).
+	const progress = searchProgress(conditions);
+	progress.step(0, 1);
+	let offers: TradeTeams[];
+	try {
+		// The smart CPU on vanilla's rules: only what the team would take by its
+		// own read too (smartCpu/humanTrades.ts).
+		const valuer = smartVanillaOn()
+			? await ownReadValuer(new ValueChangeCalculator(), progress.setup)
+			: new ValueChangeCalculator();
+		const concise = toConciseLookingFor(lookingFor);
+		const step = (i: number) => {
+			progress.step(i, tids.length + THIRD_TEAM_STEPS);
+		};
+
+		offers = await withAskedFor(
+			await getOffers(pids, dpids, concise, tids, valuer, step),
+			lookingFor,
+		);
+		step(tids.length);
+
+		const cpuTids = tids.filter((tid) => !g.get("userTids").includes(tid));
+		const withThirdTeam = await thirdTeamSearch({
+			lookingFor: concise,
+			tids: cpuTids,
+			valuer,
+		});
+		offers.push(
+			...(await withThirdTeam({
+				buyers: cpuTids,
+				offered: { pids, dpids },
+				offers,
+			})),
+		);
+	} finally {
+		progress.end();
+	}
+
 	// (Changed while the offers were being made: it stays as changed.)
 	const saved = await idb.cache.savedTradingBlock.get(0);
 	const block =
@@ -4211,13 +4263,7 @@ const getTradingBlockOffers = async (
 	await saveTradingBlock({
 		dpids: block.dpids,
 		lookingFor: block.lookingFor,
-		offers: offers.map((offer) => ({
-			dpids: offer[1].dpids,
-			dpidsUser: offer[0].dpids,
-			pids: offer[1].pids,
-			pidsUser: offer[0].pids,
-			tid: offer[1].tid,
-		})),
+		offers: offers.map((teams) => ({ teams })),
 		pids: block.pids,
 	});
 
@@ -8539,6 +8585,12 @@ const tradeCounterOffer = async () => {
 	return response;
 };
 
+const fitTradeCap = async (put: { pids: number[]; dpids: number[] }) => {
+	const response = await trade.fitCapTrade(put);
+	await toUI("realtimeUpdate", []);
+	return response;
+};
+
 const updateTrade = async (teams: TradeTeams) => {
 	await trade.updatePlayers(teams);
 	await toUI("realtimeUpdate", []);
@@ -9014,7 +9066,8 @@ const getEarlierNews = ({
 // collegeLevel/scouting.ts.)
 const getRecapFeed = async (
 	ask:
-		number | { gid: number; whole?: boolean; year?: boolean; scout?: boolean },
+		| number
+		| { gid: number; whole?: boolean; year?: boolean; scout?: boolean },
 ) => {
 	const {
 		gid,
@@ -9888,6 +9941,7 @@ const api = {
 		setTradesAfterDeadline,
 		smartMarketNow,
 		tradeCounterOffer,
+		fitTradeCap,
 		onLiveSimOver,
 		liveWatchAlive,
 		liveFollowPreview,

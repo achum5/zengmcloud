@@ -30,6 +30,9 @@ import { getTradeBlockedReason } from "../../../common/transactionPhases.ts";
 import { Offer, type OfferType } from "../../components/TradeOffers/Offer.tsx";
 import { OfferTable } from "../../components/TradeOffers/OfferTable.tsx";
 import { pickScore, playerScore } from "../../components/TradeOffers/scores.ts";
+import { TradeSummaryOffers } from "../../components/TradeOffers/TradeSummaryOffers.tsx";
+import { WillingText } from "../../components/TradeOffers/WillingText.tsx";
+import { isMultiTeam } from "../../../common/tradeSides.ts";
 
 // What the other team no longer has to give (the page has the user's own
 // above the offers)
@@ -131,18 +134,6 @@ const pickCols = getCols(["", "Draft Picks"], {
 	},
 });
 
-const WillingText = ({ willing }: { willing: boolean | undefined }) => {
-	if (willing === false) {
-		return (
-			<div className="text-danger fw-bold">
-				AI team is no longer willing to make this trade!
-			</div>
-		);
-	}
-
-	return null;
-};
-
 const MissingAndWilling = ({
 	missingAssets,
 	willing,
@@ -229,13 +220,7 @@ const TradingBlock = ({
 		viewManager.keepInPage("tradingBlock", { savedTradingBlock: block });
 		void toWorker("main", "saveTradingBlock", {
 			...block,
-			offers: offers.map((offer) => ({
-				dpids: offer.dpids,
-				dpidsUser: offer.dpidsUser,
-				pids: offer.pids,
-				pidsUser: offer.pidsUser,
-				tid: offer.tid,
-			})),
+			offers: offers.map(({ teams }) => ({ teams })),
 		});
 	}, [dpids, lookingForState, offers, pids]);
 
@@ -304,10 +289,10 @@ const TradingBlock = ({
 		});
 	};
 
-	const handleRemove = ({ tid }: { tid: number }) => {
+	const handleRemove = (toRemove: OfferType) => {
 		setState((prevState) => ({
 			...prevState,
-			offers: prevState.offers.filter((offer) => offer.tid !== tid),
+			offers: prevState.offers.filter((offer) => offer !== toRemove),
 		}));
 	};
 
@@ -345,6 +330,10 @@ const TradingBlock = ({
 	if (tradeBlockedReason) {
 		return <TradeNotAllowed reason={tradeBlockedReason} />;
 	}
+
+	const offersShown = tradeOffersSwitch.shown(state.offers);
+	const twoTeamOffers = offersShown.filter(({ teams }) => !isMultiTeam(teams));
+	const multiTeamOffers = offersShown.filter(({ teams }) => isMultiTeam(teams));
 
 	let sumContracts = 0;
 	for (const p of userRoster) {
@@ -554,7 +543,21 @@ const TradingBlock = ({
 					{/* Above the switch, so one icon explains the bands in both the
 					    table and the card view rather than one per offer. */}
 					<OvrChangeHelp />
+					{tradeOffersSwitch.capToggle}
 				</div>
+			) : null}
+
+			{multiTeamOffers.length > 0 ? (
+				<>
+					<h2 className="mt-3">Three-team trades</h2>
+					<TradeSummaryOffers
+						hideTradeMood
+						layout={tradeOffersSwitch.value}
+						offers={multiTeamOffers}
+						onRemove={handleRemove}
+					/>
+					{twoTeamOffers.length > 0 ? <h2>Two-team trades</h2> : null}
+				</>
 			) : null}
 
 			{tradeOffersSwitch.value === "table" ? (
@@ -623,13 +626,13 @@ const TradingBlock = ({
 					}}
 					handleRemove={handleRemove}
 					hideTradeMood
-					offers={state.offers}
+					offers={twoTeamOffers}
 					salaryCap={salaryCap}
 					salaryCapType={salaryCapType}
 				/>
 			) : (
 				<>
-					{state.offers.map((offer, i) => {
+					{twoTeamOffers.map((offer, i) => {
 						const picks = orderBy(offer.picks, ["round", "pick", "season"]);
 
 						return (

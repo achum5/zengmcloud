@@ -11,9 +11,34 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2579,
+		n: 2584,
 		date: "2027-01-02",
 		text: "Dunkers in 3D games land like real ones. The jump carries them on under the rim and past it, they come down on the move and take the steps NBA players take after a dunk or a layup, and the ball drops out of the net beside them instead of through them.",
+	},
+	{
+		n: 2583,
+		date: "2027-01-02",
+		text: "The ball in 3D games stays off the iron and the net. Dunks and layups go over the rim or round it, never up through it, a miss on a foul comes off the rim like any other miss, and rebounds knocked loose come off somebody's hand and no longer fly up into the lights.",
+	},
+	{
+		n: 2582,
+		date: "2027-01-02",
+		text: 'When a trade breaks the salary cap, the Trade page now has a "Make it fit the salary cap" button. It keeps everything you picked and adds as little as it can, so the cap allows the trade and the CPU team still says yes. Take out a player it added and he is ruled out: click again and it finds another way without him. It never offers your untouchables. The Trading Block and Trade Proposals can also show only the offers that fit the cap.',
+	},
+	{
+		n: 2581,
+		date: "2027-01-02",
+		text: "Players in 3D games no longer cover ground faster than anybody could run. When a team runs out the clock, nobody leaps across the floor any more. A blocked shot goes where the player who gets it can reach it, and a ball out of bounds waits until somebody gets there. Players who rebound a few steps from the rim also go straight back up instead of dribbling first.",
+	},
+	{
+		n: 2580,
+		date: "2027-01-02",
+		text: "CPU teams can bring in a third team when they make you an offer. On the Trading Block, if the salary cap won't let a team pay what it would for your player, it can send part of its side to another team, which pays you instead. You see who gets what, every team stays under the cap rules, and it only shows up when it gets you more than any one team could. Mostly that's for your best players. Trade Proposals can have them too.",
+	},
+	{
+		n: 2579,
+		date: "2027-01-02",
+		text: "Players in 3D games travel far less. About 26 times a game someone ran four or five steps with the ball in his hands before a shot or a pass. Now he keeps dribbling until he goes up with it or throws it, and takes the steps the NBA allows, so it is down to about 5 a game.",
 	},
 	{
 		n: 2578,

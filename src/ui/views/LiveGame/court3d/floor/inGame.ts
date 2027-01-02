@@ -9841,7 +9841,10 @@ const letsUp = (
 	};
 	const start = last ? ta + last.t : t0;
 	const from0 = Math.max(t0 - 200, shotSince(tl.cuts, t0));
-	const men = to.flatMap(([pid]): Stroller[] => {
+	// (In the order the frames before have them: a man is the same one of the ten
+	// in every frame of it, and in another order here each ran to another's spot.)
+	const order = last ? last.p.map((q) => q[0]) : to.map((q) => q[0]);
+	const men = order.flatMap((pid): Stroller[] => {
 		const tr = tl.tracks.get(pid);
 		const at = last ? spotOf(last, pid) : tr && floorSpotOf(tr, t0);
 		const was = last ? spotOf(prev, pid) : tr && floorSpotOf(tr, from0);

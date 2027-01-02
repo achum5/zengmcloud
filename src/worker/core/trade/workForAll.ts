@@ -10,8 +10,7 @@ import {
 import { orderBy } from "../../../common/utils.ts";
 import type { TradeTeam, TradeTeams } from "../../../common/types.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
-import isUntradable from "./isUntradable.ts";
-import { askOf, type PieceInTrade } from "./makeItWork.ts";
+import { askOf, offLimits, type PieceInTrade } from "./makeItWork.ts";
 
 // WHAT WOULD MAKE A TRADE WORK FOR EVERY TEAM IN IT, however many. The user
 // makes the trade, and each of the others judges its whole side as if it made
@@ -49,7 +48,7 @@ export type WorkedOut =
 
 // Trade value (what a player one standard deviation better than the average is
 // worth being 1) that is no more than a second-round pick's.
-const NEXT_TO_NOTHING = 0.11;
+export const NEXT_TO_NOTHING = 0.11;
 
 const PIECES = ["pids", "dpids"] as const;
 
@@ -165,12 +164,14 @@ const leastLinks = async (teams: TradeTeams) => {
 								"draftPicksByTid",
 								from.tid,
 							)
-						).map((dp) => dp.dpid)
+						)
+							.filter((dp) => !offLimits(from, dp))
+							.map((dp) => dp.dpid)
 					: (await idb.cache.players.indexGetAll("playersByTid", from.tid))
-							.filter((p) => !isUntradable(p).untradable)
+							.filter((p) => !offLimits(from, p))
 							.map((p) => p.pid);
 			for (const id of held) {
-				if (from[piece].includes(id) || from[`${piece}Excluded`].includes(id)) {
+				if (from[piece].includes(id)) {
 					continue;
 				}
 				const dv = await valuer.evaluate({
