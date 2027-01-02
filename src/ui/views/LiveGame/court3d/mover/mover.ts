@@ -854,6 +854,9 @@ const LEAP_MOST = 2.2;
 const LEAP_IN_ALL = 3.2;
 const ARM_UP = 0.97 * (UPPER_ARM + FOREARM);
 const LEAP_IN = 3;
+// (Both hands up at a ball: not off the floor for the last of it, ft - it comes down
+// to them.)
+const BOTH_SHORT = 0.25;
 // (His hand is at it well inside the time he is up.)
 const LEAP_IT = 0.8;
 const WRISTS = [4, 5] as const;
@@ -891,7 +894,9 @@ const leapt = (
 		Math.min(
 			LEAP_MOST,
 			LEAP_IN_ALL - (own?.high ?? 0),
-			(gets > is ? Math.max(0, gets - Math.max(is, arm)) : gets - is) / by,
+			(gets > is
+				? Math.max(0, gets - Math.max(is, arm) - (reach.both ? BOTH_SHORT : 0))
+				: gets - is) / by,
 		),
 	);
 	if (Math.abs(more) < LEAP_LEAST) {

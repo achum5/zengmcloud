@@ -2,7 +2,15 @@
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import type { LearnedResult, LearnedStart } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
-import { cameBy, openWhole, playWhole, type Whole } from "./whole.ts";
+import {
+	afterWhole,
+	cameBy,
+	openWhole,
+	playWhole,
+	type Whole,
+	type WholePlay,
+	type WholeStart,
+} from "./whole.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const DIR = "public/img/possessions/";
@@ -24,13 +32,30 @@ const cases = fx as unknown as {
 	result: LearnedResult;
 }[];
 
+const plays = (
+	start: WholeStart,
+	result: LearnedResult,
+	seed: number,
+): WholePlay => {
+	const g = playWhole(W, start, result, seed);
+	expect(g).toBeDefined();
+	return g!;
+};
+
 describe("the whole possession", () => {
 	test("goes on from where they are to the sim's shot, at human paces", () => {
 		let ended = 0;
 		let fast = 0;
 		let steps = 0;
+		// (One of them, 23 seconds of it, is laid going back over half court with
+		// it: not played.)
+		let back = 0;
 		for (const [q, c] of cases.entries()) {
 			const g = playWhole(W, c.start, c.result, q + 1);
+			if (!g) {
+				back++;
+				continue;
+			}
 			const n = Math.round(c.result.t * 10);
 			expect(g.frames.length).toBe(n + 1);
 			ended += g.endHolder === c.result.shooter ? 1 : 0;
@@ -64,12 +89,13 @@ describe("the whole possession", () => {
 				}
 			}
 		}
-		expect(ended).toBe(cases.length);
+		expect(back).toBeLessThanOrEqual(1);
+		expect(ended).toBe(cases.length - back);
 		expect(fast / steps).toBeLessThan(0.002);
 	});
 	test("everybody has a man of theirs, and nobody two", () => {
 		const { start, result } = cases[0]!;
-		const { frames } = playWhole(W, start, result, 5);
+		const { frames } = plays(start, result, 5);
 		for (const fr of frames) {
 			expect(new Set(fr.mu).size).toBe(10);
 			for (let m = 0; m < 10; m++) {
@@ -81,7 +107,7 @@ describe("the whole possession", () => {
 	test("the same seed plays the same, another another", () => {
 		const { start, result } = cases[1]!;
 		const at = (seed: number) =>
-			playWhole(W, start, result, seed).frames.map((f) => [...f.xy]);
+			plays(start, result, seed).frames.map((f) => [...f.xy]);
 		expect(at(3)).toEqual(at(3));
 		expect(at(3)).not.toEqual(at(4));
 	});
@@ -97,6 +123,133 @@ describe("the whole possession", () => {
 				playWhole(W, start, result, 7),
 			);
 		}
+	});
+	test("goes on from the shot to the man who has it next, where he has it", () => {
+		for (const [q, { start, result }] of cases.slice(0, 8).entries()) {
+			const by = start.men.findIndex((m) => !m.off);
+			const spot: [number, number] = [9, 21];
+			const way = afterWhole(
+				W,
+				start,
+				{
+					how: "board",
+					t: 2.4,
+					rim: 1,
+					shooter: result.shooter,
+					kind: result.kind,
+					from: result.spot,
+					by,
+					spot,
+				},
+				q + 1,
+			);
+			expect(way.length).toBe(25);
+			for (let m = 0; m < 10; m++) {
+				expect(
+					Math.hypot(
+						way[0]![2 * m]! - start.hist[0]![m]![0],
+						way[0]![2 * m + 1]! - start.hist[0]![m]![1],
+					),
+				).toBeLessThan(0.5);
+			}
+			const at = way.at(-1)!;
+			expect(
+				Math.hypot(at[2 * by]! - spot[0], at[2 * by + 1]! - spot[1]),
+			).toBeLessThan(0.1);
+		}
+	});
+	test("after a basket he throws it in from behind the line, no dribble", () => {
+		// (Out of the net at the other end, where all ten are as they would be had
+		// the others just shot it there. One where he can't is not played: the
+		// floor's own throw-in then.)
+		let laid = 0;
+		for (const [q, { start, result }] of cases.entries()) {
+			const now = start.hist[0]!;
+			const five = (off: boolean) =>
+				start.men
+					.flatMap((m, i) => (m.off === off ? [i] : []))
+					.sort((a, b) => now[a]![0] - now[b]![0]);
+			const [mine, theirs] = [five(true), five(false)];
+			const at = start.men.map((m, i) =>
+				m.off ? theirs[mine.indexOf(i)]! : mine[theirs.indexOf(i)]!,
+			);
+			// (Him on his way to the line with it.)
+			const hist = start.hist.map((was, ago) =>
+				at.map((from, i): [number, number] =>
+					i === start.holder
+						? [91 - 0.7 * ago, 27]
+						: [94 - was[from]![0], 50 - was[from]![1]],
+				),
+			);
+			// (Drawn again where he has no time to get out there, as the game does.)
+			let g: WholePlay | undefined;
+			for (let k = 0; !g && k < 2; k++) {
+				g = playWhole(
+					W,
+					{
+						...start,
+						hist,
+						came: "made",
+						takesOut: {},
+						held: 0,
+						sc: 24,
+						dribbles: false,
+					},
+					{ ...result, t: 14 },
+					q + 1 + 100 * k,
+				);
+			}
+			if (!g) {
+				continue;
+			}
+			laid += 1;
+			const got = g.frames.findIndex(
+				(fr) => fr.holder >= 0 && fr.holder !== start.holder,
+			);
+			expect(got).toBeGreaterThan(0);
+			// (Thrown by the floor as late as it gets there in time.)
+			const his = g.frames.slice(0, got);
+			expect(
+				Math.max(...his.map((fr) => fr.xy[2 * start.holder]!)),
+			).toBeGreaterThan(94.5);
+			expect(his.some((fr) => fr.dribbles)).toBe(false);
+			const next = g.frames[got]!;
+			expect(next.xy[2 * next.holder]!).toBeLessThan(94);
+		}
+		expect(laid).toBeGreaterThan(cases.length / 2);
+	});
+	test("a dead ball is caught as the clock starts again, and by nobody before", () => {
+		let laid = 0;
+		for (const [q, { start, result }] of cases.entries()) {
+			const t = 1 + 0.3 * (q % 8);
+			const g = playWhole(
+				W,
+				{
+					...start,
+					hist: start.hist.map((was) =>
+						was.map((at, i): [number, number] =>
+							i === start.holder ? [30, -2] : at,
+						),
+					),
+					came: "dead",
+					takesOut: { in: t },
+					held: 1,
+					sc: 24,
+					dribbles: false,
+				},
+				{ ...result, t: 9 },
+				q + 1,
+			);
+			if (!g) {
+				continue;
+			}
+			laid += 1;
+			const got = g.frames.findIndex(
+				(fr) => fr.holder >= 0 && fr.holder !== start.holder,
+			);
+			expect(Math.abs(got - Math.round(t * 10))).toBeLessThanOrEqual(2);
+		}
+		expect(laid).toBeGreaterThan(cases.length * 0.8);
 	});
 	test("how they came by the ball", () => {
 		const by = (...types: string[]) =>

@@ -30,10 +30,10 @@ def roll(net,b,un,base,ts,s,grad,z0=None):             # play it from noise to p
     return p,ph,off
 @torch.no_grad()
 def play(net,b,K,gen=None):                    # K passes, fresh noise each (whole.c's mode 1)
-    ts=sched(K); x0=b['x']; B,M,A,_=x0.shape; un=(~b['known']&~b['pad'])[:,:,None,None].float(); base=free(x0,un,b); R=lambda:torch.randn(B,M,A,2,generator=gen); zn=R()*un; hn=R(); ph=None
+    ts=sched(K); x0=b['x']; B,M,A,_=x0.shape; un=(~b['known']&~b['pad'])[:,:,None,None].float(); base=free(x0,un,b); R=lambda:torch.randn(B,M,A,2,generator=gen); NZ=E('NZ',1); zn=R()*un*NZ; hn=R(); ph=None
     for k in range(K):
         a=ts[k]
-        if k: zn=((1-a)*p+a*R())*un; hn=(1-a)*ph+a*R()
+        if k: zn=((1-a)*p+a*NZ*R())*un; hn=(1-a)*ph+a*R()
         last=KB and k>=2; h0=ph; p,ph,y=net(zn,base+integ(zn),torch.where(un>0,h0 if last else hn,b['ball']),b,torch.full((B,),float(a))); p,_=pin(fuse(p,y,base,un,b),b,base,un); ph=hard(h0 if last else ph,base+integ(p),b)
     return base+integ(p),torch.where(un>0,ph,b['ball'])
 if __name__=='__main__':
@@ -58,8 +58,12 @@ if __name__=='__main__':
     def lev(B,s): lo=ts[s+1]; a=torch.where(torch.rand(B)<.6,torch.full((B,),.02),torch.rand(B)*.3); return torch.where(torch.rand(B)<LOW,a,lo+torch.rand(B)*.35) if lo>0 else a      # each pass as real as the noise that goes back on it lets one see
     marks(D,np.random.default_rng(3)); SU=Sums(KS,E("BE",.95)); SU.J=True; RG=E('RG',1.5); so2=np.zeros(2*KS); FRL=E('FRL',.6); PS=[.25,.3,.3,.15] if KS==4 else [1/KS]*KS; FS=[Fisher(D,np.random.default_rng(4)),Fisher(D,np.random.default_rng(5),seed=12,see=team)]; EV_=int(E('EVJ',4)); ld=nj=torch.zeros(()); sep=.5; pen=False; gM=0.; dn=torch.zeros(()); gA=.05; fq=0; gK=0.; fd={}; ft=[[],[]]
     def cut(x,b,un):               # up to the shot, or up to some moment before it
-        M=x.shape[1]; n=un[:,:,0,0].sum(1); e=torch.full((len(x),),M-1)
-        return (e,0) if rs.random()<.6 else (M-1-(torch.rand(len(x))*(n-12).clamp(min=0)*.8).long()-5,1)
+        M=x.shape[1]; n=un[:,:,0,0].sum(1).long()
+        if rs.random()<.3:          # (or the first seconds of it: off a board or a steal, off a basket or a dead ball)
+            l=int(rs.integers(2)); c=b['cls']; i=torch.nonzero((((c==1)|(c==2)) if l else ((c==0)|(c==3)))&(b['beg']>-.5)&(b['beg']<2.5)&(n>=12))[:,0]
+            if len(i)>=6: return (M-n[i]+torch.minimum(torch.randint(6,33,(len(i),)),n[i]-1)),2+l,i
+        e=torch.full((len(x),),M-1); i=torch.arange(len(x))
+        return (e,0,i) if rs.random()<.6 else (M-1-(torch.rand(len(x))*(n-12).clamp(min=0)*.8).long()-5,1,i)
     gA=gM=gO=0.; gQ=0.; so=np.zeros((2*KS,2)); jn=0; gl=0.; PE=int(E('PE',4)); t0=time.time(); step=0; ac=np.zeros(10)
     while (time.time()-t0)/60<mins:
         step+=1; wu=min(1,step/100); full=step%EV_==0; fq=int(rs.integers(2)); FI=FS[fq]
@@ -70,7 +74,7 @@ if __name__=='__main__':
             jn+=1; pen=jn%PE==0; gp=torch.zeros(())
             if pen: qz,qh=R()*SIG,R()*SIG; pr=J(*[u for u in seen(z0+qz,b['ball']+qh,b,un,base,t,ez,eh,b['ball'])],b,t); pf=J(*[u for u in seen(zf+qz,hf+qh,b,un,base,t,ez,eh,b['ball'])],b,t); gp=(((pr-r)**2+(pf-f)**2)*w).sum()/N
             if s>=1 and b['x'].shape[1]>=16:
-                with torch.no_grad(): e,q_=cut(b['x'],b,un); ky=(s+KS*fr_,q_); FI.add(ky,FI.phi(FI.see(b['x'],b['ball'],b,e)),FI.phi(FI.see(base+integ(zf),torch.where(un>0,hf,b['ball']),b,e)))
+                with torch.no_grad(): e,q_,i_=cut(b['x'],b,un); b_={'A':b['A'][i_]}; ky=(s+KS*fr_ if q_<2 else 10+s,q_); FI.add(ky,FI.phi(FI.see(b['x'][i_],b['ball'][i_],b_,e)),FI.phi(FI.see((base+integ(zf))[i_],torch.where(un>0,hf,b['ball'])[i_],b_,e)))
             oj.zero_grad(); (ld+LAM*PE*gp).backward(); nj=torch.nn.utils.clip_grad_norm_(J.parameters(),5.); [g.update(lr=LD*wu) for g in oj.param_groups]; oj.step()
             with torch.no_grad(): mr,mf=[(u*w).sum((1,2))/w.sum((1,2))/10 for u in(r,f)]; cl=t<.05; sep=(mr[cl][:,None]>mf[cl][None]).float().mean().item() if cl.any() else .5
         # the net
@@ -87,8 +91,8 @@ if __name__=='__main__':
             hd2=hf.detach().requires_grad_(); sk=s+KS*fr_; ls,o_=SU(sk,base+integ(zd),torch.where(un>0,hard(hd2,base+integ(zd),b),b['ball']),b,un); o_=torch.stack(o_).numpy(); so[sk]=.9*so[sk]+.1*o_[0] if so[sk].any() else o_[0]; gS,gB=torch.autograd.grad(ls[0],[zd,hd2],retain_graph=True); gT,=torch.autograd.grad(ls[1],[zd]); so2[sk]=.9*so2[sk]+.1*o_[1] if so2[sk] else o_[1]; c4=min(RG*gA/max(gT.norm().item(),1e-9),MW*2)*min(1.,(float(o_[1])/(E('OREF',.01) if not fr_ else E('OREFR',.0015)))**.5); gM=gS.norm().item(); c=min(RM*gA/max(gM,1e-9),MW)*min(1.,(float(o_[0])/(E('OREF',.01) if not fr_ else E('OREFR',.0015)))**.5)
         gF=gG=torch.zeros(()); c3=0.
         if s>=1 and b['x'].shape[1]>=16:
-            hd3=hf.detach().requires_grad_(); xx=base+integ(zd); e,q_=cut(xx,b,un); ky=(s+KS*fr_,q_); fk=FI.phi(FI.see(xx,torch.where(un>0,hard(hd3,xx,b),b['ball']),b,e))
-            with torch.no_grad(): fr=FI.phi(FI.see(b['x'],b['ball'],b,e))
+            hd3=hf.detach().requires_grad_(); xx=base+integ(zd); e,q_,i_=cut(xx,b,un); b_={'A':b['A'][i_]}; ky=(s+KS*fr_ if q_<2 else 10+s,q_); fk=FI.phi(FI.see(xx[i_],torch.where(un>0,hard(hd3,xx,b),b['ball'])[i_],b_,e))
+            with torch.no_grad(): fr=FI.phi(FI.see(b['x'][i_],b['ball'][i_],b_,e))
             wl=FI.line(ky) if ky in FI.S else None
             if wl is not None:
                 sc=((fk.detach()@wl)[:,None]>(fr@wl)[None]).float().mean().item(); fd[(fq,)+ky]=.95*fd.get((fq,)+ky,sc)+.05*sc; gF,gG=torch.autograd.grad((fk@wl).mean(),[zd,hd3]); gK=gF.norm().item(); c3=min(RF*gA/max(gK,1e-9),MF)*min(1.,FI.S[ky]['d']/(E('DREF',4.) if not fr_ else E('DREFR',1.2)))
