@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2618,
+		date: "2027-01-02",
+		text: "Players in 3D games land on their legs now. Coming down from a contest, a rebound or a shot, they bend into the landing and come back up out of it. Before, they stopped dead at the floor or popped back up off it.",
+	},
+	{
 		n: 2617,
 		date: "2027-01-02",
 		text: "Players in 3D games run, cut and slide without a hitch now. Before, every player checked in his stride for a split second about every 2.7 seconds.",
