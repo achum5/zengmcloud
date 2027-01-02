@@ -16,7 +16,8 @@
 			"mannequin": 0.0,
 			"legs_cross": 1.3671,
 			"bent_wrong": 3.8279,
-			"hang": 0.0
+			"hang": 0.0,
+			"falls_too_fast": 0.0
 		}
 	}
 }

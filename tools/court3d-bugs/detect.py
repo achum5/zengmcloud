@@ -465,6 +465,16 @@ def _(G):
             yield a + q, [c], f"{sp[max(q - 4, 0)]:.0f} to {sp[min(q + 4, b - a - 1)]:.0f} ft/s, {G.act(c, a + q)}", dv[q]
 
 
+@bug("falls_too_fast", "Goes down faster than anybody falls", "His head comes down at over 20 ft/s (let go from standing it meets the floor at 19).", 3, "moves/falls.ts: how long he is given for the way down; balance.ts", "bodies")
+def _(G):
+    for c, a, b in each_run(G):
+        z = G.J[a:b, c, G.j["head"], 2].astype(float)
+        v = np.zeros(b - a)
+        v[3:-3] = (z[:-6] - z[6:]) / (6 * DT)
+        for p, e, q in spells(v > 20, v, 1, 30):
+            yield a + q, [c], f"{v[q]:.0f} ft/s, {G.act(c, a + q)}", v[q] / 20
+
+
 @bug("too_fast_man", "Runs faster than any man can", "He covers the floor at over 32 ft/s for .3 s (the quickest in the NBA touch 30).", 5,
      "his planned way jumps and the smoothing spreads the jump out: motion joins, learned movement handed back", "bodies")
 def _(G):
