@@ -467,7 +467,7 @@ const THROWING: Floor = {
 };
 const GAME: Game = {
 	lead: LEAD_MS,
-	spot: (tr, t) => spotOf((tr as Man).play, (tr as Man).part, t),
+	spot: (_, tr, t) => spotOf((tr as Man).play, (tr as Man).part, t),
 	yaw: (_, tr, t) => yawOf((tr as Man).play, (tr as Man).part, t),
 	ball: (tl, t) => {
 		const { play } = tl as Told;

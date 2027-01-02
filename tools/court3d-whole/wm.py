@@ -113,13 +113,50 @@ def word(kind,spot,made,hasast,secs,foul,blk,sc,how,rim=None,sat=None,sk=-1,haso
     g[35]=hason; return g
 def pairs(b):                      # b['Q'] (B,10) his man
     Q=b['Q']; off=b['A'][:,:,0]; b['mine']=F.one_hot(Q,10).float(); b['same']=(off[:,:,None]==off[:,None]).float(); return b
+def preof(z):                      # a trip off a dead ball: since when the man who throws it in has it in his hands behind the line (its first tenth live, where it is not seen)
+    z['hold']=z['hold'].copy(); p=z['a'].astype(np.int64).copy(); W=np.nonzero((z['how']==5)&(z['kind']<6))[0]; P,H,sg=z['P'],z['hold'],z['segst']
+    for i in W:
+        a=int(z['a'][i]); lo=max(int(sg[a]),a-50); off=z['off'][i]; h=H[lo:a+4]; X=P[lo:a+4].astype(np.float32)/100; q=np.nonzero((h>=0)&off[np.maximum(h,0)])[0]
+        if len(q)==0: continue
+        x=X[q,h[q]]; out=(x[:,0]<.3)|(x[:,0]>93.7)|(x[:,1]<.3)|(x[:,1]>49.7); q=q[out]
+        if len(q)==0: continue
+        m=h[q[-1]]; k=q[-1]                     # (the last who had it out there, back to when he got it: two tenths of somebody else's or nobody's forgiven)
+        while k>0 and (h[k-1]==m or (h[max(0,k-3):k]==m).any()): k-=1
+        p[i]=min(a,lo+k)
+        H[lo+k:lo+q[-1]+1]=m                    # (his all that time)
+    return p
+def madeof(z):                     # a trip after a basket begins as the man who throws it in has it: who that is, and since when (the first near it under the net is not him 1 in 4); the ball loose before it ends there, with him
+    for k in('e','on','onat','spot'): z[k]=z[k].copy()
+    got=np.full(len(z['a']),-1,np.int64); thrown=got.copy(); W=np.nonzero((z['how']==1)&(z['kind']<6))[0]; P,H=z['P'],z['hold']; net={int(z['rim'][n]):n for n in np.nonzero(z['kind']==7)[0]}
+    for i in W:
+        a,e=int(z['a'][i]),int(z['e'][i]); h=H[a:min(e,a+90)].copy(); n=np.arange(len(h)); ok=(h>=0)&z['off'][i][np.maximum(h,0)]; x=P[a:a+len(h),:,0].astype(np.float32)/100; x=x if z['h'][i] else 94-x
+        hx=np.where(ok,x[n,np.maximum(h,0)],99.); q=np.nonzero(hx<1.5)[0]                # (behind him, out: less than 0)
+        if len(q)==0: continue
+        m=h[q[0]]; last=q[0]
+        for j in range(q[0],len(h)):
+            if not ok[j]: continue
+            if h[j]==m:
+                if hx[j]<1.5 or j-last<4: last=j
+                elif hx[j]>6: break
+            elif hx[j]<1.5: m=h[j]; last=j
+            else: break
+        k=last
+        while k>0 and (h[k-1]==m or (h[max(0,k-4):k]==m).any()): k-=1
+        got[i]=a+k; thrown[i]=a+last; H[a+k:a+last+1]=m; w=net.get(a-1,net.get(a,-1))
+        if w>=0 and a+k>int(z['rel'][w]): z['e'][w]=a+k; z['on'][w]=m; z['onat'][w]=z['spot'][w]=P[a+k,m].astype(np.float32)/(100 if z['onat'].dtype!=np.int16 else 1); H[a:a+k]=-1
+    return got,thrown
 class Data:
     def __init__(s,f=S+'/all.npz',val=12):
-        Z=np.load(f); s.Z={k:Z[k] for k in Z.files}; z=s.Z; ok=~z['test']; k=z['kind']; n=z['e']-z['a']; g=z['g']; gs=np.unique(g[ok]); v=np.isin(g,gs[:val]); s.trip=np.nonzero(ok&~v&(k<6))[0]; s.aft=np.nonzero(ok&~v&(k>=6))[0]; s.vtrip=np.nonzero(ok&v&(k<6))[0]; s.vaft=np.nonzero(ok&v&(k>=6))[0]
+        Z=np.load(f); s.Z={k:Z[k] for k in Z.files}; z=s.Z; ok=~z['test']; k=z['kind']; n=z['e']-z['a']; g=z['g']; gs=np.unique(g[ok]); v=np.isin(g,gs[:val]); s.pre=preof(z); s.got,s.thrown=madeof(z); s.trip=np.nonzero(ok&~v&(k<6))[0]; s.aft=np.nonzero(ok&~v&(k>=6))[0]; s.vtrip=np.nonzero(ok&v&(k<6))[0]; s.vaft=np.nonzero(ok&v&(k>=6))[0]
     def start(s,i,rng):
         z=s.Z; a,e=int(z['a'][i]),int(z['e'][i])
         if z['kind'][i]<6:
             r=rng.random()
+            if s.pre[i]<a and rng.random()<.6: c=int(rng.integers(s.pre[i],a+1)); return min(c,e-14)
+            if s.got[i]>=0:
+                a=int(s.got[i])
+                if r<.55: return min(a+int(rng.integers(0,6)),e-14)
+                r=rng.uniform(.3,1)
             if r<.45: c=a+int(rng.integers(0,8))
             elif r<.8: X=z['P'][a:e+1,:,0]/100.; X=94-X if z['h'][i] else X; w=np.nonzero((X<47).all(1))[0]; c=a+(int(w[0]) if len(w) else 0)+int(rng.integers(0,8))
             else: c=int(rng.integers(a,e))
@@ -138,6 +175,7 @@ class Data:
         H=z['hold'][idx]; dr=z['drib'][idx]; has=(H[:,None]==od[None]).astype(np.float32)*2-1; dd=np.where((has>0)&(dr[:,None]>0),1.,-1.).astype(np.float32); inv=np.full(11,-1); inv[od]=np.arange(10); k=int(z['kind'][i]); on=int(z['on'][i]); on=inv[on] if on>=0 else -1; ast=int(z['ast'][i]); ast=inv[ast] if ast>=0 else -1; act=inv[int(z['act'][i])]
         sc=float(z['sc'][e]); sc=None if (not np.isfinite(sc) or rng.random()<.1*drop) else sc; ho=bool(z['hason'][i]); aft=k>=6
         G=word(k,sp,z['made'][i],ast>=0,(~kn).sum()*.2,z['foul'][i],z['blk'][i],sc,int(z['how'][i]),(e-int(z['rim'][i]))/10 if aft else None,sat if aft else None,int(z['sk'][i]),ho)
+        if k<6 and c<int(z['a'][i]): G[26]=(int(z['a'][i])-c)/20; G[27]=(e-int(z['a'][i]))/80; G[29]=1      # (the clock starts again so long after it begins, and so long before it ends)
         A=np.zeros((10,22),np.float32); A[:5,0]=1; A[:,1]=z['posc'][i][od]-1; A[act,2]=1
         if ast>=0: A[ast,3]=1
         if on>=0: A[on,4]=1
@@ -149,13 +187,13 @@ class Data:
         if ho and on>=0: O[on]=oa
         q=np.r_[5:10,0:5]; T=(z['tid'][i]-1610612737)%31; T=np.where(rng.random(2)<(1. if drop else 0.),30,T)      # (the game never says which teams they are)
         G[18:26]*=rng.random()>=.25*drop; pre=np.stack([has,dd],-1)
-        return dict(x=X,ball=pre,known=kn,G=G,A=A,Q=q,onat=O,hason=(np.arange(10)==on)&ho,tid=T)
+        return dict(x=X,ball=pre,known=kn,G=G,A=A,Q=q,onat=O,hason=(np.arange(10)==on)&ho,tid=T,cls=({1:0,2:1,4:2,5:3}.get(int(z['how'][i]),-1) if k<6 else 4 if k<8 else 5),beg=np.float32((int(idx[max(int(kn.sum())-1,0)])-(int(s.got[i]) if s.got[i]>=0 else int(z['a'][i])))/10))      # (how it began, and how long ago by the last that is known: what the sums hold apart)
     def batch(s,I,rng,cs=None,**k): return collate([s.one(i,s.start(i,rng) if cs is None else cs[j],rng,**k) for j,i in enumerate(I)])
 def collate(R):
     M=(max(len(r['x']) for r in R)+3)//4*4; B=len(R); X=np.zeros((B,M,10,2),np.float32); H=-np.ones((B,M,10,2),np.float32); Kn=np.zeros((B,M),bool); pad=np.ones((B,M),bool)
     for j,r in enumerate(R): l=len(r['x']); X[j,M-l:]=r['x']; X[j,:M-l]=r['x'][0]; H[j,M-l:]=r['ball']; Kn[j,M-l:]=r['known']; pad[j,M-l:]=False
     b=dict(x=X,ball=H,known=Kn,pad=pad); 
-    for k in('G','A','Q','onat','hason','tid'): b[k]=np.stack([r[k] for r in R])
+    for k in('G','A','Q','onat','hason','tid','cls','beg'): b[k]=np.stack([r[k] for r in R])
     b={k:torch.from_numpy(np.ascontiguousarray(v)) for k,v in b.items()}; b['hason']=b['hason'].float(); b['tid']=b['tid'].long(); b['Q']=b['Q'].long(); return pairs(b)
 def lots(B,gen=None):              # who stands how near whom is made out late, with little noise left: most of it there
     u=torch.rand(B,generator=gen); return torch.where(u<.3,.35+.65*torch.rand(B,generator=gen),torch.sigmoid(torch.randn(B,generator=gen)*1.1-1.2).clamp(min=.004))
