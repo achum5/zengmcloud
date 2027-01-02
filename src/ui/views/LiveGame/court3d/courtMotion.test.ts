@@ -143,7 +143,7 @@ test(
 	"stride height stays continuous into pickups, rebound tucks and seats",
 	{ timeout: 60_000 },
 	async () => {
-		const { compile } = await import("./testGame.ts");
+		const { compileStepped } = await import("./testGame.ts");
 		const { evalPlayer } = await import("./evaluate.ts");
 		const { tl } = compileStepped("b", 70);
 		const seen = new Set<string>();
@@ -176,7 +176,7 @@ test(
 	"he bends down for a ball on the floor, he does not drop to it",
 	{ timeout: 60_000 },
 	async () => {
-		const { compile } = await import("./testGame.ts");
+		const { compileStepped } = await import("./testGame.ts");
 		const { evalPlayer, withBody } = await import("./evaluate.ts");
 		const { tl } = compileStepped("b", 70);
 		const body = bodyOf(79, 215);
