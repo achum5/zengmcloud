@@ -1175,6 +1175,48 @@ const joins = (
 		}
 	}
 };
+// AND WHERE ONE WINDOW OF HIM GOES ON FROM THE LAST he goes on as he went. The first frame
+// the network makes of each is a tenth of a foot or two short of where he was on his way
+// to, his hips most of all: every man on the floor checked in his stride for a fifteenth
+// of a second, and was off again, each time a window of his began. So what there is of it
+// past what he was going anyway, he lets go of on the way, over his first JOINS frames of
+// it. His feet go where they go: his legs are between the two.
+const onFrom = (
+	F: Float64Array,
+	down: Uint8Array,
+	from: number,
+	last: number,
+): void => {
+	const o = from * N3;
+	for (let i = 0; i < N3; i++) {
+		const was = F[o - N3 + i]!;
+		const goes = (was - F[o - 2 * N3 + i]! + F[o + N3 + i]! - F[o + i]!) / 2;
+		JOIN[i] = was + goes - F[o + i]!;
+	}
+	for (let t = from; t < Math.min(last, from + JOINS); t++) {
+		const at = t * N3;
+		const w = 1 - smooth((t - from) / JOINS);
+		for (const s of [0, 1] as const) {
+			for (const [k, p] of [KNEES[s], ...FEET_AT[s]].entries()) {
+				for (let c = 0; c < 3; c++) {
+					LEG_WAS[s * 12 + k * 3 + c] = F[at + p * 3 + c]!;
+				}
+			}
+		}
+		for (let i = 0; i < N3; i++) {
+			F[at + i] = F[at + i]! + JOIN[i]! * w;
+		}
+		toLength(F, at);
+		for (const s of [0, 1] as const) {
+			for (const [k, p] of [KNEES[s], ...FEET_AT[s]].entries()) {
+				for (let c = 0; c < 3; c++) {
+					F[at + p * 3 + c] = LEG_WAS[s * 12 + k * 3 + c]!;
+				}
+			}
+			legTo(F, at, s);
+		}
+	}
+};
 // (How fast he goes at frame `t`, ft/s.)
 const paceAt = (t: number, n: number): number => {
 	const [i, j] = [Math.max(0, t - 2), Math.min(n - 1, t + 2)];
@@ -1386,6 +1428,9 @@ const finish = (net: Net): void => {
 	const shown = carriage ? SEEN : X;
 	for (let i = 0; raw && i < PAST * N3; i++) {
 		raw[i] = X[(n - PAST) * N3 + i]!;
+	}
+	if (a > 0) {
+		onFrom(shown, DOWN, PAST, last);
 	}
 	if (last < n) {
 		joins(shown, DOWN, PAST, last);
