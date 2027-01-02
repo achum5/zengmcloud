@@ -125,3 +125,18 @@ For the isolated WebGL matchup, bundle src/heads/index.ts and
 src/worker/index.ts with the same basketball production defines as
 the renderer and serve the versioned ES modules under /gen/.
 These are local test outputs. A full league UI run is a separate check.
+
+## College game verification
+
+Use a college gid (season × 100000 + game number). Earlier renderer probes
+used 123, which selects pro director rules even on a college floor.
+The 2026 simulation check uses seed 11, college rules, college options,
+ordered synthetic rosters and gid 202600011. Check for gameOver and
+a 20-minute second half with a 30-second shot clock. Stage the first
+part with the learned director and verify reserved assistant seats.
+The isolated camera fixture uses the opening 420 events of this simulation
+with New Mexico State home metadata, ten visible players and the existing
+college4 and campusMid assets. This checks gameplay independently of
+league creation and does not verify historical player likenesses.
+Both video links above still failed to expose frames for rail and
+student-section verification. Retain the documented estimates.
