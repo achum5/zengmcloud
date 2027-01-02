@@ -2026,7 +2026,9 @@ const outOfThem = (
 			const last = him?.arms[i];
 			const by = armOff(
 				p,
-				arm,
+				// (His hand as it is drawn, no further round than his wrist gives:
+				// told from it as it was before that, his fingertips were in them.)
+				wristGives(arm),
 				them,
 				own,
 				keptShare(p, i === 0 ? "R" : "L", bodyPoint(p, arm.end), body, ball) *
@@ -2095,9 +2097,8 @@ const asQuick = (o: V3, a: V3, b: V3, most: number): number => {
 };
 const away = (a: V3, b: V3) => Math.hypot(a.f - b.f, a.s - b.s, a.u - b.u);
 
-// (His toes so far off the floor stood on them, a man of TALL; a foot this far
-// up is in the air, all of it by that much more.)
-const TOES_UP = 0.155;
+// (A foot this far up off the floor, his toes and his heel, is in the air, all of
+// it by that much more.)
 const IN_AIR = [0.02, 0.15] as const;
 const SWUNG_MS = 120;
 // (How quick a foot swings by, feet a second, from how far it goes over how long:
@@ -2127,7 +2128,7 @@ const legsOffBodies = (
 					bodyPoint(p, end),
 					bodyPoint(p, tip ?? end),
 				] as const;
-				const up = Math.min(at[2].z - body.ankleH, at[3].z - TOES_UP * size);
+				const up = Math.min(at[2].z - body.ankleH, at[3].z - body.ankleR);
 				// (Swung through low, its toes all but along the floor, it is as
 				// free: so long after it came up, before it comes down.)
 				const { swing = 0, swingMs = 0, takes } = p.feet?.[k] ?? {};

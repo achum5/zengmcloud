@@ -1,5 +1,11 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
-import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
+import {
+	baseOf,
+	footWay,
+	type Limb,
+	type Skeleton,
+	type V3,
+} from "../poses.ts";
 import { clipFrom, clipTill } from "../withinShot.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../hash01.ts";
@@ -393,7 +399,8 @@ const offFloor = (a: Act, t: number): number => {
 // down, as high as it takes his hand to be there by then, off the floor when he is
 // staged to be, on gravity from there.)
 const SLAM_MOST = 3.2;
-// (So the ball leaves a shooter's hand as high as it leaves real ones': 8.7 ft at a two.)
+// (So the ball leaves a shooter's hand about as high as it leaves real ones': 9.1 ft at
+// a two, off a typical man.)
 const LEAP_SHOT = 1.12;
 const finishLeap = (
 	game: Game,
@@ -1536,12 +1543,18 @@ const chainAt = (
 // The game's man at a frame of his, as the network knows men.
 const FRAME = new Float64Array(N3);
 // (Where his heel is off his ankle in his foot's own frame, as long as film's
-// feet are; and how much further down a film's foot looks from its ankle.)
+// feet are; and how much further down a film's foot looks from its ankle, flat
+// on the floor, than one of his does (see poses.ts footSlope): its cosine and
+// the sine of it, a degree or so.)
 const HEEL = [-0.0514, -0.2025] as const;
 const FOOT = 0.6328;
-// (The cosine and the sine of it: 16 degrees.)
-const TOES_COS = 0.96126;
-const TOES_SIN = 0.27564;
+const FILM_DOWN = 0.2;
+const [TOES_COS, TOES_SIN] = (() => {
+	const film = FILM_DOWN / FOOT;
+	const along = Math.sqrt(1 - film * film);
+	const [on, down] = footWay();
+	return [along * on + film * down, film * on - along * down] as const;
+})();
 const ANKLE = 0.325;
 // A foot's toes turned up by so much (its sine: down, less than none) - about
 // the line across it, as his hips have it: swung up behind him it goes on past
@@ -2549,82 +2562,6 @@ const LEGS = [
 ] as const;
 // (Where in those his toes are.)
 const TOES_OF = 2;
-// HIS SHOE IS LONGER THAN THE FOOT THE NETWORK KNOWS, and his ankle lower in it: hung
-// down in the swing by as much, its toes were two inches further down than he had them,
-// and as he left the floor they skimmed along it for a tenth of a second (real men's are
-// four inches up by then). His toes as far off the floor as he has them, his ankle up by
-// what that takes and his knee with it. (Still on the floor: not. The shoe is laid on it,
-// see offSole in poses.ts.) `was`: how high his toes were.
-const SHOE = 0.735;
-// (How high the network's toes are on a foot flat on the floor, and how far the shoe's
-// are over its ankle's own height then; how far up off it he is in the air.)
-const TOES_STAND = 0.125;
-const SHOE_STANDS = 0.294;
-const TOES_OFF = 0.13;
-// (That high up as they are, nobody sees them lower: his leg as he has it.)
-const TOES_CLEAR = 0.5;
-const shoeUp = (X: Float64Array, s: number, was: number): void => {
-	const off = was - TOES_STAND;
-	if (off <= 0) {
-		return;
-	}
-	const hip = (6 + s) * 3;
-	const knee = (8 + s) * 3;
-	const ankle = (10 + s) * 3;
-	const toes = (12 + s) * 3;
-	const x = X[toes]! - X[ankle]!;
-	const y = X[toes + 1]! - X[ankle + 1]!;
-	const z = X[toes + 2]! - X[ankle + 2]!;
-	const long = Math.max(1e-3, Math.sqrt(x * x + y * y + z * z));
-	const at = X[ankle + 2]! + (SHOE * z) / long - SHOE_STANDS;
-	if (at >= Math.min(off, TOES_CLEAR)) {
-		return;
-	}
-	const u = Math.min(1, off / TOES_OFF);
-	const v = Math.max(0, at / TOES_CLEAR);
-	const by = (off - at) * (1 - v * v * (3 - 2 * v));
-	const up = by * u * u * (3 - 2 * u);
-	// (Just leaving it, his leg is as straight as he has it: it is his foot that is not
-	// so far over yet.)
-	const flat = Math.sqrt(x * x + y * y);
-	const rest = Math.min(0, z / long + (by - up) / SHOE);
-	if (flat > 1e-3) {
-		const out = (long * Math.sqrt(1 - rest * rest)) / flat;
-		X[toes] = X[ankle]! + x * out;
-		X[toes + 1] = X[ankle + 1]! + y * out;
-		X[toes + 2] = X[ankle + 2]! + long * rest;
-	}
-	const [kx, ky, kz] = [
-		X[knee]! - X[hip]!,
-		X[knee + 1]! - X[hip + 1]!,
-		X[knee + 2]! - X[hip + 2]!,
-	];
-	const [ax, ay, az] = [
-		X[ankle]! - X[hip]!,
-		X[ankle + 1]! - X[hip + 1]!,
-		X[ankle + 2]! - X[hip + 2]!,
-	];
-	const thigh = kx * kx + ky * ky + kz * kz;
-	const shin = (ax - kx) ** 2 + (ay - ky) ** 2 + (az - kz) ** 2;
-	for (const p of [ankle, toes, (14 + s) * 3]) {
-		X[p + 2] = X[p + 2]! + up;
-	}
-	// (Out from the line of his hip to his ankle the way it was.)
-	const d2 = Math.max(1e-3, ax * ax + ay * ay + (az + up) ** 2);
-	const lies = (kx * ax + ky * ay + kz * (az + up)) / d2;
-	const ox = kx - ax * lies;
-	const oy = ky - ay * lies;
-	const oz = kz - (az + up) * lies;
-	const o = Math.sqrt(ox * ox + oy * oy + oz * oz);
-	if (o < 1e-4) {
-		return;
-	}
-	const along = (d2 + thigh - shin) / (2 * d2);
-	const out = Math.sqrt(Math.max(0, thigh - along * along * d2)) / o;
-	X[knee] = X[hip]! + ax * along + ox * out;
-	X[knee + 1] = X[hip + 1]! + ay * along + oy * out;
-	X[knee + 2] = X[hip + 2]! + (az + up) * along + oz * out;
-};
 // The points `X` of him as those joints, in the frame of a man at `x0`, `y0`
 // facing `yaw`, all of it film's way of the floor. (`X`'s feet written over.)
 export const jointsOf = (
@@ -2635,9 +2572,7 @@ export const jointsOf = (
 ): Float32Array => {
 	// (His feet as the game's men have theirs: see put.)
 	for (const s of [0, 1]) {
-		const was = X[(12 + s) * 3 + 2]!;
 		toesTurned(X, s, TOES_SIN);
-		shoeUp(X, s, was);
 	}
 	const hx = (X[18]! + X[21]!) / 2;
 	const hy = (X[19]! + X[22]!) / 2;
