@@ -52,12 +52,11 @@ const SET_BEFORE = 1000;
 const actAt = (tr: Track | undefined, t: number, is: RegExp) =>
 	tr?.acts.find((a) => a.t0 <= t && a.t1 >= t && is.test(baseOf(a.anim)));
 // UP TO THE RIM WITH IT: laid in, or thrown down - off the floor on his way there,
-// nobody through him, with the ball in his hands or up for it off a lob.
+// through whoever is in it, with the ball in his hands or up for it off a lob.
 const LAID = /^(layup|fingerRoll|powerLayup|scoop|reverseLayup|floater)$/;
 export const finishes = (a: Act): boolean =>
 	!a.flash &&
 	!a.quiet &&
-	!a.knock &&
 	((a.jump !== undefined && LAID.test(a.anim)) ||
 		(a.rim !== undefined && a.zKeys !== undefined));
 // UP FOR A JUMP SHOT: how he gets into it, off the floor, back down on it and on out of it

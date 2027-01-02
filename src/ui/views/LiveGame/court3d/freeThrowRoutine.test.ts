@@ -3,7 +3,6 @@ import {
 	bodyPoint,
 	evalBall,
 	evalPlayer,
-	handWorld,
 	poseOf,
 	withBody,
 } from "./evaluate.ts";
@@ -13,8 +12,10 @@ import {
 	FT_LINE_WIDTH,
 	FT_SHOOTER_DEPTH,
 	LANE_SPACES,
+	type Pt3,
 	type Side,
 } from "./geometry.ts";
+import { holdOn } from "./embrace.ts";
 import { baseOf, bodyOf, skeleton } from "./poses.ts";
 import { compileStepped } from "./testGame.ts";
 
@@ -225,15 +226,23 @@ describe("3D free throws", () => {
 						// down a handshake line.)
 						const A = evalPlayer(tl, pid, t);
 						const B = evalPlayer(tl, q, t);
-						if (Math.hypot(A.x - B.x, A.y - B.y) > 4.4) {
+						if (Math.hypot(A.x - B.x, A.y - B.y) > 5.5) {
 							continue;
 						}
 						fives += 1;
-						const ha = handWorld(evalPlayer(tl, pid, t), body, "near");
-						const hb = handWorld(evalPlayer(tl, q, t), body, "near");
+						// (As drawn: each one's hand sent to the other's.)
+						const [ha, hb] = holdOn([A, B], () => body).map((st) => {
+							const { end, tip } = skeleton(body, poseOf(st)).armR;
+							const [w, f] = [end, tip ?? end].map((v) => bodyPoint(st, v));
+							return {
+								x: (w!.x + f!.x) / 2,
+								y: (w!.y + f!.y) / 2,
+								z: (w!.z + f!.z) / 2,
+							};
+						}) as [Pt3, Pt3];
 						assert.isBelow(
 							Math.hypot(ha.x - hb.x, ha.y - hb.y, ha.z - hb.z),
-							0.6,
+							0.2,
 							`${pid} and ${q} at ${Math.round(t)}`,
 						);
 						assert.isBelow(ha.z, 4.5, "at the hip, not up high");

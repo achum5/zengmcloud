@@ -430,10 +430,11 @@ def _(G):
 FIVES = {"dap", "dapPat", "dapHug", "lowFive", "highFive"}
 
 
-@bug("hands_miss", "Two men slap hands that never meet", "A low or high five or a greeting, both on the floor, and their hands never within .6 ft of each other (middle of the hand to middle; touching they are .2 to .4).", 1, "how far apart the two are stood for it, and arms pulled off a man: slaps.ts, handshakes in director.ts", "bodies")
+@bug("hands_miss", "Two men slap hands that never meet", "A low or high five or a greeting, both on the floor, and their palms never within .4 ft of each other (middle of the hand to middle: touching they are .03 to .15).", 1, "where the two hands are to meet and how far apart the two stand for it: embrace.ts fived and dapped, mingle.ts standsFor; or one of them isn't where he was sent", "bodies")
 def _(G):
     A = [(G.col[p], *a) for p, aa in G.acts.items() if p in G.col for a in aa if a[0] in FIVES]
     hands = [G.j["handL"], G.j["handR"]]
+    wrists = [G.j["wristL"], G.j["wristR"]]
     for i, (a, anim, _, t0, t1, _) in enumerate(A):
         for b, other, _, t2, _, _ in A[i + 1 :]:
             if other != anim or abs(t2 - t0) > 0.005 or a == b:
@@ -441,7 +442,9 @@ def _(G):
             q = np.flatnonzero((G.t > t0) & (G.t < t1) & G.on[:, a] & G.on[:, b])
             if len(q) < 10 or np.linalg.norm(G.xy[q, a] - G.xy[q, b], axis=-1).min() > 6:
                 continue
-            d = np.linalg.norm(G.J[q][:, a][:, hands][:, :, None] - G.J[q][:, b][:, hands][:, None], axis=-1).min((1, 2))
+            # (The joint called his hand is his fingertips: his palm is halfway there from his wrist.)
+            A_, B_ = ((G.J[q][:, m][:, hands] + G.J[q][:, m][:, wrists]) / 2 for m in (a, b))
+            d = np.linalg.norm(A_[:, :, None] - B_[:, None], axis=-1).min((1, 2))
             k = int(d.argmin())
-            if d[k] > 0.6:
-                yield q[k], [a, b], f"{anim}, {d[k]:.1f} ft apart", d[k] / 0.6
+            if d[k] > 0.4:
+                yield q[k], [a, b], f"{anim}, {d[k]:.1f} ft apart", d[k] / 0.4

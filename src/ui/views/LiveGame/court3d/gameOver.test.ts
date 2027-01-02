@@ -6,7 +6,14 @@ import {
 	type RawEvent,
 	type Stakes,
 } from "./director.ts";
-import { bodyPoint, evalBall, evalPlayer, poseOf } from "./evaluate.ts";
+import { holdOn } from "./embrace.ts";
+import {
+	bodyPoint,
+	evalBall,
+	evalPlayer,
+	type PlayerState,
+	poseOf,
+} from "./evaluate.ts";
 import {
 	atLastOfficial,
 	attackDir,
@@ -133,12 +140,24 @@ describe("3D end of game", () => {
 				assert.isDefined(them, `${pid} ${a.anim} ${a.t0}`);
 				withWhom.add(them!);
 				const t = (a.t0 + a.t1) / 2;
-				const S = evalPlayer(tl, pid, t);
-				const O = evalPlayer(tl, them!, t);
+				// (As drawn: each with hold of the other.)
+				const [S, O] = holdOn(
+					[evalPlayer(tl, pid, t), evalPlayer(tl, them!, t)],
+					() => body,
+				) as [PlayerState, PlayerState];
 				const sk = skeleton(body, poseOf(S));
 				const ok = skeleton(body, poseOf(O));
-				const h = bodyPoint(S, sk.armR.end);
-				const g = bodyPoint(O, ok.armR.end);
+				// (Their palms: halfway from the wrist to the fingertips.)
+				const palm = (st: PlayerState, { end, tip }: typeof sk.armR) => {
+					const [w, f] = [end, tip ?? end].map((v) => bodyPoint(st, v));
+					return {
+						x: (w!.x + f!.x) / 2,
+						y: (w!.y + f!.y) / 2,
+						z: (w!.z + f!.z) / 2,
+					};
+				};
+				const h = palm(S, sk.armR);
+				const g = palm(O, ok.armR);
 				// (One of them eased a step off a man going by, a little more.)
 				assert.isBelow(
 					Math.hypot(h.x - g.x, h.y - g.y, h.z - g.z),

@@ -24,6 +24,8 @@ import {
 	setFinishes,
 	turnedAt,
 	unpackFinishes,
+	type Flat,
+	type Struck,
 } from "./finish.ts";
 import { FIT } from "./fit.ts";
 import { FIT_OFF, finishOf } from "./finishBake.ts";
@@ -290,14 +292,73 @@ describe("finishes at the rim from film", () => {
 			for (const fin of whole) {
 				const film = keysOver(fin, span);
 				const mine = spine(film.keys, u, filmTurnAt(film, u));
-				// (The rare ones are the wildest of the league's: further over.)
-				expect(mine).toBeGreaterThan(fin.rare === undefined ? -20 : -30);
-				sum += mine;
+				// (The rare ones are the wildest of the league's, and a man hit is sent
+				// back: further over.)
+				expect(mine).toBeGreaterThan(
+					fin.rare === undefined && !fin.hit ? -20 : -30,
+				);
+				sum += fin.hit ? 0 : mine;
 			}
-			expect(Math.abs(sum / whole.length - spine(own.keys, u, 0))).toBeLessThan(
-				6,
-			);
+			const unhit = whole.filter((f) => !f.hit).length;
+			expect(Math.abs(sum / unhit - spine(own.keys, u, 0))).toBeLessThan(6);
 		}
+	});
+
+	// Hit as he goes up he is a man who was hit, and the same way; nobody near him,
+	// never.
+	test("through contact, as men who were hit the same way", () => {
+		const met = finishesNow().filter((f) => f.hit);
+		expect(met.length).toBeGreaterThan(8);
+		for (const fin of met) {
+			expect(fin.whole).toBe(true);
+			expect(Math.hypot(...fin.hit!.way)).toBeCloseTo(1, 1);
+		}
+		const struck = (hit?: Struck) => {
+			let n = 0;
+			for (let k = 0; k < 40; k++) {
+				const film = finishFor(
+					"layup",
+					SPAN,
+					12,
+					(k + 0.5) / 40,
+					undefined,
+					hit,
+				);
+				expect(film).toBeDefined();
+				n += film!.struck ? 1 : 0;
+			}
+			return n;
+		};
+		expect(struck()).toBe(0);
+		for (const way of [
+			[-1, 0],
+			[-0.3, -0.9],
+			[-0.2, 1],
+		] as const) {
+			expect(struck({ ms: 0, way })).toBe(40);
+		}
+		// (None who had it out the other side from where this one has the rim.)
+		const draws = (rim: Flat) =>
+			new Set(
+				Array.from({ length: 40 }, (_, k) =>
+					JSON.stringify(
+						finishFor(
+							"layup",
+							SPAN,
+							12,
+							(k + 0.5) / 40,
+							undefined,
+							{ ms: 0, way: [-1, 0] },
+							rim,
+						)!.keys[3],
+					),
+				),
+			);
+		const right = draws([1, -4]);
+		const ahead = draws([5, 1]);
+		expect([...right].some((q) => !ahead.has(q))).toBe(true);
+		// (Not till the ball has gone: what that does to him comes after.)
+		expect(struck({ ms: SPAN.up + 200, way: [-1, 0] })).toBe(0);
 	});
 
 	// In a game: finishes that go the way a filmed one does play it (a scoop
