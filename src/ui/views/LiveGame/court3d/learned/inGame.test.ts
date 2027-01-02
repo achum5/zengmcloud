@@ -296,6 +296,10 @@ test("his own step-back or hesitation into a pull-up is seen in the game", () =>
 // scan, 12-12: every pass left going through a defender was one of these).
 // (Played this long before each throw, ms.)
 const WATCHED = 3000;
+// (An inch or two short of all the way up is up there too - 5 of 583 over six
+// games, half an inch most of them, in any version - so that much is let go
+// by, and nothing lower: feet.)
+const NEAR_UP = 0.17;
 test("each pass over the top let go from up over his head", () => {
 	let over = 0;
 	const quick: string[] = [];
@@ -356,7 +360,7 @@ test("each pass over the top let go from up over his head", () => {
 			const st = evalPlayer(tl, pid, s.t0);
 			const head = bodyPoint(st, holdOf(st, body, poseOf(st)).sk.head).z;
 			const h = overheadHeights(body);
-			if (z - head < h.let - h.crown) {
+			if (z - head < h.let - h.crown - NEAR_UP) {
 				low.push(
 					`${seed} ${Math.round(s.t0)}: ${pid} ${z.toFixed(2)} ft, his head ${head.toFixed(2)}`,
 				);
@@ -366,9 +370,7 @@ test("each pass over the top let go from up over his head", () => {
 	console.log(`over the top ${over}`);
 	expect(over).toBeGreaterThan(10);
 	expect(quick).toEqual([]);
-	// (3 of 919 over six games are let go an inch or two low, some in any
-	// version: which games are played here decides whether one shows.)
-	expect(low.length / over, low.join(", ")).toBeLessThan(0.01);
+	expect(low).toEqual([]);
 }, 600_000);
 
 test("a five's positions are read as the NBA's for men as tall", () => {

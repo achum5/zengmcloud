@@ -1,5 +1,6 @@
 # wm.py : the whole-possession model, second form: any stretch of the live clock (a trip, or the ball loose after it), what it is told in full
 import math,json,numpy as np,torch,torch.nn as nn,torch.nn.functional as F
+from aside import Aside
 from scipy.optimize import linear_sum_assignment as lsa
 from trunk import Trunk
 DT=.2; PATCH=2; S='.'
@@ -45,7 +46,7 @@ def tune(o,z,x,b,t):               # what it says is said of what is seen: the l
     un=(~b['known']&~b['pad']); s_=_R[0][un.long().cumsum(1).clamp(min=1)-1]; a=t[:,None,None,None]; q=1-a; d=(ZS*ZS*q*q+a*a); p=ZS*ZS*q/d*z+ZS*a/d.sqrt()*o[...,:2]
     base=x-integ(z); d=(q*q+a*a); y=base+q/d*(x-base)+a/d.sqrt()*s_*o[...,4:]; return p,o[...,2:4],y
 def grow(o,net):                   # weights from before an input was added: nothing of it at first
-    n=net.state_dict()
+    n=net.state_dict(); [o.setdefault(k,torch.zeros_like(v)) for k,v in n.items() if k.startswith('asd.')]
     for k in o:
         if o[k].shape!=n[k].shape:
             w=torch.zeros_like(n[k])
@@ -55,7 +56,7 @@ def grow(o,net):                   # weights from before an input was added: not
     return o
 class WM(nn.Module):
     def __init__(s,d=160,h=5,L=5,mlp=480,cls=0):
-        super().__init__(); s.d=d; s.cfg=dict(d=d,h=h,L=L,mlp=mlp); s.inp=nn.Linear(NM,d); s.g1=nn.Linear(NG+64,d); s.g2=nn.Linear(d,d); s.eo=nn.Embedding(31,d); s.ed=nn.Embedding(31,d); s.tt=nn.Linear(65,d); s.tr=Trunk(d,h,L,mlp); s.on=nn.LayerNorm(d); s.out=nn.Linear(d,NO*PATCH)
+        super().__init__(); s.d=d; s.cfg=dict(d=d,h=h,L=L,mlp=mlp); s.inp=nn.Linear(NM,d); s.g1=nn.Linear(NG+64,d); s.g2=nn.Linear(d,d); s.eo=nn.Embedding(31,d); s.ed=nn.Embedding(31,d); s.tt=nn.Linear(65,d); s.tr=Trunk(d,h,L,mlp); s.on=nn.LayerNorm(d); s.out=nn.Linear(d,NO*PATCH); s.asd=Aside()
         for m in(s.eo,s.ed): nn.init.zeros_(m.weight)
         nn.init.zeros_(s.out.weight); nn.init.zeros_(s.out.bias)
     def body(s,z,x,ball,b,t):
