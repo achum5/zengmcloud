@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2628,
+		date: "2027-01-02",
+		text: "Players in 3D games run the floor more like NBA players. After a steal or a rebound more of them follow the break all the way to the rim while the last man or two trail behind, a man going in for a layup comes at full speed instead of slowing down under the basket, and he runs on after he lets it go instead of standing there.",
+	},
+	{
 		n: 2627,
 		date: "2027-01-02",
 		text: "Players who block a shot or tip a rebound in 3D games jump as high as they need to, and their hand is on the ball. Before, their height counted twice: shorter players flew up too high and dropped back too fast, and big men hardly left the floor.",
