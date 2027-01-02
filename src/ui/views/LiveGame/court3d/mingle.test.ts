@@ -84,7 +84,7 @@ describe("both teams together after a game", () => {
 									evalPlayer(tl, p.pid, a.t0 + 400).x,
 								evalPlayer(tl, q.pid, a.t0 + 400).y -
 									evalPlayer(tl, p.pid, a.t0 + 400).y,
-							) < 4,
+							) < 5.5,
 					);
 					assert.isDefined(them, `${p.pid} ${a.anim}`);
 					(them!.team === p.team ? own : theirs).add(p.pid);

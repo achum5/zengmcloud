@@ -11,6 +11,26 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2627,
+		date: "2027-01-02",
+		text: "Players who block a shot or tip a rebound in 3D games jump as high as they need to, and their hand is on the ball. Before, their height counted twice: shorter players flew up too high and dropped back too fast, and big men hardly left the floor.",
+	},
+	{
+		n: 2626,
+		date: "2027-01-02",
+		text: "Players in 3D games finish through contact like NBA players. A man who is bumped or fouled on his way up leans back off the defender, gets the ball round him with a leg out for balance and comes down off balance, learned from real NBA finishes. Fouls on layups land as he takes off now. Before, about half of them came after the ball had already left his hand.",
+	},
+	{
+		n: 2625,
+		date: "2027-01-02",
+		text: "Low fives and high fives in 3D games land palm on palm now, whatever the two players' sizes. Before, several times a game their hands went past each other, up to three quarters of a foot apart, most often between free throws.",
+	},
+	{
+		n: 2624,
+		date: "2027-01-02",
+		text: "At the end of a quarter in 3D games, the five men who sit down in front of their coach have chairs under them again. Before, if there had been a timeout earlier in the game, the chairs were carried straight back to the bench and they sat on nothing. And you hear it again when a player falls to the floor.",
+	},
+	{
 		n: 2623,
 		date: "2027-01-02",
 		text: "Dunkers in 3D games bring the ball up in front of the rim and throw it down over the top, the way NBA players do. Before, about six times a game the ball came up through the hoop from underneath before it was slammed.",
