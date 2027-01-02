@@ -171,6 +171,16 @@ export type Says = {
 	meets?: (t0: number, t1: number) => readonly Contact[];
 	// Where another man is, as near him as anybody (nobody by him: none).
 	beside?: (t: number) => readonly [number, number] | undefined;
+	// Whom he is against, or about to be, by how much (0 to 1), how much of that one is the
+	// game's own man then, and where he is.
+	touches?: (t: number) =>
+		| {
+				much: number;
+				own: number;
+				spot: (t: number) => readonly [number, number];
+		  }
+		| undefined
+		| false;
 	// NOTHING IN HIS HANDS: whose arms he has then, and how they are; how low that man is
 	// and how wide he stands (see arms.ts).
 	arms?: (t: number) => ArrayLike<number>;
@@ -391,6 +401,52 @@ export const weighed = (
 // (How far he is in between the game's own men at either end of his stretch.)
 const between = (st: Stretch, t: number): number =>
 	easedIn(t - PAST + 1) * easedIn(st.most - PAST - t);
+// HOW NEAR TWO MEN COME IS THE GAME'S. Each of them a mean of where he is before and after,
+// a man was in the one he came round, and one who ran into another and came back off him was
+// never there to be hit, a foot short of it: what one body does to another happens at once.
+// So the nearer they are, the more the way from the one to the other is the game's then, each
+// of them half of what that takes - and the two of them together as easy on their way as ever.
+// (The other the game's own man then, he is where he is sent already: all of it is this one's.)
+// (All but at once: no man is stopped or turned in less.)
+const SOON_MS = 110;
+const soon = (
+	says: Pick<Says, "spot">,
+	t: number,
+): readonly [number, number] => {
+	const [ax, ay] = says.spot(t - SOON_MS);
+	const [bx, by] = says.spot(t);
+	const [cx, cy] = says.spot(t + SOON_MS);
+	return [(ax + 2 * bx + cx) / 4, (ay + 2 * by + cy) / 4];
+};
+const pressed = (
+	says: Says,
+	t: number,
+	much: number,
+	[x, y]: readonly [number, number],
+): readonly [number, number] => {
+	const him = much > 0 ? says.touches?.(t) : undefined;
+	if (!him) {
+		return [x, y];
+	}
+	const [ax, ay] = soon(says, t);
+	const [bx, by] = soon(him, t);
+	const [hx, hy] = weighed(him, t, much);
+	const all = him.much * him.own;
+	const half = (him.much - all) / 2;
+	return [
+		x + (ax - x) * all + (ax - bx - x + hx) * half,
+		y + (ay - y) * all + (ay - by - y + hy) * half,
+	];
+};
+const placeOf = (
+	says: Says,
+	st: Stretch,
+	t: number,
+): readonly [number, number] => {
+	const ms = st.t0 + t * FRAME_MS;
+	const much = between(st, t);
+	return pressed(says, ms, much, weighed(says, ms, much));
+};
 
 const begin = (net: Net, st: Stretch, says: Says): void => {
 	const a = st.n - PAST;
@@ -442,7 +498,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 					(X[t * N3 + 18]! + X[t * N3 + 21]!) / 2,
 					(X[t * N3 + 19]! + X[t * N3 + 22]!) / 2,
 				]
-			: weighed(says, ms(t), between(st, a + t));
+			: placeOf(says, st, a + t);
 		xy[i * 2] = inX(x, y);
 		xy[i * 2 + 1] = inY(x, y);
 		side += x;
@@ -1204,7 +1260,7 @@ const finish = (net: Net): void => {
 		// has him and no further off. His feet come to it after: see feetHeld.)
 		const kept = near + ((next - near) * k) / NEAR_EACH;
 		if (kept > 0) {
-			const [x, y] = weighed(says, ms(t), between(st, a + t));
+			const [x, y] = placeOf(says, st, a + t);
 			const u = Math.min(1, (t - PAST) / NEAR_EACH) * kept;
 			rx += ((x - r0[0]) * cos + (y - r0[1]) * sin - rx) * u;
 			ry += ((y - r0[1]) * cos - (x - r0[0]) * sin - ry) * u;
