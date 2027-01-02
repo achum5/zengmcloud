@@ -1,11 +1,11 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { bodyPoint } from "../court3d/evaluate.ts";
 import { legPhases, skeleton } from "../court3d/poses.ts";
-import { drawnBody, footballBody } from "./body.ts";
+import { drawnBody, FIGURE_SCALE, footballBody } from "./body.ts";
 import { compileField, type FieldTimeline } from "./director.ts";
 import { momentAt } from "./evaluate.ts";
 import { gaitOf } from "./poses.ts";
-import { poseOf } from "./sprite.ts";
+import { liftOfMan, poseOf } from "./sprite.ts";
 import { simGames } from "./testGames.ts";
 
 // FOOTWORK, held to what the court's is (see court3d/footwork.test.ts): a
@@ -52,12 +52,18 @@ const measure = (tl: FieldTimeline, pids: Set<number>) => {
 				prev.delete(st.id);
 				continue;
 			}
-			const sk = skeleton(body, poseOf(st));
-			const feet = [bodyPoint(st, sk.legR.end), bodyPoint(st, sk.legL.end)];
+			// (As high off the turf as he is drawn: his heel up, his toes on it.)
+			const sk = skeleton(body, {
+				...poseOf(st),
+				up: liftOfMan(st) * FIGURE_SCALE,
+			});
+			// (The ball of his foot is what stays put: his ankle goes on ahead
+			// over it as his heel comes up.)
+			const feet = [sk.legR, sk.legL].map((l) => bodyPoint(st, l.tip ?? l.end));
 			// (Which way each points: heel to toe.)
 			const heads = [sk.legR, sk.legL].map((l, i) => {
-				const toe = bodyPoint(st, l.tip ?? l.end);
-				return Math.atan2(toe.y - feet[i]!.y, toe.x - feet[i]!.x);
+				const heel = bodyPoint(st, l.end);
+				return Math.atan2(feet[i]!.y - heel.y, feet[i]!.x - heel.x);
 			});
 			const down = [legs.r, legs.l].map(
 				(f) => f > legs.duty * 0.1 && f < legs.duty * 0.9,

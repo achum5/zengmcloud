@@ -98,8 +98,11 @@ const steadied = (
 	return at;
 };
 
-// (A typical man's, stood.)
-const FACE_Z = 0.905 * bodyOf().H;
+// (The middle of a typical man's face, him stood.)
+const FACE_Z = (() => {
+	const b = bodyOf();
+	return b.hipH + b.torso + b.neck + b.headR * 1.15;
+})();
 
 // THE WAYS EACH SHOT CAN GO (see leadInTakes.ts Way) - whichever of them
 // has the most to see, at whichever moment.

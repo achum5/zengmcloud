@@ -439,7 +439,7 @@ const GAPS: readonly Gap[] = [
 ];
 // (Between their knees, and as far in as this: how far short of the seats'
 // line his hips are, down in their laps and stood over them, feet.)
-const SHORT_OF = { laps: 0.7, row: 2.3 } as const;
+const SHORT_OF = { laps: 0.7, row: 1.55 } as const;
 // (Nor any of him past the backs of their chairs, or beside the two he is
 // between.)
 const PAST_SEATS = 1.6;

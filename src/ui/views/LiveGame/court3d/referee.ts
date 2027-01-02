@@ -344,7 +344,14 @@ const touches = (
 				man = { pid: s.pid, bounced: false, picked: false, t: s.t0 };
 			}
 			if (s.style === "hold") {
-				man.picked = man.bounced;
+				// (Pulled round with him in the one hand through a spin, and down
+				// again as he is round: his dribble still.)
+				const spun = tl.tracks
+					.get(s.pid)
+					?.acts.some(
+						(x) => x.anim === "spinMove" && x.t0 <= s.t0 + 1 && t1 <= x.t1 + 1,
+					);
+				man.picked = man.bounced && !spun;
 			} else {
 				if (man.picked && !eyes.live.whistledIn(man.t, s.t0 + 100)) {
 					call("doubleDribble", s.t0, s.pid, 1);

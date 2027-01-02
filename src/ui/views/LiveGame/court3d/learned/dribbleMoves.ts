@@ -24,6 +24,7 @@
 // behind his back only stood dead still, which on the floor he never is.)
 
 import type { Pt } from "../geometry.ts";
+import { pow } from "../sameMath.ts";
 
 const RAD = Math.PI / 180;
 // HIS OWN FRAME: square to the rim, turned part of the way to the way he is
@@ -261,7 +262,16 @@ export type HandlerCut = {
 const CUT_NEAR = 6;
 const SPIN_INTO: [number, number] = [4, 3];
 const SPIN_ACROSS = 2.5;
+// (Nobody spins off a dead run: the quickest on film came into it at 15, most at 5 to 9.)
+const SPIN_FASTEST = 15;
 const SPIN_SHARE = 0.25;
+// (Nobody gets right round quicker than this, ms: 850 degrees a second at his quickest,
+// nine spins off film.)
+export const SPIN_ROUND = 640;
+// How far round a spin he is, `u` of the way through it: off his plant at once, the
+// quick of it a little before the middle, and slowing as he comes out of it going, as
+// men with the ball do on film.
+export const spinTurned = (u: number): number => 1 - pow(1 - pow(u, 1.8), 2.2);
 const SNATCH_INTO: [number, number] = [3, -2.5];
 const SNATCH_SHARE = 0.8;
 // (`u`, 0 to 1, his draw; `side`: how far over his man is to the hand it is
@@ -279,6 +289,7 @@ export const calledFor = (
 	}
 	if (
 		into[0] >= SPIN_INTO[0] &&
+		into[0] <= SPIN_FASTEST &&
 		into[1] > 0 &&
 		on >= SPIN_INTO[1] &&
 		across[0] >= SPIN_ACROSS &&

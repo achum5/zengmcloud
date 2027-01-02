@@ -1,5 +1,5 @@
 import { GRAVITY } from "../bounce.ts";
-import type { AnimName } from "../poses.ts";
+import { type AnimName, bodyOf, standingReach } from "../poses.ts";
 import { hash01 } from "../hash01.ts";
 
 // THE ALLEY-OOP: a finish at the rim off a mate's pass, the pass a lob that
@@ -111,11 +111,12 @@ export const lobDraw = (shooter: number, passer: number, release: number) =>
 const LAID_ODDS = 0.06;
 // In his hands this long (ms), as often each.
 const LAID_HOLDS = [100, 150, 200, 250, 320] as const;
-// His jump: this high (ft) for a typical man to have the ball as high up as
-// they do (caught 9.6 ft up, let go 10.2: our men's arms are shorter), off
+// His jump: as high (ft) as has a typical man's fingers this high, the ball as high
+// up as theirs (caught 9.6 ft up, let go 10.2), off
 // the floor and down again as far through the act as a layup is, let go just
 // past the top of it.
-const LAID_PEAK = 3.6;
+const LAID_FINGERS = 11.4;
+const LAID_PEAK = LAID_FINGERS - standingReach(bodyOf());
 const LAID_OFF = 0.24;
 const LAID_DOWN = 0.93;
 const LAID_GO = 0.65;

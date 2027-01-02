@@ -304,7 +304,8 @@ export type ShotWindow = {
 	ast?: number;
 	// What shot it is, where the game says (see common/shotKinds.ts).
 	said?: ShotSaid;
-	// When the director has it let go, and from where.
+	// When the director has it let go, and where he shoots it from: on a jumper
+	// the spot he leaves the floor at, not where he is in the air as it goes.
 	release: number;
 	at: Pt;
 	// From when the floor has it.
@@ -635,6 +636,22 @@ const gameSoFar = (tl: CourtTimeline, events: readonly RawEvent[]) => {
 };
 
 type ShortShot = { shooter: number; on?: number; release: number };
+// (His jump shot, let go at R, if it is one he goes straight up into off the
+// floor; and when he leaves it.)
+const jumperAt = (acts: readonly Act[], R: number): Act | undefined =>
+	acts.find(
+		(a) =>
+			a.t0 < R &&
+			a.t1 > R &&
+			a.jump !== undefined &&
+			a.rim === undefined &&
+			!a.zKeys &&
+			!a.flash &&
+			!a.quiet &&
+			a.anim.startsWith("shoot"),
+	);
+const leavesFloor = (a: Act): number => a.t0 + a.jump![0] * (a.t1 - a.t0);
+
 // The shots the floor could play up to, each from the earliest moment it
 // can have it.
 export const shotWindows = (
@@ -733,7 +750,12 @@ export const shotWindows = (
 			continue;
 		}
 		const shooterTr = tl.tracks.get(shooter)!;
-		const at = floorSpotOf(shooterTr, release);
+		// (A jumper is taken from where his feet were: he drifts on in the air.)
+		const jumper = jumperAt(shooterTr.acts, release);
+		const at = floorSpotOf(
+			shooterTr,
+			jumper ? Math.min(release, leavesFloor(jumper)) : release,
+		);
 		if (!at) {
 			continue;
 		}
@@ -810,6 +832,12 @@ export const lossWindows = (
 		const victim = stl ? e?.pidTov : e?.pid;
 		const thief = stl && typeof e?.pid === "number" ? e.pid : undefined;
 		if (typeof victim !== "number") {
+			continue;
+		}
+		// (Called for where he is: the learned engine's men stay in bounds, and
+		// go where they like. The director plays that one, as it does a moving
+		// screen - see below.)
+		if (toThrow && CALLED_THERE.has(e?.kind as string)) {
 			continue;
 		}
 		const fly =
@@ -988,6 +1016,8 @@ export const lossWindows = (
 	return out;
 };
 
+// (Over the sideline with it, back over half court, stood in the lane.)
+const CALLED_THERE = new Set(["stepOut", "backcourt", "threeSeconds"]);
 // (Thrown away no longer than this before the game takes it, ms.)
 const THROWN = 2500;
 // (Out of bounds off him with no steal: the man of theirs in on it, if one
@@ -1032,10 +1062,20 @@ export const foulWindows = (
 		if (!at || !onAt) {
 			continue;
 		}
-		// (Away from the ball: the man of theirs he has hold of, nearest
-		// him as the director has it.)
-		let to: number | undefined;
-		if (Math.hypot(at.x - onAt.x, at.y - onAt.y) > FOUL_ON) {
+		// (Away from the ball: the man of theirs he has hold of - the one the whistle
+		// has it on, or else the nearest him as the director has it.)
+		const on = tl.fx.find(
+			(x) =>
+				x.kind === "whistle" &&
+				x.pid === fouler &&
+				x.on !== undefined &&
+				Math.abs(x.t - L) < 50,
+		)?.on;
+		let to = on === ender ? undefined : on;
+		if (
+			on === undefined &&
+			Math.hypot(at.x - onAt.x, at.y - onAt.y) > FOUL_ON
+		) {
 			let best = FOUL_ON;
 			for (const tr of tl.tracks.values()) {
 				const q =
@@ -3055,6 +3095,7 @@ const intoLasts = (
 	return Math.min(W, till - first);
 };
 const intoHisSpot = (
+	tl: CourtTimeline,
 	win: ShotWindow,
 	inWin: TapeFrame[],
 	at: (f: TapeFrame) => number,
@@ -3062,7 +3103,9 @@ const intoHisSpot = (
 	if (win.lose) {
 		return;
 	}
-	const R = win.release;
+	// (A jumper: as he leaves the floor for it.)
+	const jumper = jumperAt(tl.tracks.get(win.shooter)?.acts ?? [], win.release);
+	const R = jumper ? Math.min(win.release, leavesFloor(jumper)) : win.release;
 	const last = inWin.findLast((f) => at(f) <= R + 1);
 	const next = inWin.find((f) => at(f) > R);
 	const k = last?.p.findIndex((q) => q[0] === win.shooter) ?? -1;
@@ -3722,7 +3765,7 @@ const upForALob = (
 
 // UP INTO HIS JUMPER OFF HIS RUN, HE BRAKES OVER HIS LAST STEPS AND FLIES
 // ON. The floor brings a jump shooter in as fast as it has him coming, on
-// to the spot it is let go from (see intoHisSpot) - at a run through his
+// to the spot he goes up from (see intoHisSpot) - at a run through his
 // 1-2 and his dip and up off the floor, slowed only in mid-air (11 ft/s
 // through his dip, 9.5 at take-off, 5 as it left his hands), his feet
 // running on under him. NBA shooters (SportVU, 1,828 jumpers 10 ft and out
@@ -3737,7 +3780,7 @@ const upForALob = (
 // what he keeps - just what carries him onto the spot, as near as NBA men
 // kept theirs, braking no harder than BRAKE_MOST (ft/s a second: the
 // hardest twentieth of NBA men coming in at 11 ft/s and more, through their
-// dip) - and flies on at it, in a straight line onto the spot as it goes;
+// dip) - and flies on at it, in a straight line off the spot;
 // his run in eased onto the start of that, its spot and its pace, over the
 // last INTO_SPOT before it. (Not a hop into it - a step-back, a side-step:
 // see ownMove. From SHOT_RUN_OUT and farther out all of it is one NBA
@@ -3762,20 +3805,19 @@ const onLine = (xs: readonly number[], ys: readonly number[], x: number) => {
 	return ys.at(-1)!;
 };
 // How fast (ft/s) a jump shooter who came in at `pace` flies on in the air,
-// covering `D` (feet) as he brakes (`brake`, s) and in his air before the
-// release (`air`, s) - and how fast he is going as he starts to brake.
+// covering `D` (feet) as he brakes (`brake`, s) - and how fast he is going as
+// he starts to.
 export const jumpFlightOf = (
 	pace: number,
 	D: number,
 	brake: number,
-	air: number,
 ): { keep: number; from: number } => {
-	const fits = (D - (pace * brake) / 2) / (brake / 2 + air);
+	const fits = (2 * D) / brake - pace;
 	const keep = Math.max(
 		onLine(KEEP_PACE, KEEP_LEAST, pace),
 		Math.min(fits, onLine(KEEP_PACE, KEEP_MOST, pace)),
 	);
-	const into = (2 * (D - keep * air)) / brake - keep;
+	const into = (2 * D) / brake - keep;
 	return {
 		keep,
 		from: Math.max(0, Math.min(keep + BRAKE_MOST * brake, into)),
@@ -3784,14 +3826,14 @@ export const jumpFlightOf = (
 // HIS LAST STEPS, HIS FLIGHT AND WHERE HE LANDS ARE ONE NBA MAN'S
 // (learned/shotRuns.ts): the way the engine had him on to his shot - or, not
 // on one, the way a man where he is, going as he is ON_HIS_WAY before it,
-// went on - onto the spot it is let go from. Off that where he is then, and
-// how he is going, which goes over the next ONTO_WAY (longer, further off it:
-// at INTO_PACE more than that man goes); and in the air at one
-// pace the one way, as that man was from here to there: so his last steps
-// (over PUT_UP before it) are to where that has him leave the floor.
+// went on - onto the spot he shoots it from, where his feet leave the floor.
+// (Put there as it left his hand instead, one drifting back off it went up
+// inside the three-point line for a three: 7% of them had a foot on it.) Off
+// that where he is then, and how he is going, which goes over the next
+// ONTO_WAY (longer, further off it: at INTO_PACE more than that man goes); and
+// in the air at one pace the one way, as that man was from here to there.
 const ON_HIS_WAY = 1200;
 const ONTO_WAY = 600;
-const PUT_UP = 400;
 // (The pace he is off that man's as he starts lasts him about so long, s.)
 const WAY_COAST = 0.2;
 // (And no quicker on it than this, ft/s, or than the floor has him go in that
@@ -3800,8 +3842,8 @@ const WAY_COAST = 0.2;
 // 32 to 45 ft/s, one game in three. Then the way of another man, who was where
 // he is; and with none, his own, pulled up for his shot: intoHisJump.)
 const WAY_MOST = 20;
-// (His way from `ts` till he is down, ms, up at `up` - at `R`, letting it go,
-// on S. At `ts` he is at p0 going v0, ft/s, and will have had the ball for
+// (His way from `ts` till he is down, ms, up off S at `up`, letting it go at
+// `R`. At `ts` he is at p0 going v0, ft/s, and will have had the ball for
 // `had` s; the floor has him go `quickest` ft/s at the most from there.)
 export const wayInto = (
 	win: Pick<ShotWindow, "team" | "shooter" | "hisRun" | "said">,
@@ -3866,14 +3908,19 @@ const wayOn = (
 	p0: Pt,
 	v0: Pt,
 ): ((t: number) => Pt) => {
-	const his = (t: number): Pt =>
+	const went = (t: number): Pt =>
 		onFloor(F, shotRunAt(run, t - R, { x: 0, y: 0 }));
+	// (That man's way is from where he was as it left his hand: all of it over
+	// to where he left the floor at S.)
+	const a = went(up);
+	const his = (t: number): Pt => {
+		const q = went(t);
+		return { x: q.x + S.x - a.x, y: q.y + S.y - a.y };
+	};
 	const till = Math.min(down, R + SHOT_RUN_TILL);
-	const a = his(up);
-	const b = his(till);
+	const b = went(till);
 	const vx = (b.x - a.x) / (till - up);
 	const vy = (b.y - a.y) / (till - up);
-	const off = { x: S.x - vx * (R - up) - a.x, y: S.y - vy * (R - up) - a.y };
 	const h0 = his(ts);
 	const h1 = his(ts + 50);
 	const h2 = his(ts - 50);
@@ -3886,18 +3933,16 @@ const wayOn = (
 			(1500 * Math.hypot(p0.x - h0.x, p0.y - h0.y)) / INTO_PACE,
 		),
 	);
-	const put = Math.min(PUT_UP, up - ts);
 	return (t) => {
 		if (t >= up) {
-			return { x: S.x + vx * (t - R), y: S.y + vy * (t - R) };
+			return { x: S.x + vx * (t - up), y: S.y + vy * (t - up) };
 		}
 		const at = his(t);
 		const w = 1 - ease(Math.min(1, (t - ts) / over));
 		const c = WAY_COAST * (1 - Math.exp(-(t - ts) / 1000 / WAY_COAST)) * w;
-		const e = ease(Math.max(0, (t - (up - put)) / put));
 		return {
-			x: at.x + (p0.x - h0.x) * w + dvx * c + off.x * e,
-			y: at.y + (p0.y - h0.y) * w + dvy * c + off.y * e,
+			x: at.x + (p0.x - h0.x) * w + dvx * c,
+			y: at.y + (p0.y - h0.y) * w + dvy * c,
 		};
 	};
 };
@@ -3916,21 +3961,11 @@ const intoHisJump = (
 	const steps = win.said === "stepBack";
 	const R = win.release;
 	const tr = tl.tracks.get(win.shooter);
-	const act = tr?.acts.find(
-		(a) =>
-			a.t0 < R &&
-			a.t1 > R &&
-			a.jump !== undefined &&
-			a.rim === undefined &&
-			!a.zKeys &&
-			!a.flash &&
-			!a.quiet &&
-			a.anim.startsWith("shoot"),
-	);
+	const act = tr && jumperAt(tr.acts, R);
 	if (!tr || !act?.jump) {
 		return undefined;
 	}
-	const up = act.t0 + act.jump[0] * (act.t1 - act.t0);
+	const up = leavesFloor(act);
 	const d0 = up - BRAKE_OVER;
 	const first = at(inWin[0]!);
 	const k = inWin[0]!.p.findIndex((q) => q[0] === win.shooter);
@@ -3943,7 +3978,7 @@ const intoHisJump = (
 		return undefined;
 	}
 	const spot = (t: number): Pt => floorAt(inWin, k, at, t);
-	const S = spot(R);
+	const S = spot(up);
 	const rim = { x: rimX(win.team), y: COURT_H / 2 };
 	if (
 		Math.hypot(S.x - rim.x, S.y - rim.y) >=
@@ -4013,11 +4048,10 @@ const intoHisJump = (
 	const ux = (S.x - P0.x) / D;
 	const uy = (S.y - P0.y) / D;
 	const brake = BRAKE_OVER / 1000;
-	const air = (R - up) / 1000;
-	const fly = jumpFlightOf(pace, D, brake, air);
+	const fly = jumpFlightOf(pace, D, brake);
 	// (Where and how fast he starts to brake; and where the floor has him
 	// then.)
-	const back = fly.keep * air + ((fly.from + fly.keep) / 2) * brake;
+	const back = ((fly.from + fly.keep) / 2) * brake;
 	const Pd = { x: S.x - ux * back, y: S.y - uy * back };
 	const Pe = spot(d0 - STEP);
 	const dp = { x: Pd.x - P0.x, y: Pd.y - P0.y };
@@ -4037,8 +4071,8 @@ const intoHisJump = (
 		let x: number;
 		let y: number;
 		if (t >= up) {
-			x = S.x + (fly.keep * ux * (t - R)) / 1000;
-			y = S.y + (fly.keep * uy * (t - R)) / 1000;
+			x = S.x + (fly.keep * ux * (t - up)) / 1000;
+			y = S.y + (fly.keep * uy * (t - up)) / 1000;
 		} else if (t >= d0) {
 			const s = (t - d0) / 1000;
 			const d = fly.from * s + ((fly.keep - fly.from) * s * s) / (2 * brake);
@@ -4815,7 +4849,7 @@ export const spliceFloor = (
 		return undefined;
 	}
 	ontoHisSide(tl, win, inWin, at);
-	intoHisSpot(win, inWin, at);
+	intoHisSpot(tl, win, inWin, at);
 	const laid = upForALob(tl, win, inWin, at);
 	const flight = intoHisFlight(tl, win, inWin, at);
 	const planted = intoHisJump(tl, win, inWin, at);

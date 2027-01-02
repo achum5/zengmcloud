@@ -1322,7 +1322,7 @@ export const LiveGame = (
 		// Non-shot plays.
 		const type = event.type as string;
 		if (type === "tov" && typeof event.pid === "number") {
-			const spot = synthPlaySpot(displayT);
+			const spot = synthPlaySpot(displayT, event.spot);
 			pushScene({
 				kind: "tov",
 				t: displayT,
@@ -1344,7 +1344,7 @@ export const LiveGame = (
 		) {
 			// The victim is on the OTHER team; the play happens in their frontcourt.
 			const victimT: 0 | 1 = displayT === 0 ? 1 : 0;
-			const spot = synthPlaySpot(victimT);
+			const spot = synthPlaySpot(victimT, event.spot);
 			const victimX = spot.x + (rimXFor(victimT) > spot.x ? -4 : 4);
 			pushScene({
 				kind: "stl",
