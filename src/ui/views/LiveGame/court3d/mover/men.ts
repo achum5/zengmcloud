@@ -312,10 +312,13 @@ let busy = new WeakMap<Track, Map<number, Span[]>>();
 // on gravity alone till he is back on it and gives (Net leaps) - he goes up in the
 // shooter's way at the rim himself, and at a ball he does not get.
 // (Or one out at a ball that is another man's, or on its way to him: taught to have a hand
-// anywhere, at a throw, a catch, on his dribble, he puts it there himself.)
+// anywhere, at a throw, a catch, on his dribble, he puts it there himself. And on the
+// man he fouls.)
 const SWIPES = /^(reach|poke)/;
 const swipes = (a: Act): boolean =>
-	passesHimself() && a.look !== undefined && SWIPES.test(a.anim);
+	passesHimself() &&
+	a.look !== undefined &&
+	(a.onto !== undefined || SWIPES.test(a.anim));
 const reachesIn = (a: Act): boolean =>
 	net?.reaches === true &&
 	(a.aim !== undefined ||
@@ -569,14 +572,15 @@ const swipeAt = (
 	a: Act,
 	by: number,
 ): Told => {
-	const t = a.t0 + SWIPE_AT * (a.t1 - a.t0);
+	const t = a.onto?.t ?? a.t0 + SWIPE_AT * (a.t1 - a.t0);
 	const me = game.spot(tl, tr, t);
-	const at = game.ball(tl, t) ?? a.look!;
+	const on = a.onto && tl.tracks.get(a.onto.pid);
+	const at = on ? game.spot(tl, on, t) : (game.ball(tl, t) ?? a.look!);
 	const far = Math.hypot(at.x - me.x, at.y - me.y);
 	const k = Math.min(1, SWIPE_OUT / by / Math.max(1e-3, far));
 	const s = tl.ball[tl.ball.findLastIndex((b) => b.t0 <= t)];
 	const [low, mid, high] = SWIPE_HIGH;
-	const z = s?.kind === "hold" ? game.inHand!(tl, s.pid, t).z * by : mid;
+	const z = !on && s?.kind === "hold" ? game.inHand!(tl, s.pid, t).z * by : mid;
 	return {
 		t,
 		left: a.mirror === true,

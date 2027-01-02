@@ -72,6 +72,7 @@ import {
 	standingNear,
 	stepMeans,
 	stepOf,
+	tapHand,
 	withBody,
 } from "./evaluate.ts";
 import { BALL_R } from "./geometry.ts";
@@ -183,7 +184,8 @@ const offBall = (p: Pt3, ball: Pt3 | undefined): number =>
 // How much a hand of his is kept off the men (0 to 1): on his dribble,
 // not at all; holding it, or meeting it as it comes
 // to him (see offBall), the less the nearer the ball - `ball`, where it is,
-// or else where he holds it; any other hand, all of it.
+// or else where he holds it; on a ball he blocks or tips (see evaluate.ts
+// onBall) the same, as much as it goes at it; any other hand, all of it.
 const keptShare = (
 	p: PlayerState,
 	hand: "R" | "L",
@@ -193,7 +195,10 @@ const keptShare = (
 ): number => {
 	const on = handDribbles(p, hand);
 	if (on === 1 || (!p.holding && p.grip === undefined)) {
-		return 1 - on;
+		const { tap } = p;
+		return tap && tapHand(p) === hand
+			? (1 - on) * (1 - tap.w * (1 - offBall(end, tap.at)))
+			: 1 - on;
 	}
 	return offBall(end, ball ?? bodyPoint(p, heldOwn(p, body, poseOf(p))!.ball));
 };
