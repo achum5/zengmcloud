@@ -27,6 +27,7 @@ import { attackDir, COURT_H, COURT_W, rimX } from "./geometry.ts";
 import { compile, compileLaid, fakeGame, gidOf, stepped } from "./testGame.ts";
 import { finishOf } from "../../../util/liveGameWording.basketball.ts";
 import { bodyFor, cutBetween, sampleTimes } from "./directorTesting.ts";
+import { liveBall } from "./liveBall.ts";
 import { baseOf } from "./poses.ts";
 
 describe("3D director", () => {
@@ -1216,17 +1217,21 @@ describe("3D director", () => {
 			assert.strictEqual(events[first.i]!.type, "jumpBall");
 			assert.strictEqual(tl.shots[0]!.t0, first.preStart);
 			let prev = -Infinity;
+			const dead = liveBall(tl).deadAt;
 			for (const s of tl.shots) {
 				assert.isAbove(s.t1, s.t0);
 				assert.isAtLeast(s.t0, prev);
 				prev = s.t1;
 				for (const seg of tl.ball) {
-					// (The one of the tip is of the ball going up.)
+					// (The one of the tip is of the ball going up. And the ball the
+					// officials had through a timeout, handed back to the team
+					// that has it next, is not in play.)
 					if (
 						s.kind !== "tip" &&
 						seg.kind === "fly" &&
 						seg.t0 < s.t1 &&
-						seg.t1 > s.t0
+						seg.t1 > s.t0 &&
+						!dead(seg.t0)
 					) {
 						assert.fail(`the ball flies during an arena shot at ${s.t0}`);
 					}
@@ -1277,14 +1282,16 @@ describe("3D director", () => {
 					continue;
 				}
 				passes += 1;
-				if ((to.target ?? 0) > 0.9) {
+				// (All but there: up at his own time, the latest of them are
+				// .88 of the way an eighth of a second before it is.)
+				if ((to.target ?? 0) > 0.85) {
 					shown += 1;
 				}
 				// Not once he has it.
 				assert.isUndefined(evalPlayer(tl, seg.to.pid, seg.t1 + 400).target);
 			}
 			assert.isAbove(passes, 20);
-			assert.isAbove(shown / passes, 0.9, seed);
+			assert.isAbove(shown / passes, 0.97, seed);
 		}
 	}, 240_000);
 
