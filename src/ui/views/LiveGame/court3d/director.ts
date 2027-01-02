@@ -1924,16 +1924,23 @@ const IN_PLACE_MIN = 400;
 // shot, not one from under the rim.
 const POST_FINISH_OUT = 3.4;
 // How far out in front of his feet a man bent to the floor has his hands.
-const PICKUP_REACH = sameEverywhere(() => releaseAt("pickup", 0.65)).f;
+const PICKUP_REACH = sameEverywhere(() => releaseAt("pickup", 0.58)).f;
 // A ball on the floor comes up into his hands only from this near him
 // (feet): his reach down to it (see pickUpWhereItIs).
 const PICK_UP_FROM = 2.5;
-// How far through a pickup his hands are down on the ball, and it is his
-// (see the pickup in poses.ts).
+// How far into a pickup's half second as it is planned his hands are down on the
+// ball, and it is his.
 const PICKUP_TAKE = 0.58;
-// How long over it a man is by film, bending to it on his last steps and up with
-// it in them (ms): down in half a second, not a quarter.
-const PICKUP_FILM_MS = 850;
+// And as he does it (see the pickup in poses.ts): how long he is over it all, ms,
+// bending to it on his last steps and up with it in them, and how far through that he
+// has it. (His head is three feet lower down there: no quicker down than he would drop,
+// and his legs bring him back up no quicker than that.)
+const PICKUP_FILM_MS = 1100;
+const PICKUP_DOWN = 0.54;
+// (And as good as up with it so long before the end of it, ms.)
+const UP_ENOUGH = 120;
+// (So long after he is done with what he was at, at the least, to be down to it.)
+const PICKUP_AFTER = PICKUP_FILM_MS * PICKUP_DOWN - (500 * PICKUP_TAKE - 200);
 // A ball bouncing on the floor keeps its middle this far off a man's
 // (feet): off him, not through him.
 const BOUNCE_CLEAR = 1.2;
@@ -7458,11 +7465,28 @@ class Director {
 			...(this.track(pid)?.acts ?? [])
 				.filter((a) => a.t0 < t0)
 				.map((a) => a.t1),
-			take - PICKUP_FILM_MS * PICKUP_TAKE,
+			take - PICKUP_FILM_MS * PICKUP_DOWN,
 		);
 		t0 = Math.min(t0, done);
-		t1 = t0 + (take - t0) / PICKUP_TAKE;
-		this.act(pid, "pickup", t0, t1, { look: { x: b.x, y: b.y } });
+		// (Whatever he had for the way down, he is as long as ever coming up.)
+		t1 = take + PICKUP_FILM_MS * (1 - PICKUP_DOWN);
+		this.act(pid, "pickup", t0, t1, {
+			look: { x: b.x, y: b.y },
+			clock: [
+				[0, 0],
+				[(take - t0) / (t1 - t0), PICKUP_DOWN],
+				[1, 1],
+			],
+		});
+	}
+
+	// He is at something else with it from t: no sooner than he is up with it, if he
+	// is still bent down for it then.
+	private upWithIt(pid: number, t: number): number {
+		const down = this.track(pid)?.acts.findLast(
+			(a) => a.anim === "pickup" && a.t0 <= t && a.t1 > t,
+		);
+		return down ? down.t1 - UP_ENOUGH : t;
 	}
 
 	// How many times as often as most a man gets it going one-on-one for his
@@ -9109,14 +9133,14 @@ class Director {
 					})()
 				: from;
 		// (Not off a bounce: he takes it once it has come to rest. Nor while he
-		// is still getting up off the floor himself.)
+		// is still getting up off the floor himself, or done with his last move.)
 		const last = this.ball.at(-1);
 		const got = Math.max(
 			this.go(pid, stop, t, speed, "run", undefined, { effort }) + still,
 			last?.kind === "rest" ? last.t0 - 150 : -Infinity,
 			...(this.track(pid)?.acts ?? [])
-				.filter((a) => FLOORED.has(a.anim) && a.t1 > t - 200)
-				.map((a) => a.t1 + 200),
+				.filter((a) => a.t1 > t - 200 && a.t0 <= t)
+				.map((a) => a.t1 + (FLOORED.has(a.anim) ? 200 : PICKUP_AFTER)),
 		);
 		// (Nowhere till he has it, there before it is still or not.)
 		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, got));
@@ -12139,11 +12163,15 @@ class Director {
 						until: still + OUTLET_PIVOT_MS,
 					};
 				}
-				this.act(from, "hold", still, look, {
-					face: attackDir(team),
-					look: { ...meet },
-					...(turnFrom ? { turnFrom } : {}),
-				});
+				// (Up with it first, off the floor.)
+				const up = this.upWithIt(from, still);
+				if (look - up > 200) {
+					this.act(from, "hold", up, look, {
+						face: attackDir(team),
+						look: { ...meet },
+						...(turnFrom ? { turnFrom } : {}),
+					});
+				}
 			}
 		}
 		if (pass - look > 400) {
@@ -18567,7 +18595,7 @@ class Director {
 			(out?.(inbound ?? t) ?? from + (gap ?? 2) * 1000) + off - HEAVE_GATHER;
 		const h = this.holder;
 		if (h === undefined) {
-			t = this.pickUp(shooter, t, SPRINT) + 150;
+			t = this.upWithIt(shooter, this.pickUp(shooter, t, SPRINT) + 150);
 		} else if (h !== shooter) {
 			// Out to him at once, ahead of him up the floor - his runs
 			// elsewhere dropped - as he goes to meet it: no further than he

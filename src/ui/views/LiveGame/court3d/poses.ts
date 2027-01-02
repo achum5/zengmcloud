@@ -4126,20 +4126,21 @@ export type MoveDef =
 	| { kind: "still"; pose: Pose }
 	| { kind: "act"; keys: [number, Pose][] };
 
-// Down for a ball on the floor: knees bent deep, hands either side of it
-// where it lies (see PICKUP_REACH - his lean sets how far out that is).
+// Down for a ball on the floor: a foot out ahead of him, bent over at the
+// hips, his arms straight down to either side of it where it lies (see
+// PICKUP_REACH - his lean sets how far out that is).
 const PICKUP_LOW = pose({
-	hipN: 50,
-	kneeN: 134,
-	hipF: 86,
-	kneeF: 140,
-	shN: 26,
-	elN: 10,
-	shF: 26,
-	elF: 10,
+	hipN: 33,
+	kneeN: 104,
+	hipF: 84,
+	kneeF: 97,
+	shN: 0,
+	elN: 6,
+	shF: 0,
+	elF: 6,
 	abN: -4,
 	abF: -4,
-	lean: 54,
+	lean: 70,
 	wide: 0.42,
 });
 
@@ -10832,20 +10833,17 @@ export const ANIMS = animsMade(() => ({
 			[1, P.chin],
 		],
 	},
-	// Down to the floor for it - knees bent deep, reaching out, a hand on
-	// either side of it where it lies - a moment there to take it, and up
-	// with it in both hands. (Most of it the way down, begun as he comes in
-	// on it: not a snap to the floor in a tenth of a second. His hands on it
-	// - the director gives it him there, 0.58 of the way through - a moment,
-	// and up as soon as he has it: not a moment more down there and then up
-	// in a rush.)
+	// Down to the floor for it, a hand on either side of it where it lies, a
+	// moment there to take it, and up with it in both hands: down on his last
+	// steps in on it, and as long coming up, near enough. (His hands on it - the
+	// director gives it him there, PICKUP_DOWN of the way through.)
 	pickup: {
 		kind: "act",
 		n: 6,
 		keys: [
 			[0, P.ready],
-			[0.58, PICKUP_LOW],
-			[0.7, PICKUP_LOW],
+			[0.54, PICKUP_LOW],
+			[0.62, PICKUP_LOW],
 			[1, P.hold],
 		],
 	},

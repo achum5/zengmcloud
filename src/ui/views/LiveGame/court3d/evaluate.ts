@@ -22792,7 +22792,7 @@ const takeNow = (
 		TYPICAL,
 		poseNow(
 			actAnimOf(tl, tr.pid, act),
-			actPhase(act.anim, clamp01((caught - act.t0) / ms), ms),
+			actPhase(act.anim, actClock(act, clamp01((caught - act.t0) / ms)), ms),
 		),
 		act.anim,
 	);

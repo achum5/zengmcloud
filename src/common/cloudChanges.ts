@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2643,
+		date: "2027-01-02",
+		text: "Players picking the ball up off the floor in 3D games now bend over to it and come back up with it at a real man's pace. Before, they dropped onto their heels and popped back up in a blink.",
+	},
+	{
 		n: 2642,
 		date: "2027-01-02",
 		text: "Tip-ins in 3D games now look like tip-ins. Players learned them from real NBA ones: up in the crowd, one hand on the ball for a blink at the rim, and back in off the glass or the iron. Before, most of them were drawn as a rebound and then a new shot.",
