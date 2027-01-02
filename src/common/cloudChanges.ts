@@ -16,6 +16,9 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "The ball in 3D games stays off the iron and the net. Dunks and layups go over the rim or round it, never up through it, a miss on a foul comes off the rim like any other miss, and rebounds knocked loose come off somebody's hand and no longer fly up into the lights.",
 	},
 	{
+		text: 'When a trade breaks the salary cap, the Trade page now has a "Make it fit the salary cap" button. It keeps everything you picked and adds as little as it can, so the cap allows the trade and the CPU team still says yes. Take out a player it added and he is ruled out: click again and it finds another way without him. It never offers your untouchables. The Trading Block and Trade Proposals can also show only the offers that fit the cap.',
+	},
+	{
 		n: 2581,
 		date: "2027-01-02",
 		text: "Players in 3D games no longer cover ground faster than anybody could run. When a team runs out the clock, nobody leaps across the floor any more. A blocked shot goes where the player who gets it can reach it, and a ball out of bounds waits until somebody gets there. Players who rebound a few steps from the rim also go straight back up instead of dribbling first.",

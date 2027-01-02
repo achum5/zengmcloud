@@ -98,8 +98,8 @@ const TradeProposals = ({
 		return <TradeNotAllowed reason={tradeBlockedReason} />;
 	}
 
-	const filteredOffers = offers.filter(
-		(offer) => !removedTids.includes(tidsOf(offer)),
+	const filteredOffers = tradeOffersSwitch.shown(
+		offers.filter((offer) => !removedTids.includes(tidsOf(offer))),
 	);
 
 	const gmOffersToYou = gmOffers.filter((offer) => !offer.yours);
@@ -134,7 +134,10 @@ const TradeProposals = ({
 			>
 				Refresh trade proposals
 			</ActionButton>
-			{tradeOffersSwitch.toggle}
+			<div className="d-flex align-items-center justify-content-end gap-3">
+				{tradeOffersSwitch.capToggle}
+				{tradeOffersSwitch.toggle}
+			</div>
 			<TradeSummaryOffers
 				layout={tradeOffersSwitch.value}
 				offers={filteredOffers}
