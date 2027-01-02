@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2616,
+		date: "2027-01-02",
+		text: "Referees, coaches, dancers and bench players in 3D games move smoothly now. A referee catches the ball, holds it and passes it on without his arms jumping to another spot, and coaches turn and walk back to their spot instead of sliding or spinning round.",
+	},
+	{
 		n: 2615,
 		date: "2027-01-02",
 		text: "Blocked shots in 3D games have the blocker's hand on the ball now, and fouls are a hand or a body on the player who was fouled. Before, about half the blocks missed the ball by half a foot or more, and two or three times a game a foul was called on somebody who hadn't touched anyone, once from the other end of the floor.",
