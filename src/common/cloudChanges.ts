@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2635,
+		n: 2636,
 		date: "2027-01-02",
 		text: "Dribblers in 3D games go around their defender shoulder to shoulder, like NBA players, and run straight at him less often. Players away from the ball stand a little stiller, and after a basket the ball is thrown back in a bit sooner.",
+	},
+	{
+		n: 2635,
+		date: "2027-01-02",
+		text: "After a missed dunk in 3D games, the ball comes off the rim the way a real one does. Now and then it flew up to the rafters and hung there until the rebounder was ready.",
 	},
 	{
 		n: 2634,

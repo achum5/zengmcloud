@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { caromDrawn, caromOf } from "./carom.ts";
+import { caromDrawn, caromOf, offIron } from "./carom.ts";
 import { playShot, shotFlightMs } from "./physics.ts";
 
 const RIM = { x: 88.75, y: 25 };
@@ -110,5 +110,20 @@ describe("how a miss comes off", () => {
 		near(share(far, 0.75), 7, 1, "ft out, a quarter past");
 		near(share(down, 0.5), 0.8, 0.1, "s, half of them");
 		near(share(down, 0.75), 0.92, 0.1, "s, a quarter past");
+	});
+
+	test("off the iron, one only put at it goes up and out as a ball does", () => {
+		const p = { x: 4.4, y: 25, z: 10.25 };
+		for (const far of [4, 7.5, 11]) {
+			for (const s of [0.7, 0.9, 1.15]) {
+				const v = offIron(p, { x: 1, y: 0 }, far, s, 8.9);
+				const at = p.z + v.z * s - 16.1 * s * s;
+				assert(Math.abs(at - 8.9) < 1e-9, `${at} ft up`);
+				assert(Math.abs(v.x * s - far) < 1e-9, `${v.x * s} ft out`);
+				// (34 and 90 ft up is where it used to wait for him.)
+				const top = p.z + (v.z * v.z) / 64.4;
+				assert(top > p.z && top < 15.5, `${top} ft at its highest`);
+			}
+		}
 	});
 });
