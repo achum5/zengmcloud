@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2644,
+		n: 2645,
 		date: "2027-01-02",
 		text: "Players' legs in 3D games give way to each other when men get tangled up, where they often went straight through. Two players also no longer end up with their heads in the same spot at a handoff.",
+	},
+	{
+		n: 2644,
+		date: "2027-01-02",
+		text: "The game clock in 3D games runs at real speed far more of the time. It used to slow down or hurry about 30 times a game to keep up with the play, mostly around rebounds, steals and balls out of bounds, and now does it about 8 times. Late in a game, shots after a throw-in from the far end also take about a second longer, as they do in the NBA.",
 	},
 	{
 		n: 2643,
