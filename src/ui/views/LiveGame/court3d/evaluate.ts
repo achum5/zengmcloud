@@ -19332,7 +19332,10 @@ const OWN_MOST = 4;
 const OWN_KEPT = 64;
 // (And his free throw one man's, every time: any other's counts this much more.)
 const OWN_FREE = 40;
-const filmOwns = new Map<number, { lib: FilmLib; own: Float64Array }>();
+const filmOwns = new Map<
+	number,
+	{ lib: FilmLib; inches: number; own: Float64Array }
+>();
 const filmOwn = (
 	lib: FilmLib,
 	pid: number,
@@ -19343,7 +19346,7 @@ const filmOwn = (
 		return undefined;
 	}
 	const had = filmOwns.get(pid);
-	if (had?.lib === lib) {
+	if (had?.lib === lib && had.inches === inches) {
 		return had.own;
 	}
 	const mid = tall.toSorted((a, b) => a - b)[tall.length >> 1]!;
@@ -19369,7 +19372,7 @@ const filmOwn = (
 	if (filmOwns.size >= OWN_KEPT) {
 		filmOwns.clear();
 	}
-	filmOwns.set(pid, { lib, own });
+	filmOwns.set(pid, { lib, inches, own });
 	return own;
 };
 // (From his hips up to his head, a typical man's, feet.)

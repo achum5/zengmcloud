@@ -8243,13 +8243,7 @@ class Director {
 				(d / CARRIES_FTPS) * 1000,
 			);
 			const t0 = Math.max(seg.t0 - flight, back.since + 300);
-			// (Stood back from it, the ball out in front of him.)
-			const B = BREAK_OFFICIALS[2];
-			this.officialStands.push({
-				at: { x: B.x - (back.at.x - B.x), y: B.y - (back.at.y - B.y) },
-				t0: back.since - 1500,
-				t1: t0 + 300,
-			});
+			this.officialHad(back, t0);
 			if (t0 < seg.t0 - 100) {
 				if (bounce) {
 					const hit = {
@@ -8284,6 +8278,17 @@ class Director {
 			this.ball.pop();
 		}
 		this.ball.push(seg);
+	}
+
+	// The official by the table with the ball over a break till `t`: stood back
+	// from it, the ball out in front of him.
+	private officialHad({ at, since }: { at: Pt; since: number }, t: number) {
+		const B = BREAK_OFFICIALS[2];
+		this.officialStands.push({
+			at: { x: B.x - (at.x - B.x), y: B.y - (at.y - B.y) },
+			t0: since - 1500,
+			t1: t + 300,
+		});
 	}
 
 	// Where a player is at a moment, read off his own schedule (eased in and
@@ -9578,11 +9583,22 @@ class Director {
 	private tossTo(to: Pt3, t: number, lands = -Infinity, wait = true): number {
 		let pid = this.holder;
 		let start = t;
-		// (From one of them to another.)
-		const O = this.official;
+		// (From one of them to another - over a break, from the one by the table
+		// it was tossed to, not by way of the man who tossed it: see
+		// toOfficial.)
+		const back = this.backFrom;
+		const O = this.official ?? back?.at;
 		if (O) {
 			const flight = Math.max(550, passMs(dist(O, to)) * 1.4);
-			const t0 = Math.max(t, lands - flight);
+			const t0 = Math.max(
+				t,
+				lands - flight,
+				back ? back.since + 300 : -Infinity,
+			);
+			if (back) {
+				this.backFrom = undefined;
+				this.officialHad(back, t0);
+			}
 			this.fly(t0, t0 + flight, O, to);
 			this.official = { ...to };
 			return t0 + flight;
