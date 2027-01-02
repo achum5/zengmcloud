@@ -513,33 +513,47 @@ def _snaps(G, names, bar):
             yield a + q, [c], f"{names[int(d[q].argmax())]} {z[q]:.1f} ft in a frame, {G.act(c, a + max(q - 1, 0))} > {G.act(c, a + min(q + 1, b - a - 1))}", ex[q]
 
 
-@bug("spins_round", "Whips round on the spot", "His hips turn 130 degrees or more in .2 s with him on his feet (a spin move: 90 to 120).", 3, "facing.ts, yawEased; learned movement's own turn", "bodies")
+def both_turn(G, c, a, b):
+    """Which way his hips and his shoulders face, degrees: he has turned as far
+    as both have (one without the other is a twist, or the film's reader)."""
+    out = []
+    for l, r in (("hipL", "hipR"), ("shoulderL", "shoulderR")):
+        h = (G.J[a:b, c, G.j[l], :2] - G.J[a:b, c, G.j[r], :2]).astype(float)
+        out.append(np.degrees(np.unwrap(np.arctan2(h[:, 1], h[:, 0]))))
+    return out
+
+
+@bug("spins_round", "Whips round on the spot", "He turns, hips and shoulders, 150 degrees or more in .2 s on his feet (nobody does on film).", 3, "facing.ts, yawEased; learned movement's own turn", "bodies")
 def _(G):
     for c, a, b in each_run(G):
-        h = np.degrees(hips_yaw(G.J[a:b, c].astype(float), G))
         w = 12
+        x, y = (h[w:] - h[:-w] for h in both_turn(G, c, a, b))
         t = np.zeros(b - a)
-        t[6:-6] = np.abs(h[w:] - h[:-w])
-        for p, e, q in spells((t > 130) & (G.low[a:b, c] < 0.5), t, 1):
-            yield a + q, [c], f"{t[q]:.0f} degrees, {G.act(c, a + q)}", t[q]
+        t[6:-6] = np.where(x * y > 0, np.minimum(np.abs(x), np.abs(y)), 0)
+        for p, e, q in spells((t > 150) & (G.low[a:b, c] < 0.5), t, 1):
+            yield a + q, [c], f"{t[q]:.0f} degrees, {G.act(c, a + q)}", t[q] / 150
 
 
-@bug("turns_and_back", "Turns one way, then straight back", "His hips turn 55 degrees or more one way and as much back inside .8 s.", 3, "facing.ts: what he looks at changes and changes back", "bodies")
+def _back(h, w=24):
+    """How far he turned off one way and back again, inside .8 s round each
+    frame: to the left over nought, to the right under it."""
+    W = np.lib.stride_tricks.sliding_window_view(np.pad(h, w, mode="edge"), 2 * w + 1)
+    A, B = W[:, :w], W[:, w + 1 :]
+    up = np.minimum(h - A.min(1), h - B.min(1))
+    dn = np.minimum(A.max(1) - h, B.max(1) - h)
+    return np.where(up > dn, up, -dn)
+
+
+@bug("turns_and_back", "Turns one way, then straight back", "He turns, hips and shoulders, 70 degrees or more one way and as much back inside .8 s (real men do too: only beyond them it counts).", 3, "facing.ts: what he looks at changes and changes back", "bodies")
 def _(G):
     for c, a, b in each_run(G, 60):
-        h = np.degrees(hips_yaw(G.J[a:b, c].astype(float), G))
-        n = b - a
-        w = 24
-        W = np.lib.stride_tricks.sliding_window_view(np.pad(h, w, mode="edge"), 2 * w + 1)
-        A, B = W[:, :w], W[:, w + 1 :]
-        up = np.minimum(h - A.min(1), h - B.min(1))
-        dn = np.minimum(A.max(1) - h, B.max(1) - h)
-        m = np.maximum(up, dn)
-        for p, e, q in spells(m > 55, m, 1, 20):
-            yield a + q, [c], f"{m[q]:.0f} degrees and back, {G.act(c, a + q)}", m[q]
+        x, y = (_back(h) for h in both_turn(G, c, a, b))
+        m = np.where(x * y > 0, np.minimum(np.abs(x), np.abs(y)), 0)
+        for p, e, q in spells(m > 70, m, 1, 20):
+            yield a + q, [c], f"{m[q]:.0f} degrees and back, {G.act(c, a + q)}", m[q] / 70
 
 
-@bug("feet_slide", "Planted foot slides", "A foot flat on the floor goes .6 ft or more across it while it is down.", 2, "footsteps.ts, mover feet; hips carried off the feet", "bodies")
+@bug("feet_slide", "Planted foot slides", "A foot stood on goes .6 ft or more across the floor: from where it came to rest on, or down for .25 s and more without ever coming to rest (one swinging low over the floor is not stood on).", 2, "footsteps.ts, mover feet; hips carried off the feet", "bodies")
 def _(G):
     for c, a, b in each_run(G):
         for f, q in (("ankleL", "toeL"), ("ankleR", "toeR")):
@@ -552,7 +566,13 @@ def _(G):
             for s, e in runs(dn):
                 if e - s < 3:
                     continue
-                far = float(mv[s + 1 : e].sum())
+                rest = np.flatnonzero(mv[s + 1 : e] < 0.03)
+                if len(rest) > 2:
+                    far = float(mv[s + 1 + rest[0] : s + 2 + rest[-1]].sum())
+                elif (e - s) * DT >= 0.25:
+                    far = float(mv[s + 1 : e].sum())
+                else:
+                    continue
                 if far > 0.6:
                     yield a + s, [c], f"{far:.1f} ft in {(e - s) * DT:.2f} s, {G.act(c, a + s)}", far
 
