@@ -6,40 +6,34 @@
 // those who go do it each in his own time - a sixth of a second apart, a third of
 // them half a second - each as high as he gets, most with the one hand.
 //
+// And nobody goes up for one he can't get a hand near: see boardJumps.ts, which asks
+// this of those who can.
+//
 // (Ours went up two and three together, all by one jump: whoever of theirs was
 // nearest, every time, and the two men nearest after him.)
 
-import { GRAVITY } from "./bounce.ts";
+import type { Act } from "./director.ts";
 import { hash01 } from "./hash01.ts";
 
-// Him, as the first hand gets to it: how far off it he is (ft), how good a
-// rebounder (0 to 1, if the game knows), and whether a man of theirs has him
-// behind him.
-export type Under = {
+// Him: what it asks of him to have a hand at it (0, nothing; 1, as hard as men go
+// for one - see boardJumps.ts, which asks nobody who can't), how good a rebounder
+// (0 to 1, if the game knows), and whether a man of theirs has him behind him.
+export type Near = {
 	pid: number;
-	d: number;
+	cost: number;
 	reb?: number;
-	// (How he jumps, 0 to 1.)
-	jmp?: number;
 	held: boolean;
 };
-// Up off the floor when, and down (ms), so high (ft) - the left hand to it, or
-// the right.
-export type Up = { off: number; down: number; peak: number; left: boolean };
 
-// How often he goes: right under it, and less and less out to where nobody does
-// (ft). A good man on the glass so much more often than a poor one, and one with a
-// back in front of him so much less.
-const GOES = 0.9;
-const GOES_NEAR = 1.5;
-const GOES_FAR = 6.5;
+// How often he goes: nothing in his way, and less and less the more it asks. A good
+// man on the glass so much more often than a poor one, and one with a back in front
+// of him so much less, and one with somebody up at it beside him already.
+const GOES = 0.33;
+const GOES_COST = 1.2;
 const GOES_REB = [0.55, 1.45] as const;
-const GOES_HELD = 0.3;
-// The top of his jump next to when the first hand is on it (ms): most a little
-// late, some before it. One who has a step to go, so much later a foot.
-const TOP = [-150, -50, 30, 110, 260] as const;
-const TOP_FOOT = 18;
-// How high (ft).
+const GOES_HELD = 0.5;
+const GOES_AFTER = 0.25;
+// How high, at the most (ft).
 const PEAK = [0.25, 0.45, 0.7, 1.05, 1.5] as const;
 // (By how he jumps, as everything else he gets up for: a leaper so many times
 // it, a poor one so many - see the director's leap.)
@@ -50,30 +44,29 @@ const drawn = (of: readonly number[], u: number): number => {
 	const i = Math.min(of.length - 2, Math.floor(x));
 	return of[i]! + (of[i + 1]! - of[i]!) * (x - i);
 };
+const his = (pid: number, k: number, key: number) =>
+	hash01(pid * 23 + k, Math.round(key / 3));
 
-export const goesUp = (him: Under, key: number): Up | undefined => {
-	const u = (k: number) => hash01(him.pid * 23 + k, Math.round(key / 3));
-	const near = Math.max(
-		0,
-		Math.min(1, (GOES_FAR - him.d) / (GOES_FAR - GOES_NEAR)),
-	);
-	const reb = him.reb ?? 0.5;
-	const odds =
-		GOES *
-		near *
-		(GOES_REB[0] + (GOES_REB[1] - GOES_REB[0]) * reb) *
-		(him.held ? GOES_HELD : 1);
-	if (u(1) >= odds) {
-		return undefined;
-	}
-	const peak =
-		drawn(PEAK, 0.75 * u(2) + 0.25 * reb) *
-		(him.jmp === undefined ? 1 : PEAK_JMP[0] + PEAK_JMP[1] * him.jmp);
-	const half = Math.sqrt((2 * peak) / GRAVITY) * 1000;
-	const top =
-		key + drawn(TOP, u(3)) + TOP_FOOT * Math.max(0, him.d - GOES_NEAR);
-	return { off: top - half, down: top + half, peak, left: u(4) < 0.4 };
-};
+// (When, 0 to 1: of the men who go, each in his own time.)
+export const beatOf = (pid: number, key: number): number => his(pid, 3, key);
+
+export const howHigh = (
+	pid: number,
+	key: number,
+	reb = 0.5,
+	jmp?: number,
+): number =>
+	drawn(PEAK, 0.75 * his(pid, 2, key) + 0.25 * reb) *
+	(jmp === undefined ? 1 : PEAK_JMP[0] + PEAK_JMP[1] * jmp);
+
+// (`others`: up at it already, besides the man who gets it.)
+export const goesUp = (him: Near, key: number, others: number): boolean =>
+	his(him.pid, 1, key) <
+	GOES *
+		Math.max(0, 1 - him.cost / GOES_COST) *
+		(GOES_REB[0] + (GOES_REB[1] - GOES_REB[0]) * (him.reb ?? 0.5)) *
+		(him.held ? GOES_HELD : 1) *
+		(others > 0 ? GOES_AFTER : 1);
 
 // Whether a man of theirs (`backs`) has him behind him: nearer the ball's spot
 // than he is, right in front of him.
@@ -96,4 +89,29 @@ export const heldOff = (me: At, spot: At, backs: readonly At[]): boolean => {
 			bx * dx + by * dy > 0.7071 * off * d
 		);
 	});
+};
+
+// UP AT IT WITH THE ONE HAND, not to come down with it: off the floor and down
+// again then (ms), so high, that hand at the ball at a moment (see Act.handTo) -
+// gathered for it this long, and as long over his landing.
+const HAND_GATHER = 240;
+const HAND_LAND = 200;
+export const handUp = (
+	off: number,
+	down: number,
+	peak: number,
+	left: boolean,
+	handTo: NonNullable<Act["handTo"]>,
+): Act => {
+	const t0 = off - HAND_GATHER;
+	const t1 = down + HAND_LAND;
+	return {
+		t0,
+		t1,
+		anim: "rebound",
+		look: { x: handTo.at.x, y: handTo.at.y },
+		jump: [(off - t0) / (t1 - t0), (down - t0) / (t1 - t0), peak],
+		oneHand: left ? "L" : "R",
+		handTo,
+	};
 };
