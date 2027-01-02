@@ -368,6 +368,7 @@ export const KEPT = new Set([
 	"made",
 	"lastFtShooter",
 	"outOffMiss",
+	"fouledLoose",
 	"interview",
 	"handIn",
 	"letUp",

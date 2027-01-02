@@ -1338,6 +1338,35 @@ export const LiveGame = (
 				text,
 			});
 		} else if (
+			type === "heldBall" &&
+			typeof event.pid === "number" &&
+			typeof event.pidBy === "number"
+		) {
+			// The two of them over it, neither with it.
+			const spot = synthPlaySpot(displayT, event.spot);
+			const way = rimXFor(displayT) > spot.x ? 1 : -1;
+			pushScene({
+				kind: "other",
+				t: displayT,
+				actors: [
+					{
+						pid: event.pid,
+						name: playerNameByPid(event.pid),
+						x: spot.x - way * 2,
+						y: spot.y,
+						role: "main",
+					},
+					{
+						pid: event.pidBy,
+						name: playerNameByPid(event.pidBy),
+						x: spot.x + way * 2,
+						y: spot.y,
+						role: "defender",
+					},
+				],
+				text,
+			});
+		} else if (
 			type === "stl" &&
 			typeof event.pid === "number" &&
 			typeof event.pidTov === "number"
@@ -1473,9 +1502,14 @@ export const LiveGame = (
 			// LEFT going right, the away team (left rim) on the RIGHT going left. The
 			// winner taps the ball back behind him, toward his backcourt.
 			const winnerT = displayT;
-			const cx = (rimXFor(0) + rimXFor(1)) / 2;
+			const middle = (rimXFor(0) + rimXFor(1)) / 2;
 			const cy = 25;
-			const attackDir = rimXFor(winnerT) > cx ? 1 : -1;
+			const attackDir = rimXFor(winnerT) > middle ? 1 : -1;
+			// (A held ball's, at the circle nearest it.)
+			const cx =
+				typeof event.circle === "number"
+					? middle + attackDir * (middle - event.circle)
+					: middle;
 			const actors: CourtActor[] = [
 				{
 					pid: event.pid,

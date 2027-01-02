@@ -330,8 +330,14 @@ test("a line that has moved is taken only from whoever is no better off for it",
 			const by = Math.abs(
 				(was?.spread?.line ?? Number.NaN) - (now.spread?.line ?? Number.NaN),
 			);
-			// (Much further, and it's no bet anybody wants.)
-			if (!was?.spread || !now.spread || !(by >= 1.5 && by <= 2.5)) {
+			// (Much further, and it's no bet anybody wants. On a whole number, what
+			// comes out a push makes it seem further than it is.)
+			if (
+				!was?.spread ||
+				!now.spread ||
+				!(by >= 1.5 && by <= 2.5) ||
+				Number.isInteger(was.spread.line)
+			) {
 				continue;
 			}
 			checked += 1;

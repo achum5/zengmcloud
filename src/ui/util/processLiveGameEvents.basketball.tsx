@@ -254,12 +254,13 @@ const getText = (
 		texts = [`${getName(event.pid)} missed a free throw`];
 	} else if (event.type === "pfNonShooting") {
 		texts = [
-			`Non-shooting foul on ${getName(event.pid)}${formatLiveGameStat(playersByPid[event.pid], "pf")}`,
+			`${event.pidLoose === undefined ? "Non-shooting" : "Loose ball"} foul on ${getName(event.pid)}${formatLiveGameStat(playersByPid[event.pid], "pf")}`,
 		];
 	} else if (event.type === "pfBonus") {
 		texts = [
 			<>
-				Non-shooting foul on {getName(event.pid)}
+				{event.pidLoose === undefined ? "Non-shooting" : "Loose ball"} foul on{" "}
+				{getName(event.pid)}
 				{formatLiveGameStat(playersByPid[event.pid], "pf")}
 				<br />
 				They are in the penalty, so two FTs for {getName(event.pidShooting)}
@@ -299,6 +300,8 @@ const getText = (
 		texts = [
 			`${getName(event.pid)} won the jump ball against ${getName(event.pid2)}`,
 		];
+	} else if (event.type === "heldBall") {
+		texts = [`Held ball, ${getName(event.pid)} and ${getName(event.pidBy)}`];
 	} else if (event.type === "elamActive") {
 		texts = [`Elam Ending activated! First team to ${event.target} wins.`];
 	} else if (event.type === "timeout") {
@@ -318,7 +321,11 @@ const getText = (
 			texts = ["The clock ran out as the defense tried to foul"];
 		}
 	} else if (event.type === "outOfBounds") {
-		texts = [`Out of bounds, last touched by the ${event.on}`];
+		texts = [
+			event.pidKicked === undefined
+				? `Out of bounds, last touched by the ${event.on}`
+				: `Kicked ball by ${getName(event.pidKicked)}`,
+		];
 	} else if (event.type === "shootoutStart") {
 		texts = [
 			`The game will now be decided by a three-point shootout with ${event.rounds} rounds!`,
@@ -355,6 +362,18 @@ const getText = (
 					<span className="text-body-secondary">
 						Assisted by {getName(eAny.pidAst)}
 						{formatLiveGameStat(playersByPid[eAny.pidAst], "ast")}
+					</span>
+				</>
+			);
+		}
+
+		if (eAny.goaltend !== undefined) {
+			text = (
+				<>
+					{text}
+					<br />
+					<span className="text-body-secondary">
+						Goaltending on {getName(eAny.goaltend)}
 					</span>
 				</>
 			);
@@ -401,6 +420,7 @@ const newPossessionTypes: Record<string, boolean> = {
 	fgaTp: true,
 	fgaTpFake: true,
 	jumpBall: true,
+	heldBall: true,
 	missAtRim: true,
 	missFt: true,
 	missLowPost: true,

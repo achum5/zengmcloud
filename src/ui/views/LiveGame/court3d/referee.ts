@@ -1095,18 +1095,20 @@ const tippedOff = (eyes: Eyes, call: Call) => {
 		if (up > TOP) {
 			call("jumpEarly", t, undefined, up - TOP);
 		}
+		const c = tl.fx.findLast((f) => f.kind === "toss" && f.t < t)?.at ?? {
+			x: MID,
+			y: COURT_H / 2,
+		};
 		const inside: number[] = [];
 		for (const tr of tl.tracks.values()) {
 			const P = tr.pid >= 0 ? floorSpotOf(tr, t) : undefined;
-			if (!P || dist(P, { x: MID, y: COURT_H / 2 }) > 9) {
+			if (!P || dist(P, c) > 9) {
 				continue;
 			}
 			const least = Math.min(
 				...eyes
 					.shoes(tr.pid, t)
-					.flatMap((q) =>
-						[q.heel, q.toe].map((p) => dist(p, { x: MID, y: COURT_H / 2 })),
-					),
+					.flatMap((q) => [q.heel, q.toe].map((p) => dist(p, c))),
 			);
 			if (least < 6 - INCH) {
 				inside.push(tr.pid);

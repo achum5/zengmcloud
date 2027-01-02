@@ -467,7 +467,25 @@ export const atBreakOfficial = (p: Pt | Pt3): boolean =>
 // WHERE AN OFFICIAL STANDS WITH THE BALL in his hands at `p`, if one does: out
 // at the circle for a tip, under the basket for a free throw, over a break, at
 // the line where it goes in.
-export const TOSS: Pt = { x: COURT_W / 2, y: COURT_H / 2 + 1.65 };
+export const TOSS_BESIDE = 1.65;
+export const TOSS: Pt = { x: COURT_W / 2, y: COURT_H / 2 + TOSS_BESIDE };
+// THE CIRCLES THEY JUMP AT: center, and the foul line's at either end for a ball
+// tied up down there - and the one a point is over the middle of, if it is.
+const JUMPS_AT: readonly Pt[] = [
+	COURT_W / 2,
+	FT_LINE_DEPTH,
+	COURT_W - FT_LINE_DEPTH,
+].map((x) => ({ x, y: COURT_H / 2 }));
+const OVER_IT = 0.6;
+// (Held out over it for the toss at no other height: what else goes by over a foul
+// line is no jump ball.)
+export const TOSS_Z = 7;
+export const circleUnder = (p: Pt3): Pt | undefined =>
+	JUMPS_AT.find(
+		(c, k) =>
+			Math.hypot(p.x - c.x, p.y - c.y) < OVER_IT &&
+			(k === 0 || Math.abs(p.z - TOSS_Z) < 0.1),
+	);
 // (`to`: where it goes from there - at a line, held out that way.)
 export const officialWith = (p: Pt3, to?: Pt): Pt | undefined => {
 	if (p.z < 2) {
@@ -480,8 +498,9 @@ export const officialWith = (p: Pt3, to?: Pt): Pt | undefined => {
 			y: p.y - ((to.y - p.y) / d) * HOLDS_OUT,
 		};
 	}
-	if (Math.hypot(p.x - COURT_W / 2, p.y - COURT_H / 2) < 0.6) {
-		return TOSS;
+	const circle = circleUnder(p);
+	if (circle) {
+		return { x: circle.x, y: circle.y + TOSS_BESIDE };
 	}
 	if (atBreakOfficial(p)) {
 		return BREAK_OFFICIALS[2];

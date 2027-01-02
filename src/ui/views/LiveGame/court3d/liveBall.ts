@@ -10,7 +10,7 @@ import type { BallSeg, CourtTimeline } from "./director.ts";
 type Fly = Extract<BallSeg, { kind: "fly" }>;
 
 const WHISTLE =
-	/^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|tov|gameOver|period|overtime)/;
+	/^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|heldBall|tov|gameOver|period|overtime)/;
 const DEAD_FROM = new RegExp(`${WHISTLE.source}|^(fg[A-Z]|tp$)`);
 
 // Lower than this (feet) where it is thrown to, it is bounced there.
