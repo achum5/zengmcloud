@@ -433,10 +433,11 @@ import { noCarry } from "./noCarry.ts";
 import { firstBounce } from "./firstBounce.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { meetsTheBall } from "./blocks.ts";
+import { upAtTheBoard } from "./boardJumps.ts";
 import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
-import { noFarContests, noSwipesAtNothing } from "./farContests.ts";
+import { noFarBumps, noFarContests, noSwipesAtNothing } from "./farContests.ts";
 import { takesTheHit } from "./fouled.ts";
 import { goesAfterIt } from "./hustle.ts";
 import { backToTheBasket } from "./postGame.ts";
@@ -45859,7 +45860,10 @@ const playedOut = (
 		// shooter's.)
 		meetsTheBall(tl, level, from, laid.goesOn ? tl.end : undefined);
 		noFarContests(tl, from);
+		noFarBumps(tl, from);
 		upAtTheShot(tl, level, from);
+		// (And at each ball off the rim, whoever can have a hand at it.)
+		upAtTheBoard(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever went up into a dunk, and gets it.)
 		dunkedOn(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever is fouled as he goes up, hit: he and the man who did it.)
