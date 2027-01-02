@@ -1,11 +1,7 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { simRealGame } from "./realGameForTests.ts";
-import {
-	goesUpOdds,
-	OWN_MISS,
-	secondChance,
-	shotsOffTheGlass,
-} from "./secondChance.ts";
+import type { MissedFrom } from "./boards.ts";
+import { goesUpOdds, secondChance, shotsOffTheGlass } from "./secondChance.ts";
 
 // AFTER AN OWN BOARD, AS IN THE NBA (play-by-play of 2022-23 and 2023-24):
 // half of them go straight back up, and three shots in four that follow one
@@ -31,13 +27,16 @@ const many = (...args: Parameters<typeof secondChance>) =>
 
 describe("after an own board", () => {
 	test("he goes back up more off a miss in close, and a better finisher does", () => {
-		assert.isAbove(goesUpOdds(0.55, "rim"), goesUpOdds(0.55, "post"));
-		assert.isAbove(goesUpOdds(0.55, "post"), goesUpOdds(0.55, "mid"));
-		assert.isAbove(goesUpOdds(0.55, "mid"), goesUpOdds(0.55, "three"));
+		const off = (from: MissedFrom, blocked = false) =>
+			goesUpOdds(0.55, { from, blocked });
+		assert.isAbove(off("rim"), off("post"));
+		assert.isAbove(off("post"), off("mid"));
+		assert.isAbove(off("mid"), off("three"));
+		assert.isAbove(off("rim"), off("rim", true) + 0.15);
 		assert.isAbove(goesUpOdds(0.7), goesUpOdds(0.4));
-		// (68% and 34% for the men who get them.)
-		assert.closeTo(goesUpOdds(0.55, "rim"), 0.68, 0.06);
-		assert.closeTo(goesUpOdds(0.55, "three"), 0.34, 0.06);
+		// (73% and 31% for the men who get them.)
+		assert.closeTo(off("rim"), 0.72, 0.05);
+		assert.closeTo(off("three"), 0.28, 0.05);
 	});
 
 	test("a tip is at once, a gather about a second, the rest seconds on", () => {
@@ -68,7 +67,6 @@ describe("after an own board", () => {
 		const total = shares.reduce((sum, x) => sum + x, 0);
 		assert.isAbove(shares[0]!, 0.4 * total);
 		assert.isBelow(total, 0.12);
-		assert.isAbove(OWN_MISS.rim, OWN_MISS.three);
 	});
 });
 

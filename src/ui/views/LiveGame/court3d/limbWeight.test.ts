@@ -1,7 +1,20 @@
 import { assert, describe, test } from "vitest";
 import type { CourtTimeline } from "./director.ts";
-import { armsDrawn, holdOf, type PlayerState, poseOf } from "./evaluate.ts";
-import { bonesDrawn, clearAsDrawn, handsKeptOff } from "./handsOff.ts";
+import {
+	armsDrawn,
+	bodyPoint,
+	holdOf,
+	type PlayerState,
+	poseOf,
+} from "./evaluate.ts";
+import { outFrom } from "./bodyShape.ts";
+import {
+	bonesDrawn,
+	clearAsDrawn,
+	handsKeptOff,
+	handsOffBodies,
+	torsoOf,
+} from "./handsOff.ts";
 import { offOn, weightAt } from "./limbWeight.ts";
 import { type AnimName, bodyOf, type Skeleton, type V3 } from "./poses.ts";
 
@@ -97,8 +110,8 @@ describe("a limb has weight", () => {
 		assert.strictEqual(JSON.stringify(drawn), JSON.stringify(raw));
 	});
 
-	test("kept off somebody in a frame, it comes off him in several - unless it is in him for it", () => {
-		const made = (clear?: () => number) => {
+	test("kept off somebody in a frame, it comes off him in several", () => {
+		const made = () => {
 			const tl = {} as CourtTimeline;
 			const body = bodyOf();
 			let t = 1000;
@@ -120,7 +133,7 @@ describe("a limb has weight", () => {
 				};
 				bonesDrawn(st, body, poseOf(st), undefined);
 				const v = [0, 0, 0, i < 4 ? 0 : 1, 0, 0];
-				offOn(st.weight!, 0, v, clear);
+				offOn(st.weight!, 0, v);
 				return v[3]!;
 			});
 		};
@@ -131,6 +144,46 @@ describe("a limb has weight", () => {
 		for (const [i, x] of eased.slice(1).entries()) {
 			assert.isBelow(Math.abs(x - eased[i]!), 0.5);
 		}
-		assert.strictEqual(made(() => 0)[4], 1);
+	});
+
+	test("coming over with a man in the way it is stopped by him, and is as quick about it as before", () => {
+		const tl = {} as CourtTimeline;
+		let t = 1000;
+		const deep: number[] = [];
+		const hands: V3[] = [];
+		for (let i = 0; i < 40; i++) {
+			t += FRAME;
+			const [p, q] = [0, 1.1].map((ahead, pid): PlayerState => ({
+				pid,
+				team: 0,
+				shown: true,
+				x: 50 + ahead,
+				y: 25,
+				z: 0,
+				yaw: 0,
+				moving: false,
+				holding: false,
+				anim: pid === 0 && i < 6 ? "cheer" : "ready",
+				phase: 0.5,
+				weight: weightAt(tl, pid, t),
+			})) as [PlayerState, PlayerState];
+			handsOffBodies([p, q], () => body);
+			const him = torsoOf(q, body, bonesDrawn(q, body, poseOf(q), undefined));
+			const arm = bonesDrawn(p, body, poseOf(p), undefined).armR;
+			hands.push(arm.end);
+			for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+				const at = bodyPoint(p, {
+					f: arm.mid.f + (arm.end.f - arm.mid.f) * u,
+					s: arm.mid.s + (arm.end.s - arm.mid.s) * u,
+					u: arm.mid.u + (arm.end.u - arm.mid.u) * u,
+				});
+				deep.push(outFrom(him, at.x, at.y, at.z));
+			}
+		}
+		assert.isAbove(Math.min(...deep.slice(5 * 5)), 0.6);
+		const goes = hands.slice(1).map((h, i) => gap(h, hands[i]!));
+		for (const [i, g] of goes.slice(1).entries()) {
+			assert.isBelow(g - goes[i]!, 0.475, `frame ${i + 2}`);
+		}
 	});
 });

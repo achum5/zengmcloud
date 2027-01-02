@@ -69,7 +69,7 @@ const goesOut = (chaser: Pt, free = FREE): CourtTimeline => ({
 	clips: undefined,
 	end: END,
 });
-const FAR_OFF = { x: 58, y: 36 };
+const FAR_OFF = { x: 62, y: 38 };
 const keen = () => 1;
 const gone = (tl: CourtTimeline) => goesAfterIt(tl, keen, -Infinity, 99);
 const body = bodyOf();
@@ -169,7 +169,7 @@ describe("3D: he goes after a loose ball", () => {
 		const tl = goesOut(FAR_OFF);
 		const [h] = gone(tl);
 		const { t0 } = h!.lost.act;
-		for (let t = t0 + 700; t < t0 + 1300; t += 50) {
+		for (let t = t0 + 880; t < t0 + 1480; t += 50) {
 			const st = withBody(evalPlayer(tl, CHASER, t), body);
 			const sk = skeleton(body, poseOf(st));
 			const low = Math.min(

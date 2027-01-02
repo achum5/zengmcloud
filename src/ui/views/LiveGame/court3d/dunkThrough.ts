@@ -253,8 +253,12 @@ const DUNK_LOOK_MS = 20;
 const DUNK_SEARCH = 7;
 // (Done with it this long after he is back on the floor, ms.)
 const DOWN_MS = 60;
-// (Dunking on a man: him right there under it, in his way, this far on.)
-const POSTER_ON = 0.4;
+// (Dunked on a man right there in his way: what the hit on him leaves him with.
+// The man he goes into is the one who gives - see poster.ts. 11 NBA dunks with
+// one of theirs within a step ahead of him, a fifth of a second after: 70% of
+// his pace, and 90% again by two. None of 120 was stopped dead. Ours were, every
+// one: no room past the man, not even gone by then.)
+const POSTER_KEEP = 0.75;
 // How far a man can go from P along the way w (a unit) and still be in play
 // (see inPlay): the floor ahead of a dunker, under the rim and on toward
 // the baseline.
@@ -277,8 +281,7 @@ const floorAhead = (P: Pt, w: Pt): number => {
 // through it (see evaluate's FINISH_FACING): nothing in the air to
 // slow him, on under the rim after the slam and down still going, the
 // floor pulling him up once he is on it - as far as the floor ahead lets
-// him (and a man he dunks on, `poster`, is in his way), and never into
-// the glass: while any of him is up as high as it (his head, a hand not
+// him, and never into the glass: while any of him is up as high as it (his head, a hand not
 // on the rim), he keeps that much of him out in front of it (see
 // glassRoom).
 //
@@ -314,8 +317,9 @@ const through = (
 	rim: Pt,
 	rimAt: Pt3,
 	v: number,
-	poster: boolean,
+	// (Of his pace: through the slam, and through the man he dunks on.)
 	keeps: number,
+	past: number,
 	holds: number,
 	{
 		gather,
@@ -358,11 +362,7 @@ const through = (
 	const ownOne = "oneArmRim" in ANIMS[anim];
 	const leap = slamLeap(anim, keys);
 	const heightsHung = hangZ(leap);
-	const room = (from: Pt) =>
-		Math.min(
-			floorAhead(from, way),
-			poster ? POSTER_ON : Number.POSITIVE_INFINITY,
-		);
+	const room = (from: Pt) => floorAhead(from, way);
 	// His build through the move, a step of it at a time from the top of
 	// his jump: his chest (for his arms to the rim), and what of him might
 	// be up as high as the glass - where, off where he is, how high on
@@ -636,7 +636,12 @@ const through = (
 		const left0 = space - (v * hit) / 2000;
 		let after =
 			left0 > 0
-				? finishTravel(v * keeps, fall + hit / 2000, left0, LAND_BRAKE).speed
+				? finishTravel(
+						v * Math.min(keeps, past),
+						fall + hit / 2000,
+						left0,
+						LAND_BRAKE,
+					).speed
 				: 0;
 		if (left0 <= 0) {
 			hit = v > 0 ? (2000 * space) / v : 0;
@@ -775,7 +780,7 @@ const through = (
 		// the room there is.
 		let ramp = grabT - top;
 		const space = room(from(grabT));
-		let pace = paceIn(ramp, lands, space);
+		let pace = Math.min(v * past, paceIn(ramp, lands, space));
 		if (v * (ramp / 2000) >= space && v > 0) {
 			ramp = (2000 * space) / v;
 		}
@@ -835,8 +840,7 @@ const through = (
 		);
 		const a = Math.min(0, D.x * way.x + D.y * way.y);
 		const C = { x: D.x - a * way.x, y: D.y - a * way.y };
-		// (No further than the room there is: a man he dunks on is under
-		// it, in his way.)
+		// (No further than the room there is.)
 		const most = room(under);
 		const L = Math.hypot(C.x, C.y);
 		return L > most ? { x: (C.x * most) / L, y: (C.y * most) / L } : C;
@@ -1013,8 +1017,8 @@ export const dunkThrough = (
 			rim,
 			rimAt,
 			v,
-			how.poster,
 			how.keeps === "made" ? MADE_KEEP : MISS_KEEP,
+			how.poster ? POSTER_KEEP : 1,
 			how.holds,
 			{
 				gather,

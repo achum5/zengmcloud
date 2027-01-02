@@ -10,7 +10,8 @@ import {
 	withBody,
 } from "./evaluate.ts";
 import { inside } from "./bodyShape.ts";
-import { handsKeptOff, handsOffBodies, torsoOf } from "./handsOff.ts";
+import { bonesDrawn, handsOffBodies, torsoOf } from "./handsOff.ts";
+import { weightAt } from "./limbWeight.ts";
 import { bodyOf, type Limb, skeleton, type V3 } from "./poses.ts";
 import { compile } from "./testGame.ts";
 
@@ -43,7 +44,10 @@ describe("hands kept off other men", () => {
 				const sts: PlayerState[] = pids
 					.map((pid) => evalPlayer(tl, pid, t))
 					.filter((st) => st.shown)
-					.map((st) => withBody(st, body));
+					.map((st) => ({
+						...withBody(st, body),
+						weight: weightAt(tl, st.pid, t),
+					}));
 				handsOffBodies(
 					sts,
 					() => body,
@@ -66,7 +70,7 @@ describe("hands kept off other men", () => {
 							continue;
 						}
 						const sk0 = pushedOn(onRim(skeleton(body, poseOf(p)), p, body), p);
-						const sk = kept ? handsKeptOff(sk0, p) : sk0;
+						const sk = kept ? bonesDrawn(p, body, poseOf(p), undefined) : sk0;
 						if (!kept) {
 							seen += 1;
 						}
@@ -116,7 +120,8 @@ describe("hands kept off other men", () => {
 		// (As a share of every man's hands looked at, not only those with
 		// another man near: men a step apart on the lane at a free throw,
 		// say, are near enough to count but have hands nowhere near him.)
-		assert.isBelow((into[1]! - hugged[1]!) / seen, 0.0015);
+		// (As he is drawn: .0020 before an arm was stopped by whoever it meets.)
+		assert.isBelow((into[1]! - hugged[1]!) / seen, 0.0017);
 		// (Nor his elbow or his forearm, his hand out of him.)
 		// (As a share of every man's arms too, the hugs left out: of the arms that
 		// would have been in somebody it says less and less, an arm with a hand

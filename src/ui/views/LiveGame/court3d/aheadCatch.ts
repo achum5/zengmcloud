@@ -163,8 +163,10 @@ function rows(list: string[]): AheadCatch[] {
 }
 
 // Up with it no later than the soonest of them by more than this is in time
-// (ms). (With less, in a hurry only those thrown from way back were.)
-const IN_TIME = 2200;
+// (ms). (At 2,200 he was up with it as much as two seconds after there was time
+// for it, and the game's clock had to crawl for him; at 250 all of them in a
+// hurry were thrown from way back, and NBA men's were 3 in 4.)
+const IN_TIME = 900;
 
 // Of those in time, one of this many of them, or of this much of them if that is
 // more: the ones that took as long there as they would here.
