@@ -1973,6 +1973,7 @@ const RELAXED = new Set<string>([
 	"crossed",
 	"sit",
 	"kneel",
+	"kneelDown",
 	"kneelLap",
 	"kneelShy",
 	"hurt",
