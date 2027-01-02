@@ -38269,9 +38269,13 @@ class Director {
 		// going by (feet a second).
 		const BY = 1.5;
 		const MOVING = 4;
-		// Over and back again (ms).
+		// Over and back again (ms): this long each at least, and the longer the
+		// further he has to go - he sees the other coming, and pushes off no
+		// harder than men do (feet a second each second). 1.2 ft of it in .4 s
+		// was 45 ft/s/s, twice what NBA men push at their hardest.
 		const SPAN = 450;
 		const RAMP = 400;
+		const PUSH = 12;
 		// Nobody steps out of these for it.
 		const KEEP = new Set<AnimName>([
 			"screen",
@@ -38500,8 +38504,12 @@ class Director {
 				// (Clapping, having words: his step aside is over before he
 				// starts, or starts once he is done - not sliding him in the
 				// middle of it.)
-				let n0 = t - SPAN;
-				let n1 = t + SPAN;
+				const ramp = Math.max(
+					RAMP,
+					Math.round(1000 * Math.sqrt((6 * Math.abs(by)) / PUSH)),
+				);
+				let n0 = t - ramp - (SPAN - RAMP);
+				let n1 = t + ramp + (SPAN - RAMP);
 				for (const a of tr.acts) {
 					if (!REACTIONS.has(a.anim) || a.t1 <= n0 || a.t0 >= n1) {
 						continue;
@@ -38552,7 +38560,7 @@ class Director {
 						),
 				);
 				for (let tt = n0; tt <= n1 && !into && goingUp.length > 0; tt += STEP) {
-					const q = Math.min(RAMP, (n1 - n0) / 2);
+					const q = Math.min(ramp, (n1 - n0) / 2);
 					const w0 = Math.min(1, (tt - n0) / q, (n1 - tt) / q);
 					const w = w0 * w0 * (3 - 2 * w0);
 					const H = this.spotAt(tr, tt);
@@ -38570,7 +38578,7 @@ class Director {
 					t1: n1,
 					dx: sx * by,
 					dy: sy * by,
-					ramp: RAMP,
+					ramp,
 				});
 				list.sort((x, y) => x.t0 - y.t0);
 			}
