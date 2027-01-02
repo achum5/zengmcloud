@@ -46,15 +46,9 @@ import {
 	STROKE,
 } from "./bounce.ts";
 import { armMoved } from "./contact.ts";
+import { bellyOf, MADE_HGT, MADE_WEIGHT, sharesOf, stoutOf } from "./mass.ts";
 import { HUNG_APART, HUNG_FLARE, hungWrist } from "./hungHold.ts";
-import {
-	far2,
-	far3,
-	pow,
-	sameEverywhere,
-	sameLog,
-	samePow,
-} from "./sameMath.ts";
+import { far2, far3, pow, sameEverywhere, sameLog } from "./sameMath.ts";
 import {
 	BACKS,
 	CLEAN,
@@ -17072,8 +17066,8 @@ export const loopFrame = (anim: AnimName, ms: number, phase = 0): number => {
 // but for his head, a little big, so his face still reads from up in the
 // stands. Height drives
 // everything, a little exaggerated so a seven-footer towers over a
-// six-footer; girth comes from his weight for his height, so a 250-pound
-// center is long and lean and a 250-pound forward is thick.
+// six-footer; how thick he is, from what he weighs for it (see mass.ts), so a
+// 250-pound center is long and lean and a 250-pound forward is thick.
 export type Body = {
 	H: number;
 	hipH: number;
@@ -17112,18 +17106,8 @@ export type Body = {
 	over?: number;
 };
 
-export const DEFAULT_HGT = 78;
-export const DEFAULT_WEIGHT = 215;
-// The league's typical build, as a body mass index.
-const DEFAULT_BMI = 24.6;
-
-// How thick he is for his height: 1 for a typical build. (Out of the shared
-// powers wherever it is asked - see sameMath.ts: a typical man's body is
-// worked out as the scripts load, before any game is staged.)
-export const girthOf = (hgt: number, weight: number): number => {
-	const bmi = (703 * weight) / (hgt * hgt);
-	return Math.min(1.28, Math.max(0.84, samePow(bmi / DEFAULT_BMI, 0.9)));
-};
+export const DEFAULT_HGT = MADE_HGT;
+export const DEFAULT_WEIGHT = MADE_WEIGHT;
 
 // HOW HE IS PROPORTIONED: each part as a share of `H`, his height near enough
 // (see standsOf; the widths and thicknesses of them times his girth too).
@@ -17227,7 +17211,7 @@ export const MESH_BUILD: Proportions = ATHLETE;
 // how strong he is, and how quick and springy.
 //
 // His height sets how tall he stands and his weight how thick he is for it
-// (see girthOf). These say what that weight is made of. Two men the same
+// (see mass.ts). These say what that weight is made of. Two men the same
 // height and weight: the stronger carries it across his shoulders and
 // chest and in his arms and legs, over a trimmer middle; the weaker, round
 // his middle. An athlete's legs have more on them and his waist less.
@@ -17254,6 +17238,9 @@ const SOLES = 1.25;
 const CROWN_OVER = 1.375;
 export const standsOf = (p: Proportions): number =>
 	p.ankle + p.shin + p.thigh + p.torso + p.neck + p.head * (1 + CROWN_OVER);
+// (How much further out his chest is than on the man what he holds up before
+// him was placed on: see meshBody.ts TRUNK_ROUNDER. Heights.)
+const CHEST_MORE = 0.0065;
 // (Where things lie on a hand - the ball on his palm, his fingers round it -
 // is measured in heights, on one this much of his: by how big his own is.)
 export const HAND_MADE = 0.036;
@@ -17265,9 +17252,10 @@ export const bodyOf = (
 	ph?: Physique,
 ): Body => {
 	const H = (hgt + SOLES) / 12 / standsOf(p);
-	const g = girthOf(hgt, weight);
 	const m = half(ph?.strength);
 	const a = half(ph?.athletic);
+	const g = stoutOf(hgt, weight, m, a);
+	const s = sharesOf(m, a);
 	// (His head for his height: see headGrows. What it is smaller by, his
 	// neck is longer, his crown as high.)
 	const by = hgt / DEFAULT_HGT;
@@ -17284,23 +17272,21 @@ export const bodyOf = (
 		headR: H * p.head * k,
 		upper: H * p.upper,
 		fore: H * p.fore,
-		shoulderW: H * p.shoulderW * g * (1 + 0.06 * m),
-		hipW: H * p.hipW * g * (1 - 0.06 * m),
-		depth: H * p.depth * g * (1 + 0.08 * m),
-		thighR: H * p.thighR * g * (1 + 0.14 * m + 0.05 * a),
+		shoulderW: H * p.shoulderW * g * s.shoulder,
+		hipW: H * p.hipW * g * s.hip,
+		depth: H * p.depth * g * s.depth,
+		thighR: H * p.thighR * g * s.thigh,
 		kneeR: H * p.kneeR * g,
-		calfR: H * p.calfR * g * (1 + 0.12 * m + 0.07 * a),
+		calfR: H * p.calfR * g * s.calf,
 		ankleR: H * p.ankleR,
-		upperR: H * p.upperR * g * (1 + 0.18 * m),
-		foreR: H * p.foreR * g * (1 + 0.12 * m),
+		upperR: H * p.upperR * g * s.upper,
+		foreR: H * p.foreR * g * s.fore,
 		handR: H * p.hand,
 		shoulderDrop: H * (p.shoulderDrop ?? 0.022),
 		...(ph
 			? {
 					muscle: m + 0.5,
-					// (A heavy man's middle most of all: his weight is there, or
-					// it is not.)
-					belly: 1 - 0.2 * m - 0.08 * a - 0.5 * Math.max(0, g - 1) * m,
+					belly: bellyOf(g, m, a),
 				}
 			: {}),
 	};
@@ -21524,8 +21510,9 @@ const gestured = (
 		const low = Math.min(1, Math.max(0, (-q.claspUp - 0.4) / 0.5));
 		const r = b.headR;
 		// (As far out in front of him as he is deep: a big man's hands, as far
-		// off his chest as another's, were in his shirt.)
-		const deep = Math.max(0, b.depth - typicalBody().depth);
+		// off his chest as another's, were in his shirt. The places were found on
+		// a man flatter than he is now, by CHEST_MORE.)
+		const deep = Math.max(0, b.depth - typicalBody().depth) + CHEST_MORE * b.H;
 		const fr = inHandsAt(
 			v3(
 				chest.f + q.claspOut + deep,

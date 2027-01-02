@@ -22,6 +22,8 @@ export const COURT_RATING_KEYS = [
 	"drb",
 	"pss",
 	"reb",
+	// (Not a rating: how heavy he is, pounds.)
+	"weight",
 ] as const;
 
 // Football's (see field3d/ratings.ts): how fast he is, how strong, how hard
@@ -52,7 +54,7 @@ export const FIELD_RATING_KEYS = [
 ] as const;
 
 export const courtRatingsOf = (
-	players: { pid: number; ratings: { season: number }[] }[],
+	players: { pid: number; ratings: { season: number }[]; weight?: number }[],
 	season: number,
 	keys: readonly string[] = COURT_RATING_KEYS,
 ): Record<number, Record<string, number>> => {
@@ -65,7 +67,10 @@ export const courtRatingsOf = (
 		}
 		const row: Record<string, number> = {};
 		for (const k of keys) {
-			const v = (r as unknown as Record<string, unknown>)[k];
+			const v =
+				k === "weight"
+					? p.weight
+					: (r as unknown as Record<string, unknown>)[k];
 			if (typeof v === "number" && Number.isFinite(v)) {
 				row[k] = v;
 			}

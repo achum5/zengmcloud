@@ -99,7 +99,8 @@ export const stepKindOf = (
 // What the picture needs of a man's own way of getting about: his
 // signature, and how tall he is (inches) - carried on the timeline the new
 // possession sim stages (see CourtTimeline.gaits).
-export type OwnGait = { sig: Signature; inches: number };
+// (Missing in a game staged and saved before it was known: see heavy.ts.)
+export type OwnGait = { sig: Signature; inches: number; pounds?: number };
 
 // How tall his ratings say he is (inches): the league's own height rating,
 // 66 inches at 0 to 93 at 100.

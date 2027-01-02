@@ -1,5 +1,5 @@
 import { panAmFloor } from "./panAm.ts";
-import { panAmBanners, panAmStudents } from "./panAmStands.ts";
+import { panAmBanners, panAmNumbers, panAmStudents } from "./panAmStands.ts";
 import { houseSections } from "./seatMap.ts";
 import { realRows } from "./seatRows.ts";
 import { expect, test } from "vitest";
@@ -86,4 +86,27 @@ test("Pan Am floor marks fit the court and clear the key boundaries", () => {
 	expect(sponsorX - 6).toBeGreaterThan(47);
 	expect(sponsorY + 2).toBeLessThan(50);
 	expect(Math.hypot(94 - 5.25 - sponsorX - 6, sponsorY - 2 - 25)).toBeGreaterThan(22.15);
+});
+
+test("Pan Am retired numbers hang in separate pairs facing the court", () => {
+	const numbers = panAmNumbers();
+	const labels: string[] = [];
+	const ctx = {
+		scale() {},
+		fillRect() {},
+		fillText(value: string) {
+			labels.push(value);
+		},
+	} as unknown as Parameters<(typeof numbers)[number]["paint"]>[0];
+	for (const [i, face] of numbers.entries()) {
+		const mount = face.mount!;
+		expect(mount.y).toBeGreaterThan(50);
+		expect(mount.yaw).toBe(Math.PI);
+		expect(mount.z).toBeLessThan(54.5);
+		if (i) expect(numbers[i - 1]!.mount!.x - mount.x).toBeGreaterThan(6);
+		face.paint(ctx, 1);
+	}
+	expect(labels.filter(label => label !== "NM STATE")).toEqual([
+		"44", "LACEY", "31", "PRICE", "22", "COLLINS", "24", "WILLIAMSON",
+	]);
 });

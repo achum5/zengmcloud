@@ -154,9 +154,17 @@ export const simRealGame = async (
 					team: raw === 0 ? 1 : 0,
 					pos: r.pos,
 					skills: r.skills,
-					ratings: Object.fromEntries(
-						KEYS.filter((k) => typeof r[k] === "number").map((k) => [k, r[k]]),
-					),
+					// (And how heavy he is, as a game keeps it with them: see
+					// courtRatings.ts.)
+					ratings: {
+						...Object.fromEntries(
+							KEYS.filter((k) => typeof r[k] === "number").map((k) => [
+								k,
+								r[k],
+							]),
+						),
+						weight: p?.weight,
+					},
 				};
 			}),
 		);

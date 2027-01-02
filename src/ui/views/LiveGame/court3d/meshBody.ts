@@ -11,6 +11,7 @@ import {
 } from "./clothMoves.ts";
 import type { ShoeCut } from "./gearEra.ts";
 import { HAND_META } from "./handMesh.meta.ts";
+import { newRounds, type Rounds, roundsInto } from "./mass.ts";
 import { type FingersOn, fingersAtRest, poseFingers } from "./handRig.ts";
 import { type Neck, neckOf, neckPieces, newNeck } from "./neck.ts";
 import {
@@ -515,7 +516,7 @@ export const loadMesh = (): Promise<void> =>
 			cloth,
 			clothPoint,
 		};
-		deepened(mesh);
+		rounded(mesh);
 	}));
 // (Two runs of numbers as one - or more, those there are.)
 const joined = <T extends Uint8Array | Int16Array | Uint16Array>(
@@ -1283,40 +1284,100 @@ const COLLAR_ALONG = [0.45, 1.05] as const;
 const COLLAR_OVER = [-0.028, 0.004] as const;
 // (No more pieces to a point than the card has room for: see gpu/men.ts.)
 const HELD_BY = 4;
-// AS DEEP AS A MAN. Across, and round his arms and legs, the sculpted man is
-// as tall, lean men measure; front to back his trunk is flat - 8.7% of his
-// height through the waist and 10.9 through the chest, where 23 men over 6'3"
-// and lean as players are came to 11.3 and 12.7 (of the 4,082 measured for the
-// US Army's 2012 survey, ANSUR II; players' waists are trimmer still). So his
-// trunk, and all he wears on it, is this much deeper than it was made, by how
-// far up it is from his hips (0) to the foot of his neck (1).
-const DEEPER = [
-	[0, 1],
-	[0.1, 1.04],
-	[0.24, 1.16],
-	[0.42, 1.18],
-	[0.72, 1.14],
-	[0.88, 1.07],
-	[1, 1],
-] as const;
+// A REAL MAN'S ROUNDS. Across, the sculpted man is as tall, lean men measure.
+// Front to back his trunk came out flat, his thighs a little thin, his arms,
+// calves and ankles thick: on a man of 6'6" and 215 pounds a trunk 5 liters
+// short of what it weighs. So each piece of him, and all he wears on it, is this
+// much bigger round than it was made: along it (his trunk from his hips, 0, to
+// the foot of his neck, 1; a limb from its joint to the next), front to back
+// and side to side. At that height and weight he is then 10 inches through the
+// chest, 8.7 through the waist and 9.8 through the hips, 14.5 round the upper
+// arm, 25.3 round the thigh and 15.8 round the calf (the 4,082 men of the US
+// Army's 2012 survey, ANSUR II, at a player's height and weight; players'
+// waists are trimmer still) - and what he is made of weighs what he does (see
+// mass.ts).
+type Rounder = readonly (readonly [at: number, deep: number, wide: number])[];
+const TRUNK_ROUNDER: Rounder = [
+	[-0.3, 1.09, 0.965],
+	[0, 1.11, 0.97],
+	[0.1, 1.17, 0.985],
+	[0.24, 1.33, 1.01],
+	[0.42, 1.37, 1.01],
+	[0.72, 1.26, 1],
+	[0.88, 1.12, 1],
+	[1, 1, 1],
+];
+const LIMB_ROUNDER: Record<string, Rounder> = {
+	thigh: [
+		[0, 1.085, 1.01],
+		[0.35, 1.06, 1.05],
+		[0.75, 1.05, 1.05],
+		[1, 1, 1],
+	],
+	shin: [
+		[0, 1, 1],
+		[0.3, 0.975, 0.975],
+		[0.75, 0.93, 0.93],
+		[0.95, 0.96, 0.96],
+		[1.05, 1, 1],
+	],
+	upper: [
+		[0, 0.98, 0.98],
+		[0.3, 0.945, 0.945],
+		[0.8, 0.945, 0.945],
+		[1, 0.97, 0.97],
+	],
+	fore: [
+		[0, 0.97, 0.97],
+		[0.8, 0.975, 0.975],
+		[1, 1, 1],
+	],
+};
+// (As far out as he is himself, heights: what he wears over that, a coat,
+// stands as far off him as it did, no further.)
+const HIS_OWN = 0.06;
 // (What is printed on it painted where it was before: see Mesh.paint.)
-const deepened = ({ n, start, bone, weight, local, paint }: Mesh) => {
+const rounded = ({ n, start, bone, weight, local, paint }: Mesh) => {
+	const by = MESH_BONES.map((name, k) => {
+		if (TRUNK[k]) {
+			return { table: TRUNK_ROUNDER, long: TORSO_REST, rest: REST_OF[k]! };
+		}
+		const limb = /^(thigh|shin|upper|fore)(?:Turn)?([LR])$/.exec(name);
+		return limb
+			? {
+					table: LIMB_ROUNDER[limb[1]!]!,
+					long: BONE_REST[limb[1]! + limb[2]!]!,
+					rest: REST_OF[k]!,
+				}
+			: undefined;
+	});
 	for (let i = 0; i < n; i++) {
 		for (let j = start[i]!; j < start[i + 1]!; j++) {
-			const t = local[j * 3]! / TORSO_REST;
-			if (!TRUNK[bone[j]!] || t <= 0 || t >= 1) {
+			const piece = by[bone[j]!];
+			if (!piece) {
 				continue;
 			}
+			const { table, long, rest } = piece;
+			const t = local[j * 3]! / long;
+			const last = table.length - 1;
 			let k = 1;
-			while (DEEPER[k]![0] < t) {
+			while (k < last && table[k]![0] < t) {
 				k += 1;
 			}
-			const [t0, d0] = DEEPER[k - 1]!;
-			const [t1, d1] = DEEPER[k]!;
-			const more = d0 + ((d1 - d0) * (t - t0)) / (t1 - t0) - 1;
-			const f = local[j * 3 + 1]! * more;
+			const [t0, deep0, wide0] = table[k - 1]!;
+			const [t1, deep1, wide1] = table[k]!;
+			const x = Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+			const out = local[j * 3 + 1]!;
+			const f =
+				Math.min(HIS_OWN, Math.max(-HIS_OWN, out)) *
+				(deep0 + (deep1 - deep0) * x - 1);
+			const s = local[j * 3 + 2]! * (wide0 + (wide1 - wide0) * x - 1);
 			local[j * 3 + 1]! += f;
-			paint[i * 3]! -= weight[j]! * f;
+			local[j * 3 + 2]! += s;
+			const w = weight[j]!;
+			paint[i * 3]! -= w * (rest.f.f * f + rest.s.f * s);
+			paint[i * 3 + 1]! -= w * (rest.f.s * f + rest.s.s * s);
+			paint[i * 3 + 2]! -= w * (rest.f.u * f + rest.s.u * s);
 		}
 	}
 };
@@ -2122,6 +2183,8 @@ export type BonesKept = {
 	// (His neck and his skull, as posed; how thick his neck is, 1 as made.)
 	neck: Neck;
 	girth: number;
+	// (How thick each of the rest of him is.)
+	rounds: Rounds;
 	// (His back, and his arms on his shoulder blades: see trunk.ts.)
 	trunk: Trunk;
 	arms: [Limb, Limb];
@@ -2217,6 +2280,7 @@ export const bonesKept = (): BonesKept => {
 		},
 		neck: newNeck(),
 		girth: 1,
+		rounds: newRounds(),
 		trunk: newTrunk(),
 		arms: [newArm(), newArm()],
 		carry: newF3(),
@@ -2229,17 +2293,6 @@ export const bonesKept = (): BonesKept => {
 		to: v3(0, 0, 0),
 	};
 };
-// HIS BUILD ON THE MESH. How much of what bodyOf makes of his middle for his
-// chest (see poses.ts `belly`) his waist takes, and how much more or less
-// chest his muscle gives him than his weight does, most to least.
-const TRUNK_BUILD = { waist: 0.7, chest: 0.08 } as const;
-// A heavy man's forearms and calves are not as much thicker than a light
-// man's as his chest and thighs are - bone and tendon, by the wrist and the
-// ankle - so theirs go up by this power of it.
-const LOWER_BUILD = 0.65;
-// (Nor his hips and thighs quite: his weight is in his chest and shoulders
-// first.)
-const HIP_BUILD = 0.8;
 // HIS MUSCLES AS THEY PULL. One that shortens gets as much thicker: his upper
 // arm folded is 5 to 10% bigger round than hanging straight, his calf's
 // muscles 5 to 7 mm thicker as they have his heel up (Maganaris et al. 1998).
@@ -2333,11 +2386,27 @@ export const poseBones = (
 	};
 	// (Not one width all the way up: his hips as wide as his are, his waist
 	// as thick as his middle is for his chest, his chest what the muscle on
-	// him makes it - see TRUNK_BUILD.)
+	// him makes it - see mass.ts.)
 	const build = (body.muscle ?? 0.5) - 0.5;
-	const hipG = Math.pow(limbG(body.hipW, typical.hipW), HIP_BUILD);
-	const waistG = girth * (1 + ((body.belly ?? 1) - 1) * TRUNK_BUILD.waist);
-	const chestG = girth * (1 + TRUNK_BUILD.chest * build);
+	const {
+		hip: hipG,
+		waist: waistG,
+		chest: chestG,
+		thigh: thighG,
+		calf: calfG,
+		upper: upperG,
+		fore: foreG,
+	} = roundsInto(
+		kept.rounds,
+		girth,
+		limbG(body.hipW, typical.hipW),
+		limbG(body.thighR, typical.thighR),
+		limbG(body.calfR, typical.calfR),
+		limbG(body.upperR, typical.upperR),
+		limbG(body.foreR, typical.foreR),
+		body.belly ?? 1,
+		build,
+	);
 	// (Carried round with his chest, not swung onto anything of its own.)
 	const carried = (out: F3, rest: F3, h: V3): F3 => {
 		const c = (o: V3, v: V3) => {
@@ -2520,14 +2589,6 @@ export const poseBones = (
 			co.rad = chestG;
 		}
 	};
-	// Accentuate the taper above knees and elbows for stronger builds.
-	// Only the mesh changes. Keep joint positions, reach and hand size.
-	const thighG =
-		Math.pow(limbG(body.thighR, typical.thighR), HIP_BUILD) *
-		(1 + 0.06 * build);
-	const calfG = Math.pow(limbG(body.calfR, typical.calfR), LOWER_BUILD);
-	const upperG = limbG(body.upperR, typical.upperR) * (1 + 0.1 * build);
-	const foreG = Math.pow(limbG(body.foreR, typical.foreR), LOWER_BUILD);
 	const { legR, legL, armR, armL } = kept.limbs;
 	limb(sk.legR, legR, pelvis, REST.pelvis!, thighG, calfG);
 	limb(sk.legL, legL, pelvis, REST.pelvis!, thighG, calfG);

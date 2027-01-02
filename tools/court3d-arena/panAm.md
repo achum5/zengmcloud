@@ -107,3 +107,21 @@ speaker mounts and game-driven graphics remain approximations.
 The shared college4 board uses this bake wherever campusMid is selected.
 Rebuild from the repository root with
 `STYLE=campusMid LM=512 EXPORT=public/img/arena/board-campusMid.bin blender -b --factory-startup -P tools/court3d-arena/scoreboard.py`.
+
+## Retired numbers and capture setup
+
+[NM State's media guide, Ring of Honor](https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/nmsu.sidearmsports.com/documents/2022/11/30/2022-23_MBB_Media_Guide.pdf#page=48)
+identifies two classes including Lacey and Price, then Collins and
+Williamson. Cross-check the [number list](https://en.wikipedia.org/wiki/New_Mexico_State_Aggies_men%27s_basketball#Ring_of_Honor)
+against the 2026 venue review above, which confirms retired numbers
+overhead but does not identify their order. Only the four player numbers
+are represented. No numbered panels for coaches Henson or Hines.
+The reverse rail, paired positions, type and colors are approximations.
+Reuse the baked 6 × 12 ft cloth at the same height as the NCAA row.
+The February UTEP video remained inaccessible. Check mounting locations,
+other honors and south student boundaries against dated wide footage.
+
+For the isolated WebGL matchup, bundle src/heads/index.ts and
+src/worker/index.ts with the same basketball production defines as
+the renderer and serve the versioned ES modules under /gen/.
+These are local test outputs. A full league UI run is a separate check.

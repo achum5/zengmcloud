@@ -54,6 +54,8 @@ test("a man's ratings for the 3D game are his for that season", async () => {
 	assert.strictEqual(got[7]!.spd, 60);
 	assert.strictEqual(got[7]!.tp, 50);
 	assert.isNumber(got[7]!.drb);
+	// (And how heavy he is, kept with them.)
+	assert.strictEqual(got[7]!.weight, p.weight);
 	// (A season before any of his: his first.)
 	assert.strictEqual((await courtRatingsFor([7], 2010))[7]!.spd, 40);
 });

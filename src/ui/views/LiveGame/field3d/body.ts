@@ -1,10 +1,10 @@
 import {
 	bodyOf,
 	CARTOON,
-	girthOf,
 	type Body,
 	type Proportions,
 } from "../court3d/poses.ts";
+import { stoutOf } from "../court3d/mass.ts";
 
 // A FOOTBALL PLAYER'S BUILD: a grown man, not the court's cartoon athlete
 // (see court3d/poses.ts) - his height the same way, but a man's
@@ -46,7 +46,7 @@ export const footballBody = (
 	weight = DEFAULT_FOOTBALL_WEIGHT,
 ): Body => {
 	const b = bodyOf(hgt, weight, MAN);
-	const k = footballGirth(hgt, weight) / girthOf(hgt, weight);
+	const k = footballGirth(hgt, weight) / stoutOf(hgt, weight);
 	return {
 		...b,
 		// (Broad across the shoulders, and deeper through the chest - and

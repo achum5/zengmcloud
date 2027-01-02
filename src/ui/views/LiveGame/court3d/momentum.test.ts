@@ -118,6 +118,41 @@ describe("3D game: nobody changes pace in no time", () => {
 		assert.deepEqual(tr.moves, moves());
 	});
 
+	test("a heavy man pulls up sooner and softer than a light one", () => {
+		const hardest = (pounds: number): number => {
+			const tr = manOn([
+				off(20, 25),
+				run(1000, 3000, 20, 50, 25),
+				{ ...run(3000, 3450, 50, 53.4, 25), v1: 0 },
+			]);
+			keepsMomentum(
+				gameOf(tr, 5000, {
+					gaits: new Map([[7, { pounds }]]) as any,
+				}),
+			);
+			// (Where he was sent, all but.)
+			for (let t = 1000; t < 4800; t += 50) {
+				assert.closeTo(
+					runSpotOf(tr, t).x,
+					t < 3000 ? 20 + 0.015 * (t - 1000) : 51.7,
+					t < 3000 ? 0.5 : 1.8,
+				);
+			}
+			assert.closeTo(runSpotOf(tr, 4800).x, 53.4, 0.05);
+			let most = 0;
+			for (let t = 1500; t < 4600; t += 50) {
+				most = Math.max(
+					most,
+					pushAt((q) => runSpotOf(tr, q), t, 100),
+				);
+			}
+			return most;
+		};
+		const light = hardest(190);
+		assert.isBelow(hardest(290), light * 0.9);
+		assert.closeTo(hardest(200), light, 1e-9);
+	});
+
 	test("all through a game", () => {
 		const { tl } = compile("momentum", 24);
 		let asked = 0;

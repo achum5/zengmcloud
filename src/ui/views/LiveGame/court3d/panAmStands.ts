@@ -53,3 +53,37 @@ export const panAmBanners = (): BannerFace[] =>
 			},
 		};
 	});
+
+// Player numbers from the first two Ring of Honor classes. Approximate
+// reverse rail arrangement, independent of simulated league retirements.
+export const panAmNumbers = (): BannerFace[] =>
+	([
+		["LACEY", "44"],
+		["PRICE", "31"],
+		["COLLINS", "22"],
+		["WILLIAMSON", "24"],
+	] as const).map(([name, number], i) => ({
+		shape: "tall",
+		scale: 1,
+		back: "#fff",
+		mount: {
+			x: 47 + [51, 42, -42, -51][i]!,
+			y: 86,
+			z: 53,
+			yaw: Math.PI,
+		},
+		paint(ctx, px) {
+			ctx.scale(px, px);
+			ctx.fillStyle = "#fff";
+			ctx.fillRect(0, 0, 100, 200);
+			ctx.fillStyle = "#76182b";
+			ctx.textAlign = "center";
+			ctx.textBaseline = "middle";
+			ctx.font = "900 18px sans-serif";
+			ctx.fillText("NM STATE", 50, 25, 92);
+			ctx.font = "900 74px sans-serif";
+			ctx.fillText(number, 50, 99, 90);
+			ctx.font = "900 19px sans-serif";
+			ctx.fillText(name, 50, 171, 92);
+		},
+	}));

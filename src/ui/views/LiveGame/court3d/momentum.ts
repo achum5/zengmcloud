@@ -28,6 +28,7 @@ import {
 	type Track,
 } from "./director.ts";
 import { asideTo, floorSpotTo, forgetTurns } from "./evaluate.ts";
+import { TYPICAL_LB, weighs } from "./heavy.ts";
 import { cutAt, type Joins, type Sample, STEP_MS, toMoves } from "./stepper.ts";
 
 // The hardest he pushes off the floor, feet a second a second, over a step of it
@@ -43,6 +44,8 @@ const ROOM = 1500;
 const PUT = 10;
 // (Nearer than this to where he was, feet: the same way.)
 const SAME = 0.02;
+// (As he was sent for more than this many steps: laid anew either side of it.)
+const OWN = 10;
 const ROUNDS = 400;
 // How much more it takes to have him off his spot as the ball leaves his hands
 // or comes to them, this long (ms) either side of it - and as long as he stands
@@ -54,6 +57,14 @@ const TOUCH_MS = 75;
 const HELD = 1e6;
 // How cheap a push gets, and how dear.
 const LEAST = 1e-9;
+// HOW MUCH OF IT HIS WEIGHT TAKES. What is a hard stop for a guard is a harder
+// one for a man sixty pounds heavier, who goes at it sooner and rounder: at the
+// same pace NBA men of 260 brake and turn about a tenth less hard than men of
+// 210 (the hardest 3% of it, 211 men, SportVU), and over 41 or so nobody does. So
+// every push has a price for a heavy man, small ones too: this much (the same
+// squares, feet, a step) for so many pounds
+// over an ordinary man's.
+const HEAVY = 0.3;
 const MOST = 1e9;
 const FIRST = 1e-3;
 
@@ -89,17 +100,19 @@ const withinGrip = (
 	px: Float64Array,
 	py: Float64Array,
 	w: Float64Array,
+	his: number,
 ): void => {
 	const x = px.slice(0, n);
 	const y = py.slice(0, n);
 	// (`price[k]`: of the push at step k, 1 to n - 2.)
-	const price = new Float64Array(n).fill(FIRST);
+	const price = new Float64Array(n).fill(Math.max(FIRST, his));
 	price[0] = 0;
 	price[n - 1] = 0;
 	const d = new Float64Array(n);
 	const e = new Float64Array(n);
 	const f = new Float64Array(n);
 	const most = (GRIP * S * S) ** 2;
+	const least = Math.max(LEAST, his);
 	for (let round = 0; round < ROUNDS; round++) {
 		// (The sums for it, five to a row and the same either side of the middle:
 		// each row worked out off the two before it, and back.)
@@ -153,10 +166,10 @@ const withinGrip = (
 			worst = Math.max(worst, over);
 			price[k] = Math.min(
 				MOST,
-				Math.max(LEAST, price[k]! * Math.min(4, Math.max(0.25, over))),
+				Math.max(least, price[k]! * Math.min(4, Math.max(0.25, over))),
 			);
 		}
-		if (round > 8 && worst < OVER) {
+		if ((round > 8 || his > 0) && worst < OVER) {
 			break;
 		}
 	}
@@ -171,6 +184,7 @@ const keeps = (
 	from: number,
 	touches: readonly number[],
 ) => {
+	const his = HEAVY * Math.max(0, weighs(tl, tr.pid) - TYPICAL_LB);
 	const at = { x: 0, y: 0 };
 	// (Held where he goes into this part, or out of it: as both have him there.)
 	const held: [number, number][] = [];
@@ -227,19 +241,20 @@ const keeps = (
 		for (let p = 0; p + 1 < puts.length; p++) {
 			const a = puts[p]!;
 			const b = puts[p + 1]!;
+			// (A heavy man's: all of it.)
 			let k = a + 1;
 			while (k < b - 1) {
 				const hard = (i: number) =>
 					(xs[i - 1]! - 2 * xs[i]! + xs[i + 1]!) ** 2 +
 						(ys[i - 1]! - 2 * ys[i]! + ys[i + 1]!) ** 2 >
 					most;
-				if (!hard(k)) {
+				if (!(his > 0) && !hard(k)) {
 					k += 1;
 					continue;
 				}
 				// (All that is asked of him too soon after this to be another.)
-				let last = k;
-				for (let i = k + 1; i < b - 1 && i - last <= 2 * room; i++) {
+				let last = his > 0 ? b - 2 : k;
+				for (let i = last + 1; i < b - 1 && i - last <= 2 * room; i++) {
 					if (hard(i)) {
 						last = i;
 					}
@@ -270,37 +285,47 @@ const keeps = (
 						w[i] = HELD;
 					}
 				}
-				withinGrip(n, px, py, w);
+				withinGrip(n, px, py, w, his);
 				// What of it is another way than he had.
 				const off = (i: number) =>
 					(px[i]! - xs[i0 + i]!) ** 2 + (py[i]! - ys[i0 + i]!) ** 2 >
 					SAME * SAME;
+				// (Each stretch of it by itself, his own again for so long between.)
 				let c0 = 0;
-				while (c0 < n && !off(c0)) {
-					c0 += 1;
+				while (c0 < n) {
+					if (!off(c0)) {
+						c0 += 1;
+						continue;
+					}
+					let c1 = c0;
+					for (let i = c0 + 1; i < n && i - c1 <= OWN; i++) {
+						if (off(i)) {
+							c1 = i;
+						}
+					}
+					const first = Math.max(0, c0 - 1);
+					const last = Math.min(n - 1, c1 + 1);
+					c0 = c1 + 1;
+					const samples: Sample[] = [];
+					for (let i = first; i <= last; i++) {
+						const t = lo + (i0 + i) * STEP_MS;
+						asideTo(tr.nudges ?? [], tr.sep ?? [], t, at);
+						samples.push({
+							t,
+							x: px[i]! - at.x,
+							y: py[i]! - at.y,
+							vx: 0,
+							vy: 0,
+						});
+					}
+					for (const [i, q] of samples.entries()) {
+						const u = samples[Math.max(0, i - 1)]!;
+						const v = samples[Math.min(samples.length - 1, i + 1)]!;
+						q.vx = ((v.x - u.x) * 1000) / (v.t - u.t);
+						q.vy = ((v.y - u.y) * 1000) / (v.t - u.t);
+					}
+					laid.push([samples, samples[0]!.t, samples.at(-1)!.t]);
 				}
-				let c1 = n - 1;
-				while (c1 > c0 && !off(c1)) {
-					c1 -= 1;
-				}
-				if (c0 >= c1) {
-					continue;
-				}
-				c0 = Math.max(0, c0 - 1);
-				c1 = Math.min(n - 1, c1 + 1);
-				const samples: Sample[] = [];
-				for (let i = c0; i <= c1; i++) {
-					const t = lo + (i0 + i) * STEP_MS;
-					asideTo(tr.nudges ?? [], tr.sep ?? [], t, at);
-					samples.push({ t, x: px[i]! - at.x, y: py[i]! - at.y, vx: 0, vy: 0 });
-				}
-				for (const [i, q] of samples.entries()) {
-					const u = samples[Math.max(0, i - 1)]!;
-					const v = samples[Math.min(samples.length - 1, i + 1)]!;
-					q.vx = ((v.x - u.x) * 1000) / (v.t - u.t);
-					q.vy = ((v.y - u.y) * 1000) / (v.t - u.t);
-				}
-				laid.push([samples, samples[0]!.t, samples.at(-1)!.t]);
 			}
 		}
 	}

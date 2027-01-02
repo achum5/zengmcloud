@@ -147,6 +147,7 @@ import {
 	stepKindOf,
 	stepsPerSecond,
 } from "./possession/gait.ts";
+import { givesWay } from "./heavy.ts";
 import { ownTime } from "./ownTime.ts";
 import { type Look as OwnLook, packageOf } from "./possession/packages.ts";
 import {
@@ -3472,9 +3473,7 @@ const filmedLast: Act[] = [];
 const filmable = (act: Act): boolean =>
 	(act.jump !== undefined &&
 		act.lobbed === undefined &&
-		(LAYUPS.has(act.anim) ||
-			MADE.has(act.anim) ||
-			act.anim === "tipShot")) ||
+		(LAYUPS.has(act.anim) || MADE.has(act.anim) || act.anim === "tipShot")) ||
 	(act.rim !== undefined &&
 		act.zKeys !== undefined &&
 		act.thrownUp === undefined) ||
@@ -27510,7 +27509,9 @@ const pressNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Press> => {
 			const need = meet.along;
 			const lean = leanOnto(need) * w;
 			const on = need > 0 ? lean / need : w;
-			const share = (ka ?? 0.7) / ((ka ?? 0.7) + (kb ?? 0.7));
+			// (And the lighter he is, the further over it takes to hold the other
+			// man up: see heavy.ts.)
+			const share = givesWay(tl, a.tr.pid, b.tr.pid, ka ?? 0.7, kb ?? 0.7);
 			const by = (meet.aside * on) / 2;
 			add(
 				a.tr.pid,
@@ -28126,11 +28127,13 @@ const apartNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Apart> => {
 			);
 			if (ga > 0 || gb > 0) {
 				const all = Math.max(ga, gb);
+				// (The heavier of them, the less of it: see heavy.ts.)
+				const sa = givesWay(tl, a.tr.pid, b.tr.pid, ga, gb) * all;
 				pairs.push({
 					a: a.tr.pid,
 					b: b.tr.pid,
-					sa: (ga / (ga + gb)) * all,
-					sb: (gb / (ga + gb)) * all,
+					sa,
+					sb: all - sa,
 					all,
 					each: (add) => {
 						bothOver(tl, a.tr, b.tr, h, add);

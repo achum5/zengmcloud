@@ -1,4 +1,4 @@
-import { panAmBanners, panAmStudents } from "./panAmStands.ts";
+import { panAmBanners, panAmNumbers, panAmStudents } from "./panAmStands.ts";
 import { atPanAm } from "./panAm.ts";
 import { kohlBanners, kohlFlags, kohlHockey } from "./kohlBanners.ts";
 import { kohlCrest } from "./kohlMark.ts";
@@ -1144,7 +1144,7 @@ export const makeCourtLooks = ({
 			if (bowlKey === "college4" && atPanAm(home, schoolSid, season) &&
 				home?.region === "New Mexico State" && !host && !site && !practiceGym &&
 				!building?.own && !building?.bannerStyle) {
-				return paintBanners([...panAmBanners(), ...faces]);
+				return paintBanners([...panAmBanners(), ...panAmNumbers(), ...faces]);
 			}
 			if (bowlKey === "college2" && atKohl(home, schoolSid, season) &&
 				home?.region === "Wisconsin" && !host && !site && !practiceGym &&

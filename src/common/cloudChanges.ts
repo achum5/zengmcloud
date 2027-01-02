@@ -11,6 +11,16 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2652,
+		date: "2027-01-02",
+		text: "Listed weight now counts in how players move in 3D games. When two players meet, the heavier one gives less ground, leans less and takes less of the hit, and a big man backs a lighter one down faster. Players over 215 pounds also start, stop and turn a little less sharply, as they do in the NBA.",
+	},
+	{
+		n: 2651,
+		date: "2027-01-02",
+		text: "Every player's body in 3D games now has as much to it as his listed weight says. Light players used to be drawn too thin and the heaviest too thick, some of them as much as 25 pounds off. Chests, hips and thighs are also as deep front to back as a real player's.",
+	},
+	{
 		n: 2650,
 		date: "2027-01-02",
 		text: "Passes over a defender in 3D games now go over him: the passer lets the ball go from up over his head, as high as in the NBA, where it often went by the defender at face height before. The best passer on the floor also runs more of his team's offense, above all after a basket.",

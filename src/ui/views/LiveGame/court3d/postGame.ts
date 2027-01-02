@@ -29,6 +29,7 @@ import {
 import { airIn, forgetTurns, runSpotOf, turnedTo } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt, rimX } from "./geometry.ts";
 import { isLefty } from "./lefty.ts";
+import { weighs } from "./heavy.ts";
 import { layRuns, TICK } from "./poster.ts";
 import type { Hand } from "./poses.ts";
 import { type Level, postsOn } from "./learned/postUp.ts";
@@ -53,6 +54,9 @@ const SETTLE = { caught: 440, bouncing: 160 };
 const BUMP = 700;
 const BUMP_LEAST = 520;
 const BACKS: [number, number] = [1.9, 3];
+// (So many pounds heavier than the man behind him, as good as all the strength
+// there is.)
+const OUTWEIGHS = 100;
 // Their middles this far apart, him set against him (feet), and as he hits
 // him.
 const GAP = 1.95;
@@ -490,7 +494,14 @@ const posted = (
 		y: P1.y + U.y * M.out - S.y * side * M.over * Math.min(1, ms / M.ms),
 	});
 	const backs =
-		BACKS[0] + (BACKS[1] - BACKS[0]) * (level(pid, ["stre"]) ?? 0.4);
+		BACKS[0] +
+		(BACKS[1] - BACKS[0]) *
+			clamp(
+				(level(pid, ["stre"]) ?? 0.4) +
+					(weighs(tl, pid) - weighs(tl, man.pid)) / OUTWEIGHS,
+				0,
+				1,
+			);
 	let ms = M.ms + (fake ? FAKE_MS : 0);
 	let S0 = at0;
 	let V0 = at0;
