@@ -27,9 +27,7 @@ import {
 	LETTER_GAP,
 } from "./kitArt.ts";
 import {
-	armsDrawn,
 	bodyPoint,
-	holdOf,
 	type Placed,
 	neckLook,
 	oneOnRim,
@@ -81,7 +79,8 @@ import { OWN_KIT } from "./ownKit.ts";
 import { fingersOn, IN_HAND, palmDown } from "./bounce.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
 import { skinOf } from "./bodyShape.ts";
-import { clearAsDrawn, handsKeptOff, himAsDrawn } from "./handsOff.ts";
+import { bonesDrawn, himAsDrawn } from "./handsOff.ts";
+import { heldOwn } from "./limbWeight.ts";
 import { partsBy, skinOfHim } from "./ownBody.ts";
 import { HUNG_PALM } from "./hungHold.ts";
 import { IN_HANDS_PALM, inHandsOf } from "./inHands.ts";
@@ -3637,15 +3636,8 @@ export const build = (
 ): Built => {
 	const q = poseOf(st);
 	// (Just let go of it, his hands come off where it was.)
-	const held =
-		st.holding || st.grip !== undefined ? holdOf(st, body, q) : undefined;
-	let sk = clearAsDrawn(
-		handsKeptOff(armsDrawn(st, body, q, held), st),
-		st,
-		body,
-		q,
-		held?.ball,
-	);
+	const held = heldOwn(st, body, q);
+	let sk = bonesDrawn(st, body, q, held);
 	const P = seerOf(cam, st, px, ox, oy);
 	const { masses, add, wants } = massesFor(P, keep);
 	const sw = body.shoulderW;

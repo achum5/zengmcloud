@@ -17,7 +17,7 @@ import os
 import sys
 import time
 import warnings
-from collections import defaultdict
+from collections import Counter, defaultdict
 from multiprocessing import Pool
 
 import numpy as np
@@ -48,6 +48,11 @@ def eyes(G, f, men):
     ball, and what is round it; less the farther off."""
     if G.fast[f] > SEEN_FAST:
         return 0.0
+    return near(G, f, men)
+
+
+def near(G, f, men):
+    """The same for who watches whole possessions: nothing run past."""
     if not men:
         return 1.0
     d = np.nanmin(G.to_ball[f, men])
@@ -88,6 +93,7 @@ def one(job):
                     note=note,
                     sev=round(sev, 3),
                     eyes=eyes(G, f, men),
+                    near=near(G, f, men),
                     learned=round(float(np.nanmax(G.learned[f, men])), 2) if men else None,
                 )
             )
@@ -106,7 +112,7 @@ def one(job):
                 out.append(
                     dict(
                         bug=name, part=G.key, ms=round(float(G.t[f]) * 1000 + G.t0), clock=clock(G, f), men=x["pids"],
-                        note=x["note"], sev=1.0, eyes=eyes(G, f, men), learned=None,
+                        note=x["note"], sev=1.0, eyes=eyes(G, f, men), near=near(G, f, men), learned=None,
                     )
                 )
         flow = nba.flow(F)
@@ -213,6 +219,38 @@ def rates(R):
     return out
 
 
+def worst(moments, now, most=12):
+    """One bad moment sets off many checks: the stretches of a second with the
+    most going wrong in them at once. Each kind of thing counts by how bad it
+    looks, a quarter more for each other man it happens to; what real games
+    have too counts for nothing, what is run past by default a third."""
+    by = defaultdict(list)
+    for m in moments:
+        r = now[m["bug"]]
+        if r["bad"] > 1 and not (r["real"] and r["score"] < 0.5 * r["seen"] * WEIGHT[r["bad"]]):
+            by[m["part"]].append(m)
+    out = []
+    for part, L in by.items():
+        L = sorted(L, key=lambda m: m["ms"])
+        sums = []
+        for i, m in enumerate(L):
+            kinds = defaultdict(list)
+            for x in L[i:]:
+                if x["ms"] > m["ms"] + 1000:
+                    break
+                e = x["eyes"] or x.get("near", 0) / 3
+                kinds[x["bug"]].append(WEIGHT[now[x["bug"]]["bad"]] * min(x["sev"], 3) * e)
+            sums.append((sum(max(v) * (1 + 0.25 * (len(v) - 1)) for v in kinds.values()), i, kinds))
+        taken = []
+        for s, i, kinds in sorted(sums, key=lambda q: -q[0]):
+            at = L[i]["ms"]
+            if len(taken) < most and all(abs(at - u) > 3000 for u in taken):
+                taken.append(at)
+                inside = [x for x in L[i:] if x["ms"] <= at + 1000]
+                out.append(dict(part=part, ms=at, score=s, kinds=kinds, inside=inside))
+    return sorted(out, key=lambda q: -q["score"])[:most]
+
+
 def before(was, now, games):
     """What it was in the other run and is now, over the same parts, and if the
     change is more than luck."""
@@ -265,9 +303,18 @@ def main():
         r, w = now[n], first.get(n)
         L.append(
             f"| {k} | {r['title']} (`{n}`) | {r['n']:.1f} | {'' if r['real'] is None else round(r['real'], 1)} | {r['seen']:.1f} | {r['bad']} | {r['score']:.0f} |"
-            + (before(None if unseen(n, W) else was.get(n), both.get(n), W["games"]) if was else "")
+            + (before(None if unseen(n, W) or n not in B["rates"] else was.get(n), both.get(n), W["games"]) if was else "")
             + (f" {w['part']} {w['clock']}: {w['note']} |" if w else " |")
             + f" {'OWNED: ' + owners[n] + '. ' if n in owners else ''}{r['cause']} |"
+        )
+    L += ["", "## The worst moments, whatever goes wrong in them", "", "| Where | clock | score | what, and to how many men | men |", "|---|---|---|---|---|"]
+    for w in worst(raw["moments"], now):
+        men = Counter(p for x in w["inside"] for p in x["men"])
+        L.append(
+            f"| {w['part']}:{w['ms']} | {w['inside'][0]['clock']} | {w['score']:.0f} | "
+            + ", ".join(f"{k} {len(v)}" for k, v in sorted(w["kinds"].items(), key=lambda q: -max(q[1])))
+            + ("" if any(x["eyes"] for x in w["inside"]) else " (run past fast, unless he watches whole possessions)")
+            + f" | {','.join(str(p) for p, _ in men.most_common(8))} |"
         )
     if not only:
         rows = beside(R)
