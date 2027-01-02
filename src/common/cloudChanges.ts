@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2595,
+		n: 2596,
 		date: "2027-01-02",
 		text: "Players in 3D games have momentum now. They slow down before they turn back and build up speed from a standstill, as hard as NBA players do and no harder, where they used to change speed in an instant now and then. Nobody is moved over a few feet in the middle of a run anymore either.",
+	},
+	{
+		n: 2595,
+		date: "2027-01-02",
+		text: "Players in 3D games lose their feet as often as NBA players do, about 39 times a game instead of 5. Hard contact at the rim, on the boards or in the open floor can put a man down, and a stronger man is harder to knock over. They fall the way real men do, filmed off real games: hands and hips take the floor, and they get up at their own pace.",
 	},
 	{
 		n: 2594,

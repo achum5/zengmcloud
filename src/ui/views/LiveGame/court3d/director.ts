@@ -453,6 +453,7 @@ import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarBumps, noFarContests, noSwipesAtNothing } from "./farContests.ts";
 import { takesTheHit } from "./fouled.ts";
 import { goesAfterIt } from "./hustle.ts";
+import { losesBalance } from "./topples.ts";
 import { backToTheBasket } from "./postGame.ts";
 import { dunkedOn } from "./poster.ts";
 import { upAtTheShot } from "./rimWall.ts";
@@ -45112,6 +45113,8 @@ const playedOut = (
 		takesTheHit(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever leaves his feet for a ball he can't get to on them.)
 		goesAfterIt(tl, level, from);
+		// (And whoever is run into harder than his feet can take.)
+		losesBalance(tl, level, from, laid.goesOn ? tl.end : undefined);
 		handsOnTheWayOut(tl, level, from);
 		// (And what they all say to each other through it: see signals.ts.)
 		talkThroughout(tl, level, from);
