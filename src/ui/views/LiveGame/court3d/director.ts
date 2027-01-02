@@ -253,6 +253,7 @@ import {
 	caromOf,
 	downCost,
 	farCost,
+	offIron,
 	upSoonFar,
 } from "./carom.ts";
 import {
@@ -2954,9 +2955,6 @@ const PUSH_FT = 15;
 // A man farther off than this (feet) from the ball he pokes away comes to
 // meet it: the man with it brings it on at him, this much of the way.
 const POKE_FAR = 12;
-// A miss come down with when the sim has it (see Director.caromDue): no
-// sooner off the rim than this (ms).
-const CAROM_LEAST = 350;
 // A miss off the rim for the man who gets it (see caromFor): down into his
 // reach about this long after it leaves the rim (s), and him there at an
 // even pace no faster than this, as NBA rebounders are (ft/s).
@@ -24182,6 +24180,32 @@ class Director {
 		return [at + gap * 1000, at + (gap + Math.max(0, most - lead)) * 1000];
 	}
 
+	// The way a ball only put at the rim (a dunk missed, say: no bounces of it
+	// worked out) comes off it: up off the iron and out towards `r`, who comes
+	// down with it, falling to where a man's hands are up for it `hard` or not
+	// so hard a way out. From there on it goes as a ball does, whenever he gets
+	// to it - not held up in the air till he is there.
+	private offTheIron(
+		r: number,
+		from: Pt3,
+		team: Side,
+		hard: boolean,
+		idx: number,
+	): Pt3 {
+		const toward = offRimWay(
+			unitVec(rimPt(team), this.posOf(r)),
+			attackDir(team),
+		);
+		const out = hard ? this.rand(7, 11) : this.rand(4, 8);
+		// (Right back up with it, it comes to him in there: see upSoonFar.)
+		const backIn =
+			this.backUpBy(idx) === undefined ? undefined : this.backInBy(idx);
+		const far =
+			backIn === undefined ? out : Math.min(out, upSoonFar(backIn) * 0.8);
+		const s = (hard ? this.rand(950, 1150) : this.rand(700, 900)) / 1000;
+		return offIron(from, toward, far, s, BOARD_HANDS);
+	}
+
 	private afterMiss(
 		t: number,
 		from: Pt3,
@@ -24209,80 +24233,31 @@ class Director {
 			// (Come down with when the sim has it, as near as a ball off the
 			// rim can be: see caromDue.)
 			const due = at === undefined ? undefined : this.caromDue(idx, next.e, at);
-			if (vel) {
-				// (Off the rim the way it came off: of the ways it can be
-				// taken, no sooner than the sim has it, if it can be had that
-				// late. Never straight to him instead - the ball swerving
-				// off the rim. Or fought for first: see foughtOver.)
-				const back = this.backUpBy(idx);
-				const won =
-					blocked || back === "tip"
-						? undefined
-						: this.foughtOver(r, t, from, vel, team, due?.[1]);
-				if (won !== undefined) {
-					return won;
-				}
-				return this.reboundOff(
-					r,
-					t,
-					from,
-					vel,
-					team,
-					blocked,
-					start,
-					undefined,
-					due?.[0],
-					back === "tip",
-				);
+			const way = vel ?? this.offTheIron(r, from, team, hard, idx);
+			// (Off the rim the way it came off: of the ways it can be taken, no
+			// sooner than the sim has it, if it can be had that late. Never
+			// straight to him instead - the ball swerving off the rim. Or fought
+			// for first: see foughtOver.)
+			const back = this.backUpBy(idx);
+			const won =
+				blocked || back === "tip"
+					? undefined
+					: this.foughtOver(r, t, from, way, team, due?.[1]);
+			if (won !== undefined) {
+				return won;
 			}
-			const toward = offRimWay(unitVec(rim, this.posOf(r)), dir);
-			const out = blocked
-				? this.rand(4, 7)
-				: hard
-					? this.rand(7, 11)
-					: this.rand(4, 8);
-			// (Right back up with it, it comes to him in there: see upSoonFar.)
-			const backIn =
-				this.backUpBy(idx) === undefined ? undefined : this.backInBy(idx);
-			const k =
-				backIn === undefined ? out : Math.min(out, upSoonFar(backIn) * 0.8);
-			const catchAt = clampPt({
-				x: rim.x + toward.x * k - (blocked ? dir * 2 : 0),
-				y: rim.y + toward.y * k,
-			});
-			const off =
-				t + (blocked ? 820 : hard ? this.rand(950, 1150) : this.rand(700, 900));
-			let catchT = due
-				? Math.max(
-						t + CAROM_LEAST,
-						Math.min(Math.max(off, due[0]), Math.max(due[0], due[1])),
-					)
-				: off;
-			// Out of his box-out (or his fight through one) and after it.
-			this.letGo(r, Math.max(t - 450, this.free.get(r) ?? 0));
-			const arrive = this.goBy(
+			return this.reboundOff(
 				r,
-				catchAt,
-				t - 450,
-				catchT - 380,
-				"run",
-				(rim.x >= catchAt.x ? 1 : -1) as 1 | -1,
-			);
-			// (His as he gets up to it: not in his hands before he is there - down off
-			// his own dunk, say, and back up for it.)
-			catchT = Math.max(catchT, arrive + 420);
-			this.goUpFor(
-				r,
-				Math.max(arrive, catchT - 420),
-				catchAt,
+				t,
+				from,
+				way,
 				team,
-				this.leap(r, blocked ? 1.2 : 2.4),
-				!blocked,
+				blocked,
+				start,
+				undefined,
+				due?.[0],
+				back === "tip",
 			);
-			this.fly(t, catchT, from, { pid: r });
-			this.hold(r, catchT, "hold");
-			this.scramble(r, catchT, catchAt, t);
-			return catchT;
 		}
 		if (
 			next &&

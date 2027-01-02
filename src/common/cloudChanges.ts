@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2635,
+		n: 2636,
 		date: "2027-01-02",
 		text: "Hook shots, push shots and floaters in 3D games now look like real ones. Players learned them from 12 ordinary NBA hooks and 6 floaters: up off one foot on the run, off both feet after a turn or a stop, and a soft flip with the hand away from the defender.",
+	},
+	{
+		n: 2635,
+		date: "2027-01-02",
+		text: "After a missed dunk in 3D games, the ball comes off the rim the way a real one does. Now and then it flew up to the rafters and hung there until the rebounder was ready.",
 	},
 	{
 		n: 2634,
