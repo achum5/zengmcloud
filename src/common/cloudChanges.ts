@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2588,
+		n: 2589,
 		date: "2027-01-02",
 		text: "CPU teams now make three-team trades with each other. When the team that wants a player most can't buy him, because the salary cap won't let it or it has nothing his team wants, it can bring in a third team that can help. All three have to come out better, as in any other trade, so expect a few a season. The Trade Summary has all three teams' reasons.",
+	},
+	{
+		n: 2588,
+		date: "2027-01-02",
+		text: "After a basket in 3D games, the player who takes the ball out of the net no longer jumps across the floor to get there in time. The throw-in waits until he has run over and picked the ball up.",
 	},
 	{
 		n: 2587,
