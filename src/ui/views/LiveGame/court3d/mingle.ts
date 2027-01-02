@@ -234,7 +234,7 @@ export type Five = "lowFive" | "highFive" | "reachFive";
 // his hand points ahead, the rest of it up.
 const FIVE_ARM = 0.94;
 const FIVE_UP = 0.75;
-export const FIVE_HAND = { low: 0.8, high: 0.2 } as const;
+export const FIVE_HAND = { low: 0.98, high: 0.2 } as const;
 // (How far over his shoulder his wrist is as the move has it, a share of his
 // arm: the same for any man.)
 const riseOf = (anim: Five) =>
