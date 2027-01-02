@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2591,
+		n: 2592,
 		date: "2027-01-02",
 		text: "Substitutions and timeouts now go like the NBA's. Players get real turns on the floor, about seven minutes at a time, instead of somebody changing at nearly every whistle, and the starters open both halves together. Each team has seven timeouts: coaches call one to stop a run, and there are TV timeouts too. College teams have four, with TV timeouts on top. How good everybody is hasn't changed.",
+	},
+	{
+		n: 2591,
+		date: "2027-01-02",
+		text: "Key Plays in 3D fast forward from one play to the next far more smoothly on phones. The picture used to freeze on the way, for up to three seconds at worst, while the bench was worked out in full detail for every substitution it passed. And where the next play starts is made ready sooner.",
 	},
 	{
 		n: 2590,
