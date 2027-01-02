@@ -43,11 +43,22 @@ test("Kohl reserved banks and board use the shipped geometry", async () => {
 	const mask = kohlStudents(bowl);
 	expect(bowl.seats).toBe(17678);
 	expect(groups).toHaveLength(89);
-	expect(mask.reduce((a, b) => a + b, 0)).toBe(1516);
-	for (const name of ["114", "115", "116", "117", "215", "315", "101"]) {
+	expect(mask.reduce((a, b) => a + b, 0)).toBe(1879);
+	for (const name of ["313", "317"]) {
+		const rows = groups.find(g => g.name === name)!.rows;
+		expect(rows.slice(-5).map(r => r.name)).toEqual(["G", "H", "J", "K", "L"]);
+		for (const [index, row] of rows.entries()) {
+			expect(row.seats.every(i => mask[i] === Number(index >= rows.length - 5))).toBe(true);
+		}
+	}
+	for (const row of groups.find(g => g.name === "115")!.rows) {
+		const count = row.seats.filter(i => mask[i]).length;
+		expect(Math.abs(count * 2 - row.seats.length)).toBeLessThanOrEqual(1);
+	}
+	for (const name of ["114", "116", "117", "215", "315", "101"]) {
 		const seats = groups.find(g => g.name === name)!.rows.flatMap(r => r.seats);
 		expect(seats.length).toBeGreaterThan(0);
-		expect(seats.every(i => mask[i] === (name === "115" || name === "101" ? 0 : 1))).toBe(true);
+		expect(seats.every(i => mask[i] === (name === "101" ? 0 : 1))).toBe(true);
 	}
 });
 

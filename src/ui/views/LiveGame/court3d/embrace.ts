@@ -20,6 +20,7 @@ import {
 } from "./evaluate.ts";
 import { asHeHasIt } from "./feel.ts";
 import type { Pt3 } from "./geometry.ts";
+import { type Five, FIVE_HAND, fiveAt } from "./mingle.ts";
 import {
 	type AnimName,
 	type Body,
@@ -51,6 +52,13 @@ const NEAR = 3.2;
 // up between them - and with it his other hand on the man's shoulder, or,
 // pulled in by the hands, round his back.
 export const DAPS = new Set<AnimName>(["dap", "dapPat", "dapHug"]);
+// Hands slapped, low or high: palm to palm.
+const FIVES = new Set<AnimName>(["lowFive", "highFive", "reachFive"]);
+const isFive = (anim: AnimName): anim is Five => FIVES.has(anim);
+// Either: a hand of each in the other's.
+export const CLASPS: ReadonlySet<AnimName> = new Set([...DAPS, ...FIVES]);
+// (A slap is an arm's length each: further than any of the rest.)
+const FIVE_NEAR = 6.5;
 // A hand on the one beside him (see poses.ts sitComfort); his phone to his
 // ear (sitCall). How much of the way there his arm is: Pose.hugN.
 const COMFORTS: AnimName = "sitComfort";
@@ -477,6 +485,61 @@ const dapped = (a: Man, b: Man): [PlayerState, PlayerState] => {
 	};
 	return [one(a, b, tall), one(b, a, !tall)];
 };
+// TWO MEN SLAPPING HANDS: palm to palm at the one spot between their shoulders
+// that both their arms get to, whatever their sizes (see mingle.ts fiveAt).
+const FIVE_ELBOW = { out: 0.45, down: 0.9 } as const;
+const PALM = 0.055;
+const fived = (a: Man, b: Man): [PlayerState, PlayerState] => {
+	const style = a.st.anim as Five;
+	const which = (m: Man) => (m.st.mirror ? "L" : "R");
+	const root = (m: Man) =>
+		bodyPoint(m.st, which(m) === "L" ? m.sk.armL.root : m.sk.armR.root);
+	const ra = root(a);
+	const rb = root(b);
+	const { u, out } = fiveAt(style, [a.body, ra.z], [b.body, rb.z]);
+	const k = out[0] / (out[0] + out[1]);
+	const spot = { x: mix(ra.x, rb.x, k), y: mix(ra.y, rb.y, k) };
+	const way = norm({ x: rb.x - ra.x, y: rb.y - ra.y, z: 0 });
+	const low = style === "lowFive";
+	const ahead = low ? FIVE_HAND.low : FIVE_HAND.high;
+	const up = Math.sqrt(1 - ahead * ahead);
+	const one = (m: Man, dir: 1 | -1): PlayerState => {
+		const w = smooth(m.q.shake);
+		if (w <= 0) {
+			return m.st;
+		}
+		const go = { x: way.x * dir, y: way.y * dir, z: 0 };
+		const hand = which(m);
+		const side = hand === "R" ? 1 : -1;
+		// (In across him: a right hand's palm to his left. Up high, at the man.)
+		const inward = { x: go.y * side, y: -go.x * side, z: 0 };
+		const palm = low ? inward : go;
+		const half = m.body.handR * 1.1;
+		const on: HandOn = {
+			at: toBody(m.st, {
+				x: spot.x - go.x * half * ahead - palm.x * PALM,
+				y: spot.y - go.y * half * ahead - palm.y * PALM,
+				z: u,
+			}),
+			fingers: wayIn(m.st, { x: go.x * ahead, y: go.y * ahead, z: up }),
+			palm: wayIn(m.st, palm),
+			elbow: wayIn(
+				m.st,
+				norm({
+					x: -inward.x * FIVE_ELBOW.out,
+					y: -inward.y * FIVE_ELBOW.out,
+					z: -FIVE_ELBOW.down,
+				}),
+			),
+			w,
+		};
+		return { ...m.st, hold: { ...NONE, [hand]: on } };
+	};
+	return [one(a, 1), one(b, -1)];
+};
+const clasped = (a: Man, b: Man): [PlayerState, PlayerState] =>
+	isFive(a.st.anim) ? fived(a, b) : dapped(a, b);
+
 // (His left hand on the outside of the other man's right shoulder.)
 const onShoulder = (me: Man, him: Man, w: number): HandOn | undefined => {
 	if (w <= 0) {
@@ -886,15 +949,19 @@ const pairsOf = (
 	moves: ReadonlySet<AnimName>,
 ): [number, number][] => {
 	const left = all.flatMap((st, i) =>
-		st.shown && moves.has(st.anim) && !(moves === DAPS && st.hold) ? [i] : [],
+		st.shown && moves.has(st.anim) && !(moves === CLASPS && st.hold) ? [i] : [],
 	);
 	const out: [number, number][] = [];
 	while (left.length > 1) {
 		const i = left.shift()!;
 		const p = all[i]!;
 		let k = -1;
-		let near = NEAR;
+		let near = isFive(p.anim) ? FIVE_NEAR : NEAR;
 		for (const [n, j] of left.entries()) {
+			// (Both of them at the same thing.)
+			if (moves === CLASPS && all[j]!.anim !== p.anim) {
+				continue;
+			}
 			const d = Math.hypot(all[j]!.x - p.x, all[j]!.y - p.y);
 			if (d < near) {
 				near = d;
@@ -907,19 +974,25 @@ const pairsOf = (
 	}
 	return out;
 };
-// The men on the floor dapping each other up, their hands gripped (`hold` on
+// The men on the floor dapping each other up or slapping hands, palm to palm (`hold` on
 // their states) - before any of their arms are kept out of anybody (see
 // handsOff.ts), and that the last of it.
 export const dapsOn = (
 	players: readonly PlayerState[],
 	bodyFor: (pid: number) => Body,
 ): void => {
-	for (const [i, j] of pairsOf(players, DAPS)) {
+	for (const [i, j] of pairsOf(players, CLASPS)) {
 		const p = players[i]!;
 		const o = players[j]!;
-		const [a, b] = dapped(manOf(p, bodyFor(p.pid)), manOf(o, bodyFor(o.pid)));
-		holdOnto(p, a.hold!);
-		holdOnto(o, b.hold!);
+		const [a, b] = clasped(manOf(p, bodyFor(p.pid)), manOf(o, bodyFor(o.pid)));
+		for (const [st, { hold }] of [
+			[p, a],
+			[o, b],
+		] as const) {
+			if (hold) {
+				holdOnto(st, hold);
+			}
+		}
 	}
 };
 
@@ -933,7 +1006,7 @@ export const holdOn = (
 	for (const [moves, solve] of [
 		[HUGS, hugged],
 		[SHAKES, shaken],
-		[DAPS, dapped],
+		[CLASPS, clasped],
 	] as const) {
 		for (const [i, j] of pairsOf(all, moves)) {
 			const p = all[i]!;

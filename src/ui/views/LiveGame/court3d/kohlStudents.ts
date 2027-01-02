@@ -12,12 +12,20 @@ const banks = (bowl: Bowl) => {
 	if (cached) return cached;
 	const spare = new Uint8Array(bowl.seats);
 	const mask = new Uint8Array(bowl.seats);
-	// Keep the band and mixed allocations out of the all-student banks.
+	// UW chart and mixed-section row sources in tools/court3d-arena/kohl.md.
 	for (const group of houseSections(bowl, sectionPlaces("college2"), realRows("college2"))) {
 		for (const i of group.spare) spare[i] = 1;
-		if (!students.has(group.name)) continue;
+		const upperCorner = group.name === "313" || group.name === "317";
+		const bandEnd = group.name === "115";
+		if (!students.has(group.name) && !upperCorner && !bandEnd) continue;
 		for (const row of group.rows) {
-			for (const i of row.seats) mask[i] = 1;
+			if (upperCorner && !/^[GHJKL]$/.test(row.name)) continue;
+			for (const i of row.seats) {
+				// The half toward 116 is entirely red. Leave the mixed
+				// half toward 114 alone until the band depth is known.
+				if (bandEnd && bowl.seat[4 * i + 1]! * bowl.unit >= 25) continue;
+				mask[i] = 1;
+			}
 		}
 	}
 	const result = { mask, spare };

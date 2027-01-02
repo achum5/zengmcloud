@@ -147,7 +147,7 @@ describe("3D: fouled going up", () => {
 		}
 	});
 
-	test("he gets it off as he would have, and is knocked off his line after", () => {
+	test("he gets it off through it, knocked off his line from when they meet", () => {
 		// (Coming across at him from the side, and through where he is.)
 		const x = inHisWay(14).x + 1;
 		const from = { x, y: 14 };
@@ -162,13 +162,25 @@ describe("3D: fouled going up", () => {
 			];
 			return tl;
 		};
-		const was = evalBall(across(), LET - 20, () => body);
+		const plain = across();
+		const was = evalBall(plain, LET - 20, () => body);
 		const tl = across();
 		const [hit] = takesTheHit(tl, even);
 		assert.isFalse(hit!.chest);
 		const now = evalBall(tl, LET - 20, () => body);
-		assert.closeTo(now.x, was.x, 0.3);
-		assert.closeTo(now.y, was.y, 0.1);
+		// (Met as he goes up, not as he lets it go; the ball still his till he does, as
+		// far over by then as he is.)
+		assert.isBelow(hit!.t, LET - 100);
+		const spot = (of: CourtTimeline) =>
+			runSpotOf(of.tracks.get(DRIVER)!, LET - 20);
+		const over = {
+			x: spot(tl).x - spot(plain).x,
+			y: spot(tl).y - spot(plain).y,
+		};
+		assert.isAbove(over.y, 0.1);
+		assert.closeTo(now.x - was.x, over.x, 0.5);
+		assert.closeTo(now.y - was.y, over.y, 0.5);
+		assert.isBelow(Math.abs(now.z - was.z), 0.3);
 		// (Away from the man who hit him.)
 		assert.isAbove(runSpotOf(tl.tracks.get(DRIVER)!, DOWN).y, 25.1);
 	});

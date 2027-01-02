@@ -88,6 +88,7 @@ import {
 	OVERHEAD_UP,
 	overheadHeights,
 	standingReach,
+	dunkKeysOf,
 	ownWay,
 } from "../poses.ts";
 import {
@@ -118,7 +119,13 @@ import {
 	toMoves,
 } from "../stepper.ts";
 import type { BackUp } from "../carom.ts";
-import { dunkThrough, dunkWayAt, outOfNet, slamDown } from "../dunkThrough.ts";
+import {
+	dunkThrough,
+	dunkWayAt,
+	outOfNet,
+	slamDown,
+	slamLeap,
+} from "../dunkThrough.ts";
 import { goesOffOne, letGoBy, meetsLob } from "../dunkUp.ts";
 import {
 	BOX_FROM,
@@ -3474,6 +3481,22 @@ const throwAgain = (
 		tl.ball[i + 2] = { ...next, from: { x, y, z } };
 	}
 };
+// (How high a dunk has him, as he does it; and the heights of it with him up so high.)
+const leapFor = (act: Act, pid: number): number => {
+	const anim = ownWay(act.anim, pid, act.t0);
+	const hung = (act.rim?.grip.length ?? 0) > 0;
+	return slamLeap(
+		anim,
+		dunkKeysOf(anim, act.oneFoot === true, hung, act.thrownUp),
+	);
+};
+const risesTo = (
+	keys: NonNullable<Act["zKeys"]>,
+	leap: number,
+): NonNullable<Act["zKeys"]> => {
+	const by = leap / Math.max(1e-3, ...keys.map(([, z]) => z));
+	return keys.map(([p, z]) => [p, z * by]);
+};
 const onThrough = (
 	tl: CourtTimeline,
 	team: Side,
@@ -4307,10 +4330,7 @@ const tippedBy = ({ pid, at, t, spot, peak }: BoardTip, rim: Pt): Act => {
 		(rim.x - spot.x) * (at.y - spot.y) - (rim.y - spot.y) * (at.x - spot.x);
 	const left =
 		Math.abs(across) > 0.3 ? across < 0 : hash01(pid, Math.round(t)) < 0.4;
-	return {
-		...handUp(t - half, t + half, peak, left, { at, t }),
-		reach: true,
-	};
+	return handUp(t - half, t + half, peak, left, { at, t });
 };
 // The same, up there with it out of his hands again: they stay up to it till
 // he has it at `till` (ms), and he rips it down then, or is off up for it
@@ -9385,6 +9405,11 @@ export const spliceFloor = (
 							const { at, grip } = act.rim;
 							act.rim = { at, grip };
 						}
+					}
+					// (Up as high as that one of his has to be: his hands over the rim in
+					// both are lower than in the one.)
+					if (act.zKeys) {
+						act.zKeys = risesTo(act.zKeys, leapFor(act, win.shooter));
 					}
 					if (hisCatch) {
 						const { acts } = tl.tracks.get(win.shooter)!;

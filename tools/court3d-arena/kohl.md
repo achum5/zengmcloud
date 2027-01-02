@@ -11,11 +11,11 @@ at runtime. No new binary needed.
 * [UW seating chart](https://uwbadgers.com/documents/download/2023/6/27/MBB_Kohl_Center_Seating_Map_2024.pdf)
   predates this season. Home bench toward 124, visitor toward 120, students
   at the Regent Street end. Reserve 114, 116–117, 214–216 and 314–316.
-  Exclude mixed 313/317 and band/student 115 pending row boundaries.
+  See mixed sections below for 313, 317 and 115.
   Chart gates are exterior access points, not measured bowl openings.
 * [UW game notes](https://uwbadgers.com/documents/download/2025/12/5/Gm9_Notes_MARQ_120625.pdf#page=12)
   list 16,838. The mesh has 17,678 positions across 89 groups including
-  courtside, 1,516 in selected banks. Keep league attendance independent.
+  courtside, 1,516 in full student banks. Keep league attendance independent.
 * [UW game photos](https://uwbadgers.com/news/2026/1/29/mens-basketball-badgers-comes-back-to-overtake-minnesota-67-63)
   and [ESPN broadcast still](https://www.espn.com/mens-college-basketball/game/_/gameId/401825478/minnesota-wisconsin)
   show the sideline and left basket, red key, white conference mark and
@@ -104,3 +104,20 @@ the second copy. Estimate baseline type at 44 ft along the 50 ft end.
 Font, exact widths, uniform white ink across smaller markings and far
 placement remain approximations. These are runtime markings over the
 existing baked bowl. No geometry or light map changes.
+
+## Mixed sections
+
+The UW chart above colors the back of both upper corners red.
+The guides for [313](https://www.rateyourseats.com/kohl-center/seating/sections/313)
+and [317](https://www.rateyourseats.com/kohl-center/seating/sections/317)
+specify G through L. On the shipped mesh these are G/H/J/K/L, with
+95 and 90 positions respectively. These guides are undated and do
+not establish the precise allocation at every 2025–26 game.
+
+In [115](https://www.rateyourseats.com/kohl-center/seating/sections/115)
+the chart shows band seating toward 114 and students toward 116.
+Split at court center (y = 25 ft), treating only the 178 positions on
+the 116 side as students. This conservatively leaves out the small red
+area behind the band whose row boundary is unclear. Total student
+mask is now 1,879 model positions, independent of tickets sold.
+The bowl bake, seat coordinates and capacity are unchanged.
