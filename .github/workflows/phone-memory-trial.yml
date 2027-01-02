@@ -24,8 +24,8 @@ jobs:
         n: [1, 2, 3, 4, 5, 6]
     env:
       SPORT: basketball
-      OLD: a63ebab5b14033e293c73019a6bb1ba03809c0cc
-      NEW: 1d03232982d898ad072ac5cb43ff9f448d040a43
+      OLD: dc14f68cb8afdb6f5db40ba5d61c7c697a574949
+      NEW: 5ee52fbe07c660f7812bbd2a3220661b28a136e1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,13 +60,13 @@ jobs:
             up $1
             sed -i 's/by: own?.by });/by: own?.by });/; s/await sleep(2000);/await sleep(400);/' tools/court3d-memory/budget.ts
             if [ "$3" = show ]; then sed -i 's/const skips = .*/const skips = false;/' tools/court3d-memory/budget.ts; fi
-            node tools/court3d-memory/budget.ts run --game 230 --clips 0 --whole --keyplays 2 --speed 1.5 --base $D/base-$1 --out /tmp/gate/$2-$1.json > /tmp/gate/$2-$1.txt 2>&1 || true
+            node tools/court3d-memory/budget.ts run --game 170 --simmed 2 --clips 0 --whole --keyplays 2 --speed 1.5 --base $D/base-$1 --out /tmp/gate/$2-$1.json > /tmp/gate/$2-$1.txt 2>&1 || true
             git checkout -q tools/court3d-memory/budget.ts
             node tools/court3d-memory/budget.ts judge /tmp/gate/$2-$1.json > /tmp/gate/$2-$1-judge.txt 2>&1 || true
             down
           }
           if [ $(( ${{ matrix.n }} % 2 )) = 1 ]; then A=old; B=new; else A=new; B=old; fi
-          one $A 1 skip; one $B 2 skip; one $B 3 show; one $A 4 show
+          one $A 1 skip; one $B 2 skip; one $B 3 skip; one $A 4 skip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
