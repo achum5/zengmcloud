@@ -13,7 +13,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2576,
 		date: "2027-01-02",
-		text: "Players' arms, legs and heads in 3D games no longer snap from one place to another in an instant. They now have weight, so they swing over as fast as a real player's can. Arms used to snap about 220 times a game, and now fewer than 60.",
+		text: "Players' arms, legs and heads in 3D games no longer snap from one place to another in an instant. They now have weight, so they swing over as fast as a real player's can. In the stretches we checked, arms now snap about a third as often as before.",
 	},
 	{
 		n: 2575,
