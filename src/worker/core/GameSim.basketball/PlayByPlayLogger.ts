@@ -168,6 +168,8 @@ type PlayByPlayEventInputNoScore =
 			t: TeamNum;
 			numLeft: number;
 			advancesBall: boolean;
+			// Television's own, which costs neither team one
+			official?: true;
 			clock: number;
 	  }
 	| {

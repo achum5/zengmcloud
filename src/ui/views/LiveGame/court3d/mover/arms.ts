@@ -1,5 +1,6 @@
 import { hash01 } from "../hash01.ts";
 import { facingOf } from "./body.ts";
+import { sameEverywhere } from "../sameMath.ts";
 import type { Says } from "./mover.ts";
 
 // WHOSE ARMS HE HAS. A man with nothing in his hands points, lets them hang, spreads
@@ -469,9 +470,8 @@ const doesAt = (says: Says, t: number): number[] => {
 // counts, his way round and how far he is), as the book has them.
 const LN = 9;
 const L = new Float64Array(MOST * LN);
-const FAR = Float64Array.from(
-	{ length: 128 },
-	(_, k) => Math.log(k / 2 + 3) / OFF_FAR,
+const FAR = sameEverywhere(() =>
+	Float64Array.from({ length: 128 }, (_, k) => Math.log(k / 2 + 3) / OFF_FAR),
 );
 const lookedAt = (says: Says, from: number, i: number): void => {
 	const d = doesAt(says, from + i * DOES_MS);
