@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2593,
+		n: 2594,
 		date: "2027-01-02",
 		text: "The game clock in 3D games slows down far less on fast breaks and put-backs: players are off up the floor as early as NBA players, and go right up with a pass caught near the rim. Passes travel at NBA speed, go up over a defender in the way instead of past his chest, and far fewer are thrown all the way across the floor.",
+	},
+	{
+		n: 2593,
+		date: "2027-01-02",
+		text: "Players in 3D games step round each other instead of running through each other. Two men about to meet each give way by half a step, as much as NBA players do on real tracking data, so there are far fewer bodies, arms and legs through one another.",
 	},
 	{
 		n: 2592,

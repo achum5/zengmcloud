@@ -58,6 +58,9 @@ const AIR_MOST = 11;
 // harder than men run (ft/s, ft/s2).
 const RUN_UPS = [300, 450, 600, 800, 1000, 1300, 1700];
 const RUN_MOST = 21;
+// (And faster than this nobody runs: on his way at a sprint, and to pull up for it,
+// he went faster still to be there in time. He goes up from his own run then.)
+const RUN_TOP = 30;
 const HOLDS = 30;
 // WHERE HE GOES UP: there as he gets to it on his run, or so much sooner on it (ms) - he
 // goes up where he has him, not round him first: what it counts for each radian more he
@@ -119,6 +122,9 @@ export const runsUpTo = (
 	let run: RunUp | undefined;
 	for (const { ago, P, V: V0 } of starts) {
 		const way = wayTo(P, V0, U, V, ago / 1000);
+		if (way.fast > RUN_TOP) {
+			continue;
+		}
 		const cost =
 			Math.max(0, way.fast - RUN_MOST) * 0.6 +
 			Math.max(0, way.hard - HOLDS) * 0.12 +
