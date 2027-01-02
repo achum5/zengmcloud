@@ -82,6 +82,8 @@ export const overAt = (o: Over, u: number): number => {
 // (Up no more than this, though: a filmed man lets go of it with his arms
 // bent, the ball down in the rim already.)
 const OVER_UP = 0.3;
+// (Nor in toward the ring from beside it by more than this much of the way there.)
+const CARRIED_IN = 0.35;
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 // (How far round he is turned at `u` of the act.)
 export const filmTurnAt = (film: Film, u: number): number => {
@@ -753,8 +755,10 @@ const overRim = (
 	);
 	return {
 		f: a.f - b.f,
-		// (And so much more of it to reach over to the rim: see DunkHow.wide.)
-		s: a.s - b.s - wide,
+		// (And so much more of it to reach over to the rim: see DunkHow.wide. One filmed
+		// with his hand straight over him, or across him, is not carried in under the
+		// ring for it, the ball down on his head: his arm gives the rest.)
+		s: Math.max(a.s - b.s - wide, CARRIED_IN * (a.s - wide)),
 		u: Math.min(OVER_UP, a.u - b.u),
 		off: span.off,
 		release: span.release,

@@ -1,7 +1,7 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { ballDrawn } from "./ballTrue.ts";
 import { compileCourt, type CourtTimeline } from "./director.ts";
-import { bodyPoint, evalPlayer, poseOf } from "./evaluate.ts";
+import { bodyPoint, poseOf, selvesAhead } from "./evaluate.ts";
 import {
 	BALL_R,
 	COURT_H,
@@ -17,6 +17,7 @@ import { setNet } from "./mover/men.ts";
 import { setFinishes, unpackFinishes } from "./moves/finish.ts";
 import { RING } from "./physics.ts";
 import { bodyOf, headOf } from "./poses.ts";
+import { momentAt } from "./scene.ts";
 import { compile, fakeGame, gidOf } from "./testGame.ts";
 
 // A dunk goes over the rim: with the filmed men and the learned one, as every
@@ -99,7 +100,7 @@ describe("3D: a dunk goes over the rim", () => {
 		assert.deepEqual(wrong, []);
 	});
 
-	// (Staged with the learned plays, as every device has them. No NBA dunker on film
+	// (The learned plays, and every man moving by himself, as on every device. No NBA dunker on film
 	// has it come down out of the net on his head, or his head in the net behind it: he
 	// goes by beside the ring.)
 	test(
@@ -121,20 +122,25 @@ describe("3D: a dunk goes over the rim", () => {
 					possession: true,
 					learned: true,
 				});
+				const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
+				const roster = pids.map((pid) => ({ pid }));
+				const his = new Set<number>();
 				for (const { pid, t } of dunksOf(tl)) {
-					dunks += 1;
 					let nearest = Infinity;
-					for (let ms = 50; ms <= 700; ms += 1000 / 60) {
-						const [p, head] = withEndsAt(tl, t + ms, () => {
-							const st = evalPlayer(tl, pid, t + ms);
-							return [
-								ballDrawn(tl, t + ms, () => body),
-								bodyPoint(st, headOf(body, poseOf(st))),
-							];
-						});
+					for (let at = t - 200; at <= t + 700; at += 1000 / 60) {
+						for (const bit of selvesAhead(tl, pids, at, at < t - 190)) {
+							bit();
+						}
+						const { ball, players: men } = momentAt(tl, at, roster, () => body);
+						const st = men.find((p) => p.pid === pid);
+						if (!st?.moved || at < t + 50) {
+							continue;
+						}
+						his.add(t);
+						const head = bodyPoint(st, headOf(body, poseOf(st)));
 						nearest = Math.min(
 							nearest,
-							Math.hypot(p.x - head.x, p.y - head.y, p.z - head.z),
+							Math.hypot(ball.x - head.x, ball.y - head.y, ball.z - head.z),
 						);
 					}
 					if (nearest < BALL_R + body.headR - GRAZES) {
@@ -143,6 +149,7 @@ describe("3D: a dunk goes over the rim", () => {
 						);
 					}
 				}
+				dunks += his.size;
 			}
 			assert.isAbove(dunks, 5);
 			assert.deepEqual(wrong, []);

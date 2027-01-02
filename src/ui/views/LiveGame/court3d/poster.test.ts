@@ -128,6 +128,7 @@ describe("dunked on", () => {
 					from: 3,
 					hangs: true,
 					holds,
+					wide: 0,
 					keeps: "made",
 					poster: false,
 					top: 700,

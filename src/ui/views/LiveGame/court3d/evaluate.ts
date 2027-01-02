@@ -14981,7 +14981,10 @@ const roundIt = (
 	pid: number,
 	t: number,
 ): number | undefined => {
-	const seg = passesHimself() ? tl.ball[ballIndexAt(tl, t)] : undefined;
+	const i = passesHimself() ? ballIndexAt(tl, t) : -1;
+	// (Thrown down, it is through the ring and away before his hand is off it: lost to
+	// him there, his other hand was round it for a frame too.)
+	const seg = tl.ball[tl.ball[i]?.kind === "path" ? i - 1 : i];
 	if (seg?.kind !== "fly" || seg.dead) {
 		return undefined;
 	}
