@@ -864,7 +864,7 @@ def _(G):
 # ------------------------------------------------------------------ whistles, calls, the clock
 
 
-@bug("whistle_no_contact", "Foul called with nobody touched", "A foul is whistled and in the 1.2 s before it no hand, arm or trunk of the man it is on came within .6 ft of an opponent's body.", 4, "the foul's own act (hack, bump): director.ts fouls", "whistles")
+@bug("whistle_no_contact", "Foul called with nobody touched", "A foul is whistled and in the 1.2 s before it no hand, arm or trunk of the man who did it came within .6 ft of the man it was on.", 4, "the foul's own act (hack, bump): director.ts fouls", "whistles")
 def _(G):
     for x in G.fx:
         if x["kind"] != "whistle" or x.get("call") not in ("foul", "shootingFoul", "andOne", "offensive") or x.get("pid") not in G.col:
@@ -877,7 +877,7 @@ def _(G):
         best = 9.0
         who = None
         for k in range(len(G.pids)):
-            if G.team[k] == G.team[c]:
+            if G.team[k] == G.team[c] or (x.get("on") in G.col and G.col[x["on"]] != k):
                 continue
             o = G.J[a:e, k]
             m = G.J[a:e, c]

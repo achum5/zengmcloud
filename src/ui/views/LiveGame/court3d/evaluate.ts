@@ -14807,6 +14807,9 @@ const holdsHimself = (tl: CourtTimeline, pid: number, t: number): number => {
 // round it as it gets there and off it as it goes. Undefined: neither.)
 const HANDS_ROUND = 130;
 const HANDS_LEAVE = 110;
+// (Not a ball he knocks on with one hand, blocked or tipped - see blocks.ts: that hand
+// goes at it, and neither of them closes on it. Both as if round a ball they were to
+// hold, the hand he was to have on it was a foot off it as it turned.)
 const roundIt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -14814,6 +14817,10 @@ const roundIt = (
 ): number | undefined => {
 	const seg = passesHimself() ? tl.ball[ballIndexAt(tl, t)] : undefined;
 	if (seg?.kind !== "fly" || seg.dead) {
+		return undefined;
+	}
+	const tr = tl.tracks.get(pid);
+	if (tr && blockTap(tr, t)) {
 		return undefined;
 	}
 	const on = Math.max(
@@ -27395,12 +27402,61 @@ const NOBODY_FELT: ReadonlyMap<number, readonly Feel[]> = new Map();
 // (On him or not: a hand held halfway to a man is on nobody.)
 const onto = (w: number): number =>
 	smooth01((w - FEEL_FROM[0]) / (FEEL_FROM[1] - FEEL_FROM[0]));
+// A FOUL IS A HAND ON A MAN (see Act.onto): his hand goes to him as it does on any man
+// he has one on, whatever else he is at, the whistle gone or not - and is on him from
+// then till he is done with it: up on his arm and his chest, hit; low, holding him.
+const FOULS_UP = { hit: 0.75, holds: 0.35 };
+// (Off him so long before the act is over, and on his way there a step before, ms.)
+const FOULS_OFF = 160;
+const FOULS_ON = 60;
+// (The arm for it, the way he faces as he gets there.)
+const foulArms = new WeakMap<Act, 1 | -1>();
+const foulsNow = (
+	tl: CourtTimeline,
+	tr: Track,
+	h: number,
+): Feel | undefined => {
+	const a = tr.acts[lastT0(tr.acts, h + FOULS_ON)];
+	const { onto: to } = a ?? {};
+	const q = to && tl.tracks.get(to.pid);
+	if (!q || h < to.t - FOULS_ON || h > a!.t1 - FOULS_OFF) {
+		return undefined;
+	}
+	let side = foulArms.get(a!);
+	if (!side) {
+		const at = stepOf(to.t);
+		const [me, him] = [spotAt(tr, at, false), spotAt(q, at, false)];
+		const { st } = bareAtStep(tl, tr, at);
+		const deg =
+			((st.yaw - Math.atan2(him.y - me.y, him.x - me.x)) * 180) / Math.PI;
+		const [r, l] = whichArm(
+			deg - 360 * Math.round(deg / 360),
+			a!.mirror ? 1 : -1,
+			0,
+		);
+		side = r >= l ? -1 : 1;
+		foulArms.set(a!, side);
+	}
+	return {
+		pid: q.pid,
+		R: side < 0 ? 1 : 0,
+		L: side < 0 ? 0 : 1,
+		up: a!.anim === "hack" ? FOULS_UP.hit : FOULS_UP.holds,
+		round: 0,
+	};
+};
 const feelNow = (
 	tl: CourtTimeline,
 	h: number,
 ): ReadonlyMap<number, readonly Feel[]> => {
 	const men = stoodAtStep(tl, h).filter((m) => m.tr.pid >= 0);
 	let out: Map<number, Feel[]> | undefined;
+	for (const { tr } of men) {
+		const f = foulsNow(tl, tr, h);
+		if (f) {
+			(out ??= new Map()).set(tr.pid, [f]);
+		}
+	}
 	let still: boolean | undefined;
 	const pace = (tr: Track): Pt => {
 		whereAt(tr, h - ROOM_STEP / 2);
@@ -27426,9 +27482,12 @@ const feelNow = (
 		if (!mine) {
 			continue;
 		}
+		if (out?.has(me.tr.pid)) {
+			continue;
+		}
 		still ??= stoppageAt(tl, h) !== undefined;
 		if (still) {
-			return NOBODY_FELT;
+			break;
 		}
 		const v = pace(me.tr);
 		const go = falls(Math.hypot(v.x, v.y), FEEL_PACE);
@@ -30139,13 +30198,16 @@ const tapFor = (st: PlayerState, body: Body): PlayerState => {
 // an arm (see SWIPES), its palm on the near side of it, a ball's width short of
 // its middle.
 const TAP_SHORT = 0.42;
+// (Which hand that is.)
+export const tapHand = (st: PlayerState): Hand =>
+	(st.tap!.hand ? st.tap!.hand === "R" : !st.mirror) ? "R" : "L";
 const onBall = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 	const t = st.tap;
 	if (!t || t.w <= 0) {
 		return sk;
 	}
 	const at = t.rel ?? toBody(st, t.at);
-	const right = t.hand ? t.hand === "R" : !st.mirror;
+	const right = tapHand(st) === "R";
 	const arm = right ? sk.armR : sk.armL;
 	const side = right ? -1 : 1;
 	const sh = arm.root;

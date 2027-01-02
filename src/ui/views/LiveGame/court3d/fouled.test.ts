@@ -3,11 +3,12 @@ import type { Act, CourtTimeline, Fx, Move, Track } from "./director.ts";
 import {
 	evalBall,
 	evalPlayer,
+	feelsAt,
 	poseOf,
 	runSpotOf,
 	withBody,
 } from "./evaluate.ts";
-import { takesTheHit } from "./fouled.ts";
+import { handsOnFouled, takesTheHit } from "./fouled.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { compile } from "./testGame.ts";
 
@@ -176,5 +177,31 @@ describe("3D: fouled going up", () => {
 		const tl = fouled(14, { x: 30, y: 45 }, "andOne");
 		assert.deepEqual(takesTheHit(tl, even), []);
 		assert.isBelow(tl.fx[0]!.t, LET + 300);
+	});
+
+	test("left feet away from him, he runs to him for it, and has a hand on him", () => {
+		for (const from of [
+			{ x: 21, y: 28 },
+			{ x: 26, y: 33 },
+			// (Gone back down the floor already.)
+			{ x: 55, y: 30 },
+		]) {
+			const tl = fouled(14, from, "andOne");
+			assert.deepEqual(takesTheHit(tl, even), []);
+			handsOnFouled(tl);
+			const by = tl.tracks.get(FOULER)!;
+			const at = (t: number) => runSpotOf(by, t);
+			const S = runSpotOf(tl.tracks.get(DRIVER)!, LET);
+			const P = at(LET);
+			assert.isBelow(Math.hypot(P.x - S.x, P.y - S.y), 2.6);
+			// (At a run, not over the floor in a step.)
+			for (let t = LET - 4500; t < LET + 4000; t += 50) {
+				const [a, b] = [at(t), at(t + 50)];
+				assert.isBelow(Math.hypot(a.x - b.x, a.y - b.y) / 0.05, 25);
+			}
+			const on = feelsAt(tl, FOULER, LET + 40)!.find((f) => f.pid === DRIVER)!;
+			assert.isAbove(Math.max(on.R, on.L), 0.35);
+			assert.isUndefined(feelsAt(tl, FOULER, LET + 1500));
+		}
 	});
 });

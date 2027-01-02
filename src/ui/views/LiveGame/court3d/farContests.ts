@@ -169,6 +169,13 @@ export const noSwipesAtNothing = (
 				return true;
 			}
 			const far = (q: Pt) => Math.hypot(q.x - P.x, q.y - P.y);
+			// (A foul: the man it is on.)
+			const fouled = a.onto && tl.tracks.get(a.onto.pid);
+			const on = fouled && floorSpotOf(fouled, a.onto!.t);
+			if (on && far(on) <= SWIPE_FAR) {
+				a.look = on;
+				return true;
+			}
 			// (The ball: a man of theirs with it, or where it is loose.)
 			const seg = tl.ball.findLast((s) => s.t0 <= t);
 			const has = seg?.kind === "hold" ? tl.tracks.get(seg.pid) : undefined;
