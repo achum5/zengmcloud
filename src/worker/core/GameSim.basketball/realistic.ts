@@ -51,6 +51,7 @@ import {
 } from "./shotOdds.ts";
 import {
 	catcher,
+	COURT,
 	howLost,
 	LOST_ON_THROW_IN,
 	meantFor,
@@ -1297,6 +1298,18 @@ class RealisticGameSim extends GameSim {
 				KEEPS_JUMP,
 				(p.compositeRating.jumpBall / by.compositeRating.jumpBall) ** 3,
 			);
+		this.playByPlay.logEvent({
+			type: "heldBall",
+			t: this.o,
+			pid: p.id,
+			pidBy: by.id,
+			spot,
+			clock: this.t,
+		});
+		if (!kept) {
+			this.recordStat(this.o, p, "tov");
+			this.recordStat(this.d, by, "stl");
+		}
 		const [won, lost] = kept ? [p, by] : [by, p];
 		this.playByPlay.logEvent({
 			type: "jumpBall",
@@ -1304,14 +1317,12 @@ class RealisticGameSim extends GameSim {
 			pid: won.id,
 			pid2: lost.id,
 			clock: this.t,
-			held: { pid: p.id, spot, circle: this.lostAt },
+			circle: kept ? this.lostAt : COURT - this.lostAt,
 		});
 		if (kept) {
 			this.overHalf = upFront(this.lostAt);
 			return "heldBall";
 		}
-		this.recordStat(this.o, p, "tov");
-		this.recordStat(this.d, by, "stl");
 		this.wonBy = by;
 		return "stl";
 	}
@@ -1631,8 +1642,7 @@ class RealisticGameSim extends GameSim {
 				// Dunk, fast break or half court
 				fgaLogType = "fgaAtRim";
 				probMissAndFoul = 0.38;
-				probMake =
-					from("atRim", p.compositeRating.shootingAtRim) * 0.58 + 0.48;
+				probMake = from("atRim", p.compositeRating.shootingAtRim) * 0.58 + 0.48;
 				probAndOne = 0.09;
 			} else {
 				// Post up
@@ -1880,13 +1890,16 @@ class RealisticGameSim extends GameSim {
 				this.isClockRunning = false;
 			}
 			advanceClock();
-			const said =
-				!andOne && goaltended(type)
-					? {
-							...tipped,
-							goaltend: this.pickPlayer("blocking", this.d, GOALTENDER).id,
-						}
-					: tipped;
+			const swatted = !andOne && goaltended(type);
+			if (swatted) {
+				this.isClockRunning = false;
+			}
+			const said = swatted
+				? {
+						...tipped,
+						goaltend: this.pickPlayer("blocking", this.d, GOALTENDER).id,
+					}
+				: tipped;
 			return this.doFg(p, passer, type, andOne, said);
 		}
 
@@ -2006,9 +2019,7 @@ class RealisticGameSim extends GameSim {
 		if (out) {
 			return this.doOutOfBounds(out === "kept" && !late ? 1 : 0);
 		}
-		const foul = late
-			? undefined
-			: looseBallFoul(miss, this.whistles());
+		const foul = late ? undefined : looseBallFoul(miss, this.whistles());
 		if (foul) {
 			return this.foulsForIt(foul);
 		}
@@ -2020,13 +2031,8 @@ class RealisticGameSim extends GameSim {
 			}
 			return this.getBoard(
 				"orb",
-				this.pickPlayer(
-					"rebounding",
-					this.o,
-					ownPower,
-					undefined,
-					(ratio, i) =>
-						this.playersOnCourt[this.o][i] === shooter ? ratio * his : ratio,
+				this.pickPlayer("rebounding", this.o, ownPower, undefined, (ratio, i) =>
+					this.playersOnCourt[this.o][i] === shooter ? ratio * his : ratio,
 				),
 			);
 		}

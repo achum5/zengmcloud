@@ -111,10 +111,11 @@ describe("whole games", () => {
 		assert.closeTo(lost, 27.2, 2.5);
 		const shooting = aGame((e) => /^pf(FG|TP)$|AndOne$/.test(e.type));
 		assert.closeTo(shooting, 19.6, 2.5);
+		// (4.9 in the NBA, by rosters as good as its; fewer by these.)
 		assert.closeTo(
 			aGame((e) => e.type.endsWith("AndOne")),
-			4.9,
-			1.3,
+			4,
+			1,
 		);
 		assert.closeTo(
 			aGame((e) => e.kind === "charge" || e.kind === "screen"),
@@ -132,7 +133,7 @@ describe("whole games", () => {
 			0.45,
 		);
 		assert.closeTo(
-			aGame((e) => e.held !== undefined),
+			aGame((e) => e.type === "heldBall"),
 			0.65,
 			0.45,
 		);
@@ -182,15 +183,15 @@ describe("whole games", () => {
 						seen.add("kicked");
 					}
 				}
-				if (e.held) {
-					assert.notStrictEqual(team.get(e.pid), team.get(e.pid2));
+				if (e.type === "heldBall") {
+					// The two of them jump for it, at one of the three circles
 					assert.strictEqual(team.get(e.pid), e.t);
-					assert.include([e.pid, e.pid2], e.held.pid);
-					if (/^fga/.test(next.type)) {
-						assert.strictEqual(next.t, e.t);
-						assert.isUndefined(next.thrownIn);
-						seen.add(e.held.pid === e.pid ? "kept" : "lost");
-					}
+					assert.notStrictEqual(team.get(e.pidBy), e.t);
+					assert.strictEqual(next.type, "jumpBall");
+					assert.sameMembers([next.pid, next.pid2], [e.pid, e.pidBy]);
+					assert.strictEqual(team.get(next.pid), next.t);
+					assert.include([19, 47, 75], next.circle);
+					seen.add(next.pid === e.pid ? "kept" : "lost");
 				}
 				if (e.goaltend !== undefined) {
 					assert.match(e.type, /^fg/);
@@ -207,7 +208,7 @@ describe("whole games", () => {
 	test("the original engine calls none of it", async () => {
 		const { events } = await simRealGame(1, { engine: "original" });
 		for (const e of events as any[]) {
-			for (const key of ["pidLoose", "pidKicked", "held", "goaltend"]) {
+			for (const key of ["pidLoose", "pidKicked", "circle", "goaltend"]) {
 				assert.isUndefined(e[key]);
 			}
 		}

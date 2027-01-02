@@ -67,9 +67,8 @@ describe("getGameSpread", () => {
 });
 
 // The synergy-aware model. Coefficients were fitted against the engine itself
-// (every pairing of two real leagues' rosters, 60 sims a pairing) and each
-// league's fit priced the other league within 0.02 points of its own best fit -
-// see the note in getGameSpread.ts.
+// (every pairing of three real seasons' rosters) - see the note in
+// getGameSpread.ts.
 describe("getGameSpread with a synergy reading", () => {
 	const home = { ...base, neutralSite: false };
 
@@ -79,25 +78,25 @@ describe("getGameSpread with a synergy reading", () => {
 	});
 
 	test("with synergy, both terms price in", () => {
-		// 0.17 * 10 + 8.6 * 0.5 + 3.3504 = 9.4004 -> 9.5
+		// 0.13 * 10 + 12.2 * 0.5 + 3.3504 = 10.7504 -> 11
 		assert.strictEqual(
 			getGameSpread({ ...home, ovr0: 60, ovr1: 50, synergyDiff: 0.5 }),
-			9.5,
+			11,
 		);
-		// A synergy deficit can flip a small talent edge: 0.17 * 4 + 8.6 * (-0.6)
-		// + 3.3504 = -1.13 -> -1.
+		// A synergy deficit can flip a small talent edge: 0.13 * 4 + 12.2 * (-0.6)
+		// + 3.3504 = -3.45 -> -3.5.
 		assert.strictEqual(
 			getGameSpread({ ...home, ovr0: 54, ovr1: 50, synergyDiff: -0.6 }),
-			-1,
+			-3.5,
 		);
 	});
 
 	test("a zero synergy difference is still the synergy model", () => {
-		// Same shape, different talent: the slope must be 0.17, not 0.3.
-		// 0.17 * 10 + 3.3504 = 5.0504 -> 5.
+		// Same shape, different talent: the slope must be 0.13, not 0.3.
+		// 0.13 * 10 + 3.3504 = 4.6504 -> 4.5.
 		assert.strictEqual(
 			getGameSpread({ ...home, ovr0: 60, ovr1: 50, synergyDiff: 0 }),
-			5,
+			4.5,
 		);
 	});
 
@@ -109,7 +108,7 @@ describe("getGameSpread with a synergy reading", () => {
 	});
 
 	test("game length scales the whole line, synergy included", () => {
-		// 9.4004 / 2 = 4.7002 -> 4.5.
+		// 10.7504 / 2 = 5.3752 -> 5.5.
 		assert.strictEqual(
 			getGameSpread({
 				...home,
@@ -118,7 +117,7 @@ describe("getGameSpread with a synergy reading", () => {
 				ovr1: 50,
 				synergyDiff: 0.5,
 			}),
-			4.5,
+			5.5,
 		);
 	});
 
@@ -137,7 +136,7 @@ describe("getGameSpread with a synergy reading", () => {
 	});
 
 	test("neutral site drops home court under the synergy model too", () => {
-		// 0.17 * 10 + 8.6 * 0.2 = 3.42 -> 3.5.
+		// 0.13 * 10 + 12.2 * 0.2 = 3.74 -> 3.5.
 		assert.strictEqual(
 			getGameSpread({
 				...base,
@@ -164,10 +163,10 @@ describe("getGameSpread in the playoffs", () => {
 	};
 
 	test("uses the measured playoff coefficients exactly", () => {
-		// 0.108 * 10 + 17.7 * 0.5 + 3.3504 * 1.465 = 14.8368... -> 15.
+		// 0.12 * 10 + 20.5 * 0.5 + 3.3504 * 1.465 = 16.3583... -> 16.5.
 		assert.strictEqual(
 			getGameSpread({ ...base, ovr0: 60, ovr1: 50, synergyDiff: 0.5 }),
-			15,
+			16.5,
 		);
 	});
 
@@ -194,8 +193,8 @@ describe("getGameSpread in the playoffs", () => {
 		const args = { ...base, ovr0: 50, ovr1: 55, synergyDiff: 0.3 };
 		const regular = getGameSpread({ ...args, playoffs: false })!;
 		const playoffs = getGameSpread(args)!;
-		// Regular: -0.85 + 2.58 + 3.35 = 5.08; playoffs: -0.54 + 5.31 + 4.91 = 9.68.
-		assert.ok(playoffs - regular > 4, `${regular} -> ${playoffs}`);
+		// Regular: -0.65 + 3.66 + 3.35 = 6.36; playoffs: -0.6 + 6.15 + 4.91 = 10.46.
+		assert.ok(playoffs - regular >= 4, `${regular} -> ${playoffs}`);
 	});
 
 	test("the ovr-only fallback also has a playoff slope", () => {

@@ -298,8 +298,10 @@ const getText = (
 		];
 	} else if (event.type === "jumpBall") {
 		texts = [
-			`${event.held ? "Held ball! " : ""}${getName(event.pid)} won the jump ball against ${getName(event.pid2)}`,
+			`${getName(event.pid)} won the jump ball against ${getName(event.pid2)}`,
 		];
+	} else if (event.type === "heldBall") {
+		texts = [`Held ball, ${getName(event.pid)} and ${getName(event.pidBy)}`];
 	} else if (event.type === "elamActive") {
 		texts = [`Elam Ending activated! First team to ${event.target} wins.`];
 	} else if (event.type === "timeout") {
@@ -418,6 +420,7 @@ const newPossessionTypes: Record<string, boolean> = {
 	fgaTp: true,
 	fgaTpFake: true,
 	jumpBall: true,
+	heldBall: true,
 	missAtRim: true,
 	missFt: true,
 	missLowPost: true,

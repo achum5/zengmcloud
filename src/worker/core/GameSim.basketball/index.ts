@@ -1879,15 +1879,11 @@ class GameSim extends GameSimBase {
 
 		// Different cutoff for OT/regulation
 		const normal =
-			foulsUntilBonus[this.overtimes >= 1 ? 1 : 0] -
-			this.foulsThisQuarter[t];
+			foulsUntilBonus[this.overtimes >= 1 ? 1 : 0] - this.foulsThisQuarter[t];
 
 		// Also check last 2 minutes limit, when appropriate;
 		if (this.t <= 2 * 60) {
-			return Math.min(
-				normal,
-				foulsUntilBonus[2] - this.foulsLastTwoMinutes[t],
-			);
+			return Math.min(normal, foulsUntilBonus[2] - this.foulsLastTwoMinutes[t]);
 		}
 
 		// Not in last 2 minutes

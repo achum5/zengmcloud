@@ -48,7 +48,8 @@ const LOST: Record<string, string | undefined> = {
 	fiveSeconds: "five-second",
 };
 
-const foulOf = (e: Event) => (e.pidLoose === undefined ? "personal" : "loose ball");
+const foulOf = (e: Event) =>
+	e.pidLoose === undefined ? "personal" : "loose ball";
 
 export const playSentence = ({
 	events,
@@ -139,8 +140,12 @@ export const playSentence = ({
 		case "jumpBall": {
 			const other = name(result.pid2);
 			return who && other
-				? `${result.held ? "Held ball, " : ""}${who} wins the tip over ${other}`
+				? `${who} wins the ${result.circle === undefined ? "tip" : "jump ball"} over ${other}`
 				: undefined;
+		}
+		case "heldBall": {
+			const by = name(result.pidBy);
+			return who && by ? `Held ball, ${who} and ${by}` : undefined;
 		}
 		case "outOfBounds": {
 			const kicked = name(result.pidKicked);

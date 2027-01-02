@@ -445,6 +445,10 @@ const ballAfter = (e: any, was: number): number => {
 	if (type === "jumpBall" || type === "drb" || type === "orb") {
 		return has(t);
 	}
+	// (Tied up by two of them: whoever wins the jump.)
+	if (type === "heldBall") {
+		return 0.5;
+	}
 	// (Stolen: the stealing team's. Turned over, or knocked out of bounds by
 	// a team: the other's.)
 	if (type === "stl") {

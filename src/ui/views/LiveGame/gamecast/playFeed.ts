@@ -157,6 +157,8 @@ export const playTitle = (
 			return "Timeout";
 		case "jumpBall":
 			return "Jump Ball";
+		case "heldBall":
+			return "Held Ball";
 		case "outOfBounds":
 			return "Out of Bounds";
 		case "foulOut":

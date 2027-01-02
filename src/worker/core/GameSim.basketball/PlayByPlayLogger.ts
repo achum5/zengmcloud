@@ -32,7 +32,9 @@ export type FgMakeNormalType =
 type FgMakeWithoutAstType = "fgPutBack" | "fgPutBackAndOne";
 type FgMakeWithDefenderType = "fgAtRimAndOne" | "fgAtRim";
 export type FgMakeType =
-	FgMakeNormalType | FgMakeWithoutAstType | FgMakeWithDefenderType;
+	| FgMakeNormalType
+	| FgMakeWithoutAstType
+	| FgMakeWithDefenderType;
 type PlayByPlayEventInputScore =
 	| {
 			type: FgMakeWithDefenderType;
@@ -105,10 +107,18 @@ type PlayByPlayEventInputNoScore =
 			pid: number;
 			pid2: number;
 			clock: number;
-			// The ball tied up in the middle of a period, by these two: who had it,
-			// where, and the circle they jump at [feet from the baseline his team
-			// goes at]
-			held?: { pid: number; spot: Spot; circle: number };
+			// Not at center, in the middle of a period: the circle they jump at [feet
+			// from the baseline the winner's team goes at]
+			circle?: number;
+	  }
+	| {
+			// The ball tied up: who had it, who got his hands on it too, and where
+			type: "heldBall";
+			t: TeamNum;
+			pid: number;
+			pidBy: number;
+			spot: Spot;
+			clock: number;
 	  }
 	| {
 			type: "fgaTp" | "fgaTpFake";
@@ -230,7 +240,8 @@ type PlayByPlayEventInputNoScore =
 	  };
 
 type PlayByPlayEventInput =
-	PlayByPlayEventInputScore | PlayByPlayEventInputNoScore;
+	| PlayByPlayEventInputScore
+	| PlayByPlayEventInputNoScore;
 
 // Only add period to scoring events, since they are used for scoringSummary
 type PlayByPlayEventScore = PlayByPlayEventInputScore & { period: number };
@@ -244,7 +255,8 @@ type PlayByPlayEventScore = PlayByPlayEventInputScore & { period: number };
 // thrownIn: who threw the ball in and who got it, on the first thing that happens
 // on a trip that began with a throw-in.
 export type PlayByPlayEventOutput = (
-	PlayByPlayEventScore | PlayByPlayEventInputNoScore
+	| PlayByPlayEventScore
+	| PlayByPlayEventInputNoScore
 ) & { shotClock?: number; thrownIn?: [thrower: number, catcher: number] };
 
 const scoringTypes: Set<PlayByPlayEventInput["type"]> = new Set([

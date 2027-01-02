@@ -27,7 +27,7 @@ export type TurnoverKind =
 // sideline], as shots have it (common/shotSpots.ts)
 export type Spot = [depth: number, across: number];
 
-const COURT = 94;
+export const COURT = 94;
 const HALF = COURT / 2;
 const MIDDLE = 25;
 

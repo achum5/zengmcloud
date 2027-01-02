@@ -80,6 +80,7 @@ import {
 	throwInBall,
 	throwInOfficial,
 	THROWS_FROM,
+	TOSS_Z,
 	BREAK_OFFICIALS,
 	lastOfficialBall,
 	breakOfficialBall,
@@ -472,6 +473,7 @@ import {
 	OVER_LINE,
 	OVER_MOST,
 	TO_IT,
+	TIED_FOR,
 } from "./howLost.ts";
 import { goesAfterIt } from "./hustle.ts";
 import { losesBalance } from "./topples.ts";
@@ -1089,8 +1091,8 @@ export type FxKind =
 	| "confetti";
 // What a whistle was for, for the officials to signal: a foul (on a shot,
 // or through one that counts), a travel, an offensive foul, the ball out of
-// bounds, the shot clock or five seconds, some other violation, or play
-// stopped - or, no whistle, a shot let go after the horn waved off.
+// bounds, the shot clock or five seconds, some other violation, a shot that
+// counts as it was swatted on its way down, the ball tied up, or play stopped - or, no whistle, a shot let go after the horn waved off.
 export type Call =
 	| "foul"
 	| "shootingFoul"
@@ -1100,6 +1102,8 @@ export type Call =
 	| "out"
 	| "clock"
 	| "violation"
+	| "goaltend"
+	| "held"
 	| "stop"
 	| "noBasket";
 // `big` marks a dunk worth a replay: on somebody, off a lob, or through
@@ -1126,7 +1130,7 @@ export type Fx = {
 	// touchHeard). Unsaid: the iron, as hard as a shot comes.
 	glass?: true;
 	hard?: number;
-	// A foul: whom it was on (`pid`: who fouled him).
+	// A foul: whom it was on (`pid`: who fouled him). (Tied up: who had it.)
 	// A dunk's: the man he went up into and through (see poster.ts), and how
 	// long there is to see of it after it goes down (ms) - him on the floor,
 	// the man who did it stood over him - before it is shown again.
@@ -1953,6 +1957,8 @@ const TIP_GUARDS = [
 	{ back: 14, off: -2.2 },
 	{ back: 24.5, off: 2.6 },
 ] as const;
+// (No nearer the end line than this.)
+const TIP_LINE = 5.5;
 // (Give or take this much each, feet.)
 const TIP_ABOUT = 0.35;
 // Set out there, all of them, this long before it goes up (ms) - and the
@@ -1996,7 +2002,7 @@ const nearestPlaces = (men: Pt[], places: Pt[]): Pt[] => {
 // away from where he sends it (TIP_FAR). Up off the floor as high as his own
 // reach needs for that; the other man, no better a jumper than TIP_BEST, his
 // hand TIP_SHORT short of it.
-const TIP_HELD = 7;
+const TIP_HELD = TOSS_Z;
 const TIP_MS = 560;
 const TIP_TOP = 10.2;
 const TIP_WRIST = 0.45;
@@ -2142,7 +2148,7 @@ const HOUSE_RUN = 8;
 const HOUSE_EVERY = 150;
 // (What play stops for.)
 const STOPS =
-	/^(timeout|sub|outOfBounds|pf(NonShooting|Bonus|FG|TP)|endOfPeriod|gameOver)$/;
+	/^(timeout|sub|outOfBounds|heldBall|pf(NonShooting|Bonus|FG|TP)|endOfPeriod|gameOver)$/;
 // (The trip's shooter taking the spot he shoots from - SHOOTS, setUps.ts - in
 // feet more or less for the rest to run: a set-up counts them at 15 ft across,
 // twice over.)
@@ -4605,6 +4611,37 @@ const PICKUP_STILL = 250;
 // Missed as he is fouled: the ball free on the floor this long at most (ms), and an
 // official has it.
 const FOULED_ROLLS = 1300;
+// Fouled going for the board (see fouledForIt): no sooner than this after it comes
+// off (ms), a step short of where it comes down (feet) - and this much of what
+// they could cover by then, from a stand. The one fouled comes no farther back than
+// this to meet him.
+const LOOSE_LEAST = 450;
+const LOOSE_SHORT = 2;
+const LOOSE_SHARE = 0.7;
+const LOOSE_BACK = 3;
+// A PASS KICKED (see kicks): thrown about so far (feet), so near the man he guards
+// or the one he is on; his foot out this far to it, so high, and it skips off it
+// this fast (ft/s).
+const KICK_PASS = 15;
+const KICK_FAR = 26;
+const KICK_NEAR = 4.5;
+const KICK_LEG = 1.1;
+const KICK_UP = 0.45;
+const KICK_SKIPS = 11;
+const KICK_SEEN = 160;
+// (And his foot still out there this long after, ms.)
+const KICK_STAYS = 300;
+// SWATTED ON ITS WAY DOWN (see tended): this long after it is let go (ms), and so
+// much more for each foot of the way; by a man this far short of the rim; off
+// his hand this fast (ft/s); and in again this far to a side of the basket.
+const TENDED_MS = [460, 22] as const;
+const TENDED_SHORT = 1.6;
+const TENDED_OFF = [7, 15] as const;
+const TENDED_IN = 9;
+// TIED UP (see tiedUp): so near each other over it (feet), and this long after the
+// whistle till they go for the jump (ms).
+const TIED_APART = 1.9;
+const TIED_OFF = 1100;
 type ShotPlan = {
 	kind: "make" | "miss" | "block" | "foul";
 	assist?: number;
@@ -4632,6 +4669,8 @@ type ShotPlan = {
 	// the whistle on purpose to stop the clock (see hunterAfter): the man
 	// of ours who does it, and to whom.
 	hunter?: { pid: number; on: number };
+	// The blocker had his hand on it on its way down: it counts (see tended).
+	tended?: true;
 };
 
 // A shot played out at the rim (see physics.ts): from when, and how - and
@@ -21836,6 +21875,7 @@ class Director {
 						const G0 = this.posAt(b, gather - 600);
 						const chase =
 							close &&
+							!plan.tended &&
 							((G0.x - P1.x) * toRim.x + (G0.y - P1.y) * toRim.y) / len <
 								-CHASE_BEHIND;
 						const S1 = drift ?? this.posOf(shooter);
@@ -21855,7 +21895,13 @@ class Director {
 										(toRim.y / len) * CHASE_BACK -
 										(toRim.x / len) * sideOf * CHASE_SIDE,
 								})
-							: ahead(Math.min(2.6, Math.max(1.4, len - 1 - on)) + on);
+							: ahead(
+									Math.max(
+										Math.min(2.6, Math.max(1.4, len - 1 - on)) + on,
+										// (At the rim for it, as it comes down.)
+										plan.tended ? len - TENDED_SHORT : 0,
+									),
+								);
 						// (Beside the way he goes on in, not on it: his way in bends
 						// off the straight line to the rim, round the front of it - and
 						// in close, on in under it after, carried on by his going up.)
@@ -21883,7 +21929,8 @@ class Director {
 								),
 							);
 						}
-						const by = release - 80;
+						const falls = release + TENDED_MS[0] + TENDED_MS[1] * len;
+						const by = plan.tended ? falls - 250 : release - 80;
 						let from = gather - 600;
 						for (let n = 0; n < 4; n++) {
 							const need =
@@ -21906,7 +21953,7 @@ class Director {
 							BURST,
 						);
 						const contact = Math.max(
-							release + (chase ? CHASE_LATE : 110),
+							plan.tended ? falls : release + (chase ? CHASE_LATE : 110),
 							there + 180,
 						);
 						// With the hand on the ball's side, straight up at it.
@@ -23226,8 +23273,7 @@ class Director {
 			hunt &&
 			hunt.pid !== shooter &&
 			!busy.includes(hunt.pid) &&
-			this.teamOf(hunt.pid) === team &&
-			this.teamOf(hunt.on) !== team
+			this.teamOf(hunt.pid) !== this.teamOf(hunt.on)
 				? hunt
 				: undefined;
 		if (hunter) {
@@ -23839,6 +23885,13 @@ class Director {
 		}
 	}
 
+	// A DEFENDER'S RUN THE PLAY HAS HIM MAKE, from t0 till t1, in the middle of
+	// guarding his man: his own run, and nobody guards on for him through it.
+	private hisToMake(pid: number, t0: number, t1: number) {
+		this.ownRun(pid, t1, t0);
+		this.planned.set(pid, [...(this.planned.get(pid) ?? []), [t0, t1]]);
+	}
+
 	// Still on his way up the floor on runs from before the set was called
 	// (a lane run off the throw-in, see inboundAfterMake, to where the team
 	// sets up by default) that take him on deeper than the set has him -
@@ -24065,7 +24118,7 @@ class Director {
 			!next ||
 			typeof e.clock !== "number" ||
 			typeof next.clock !== "number" ||
-			!/^(tov|stl|pfNonShooting|pfBonus|outOfBounds)$/.test(next.type)
+			!/^(tov|stl|pfNonShooting|pfBonus|outOfBounds|heldBall)$/.test(next.type)
 		) {
 			return undefined;
 		}
@@ -24211,6 +24264,22 @@ class Director {
 			this.hold(r, catchT, "hold");
 			this.scramble(r, catchT, catchAt, t);
 			return catchT;
+		}
+		if (
+			next &&
+			typeof next.e.pidLoose === "number" &&
+			typeof next.e.pid === "number"
+		) {
+			return this.fouledForIt(
+				next.e.pid,
+				next.e.pidLoose,
+				t,
+				from,
+				team,
+				vel,
+				start,
+				at === undefined ? undefined : this.caromDue(idx, next.e, at),
+			);
 		}
 		if (next && next.e.type === "outOfBounds") {
 			// (Out when the sim has it, as near as it can be - see caromDue:
@@ -24408,6 +24477,79 @@ class Director {
 		return top;
 	}
 
+	// FOULED GOING FOR THE BOARD: the ball down off the rim, `v` on his way to where
+	// it comes, and the other one through him - a push in the back, an arm round
+	// him - when the sim has the whistle, as near as they can be at each other by
+	// then. Nobody has the ball: it bounces on. Returns when he is hit (see
+	// fouledLoose).
+	private fouledForIt(
+		fouler: number,
+		v: number,
+		t: number,
+		from: Pt3,
+		team: Side,
+		vel: Pt3 | undefined,
+		start: BallEnd | undefined,
+		due: [number, number] | undefined,
+	): number {
+		const rim = rimPt(team);
+		const floor = vel ? this.toFloor(t, from, vel, start) : undefined;
+		const C =
+			floor?.at ??
+			clampPt({
+				x: rim.x - attackDir(team) * this.rand(5, 9),
+				y: 25 + this.rand(-7, 7),
+			});
+		// (He is on his way there from the shot on; a step short of it, where there
+		// is somebody to go through.)
+		for (const pid of [v, fouler]) {
+			if ((this.free.get(pid) ?? 0) > t) {
+				this.cutShort(pid, t);
+			}
+			this.letGo(pid, t, true);
+		}
+		const soonest = Math.max(t + LOOSE_LEAST, due?.[0] ?? 0);
+		const gets = (pid: number, pace: number) =>
+			(pace * Math.max(0, soonest - Math.max(t, this.free.get(pid) ?? 0))) /
+			1000;
+		const V = this.posAt(v, t);
+		const F = this.posAt(fouler, t);
+		const way = unitVec(V, C);
+		const far = Math.min(
+			Math.max(0, dist(V, C) - LOOSE_SHORT),
+			gets(v, RUN) * LOOSE_SHARE,
+		);
+		let P = { x: V.x + way.x * far, y: V.y + way.y * far };
+		// (Too far off to be on him by then: he is met on his way.)
+		const short = dist(F, P) - BODY - gets(fouler, SPRINT) * LOOSE_SHARE;
+		if (short > 0) {
+			const u = unitVec(P, F);
+			const back = Math.min(short, LOOSE_BACK);
+			P = { x: P.x + u.x * back, y: P.y + u.y * back };
+		}
+		P = clampPt(P);
+		// From behind him, or from whichever side he comes.
+		const u = unitVec(P, F);
+		const on = clampPt({ x: P.x + u.x * BODY, y: P.y + u.y * BODY });
+		const go = (pid: number, to: Pt, pace: number) =>
+			this.go(pid, to, Math.max(t, this.free.get(pid) ?? 0), pace, "run");
+		const hit = Math.max(soonest, go(v, P, RUN), go(fouler, on, SPRINT));
+
+		if (floor?.v) {
+			this.rollFree(floor.t, floor.at, floor.v, FOULED_ROLLS);
+		} else {
+			const t0 = floor?.t ?? t;
+			this.bounce(t0, t0 + 1400, floor?.at ?? from, C, 3, floor?.h0 ?? 2.6);
+		}
+		this.fouledLoose = this.hitsHim(
+			fouler,
+			v,
+			hit,
+			this.rng() < 0.5 ? "push" : "hold",
+		);
+		return hit;
+	}
+
 	// OUT OFF A MISS.
 	//
 	// Out of bounds is out off whoever touched it last - and the sim says
@@ -24590,28 +24732,114 @@ class Director {
 		return knock(at, top);
 	}
 
-	// OUT IN THE HALF COURT.
-	//
-	// Some of a set, as long as the clock ran, and then the ball is gone
-	// out of bounds off `touched`: off a defender's hand - reaching in on
-	// the dribble, or a finger to a pass in the lane - or, if it is off
-	// the offense, off the man with it, lost off his foot. `team` keeps
-	// it (or gets it). Returns when it is out.
-	private knockedOut(
-		touched: Side,
-		team: Side,
+	// KICKED: a pass bounced past m, and his foot out at it - his man's, or off the
+	// man he is on, by him. It skips off his leg; the whistle as it does. Returns
+	// when.
+	private kicks(h: number, m: number, offense: Side, start: number): number {
+		const A = this.posOf(h);
+		const mates = this.slots(offense).filter((p) => p !== h);
+		const his = mates.find((p) => this.defenderOf(p) === m);
+		// (His man all the way across the floor: over to somebody nearer him first.)
+		if (his !== undefined && dist(A, this.posOf(his)) > KICK_FAR) {
+			const H = this.posOf(his);
+			const off = (p: number) => Math.abs(dist(H, this.posOf(p)) - KICK_PASS);
+			const over = mates
+				.filter((p) => p !== his)
+				.sort((a, b) => off(a) - off(b) || a - b)[0];
+			if (over !== undefined && dist(H, this.posOf(over)) < KICK_FAR) {
+				return this.kicks(over, m, offense, this.passTo(h, over, start));
+			}
+		}
+		// How far along the way to p it gets to him: just short of his man - or,
+		// nobody's in particular, where he is nearest to it.
+		const M0 = this.posOf(m);
+		const upTo = (p: number): number => {
+			const B = this.posOf(p);
+			const d = dist(A, B);
+			if (p === his) {
+				return Math.max(d / 2, d - KICK_NEAR);
+			}
+			const u = unitVec(A, B);
+			const level = (M0.x - A.x) * u.x + (M0.y - A.y) * u.y;
+			const most = Math.max(d / 2, d - KICK_NEAR);
+			return Math.min(most, Math.max(Math.min(KICK_NEAR, d / 2), level));
+		};
+		const off = (p: number): number => {
+			const u = unitVec(A, this.posOf(p));
+			const a = upTo(p);
+			return dist(M0, { x: A.x + u.x * a, y: A.y + u.y * a });
+		};
+		const q = his ?? mates.sort((a, b) => off(a) - off(b) || a - b)[0];
+		if (q === undefined) {
+			return start;
+		}
+		const B = this.posOf(q);
+		const d = dist(A, B);
+		const u = unitVec(A, B);
+		const along = upTo(q);
+		const I = clampPt({ x: A.x + u.x * along, y: A.y + u.y * along });
+		// (Beside the way it goes, on the side he is, his leg across it.)
+		const s = -u.y * (M0.x - I.x) + u.x * (M0.y - I.y) >= 0 ? 1 : -1;
+		const M = clampPt({
+			x: I.x - u.y * s * KICK_LEG,
+			y: I.y + u.x * s * KICK_LEG,
+		});
+		if ((this.free.get(m) ?? 0) > start) {
+			this.cutShort(m, start);
+		}
+		this.unshadow(m, start);
+		const there = this.go(m, M, start, RUN, "run");
+		const flies = passAirMs("bounce", d, 0.5) * (along / d);
+		const release = Math.max(start + RELEASE_MS, there + 40 - flies);
+		const hit = release + flies;
+		this.hisToMake(m, start, hit + KICK_STAYS);
+		this.hold(h, start, "hold");
+		this.act(h, "pass", release - RELEASE_MS, release + 180, {
+			face: B.x >= A.x ? 1 : -1,
+			look: { ...B },
+		});
+		const at = clampPt(I);
+		const low = { ...at, z: KICK_UP };
+		this.fly(release, hit, { pid: h }, low, false, { pid: m, on: OFF_LEG });
+		this.lookAt(m, there, A);
+		const a = s * this.rand(0.6, 1.3);
+		this.rollFree(
+			hit,
+			low,
+			{
+				x: (u.x * Math.cos(a) + u.y * Math.sin(a)) * KICK_SKIPS,
+				y: (-u.x * Math.sin(a) + u.y * Math.cos(a)) * KICK_SKIPS,
+				z: 6,
+			},
+			FOULED_ROLLS,
+		);
+		return hit;
+	}
+
+	// Some of a set for `offense`, as long as the clock ran, up to a whistle. When.
+	private someOfASet(
+		offense: Side,
 		T: number,
 		gap: number | undefined,
 		e: RawEvent,
+		// (Who has it then, if the game has said.)
+		has?: number,
 	): number {
-		const offense = other(touched) === team ? team : touched;
-		const dev = this.develop(offense, T, gap, (entry) =>
-			this.callForAny(
-				entry,
-				offense,
-				gap,
-				typeof e.clock === "number" ? e.clock : undefined,
-			),
+		const dev = this.develop(
+			offense,
+			T,
+			gap,
+			(entry) =>
+				this.callForAny(
+					entry,
+					offense,
+					gap,
+					typeof e.clock === "number" ? e.clock : undefined,
+				),
+			undefined,
+			false,
+			undefined,
+			has,
 		);
 		let t = dev.t;
 		if (dev.run && (gap ?? 0) >= 4) {
@@ -24632,8 +24860,7 @@ class Director {
 		}
 		const h = this.holder;
 		if (h === undefined) {
-			const b = this.ballPoint();
-			return this.knockOut(t, b, unitVec(b, this.nearestOut(b)));
+			return t;
 		}
 		// (No set run, and him with it back in his own end while the rest
 		// get set: he brings it on up, not stood bouncing it there.)
@@ -24660,6 +24887,77 @@ class Director {
 				);
 			}
 		}
+		return t;
+	}
+
+	// TIED UP: he has it in his hands, and one of theirs gets both of his on it too.
+	// Neither lets go, pulled about between them, till it is whistled. Returns when.
+	private tiedUp(e: RawEvent, T: number, gap: number | undefined): number {
+		const h = e.pid as number;
+		const by = e.pidBy as number;
+		const team = this.teamOf(h);
+		let t = this.someOfASet(team, T, gap, e, h);
+		if (this.holder !== h) {
+			t = this.passTo(this.holder ?? this.slots(team)[0]!, h, t);
+		}
+		if (this.tempo?.until !== undefined) {
+			this.cutShort(h, t);
+		}
+		const start = Math.max(t, this.free.get(h) ?? 0);
+		this.hold(h, start, "hold");
+		const P = this.posOf(h);
+		const B = this.posOf(by);
+		if ((this.free.get(by) ?? 0) > t) {
+			this.cutShort(by, t);
+		}
+		this.unshadow(by, t);
+		const u = unitVec(P, B);
+		const on = this.go(
+			by,
+			clampPt({ x: P.x + u.x * TIED_APART, y: P.y + u.y * TIED_APART }),
+			Math.max(t, this.free.get(by) ?? 0),
+			RUN,
+			"run",
+		);
+		const from = Math.max(start, on);
+		const blown = from + TIED_FOR;
+		this.hisToMake(by, t, blown);
+		// (Whoever plays him up to there, in both his hands from then on.)
+		this.hold(h, from + 20, "hold");
+		const face = (P.x >= B.x ? 1 : -1) as 1 | -1;
+		this.act(by, "reach", from - 140, blown + 250, {
+			face,
+			look: { ...P },
+			onto: { pid: h, t: from + TIED_FOR / 2 },
+		});
+		this.act(h, "jolt", from, blown + 150, {
+			face: -face as 1 | -1,
+			look: { ...B },
+		});
+		return blown;
+	}
+
+	// OUT IN THE HALF COURT.
+	//
+	// Some of a set, as long as the clock ran, and then the ball is gone
+	// out of bounds off `touched`: off a defender's hand - reaching in on
+	// the dribble, or a finger to a pass in the lane - or, if it is off
+	// the offense, off the man with it, lost off his foot. `team` keeps
+	// it (or gets it). Returns when it is out.
+	private knockedOut(
+		touched: Side,
+		team: Side,
+		T: number,
+		gap: number | undefined,
+		e: RawEvent,
+	): number {
+		const offense = other(touched) === team ? team : touched;
+		const t = this.someOfASet(offense, T, gap, e);
+		const h = this.holder;
+		if (h === undefined) {
+			const b = this.ballPoint();
+			return this.knockOut(t, b, unitVec(b, this.nearestOut(b)));
+		}
 		const start = Math.max(t, this.free.get(h) ?? 0);
 		const A = this.posOf(h);
 		const dir = attackDir(offense);
@@ -24676,6 +24974,9 @@ class Director {
 		// anybody - see onTime: out of his hands where he is, by whoever of
 		// theirs is nearest, and off over the nearest line.)
 		const atOnce = this.tempo?.atOnce === true;
+		if (typeof e.pidKicked === "number") {
+			return this.kicks(h, e.pidKicked, offense, start);
+		}
 		// A finger to the pass, in the lane - a pass of some length, that a
 		// defender can get to on its way.
 		const lane = (() => {
@@ -25855,11 +26156,14 @@ class Director {
 		const next = this.peek(idx, 3).find(
 			(x) => x.e.type !== "sub" && x.e.type !== "foulOut",
 		);
-		return next &&
-			(next.e.type === "drb" || next.e.type === "orb") &&
-			typeof next.e.pid === "number"
-			? next.e.pid
-			: undefined;
+		// (Or the man fouled as he goes for it: it comes his way.)
+		return typeof next?.e.pidLoose === "number"
+			? next.e.pidLoose
+			: next &&
+				  (next.e.type === "drb" || next.e.type === "orb") &&
+				  typeof next.e.pid === "number"
+				? next.e.pid
+				: undefined;
 	}
 
 	// AT HIM AS SOON AS IT IS THEIRS, off their board: our shot missed and
@@ -25878,6 +26182,10 @@ class Director {
 		const [reb, next] = this.peek(idx, 6).filter(
 			(x) => x.e.type !== "sub" && x.e.type !== "foulOut",
 		);
+		// (Or he fouls him going for it himself: see fouledForIt.)
+		if (typeof reb?.e.pidLoose === "number" && typeof reb.e.pid === "number") {
+			return { pid: reb.e.pid, on: reb.e.pidLoose };
+		}
 		const steal = next?.e.type === "stl";
 		if (
 			reb?.e.type !== "drb" ||
@@ -26582,6 +26890,7 @@ class Director {
 						// out of bounds had one 3.5 ft off them, half of them;
 						// never one left all alone - Alex 2026-12-09.)
 						...(e.type === "outOfBounds" ||
+						e.type === "heldBall" ||
 						(e.type === "tov" &&
 							(e.outOfBounds === true || e.kind === "charge"))
 							? { press: true }
@@ -26704,8 +27013,9 @@ class Director {
 		return (
 			e.type === "tov" ||
 			e.type === "stl" ||
-			e.type === "pfNonShooting" ||
-			e.type === "pfBonus" ||
+			((e.type === "pfNonShooting" || e.type === "pfBonus") &&
+				!this.fouledLoose) ||
+			e.type === "heldBall" ||
 			(e.type === "outOfBounds" && !this.outOffMiss)
 		);
 	}
@@ -26851,12 +27161,15 @@ class Director {
 							? { kind: "foul", fouler: next.pid }
 							: r
 								? {
-										kind: r.kind,
+										kind: typeof next?.goaltend === "number" ? "block" : r.kind,
 										assist:
 											typeof next?.pidAst === "number"
 												? next.pidAst
 												: undefined,
-										blocker: r.kind === "block" ? next?.pid : undefined,
+										blocker: r.kind === "block" ? next?.pid : next?.goaltend,
+										...(typeof next?.goaltend === "number"
+											? { tended: true as const }
+											: {}),
 										fouler:
 											typeof next?.pidFoul === "number"
 												? next.pidFoul
@@ -26941,9 +27254,12 @@ class Director {
 								? "atRim"
 								: result.zone;
 						const plan: ShotPlan = {
-							kind: result.kind,
+							kind: typeof e.goaltend === "number" ? "block" : result.kind,
 							assist: typeof e.pidAst === "number" ? e.pidAst : undefined,
-							blocker: result.kind === "block" ? e.pid : undefined,
+							blocker: result.kind === "block" ? e.pid : e.goaltend,
+							...(typeof e.goaltend === "number"
+								? { tended: true as const }
+								: {}),
 							fouler: typeof e.pidFoul === "number" ? e.pidFoul : undefined,
 							finish: this.finishFor(e),
 							defender:
@@ -27046,6 +27362,28 @@ class Director {
 			}
 			case "pfNonShooting":
 			case "pfBonus": {
+				const loose = this.fouledLoose;
+				this.fouledLoose = undefined;
+				if (loose) {
+					const fouler = e.pid as number;
+					const gets = other(this.teamOf(fouler));
+					this.effect("whistle", loose.hit, {
+						call: "foul",
+						at: loose.at,
+						team: gets,
+						how: loose.how,
+						pid: fouler,
+						on: loose.on,
+					});
+					this.beat(i, type, loose.hit, loose.hit + 900);
+					this.inboundAt = {
+						x: Math.min(COURT_W - LINE_LEAST, Math.max(LINE_LEAST, loose.at.x)),
+						y: loose.at.y < COURT_H / 2 ? -THROWS_FROM : COURT_H + THROWS_FROM,
+					};
+					this.offense = gets;
+					this.phase = type === "pfBonus" ? "ft" : "inboundSide";
+					break;
+				}
 				onItsOwn(() => {
 					const fouler = e.pid as number;
 					const team = other(this.teamOf(fouler));
@@ -27191,13 +27529,25 @@ class Director {
 					t = this.knockedOut(touched, nextTeam, T, gap, e);
 				}
 				this.outOffMiss = false;
-				const again = outReview(this.goingInto(i, e), nextTeam);
-				this.effect("whistle", t, {
-					call: "out",
+				const kicked = e.pidKicked !== undefined;
+				const again = kicked
+					? undefined
+					: outReview(this.goingInto(i, e), nextTeam);
+				this.effect("whistle", kicked ? t + KICK_SEEN : t, {
+					call: kicked ? "violation" : "out",
 					at: { x: this.ballAt.x, y: this.ballAt.y },
 					team: again?.first ?? nextTeam,
 				});
-				const b = this.ballAt;
+				// (Kicked: in from the side, no nearer the end line than the foul line.)
+				const b = kicked
+					? {
+							x: Math.min(
+								COURT_W - LINE_LEAST,
+								Math.max(LINE_LEAST, this.ballAt.x),
+							),
+							y: this.ballAt.y,
+						}
+					: this.ballAt;
 				this.inboundAt =
 					b.x < 0 || b.x > COURT_W
 						? {
@@ -27223,6 +27573,18 @@ class Director {
 			}
 			case "jumpBall": {
 				this.beatJumpBall(e, i);
+				break;
+			}
+			case "heldBall": {
+				const t = this.tiedUp(e, T, gap);
+				this.effect("whistle", t, {
+					call: "held",
+					at: this.posOf(e.pid as number),
+					pid: e.pidBy as number,
+					on: e.pid as number,
+				});
+				this.beat(i, type, t, t + TIED_OFF);
+				this.phase = "set";
 				break;
 			}
 			case "sub": {
@@ -28011,6 +28373,10 @@ class Director {
 			this.rimClanks(play, team);
 		}
 		const dir = attackDir(team);
+		if (typeof e.goaltend === "number") {
+			this.tended(e, i, shot, e.goaltend, at);
+			return;
+		}
 		if (kind === "make") {
 			// (Slammed, straight down through it out of his hand.)
 			const top = rimPt(team, shot.dunk ? 0.1 : 0.35);
@@ -28359,6 +28725,55 @@ class Director {
 		}
 		this.beat(i, e.type, at, next);
 		this.phase = "loose";
+	}
+
+	// SWATTED ON ITS WAY DOWN: off `by`'s hand and away, whistled as it is, and it
+	// counts. Theirs, in from behind the end line.
+	private tended(
+		e: RawEvent,
+		i: number,
+		shot: { pid: number; team: Side },
+		by: number,
+		at: number,
+	) {
+		const { team } = shot;
+		const rim = rimPt(team);
+		const B = this.posAt(by, at);
+		const back = unitVec(rim, this.posOf(shot.pid));
+		const a = this.rand(-1.2, 1.2);
+		const speed = this.rand(...TENDED_OFF);
+		const from = { x: B.x, y: B.y, z: 10 };
+		const floor = this.toFloor(
+			at,
+			from,
+			{
+				x: (back.x * Math.cos(a) - back.y * Math.sin(a)) * speed,
+				y: (back.x * Math.sin(a) + back.y * Math.cos(a)) * speed,
+				z: this.rand(-2, 4),
+			},
+			{
+				pid: by,
+				hand: this.track(by)?.acts.findLast((x) => x.anim === "block")?.mirror
+					? "far"
+					: "near",
+			},
+		);
+		if (floor.v) {
+			this.rollFree(floor.t, floor.at, floor.v, FOULED_ROLLS);
+		}
+		this.effect("whistle", at + 60, {
+			call: "goaltend",
+			at: B,
+			team: other(team),
+		});
+		this.effect("cheer", at + 400, { team, pid: shot.pid });
+		this.beat(i, e.type, at, at + 1100);
+		this.offense = other(team);
+		this.inboundAt = {
+			x: attackDir(team) > 0 ? COURT_W + THROWS_FROM : -THROWS_FROM,
+			y: COURT_H / 2 + (B.y < COURT_H / 2 ? -1 : 1) * TENDED_IN,
+		};
+		this.phase = "inboundSide";
 	}
 
 	// AFTER THE BLOCK: the man who blocked it and the man blocked are each
@@ -29099,6 +29514,54 @@ class Director {
 		});
 	}
 
+	// The contact, and what it does to him: hit on the arm, the ball in
+	// his hands jerked down and away; bumped off his line on the drive,
+	// knocked off balance; held, he tries to pull free and looks for the
+	// call.
+	private hitsHim(
+		fouler: number,
+		v: number,
+		hit: number,
+		how: FoulHow,
+	): { hit: number; at: Pt; how: FoulHow; on: number } {
+		const free = (pid: number, t0: number, t1: number) =>
+			!(this.track(pid)?.acts ?? []).some((a) => a.t1 > t0 && a.t0 < t1);
+		const V = this.posOf(v);
+		const F = this.posOf(fouler);
+		const face = (V.x >= F.x ? 1 : -1) as 1 | -1;
+		const onto = { pid: v, t: hit };
+		if (how === "hit" && free(fouler, hit - 180, hit + HACK_MS)) {
+			this.act(fouler, "hack", hit - 180, hit - 180 + HACK_MS, {
+				face,
+				look: { ...V },
+				onto,
+			});
+		} else {
+			this.act(fouler, "reach", hit - 140, hit + 320, {
+				face,
+				look: { ...V },
+				onto,
+			});
+		}
+		if (this.holder !== undefined) {
+			this.hold(
+				this.holder,
+				Math.max(hit, this.free.get(this.holder) ?? 0),
+				"hold",
+			);
+		}
+		const has = this.holder === v;
+		if (how === "block" && free(v, hit - 40, hit + 700)) {
+			this.act(v, "stumble", hit - 40, hit + 700, { face: -face as 1 | -1 });
+		} else if (has && free(v, hit - 30, hit + 520)) {
+			this.act(v, "jolt", hit - 30, hit + 520, {
+				face: -face as 1 | -1,
+				look: { ...F },
+			});
+		}
+		return { hit, at: V, how, on: v };
+	}
+
 	private stageFoul(
 		fouler: number,
 		team: Side,
@@ -29141,48 +29604,8 @@ class Director {
 			t = this.passTo(handler, fouled, t);
 			handler = fouled;
 		}
-		// The contact, and what it does to him: hit on the arm, the ball in
-		// his hands jerked down and away; bumped off his line on the drive,
-		// knocked off balance; held, he tries to pull free and looks for the
-		// call.
-		const free = (pid: number, t0: number, t1: number) =>
-			!(this.track(pid)?.acts ?? []).some((a) => a.t1 > t0 && a.t0 < t1);
-		const contact = (v: number, hit: number, how: FoulHow) => {
-			const V = this.posOf(v);
-			const F = this.posOf(fouler);
-			const face = (V.x >= F.x ? 1 : -1) as 1 | -1;
-			const onto = { pid: v, t: hit };
-			if (how === "hit" && free(fouler, hit - 180, hit + HACK_MS)) {
-				this.act(fouler, "hack", hit - 180, hit - 180 + HACK_MS, {
-					face,
-					look: { ...V },
-					onto,
-				});
-			} else {
-				this.act(fouler, "reach", hit - 140, hit + 320, {
-					face,
-					look: { ...V },
-					onto,
-				});
-			}
-			if (this.holder !== undefined) {
-				this.hold(
-					this.holder,
-					Math.max(hit, this.free.get(this.holder) ?? 0),
-					"hold",
-				);
-			}
-			const has = this.holder === v;
-			if (how === "block" && free(v, hit - 40, hit + 700)) {
-				this.act(v, "stumble", hit - 40, hit + 700, { face: -face as 1 | -1 });
-			} else if (has && free(v, hit - 30, hit + 520)) {
-				this.act(v, "jolt", hit - 30, hit + 520, {
-					face: -face as 1 | -1,
-					look: { ...F },
-				});
-			}
-			return { hit, at: V, how, on: v };
-		};
+		const contact = (v: number, hit: number, how: FoulHow) =>
+			this.hitsHim(fouler, v, hit, how);
 		const start = (pid: number) => Math.max(t, this.free.get(pid) ?? 0);
 
 		if (away && victim !== undefined) {
@@ -29361,6 +29784,8 @@ class Director {
 	// The ball sent out of bounds off a miss already (see missOut): the
 	// out-of-bounds line after it needs only the whistle.
 	private outOffMiss = false;
+	// ... or a man was fouled going for it, as its miss was staged (fouledForIt).
+	private fouledLoose: ReturnType<Director["hitsHim"]> | undefined;
 
 	private beatTurnover(e: RawEvent, i: number) {
 		const T = this.T;
@@ -31783,7 +32208,16 @@ class Director {
 		const winnerTeam: Side = e.t === 0 ? 1 : 0;
 		const jumper = e.pid as number;
 		const loser = e.pid2 as number;
-		const c = { x: COURT_W / 2, y: COURT_H / 2 };
+		// (A ball tied up: at the circle the game has them jump at.)
+		const c = {
+			x:
+				typeof e.circle !== "number"
+					? COURT_W / 2
+					: attackDir(winnerTeam) > 0
+						? COURT_W - e.circle
+						: e.circle,
+			y: COURT_H / 2,
+		};
 		const side = (t: Side) => -attackDir(t); // each team lines up on the side it defends
 		// Out of the huddles for overtime, the ball comes out with them:
 		// whoever has it - or picks it up off the floor - carries it out and
@@ -31831,8 +32265,12 @@ class Director {
 				);
 			const about = (pid: number, k: number) =>
 				(hash01(pid * 17 + k, 2) * 2 - 1) * TIP_ABOUT;
+			// (As far back as there is floor for: under their own basket, at the
+			// circle by it.)
+			const floor = side(t) > 0 ? COURT_W - c.x : c.x;
+			const far = Math.min(1, (floor - TIP_LINE) / TIP_GUARDS[1].back);
 			const guards = TIP_GUARDS.map(({ back, off }) => ({
-				x: c.x + side(t) * back,
+				x: c.x + side(t) * back * far,
 				y: c.y + dir * off,
 			}));
 			// (Each to the place nearest him, as they stand: nobody walks through
@@ -31902,7 +32340,7 @@ class Director {
 			});
 		}
 		const top = { x: c.x, y: c.y, z: TIP_TOP };
-		this.effect("toss", toss);
+		this.effect("toss", toss, c.x === COURT_W / 2 ? {} : { at: c });
 		// Those on the circle down in their stance till it is tipped.
 		for (const [pid, arrived] of pairs) {
 			this.act(
@@ -33269,7 +33707,11 @@ class Director {
 	private nextAttack(i: number): Side | undefined {
 		for (const { e: x } of this.peek(i, 6)) {
 			if (typeof x.pid !== "number" || !this.team.has(x.pid)) {
-				if (/^(period|overtime|endOfPeriod|gameOver|jumpBall)$/.test(x.type)) {
+				if (
+					/^(period|overtime|endOfPeriod|gameOver|jumpBall|heldBall)$/.test(
+						x.type,
+					)
+				) {
 					break;
 				}
 				continue;

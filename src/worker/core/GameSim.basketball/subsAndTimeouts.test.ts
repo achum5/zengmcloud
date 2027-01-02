@@ -179,7 +179,8 @@ test("college: television's timeouts are nobody's", async () => {
 		for (const t of [0, 1]) {
 			assert.isAtMost(
 				x.timeouts.filter((e) => e.t === t && !e.official).length,
-				COLLEGE_BREAKS.timeouts,
+				// (And two of its own for each overtime.)
+				COLLEGE_BREAKS.timeouts + 2 * x.overtimes,
 			);
 		}
 	}

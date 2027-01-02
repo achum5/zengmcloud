@@ -88,7 +88,8 @@ const SHOT_GONE = /^(fg(?!a)|tp|miss|blk|drb|orb)/;
 const WINS_IT = /^(stl|drb)$/;
 // What happens with the ball in play - what a trip thrown in after a dead
 // ball can end in.
-const IN_PLAY = /^(fga|tov$|stl$|pfNonShooting$|pfBonus$|outOfBounds$)/;
+const IN_PLAY =
+	/^(fga|tov$|stl$|pfNonShooting$|pfBonus$|outOfBounds$|heldBall$)/;
 
 // HOW FAR AHEAD of the sim's the clock on screen is as a line leaves it,
 // the picture `shown` seconds over the stretch up to it, the clock reading
@@ -161,8 +162,10 @@ const MAKE_STOPS = 120;
 // steal - the sim's are a whistle or the ball out of bounds, and the next
 // trip's time starts when it is put back in play - nor a basket in the
 // last two minutes of a period.
+// (Nor one that counts as it was swatted on its way down: whistled.)
 export const runsOn = (e: RawEvent): boolean =>
-	(/^(fga|fg|tp|miss|blk|drb|orb)/.test(e.type) &&
+	(e.goaltend === undefined &&
+		/^(fga|fg|tp|miss|blk|drb|orb)/.test(e.type) &&
 		!e.type.endsWith("AndOne") &&
 		!(
 			(/^fg(?!a)/.test(e.type) || /^tp/.test(e.type)) &&
@@ -207,7 +210,8 @@ export const buildClocks = (
 	let live: number | undefined;
 	// The last line that carried the sim's shot clock.
 	let anchor:
-		{ t: number; clock: number; shot: number; period: number } | undefined;
+		| { t: number; clock: number; shot: number; period: number }
+		| undefined;
 	// Whether this game's lines carry the shot clock at all (older saved
 	// replays don't, and fall back to reading it off possession).
 	let exact = false;

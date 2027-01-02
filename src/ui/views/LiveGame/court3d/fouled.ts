@@ -23,6 +23,7 @@ import {
 	type Level,
 } from "./poster.ts";
 import { hash01 } from "./hash01.ts";
+import { TIED_FOR } from "./howLost.ts";
 import { STEP_MS } from "./stepper.ts";
 
 // FOULED GOING UP. A man fouled on his shot is really hit: the two of them
@@ -452,6 +453,8 @@ const ROUND_COST = 0.8;
 const OTHERS = 1.7;
 const PACES = [1, 0.6, 0.2];
 const SPRINTS = 24;
+// (Tied up, still at it this long after the whistle, ms.)
+const TIED_ON = 200;
 const A_LONG_WAY = 15;
 const LONG_RUNS = [2200, 2800, 3500, 4300];
 // (All the way there, or as much of it as he can make.)
@@ -466,12 +469,15 @@ const getsToHim = (
 	from: number,
 	upTo: number,
 	[least, there]: [number, number],
+	// (His hands on the same ball: as close to him as that, whatever he does with
+	// it, till then.)
+	stays = at,
 ): void => {
 	const S = isAt(on, at);
 	const P = isAt(by, at);
 	const off = { x: P.x - S.x, y: P.y - S.y };
 	const d = len(off);
-	if (d <= least) {
+	if (d <= least && stays === at) {
 		return;
 	}
 	const others = [...tl.tracks.values()].flatMap((o) => {
@@ -502,7 +508,7 @@ const getsToHim = (
 					0,
 				);
 			for (const going of [his, theirs]) {
-				for (const pace of PACES) {
+				for (const pace of stays > at ? [1] : PACES) {
 					const V = { x: going.x * pace, y: going.y * pace };
 					const run = runsUpTo(starts, Q, V, at);
 					const cost =
@@ -512,7 +518,14 @@ const getsToHim = (
 					if (!run || run.way.fast > SPRINTS || (best && cost >= best.cost)) {
 						continue;
 					}
-					const after = onFrom(by, at, Q, V);
+					const withHim = (t: number): Pt => {
+						const q = isAt(on, t);
+						return { x: q.x + Q.x - S.x, y: q.y + Q.y - S.y };
+					};
+					const after =
+						stays > at
+							? onFrom(by, stays, withHim(stays), goingAt(on, stays))
+							: onFrom(by, at, Q, V);
 					if (!after || after.till > upTo) {
 						continue;
 					}
@@ -526,7 +539,9 @@ const getsToHim = (
 								asHeIs(by, run.t0, after.till, (t) =>
 									t <= at
 										? run.way.at((t - run.t0) / 1000)
-										: along(after.at, at, t),
+										: t <= stays
+											? withHim(t)
+											: along(after.at, stays, t),
 								),
 								gait,
 								tl.cuts,
@@ -550,6 +565,7 @@ export const handsOnFouled = (
 		const by = fx.pid === undefined ? undefined : tl.tracks.get(fx.pid);
 		const on = fx.on === undefined ? undefined : tl.tracks.get(fx.on);
 		const shot = fx.call === "shootingFoul" || fx.call === "andOne";
+		const held = fx.call === "held";
 		// (Met already, body to body.)
 		if (
 			fx.kind !== "whistle" ||
@@ -558,7 +574,10 @@ export const handsOnFouled = (
 			!on ||
 			!(shot
 				? fx.how === undefined
-				: fx.call === "foul" || fx.call === "offensive")
+				: fx.call === "foul" ||
+					fx.call === "offensive" ||
+					// (A hand on the ball he has, tied up.)
+					held)
 		) {
 			continue;
 		}
@@ -575,12 +594,23 @@ export const handsOnFouled = (
 						s.from.pid === on.pid &&
 						s.t0 <= fx.t,
 				)?.t0
-			: (does?.onto?.t ?? fx.t);
+			: held
+				? fx.t - TIED_FOR
+				: (does?.onto?.t ?? fx.t);
 		if (at === undefined || at <= from) {
 			continue;
 		}
 		const till = Math.min(upTo, tl.end - 1);
-		getsToHim(tl, by, on, at, from, till, charge ? INTO_HIM : AN_ARM);
+		getsToHim(
+			tl,
+			by,
+			on,
+			at,
+			from,
+			till,
+			charge || held ? INTO_HIM : AN_ARM,
+			held ? fx.t + TIED_ON : at,
+		);
 		if (charge) {
 			continue;
 		}
@@ -590,7 +620,7 @@ export const handsOnFouled = (
 		const V = goingAt(by, at);
 		const left = V.y * (S.x - P.x) - V.x * (S.y - P.y) > 0;
 		const how = {
-			onto: { pid: on.pid, t: at },
+			onto: { pid: on.pid, t: held ? fx.t - TIED_FOR / 2 : at },
 			look: S,
 			...(left ? { mirror: true as const } : {}),
 		};
