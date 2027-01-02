@@ -1,4 +1,5 @@
 import betweenAiTeams from "./betweenAiTeams.ts";
+import changeTeams from "./changeTeams.ts";
 import clear from "./clear.ts";
 import create from "./create.ts";
 import get from "./get.ts";
@@ -15,6 +16,7 @@ import updatePlayers from "./updatePlayers.ts";
 
 export default {
 	betweenAiTeams,
+	changeTeams,
 	clear,
 	create,
 	dropOffer,

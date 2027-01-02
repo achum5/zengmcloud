@@ -11,9 +11,29 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2584,
+		n: 2588,
 		date: "2027-01-02",
 		text: "Dunkers in 3D games land like real ones. The jump carries them on under the rim and past it, they come down on the move and take the steps NBA players take after a dunk or a layup, and the ball drops out of the net beside them instead of through them.",
+	},
+	{
+		n: 2587,
+		date: "2027-01-02",
+		text: 'On the Trade page, "Make it fit the salary cap" is now a small $ on the right side of the "What would make this deal work?" button. Press the $ and it finds what gets the CPU teams to say yes and fits the salary cap, all in one click, with a third team if it takes one. Between league mates, the $ makes the trade fair and fits it under the cap.',
+	},
+	{
+		n: 2586,
+		date: "2027-01-02",
+		text: "Teams in 3D games move the ball at an NBA pace. Players catch it and pass or shoot right away about as often as NBA players do, where they used to hold it too long, so there are about 15 passes a minute instead of 13. The player with the ball also no longer lurches as he picks it up or crosses over.",
+	},
+	{
+		n: 2585,
+		date: "2027-01-02",
+		text: "The \"Make it fit the salary cap\" button on the Trade page can now bring in a third team. It only looks for one when the teams already in the trade can't make it fit. Every CPU team still has to say yes, and a league mate's team is never pulled in. Don't like the team it found? Hit Undo or Remove and click again: it looks for another one. Players you ruled out stay out.",
+	},
+	{
+		n: 2584,
+		date: "2027-01-02",
+		text: "Defenders in 3D games get back to three-point shooters as fast as real NBA defenders do. Before, about one in three catch-and-shoot threes went up with nobody within 10 feet. Now it is about one in seven, as in the NBA.",
 	},
 	{
 		n: 2583,
