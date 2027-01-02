@@ -58,6 +58,11 @@ const EASES = 0.75;
 // head's radius, as his body was made for.)
 const REST_LONG = 0.12829;
 const HEAD_MADE = 0.072;
+// HOW THICK HIS NECK IS, of as he was made: 17 inches round on a man of 6'6"
+// (a pro's own is 16 or so, under a head that is not a quarter bigger than
+// life), where he was made with close to 20. Half way down into his shoulders,
+// it is half way to theirs.
+const NECK_ROUND = 0.863;
 
 const RAD = Math.PI / 180;
 // (No further than `most`, eased up to it.)
@@ -289,8 +294,9 @@ export const neckPieces = (
 	const L = Math.sqrt(df * df + ds * ds + du * du);
 	unitInto(chord, df, ds, du, from0);
 	const th = within(look, NECK_MOST.round) * RAD;
-	bend(low, NECK_PIECES.neck1, neck, L, H, th, girth);
-	const thick = (girth + big * jaw) / 2;
+	// (Half as much thicker, on a man so much broader.)
+	const thick = (NECK_ROUND * (girth + jaw)) / 2;
+	bend(low, NECK_PIECES.neck1, neck, L, H, th, (girth + thick) / 2);
 	bend(high, NECK_PIECES.neck2, neck, L, H, th, thick);
 	const back = (NAPE * (1 - jaw) * H) / 2;
 	high.fr.h.f += high.fr.f.f * back;

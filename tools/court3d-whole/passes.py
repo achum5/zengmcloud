@@ -15,14 +15,14 @@ def rows(x,h,b):
     for j in range(len(h)):
         a0=max(kn[j]-1,0); q=h[j,a0:,:5]; X=x[j,a0:]; g=np.where(q.max(1)>0,q.argmax(1),-1); s=segs(g); fr+=len(g)
         for n,((m,a,e),(m2,a2,e2)) in enumerate(zip(s,s[1:])):
-            u=e-1; t=a2; A=X[u,m]; B=X[t,m2]; d=np.hypot(*(B-A)); f=np.linspace(0,1,21)[:,None,None]; L=A+(B-A)*f[:,0]; De=X[u,5:][None]*(1-f)+X[t,5:][None]*f; c=np.hypot(*(De-L[:,None]).transpose(2,0,1)).min(1); al=f[:,0,0]*d; ok=(al>3)&(al<d-3); near=c[ok].min() if ok.any() else 99
-            front=max(A[0],B[0])<47; P.append((d,near,front,t-u,n==len(s)-2,m==m2))
+            u=e-1; t=a2; A=X[u,m]; B=X[t,m2]; d=np.hypot(*(B-A)); f=np.linspace(0,1,21)[:,None,None]; L=A+(B-A)*f[:,0]; De=X[u,5:][None]*(1-f)+X[t,5:][None]*f; c=np.hypot(*(De-L[:,None]).transpose(2,0,1)); al=f[:,0,0]*d; ok=(al>3)&(al<d-3); c[~ok]=99; w=c.min(0); k=f[:,0,0][c.argmin(0)]>.5; near,n1,n2=w.min(),w[~k].min(initial=99),w[k].min(initial=99)      # (on the thrower's half, on the catcher's)
+            front=max(A[0],B[0])<47; P.append((d,near,front,t-u,n==len(s)-2,m==m2,n1,n2))
         for n,(m,a,e) in enumerate(s[1:-1]): H.append((e-a,X[a:e,m,0].max()<47))
     return P,H,fr
 def show(nm,P,H,fr):
     P=np.array(P,float); H=np.array(H,float); q=P[(P[:,2]>0)&(P[:,5]==0)]; d=q[:,0]; f=np.histogram(d,[0,6,12,18,24,30,36,90])[0]/len(q)
     w=q[d>=6]; lan=[(w[:,1]<c).mean() for c in(1,2,3,4)]
-    print(f'{nm:5s} front passes/min {300*len(q)/fr:.2f} share by ft 0,6,12,18,24,30,36:',(100*f).round(1),'| near <1,2,3,4 ft:',(100*np.array(lan)).round(1),'by len <3:',[round(100*(w[(w[:,0]>=a)&(w[:,0]<b)][:,1]<3).mean(),1) for a,b in((6,15),(15,22),(22,30),(30,60))],'| touch mean s %.2f front %.2f <1s %.2f'%(H[:,0].mean()*.2,H[H[:,1]>0][:,0].mean()*.2,(H[:,0]<5).mean()),'| air s by len',[round(float(w[(w[:,0]>=a)&(w[:,0]<b)][:,3].mean()*.2),2) for a,b in((6,15),(15,22),(22,30),(30,60))],flush=True)
+    print(f'{nm:5s} front passes/min {300*len(q)/fr:.2f} share by ft 0,6,12,18,24,30,36:',(100*f).round(1),'| near <1,2,3,4 ft:',(100*np.array(lan)).round(1),'on his half',*[(100*np.array([(w[:,q]<c).mean() for c in(1,2,3,4)])).round(1) for q in(6,7)],'by len <3:',[round(100*(w[(w[:,0]>=a)&(w[:,0]<b)][:,1]<3).mean(),1) for a,b in((6,15),(15,22),(22,30),(30,60))],'| touch mean s %.2f front %.2f <1s %.2f'%(H[:,0].mean()*.2,H[H[:,1]>0][:,0].mean()*.2,(H[:,0]<5).mean()),'| air s by len',[round(float(w[(w[:,0]>=a)&(w[:,0]<b)][:,3].mean()*.2),2) for a,b in((6,15),(15,22),(22,30),(30,60))],flush=True)
 if __name__=='__main__':
     gen=torch.Generator().manual_seed(int(A_[3]) if len(A_)>3 else 1); o=np.argsort([len(q['x']) for q in Q]); O=[[],[],0];N=[[],[],0]; t0=time.time()
     for b0 in range(0,len(o),64):

@@ -4,7 +4,7 @@ import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
 import { evalBall, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
 import { type Body, bodyOf, standingReach } from "./poses.ts";
-import { along, ballTo, goingAt, layRuns } from "./poster.ts";
+import { along, asHeIs, ballTo, goingAt, isAt, layRuns } from "./poster.ts";
 import type { RatingKey } from "./ratings.ts";
 import { hash01 } from "./hash01.ts";
 
@@ -39,7 +39,7 @@ const OTHERS = 1.7;
 // (His shoulder so much nearer it than his middle is, his arm and hand so long: the
 // farther off it is, the lower he reaches.)
 const SHOULDER = 0.45;
-export const ARM_LONG = 0.355;
+export const ARM_LONG = 0.343;
 export const lowerBy = (off: number, long: number): number => {
 	const h = Math.min(long * 0.95, Math.max(0, off - SHOULDER));
 	return long - Math.sqrt(long * long - h * h);
@@ -102,9 +102,14 @@ export const handOnto = (
 export type RunUp = { t0: number; way: Way; cost: number };
 // (Where he is and how he is going, so long before he goes up at `up`.)
 export type From = { ago: number; P: Pt; V: Pt };
-export const startsFor = (tr: Track, up: number, from: number): From[] => {
+export const startsFor = (
+	tr: Track,
+	up: number,
+	from: number,
+	ups: readonly number[] = RUN_UPS,
+): From[] => {
 	const out: From[] = [];
-	for (const ago of RUN_UPS) {
+	for (const ago of ups) {
 		const t0 = up - ago;
 		if (t0 < from) {
 			break;
@@ -230,7 +235,7 @@ const meets = (
 	if (!let0) {
 		return undefined;
 	}
-	const S = runSpotOf(by, at);
+	const S = isAt(by, at);
 	const dir = S.x > COURT_W / 2 ? 1 : -1;
 	const line = dir === 1 ? COURT_W : 0;
 	const rim = { x: line - dir * 5.25, y: COURT_H / 2 };
@@ -281,7 +286,7 @@ const meets = (
 		const [rx, ry, px, py] = [rim.x - C.x, rim.y - C.y, P.x - C.x, P.y - C.y];
 		return Math.abs(Math.atan2(rx * py - ry * px, rx * px + ry * py));
 	};
-	const was = roundHim(runSpotOf(tr, at - SOONER), runSpotOf(by, at - SOONER));
+	const was = roundHim(runSpotOf(tr, at - SOONER), isAt(by, at - SOONER));
 	const spots = MEETS.map((ago) => {
 		const P = ago === 0 ? here : runSpotOf(tr, at - ago);
 		const M = standsAt(P, ball, S, rim);
@@ -295,7 +300,7 @@ const meets = (
 	const others: Track[] = [];
 	for (const o of tl.tracks.values()) {
 		if (o !== tr && o !== by && o.pid >= 0) {
-			const P = runSpotOf(o, at);
+			const P = isAt(o, at);
 			if (len(P.x - S.x, P.y - S.y) < 14) {
 				others.push(o);
 			}
@@ -327,10 +332,10 @@ const meets = (
 				let cost = there + (1 - keep) * 1.2 + Math.abs(turn) * 0.7;
 				for (let t = up - 120; t <= down + 120; t += LOOKS) {
 					const P = spot(t);
-					const T = runSpotOf(by, t);
+					const T = isAt(by, t);
 					cost += Math.max(0, BODIES - 0.1 - len(P.x - T.x, P.y - T.y)) * 1.6;
 					for (const o of others) {
-						const O = runSpotOf(o, t);
+						const O = isAt(o, t);
 						cost += Math.max(0, OTHERS - len(P.x - O.x, P.y - O.y)) * 0.5;
 					}
 				}
@@ -361,14 +366,14 @@ const meets = (
 	// (No time to get back to where he is to be next - after the ball himself, more
 	// often than not: up from his own run then, the ball met as near to it as he
 	// reaches.)
-	const M = best?.M ?? here;
+	const M = best?.M ?? isAt(tr, at);
 	if (best) {
 		const { V, U, t0, run, on: after } = best;
 		layRuns(
 			tr,
 			t0,
 			after.till,
-			(t) =>
+			asHeIs(tr, t0, after.till, (t) =>
 				t <= up
 					? run.at((t - t0) / 1000)
 					: t <= down
@@ -377,6 +382,7 @@ const meets = (
 								y: U.y + (V.y * (t - up)) / 1000,
 							}
 						: along(after.at, down, t),
+			),
 			(v) => (v < 6 ? "walk" : "run"),
 			tl.cuts,
 		);

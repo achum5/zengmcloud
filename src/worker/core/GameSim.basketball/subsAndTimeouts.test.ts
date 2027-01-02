@@ -116,6 +116,7 @@ const read = async (
 		openSecondHalf: openSecondHalf ?? 0,
 		changedAtTheLine,
 		timeouts: lines.filter((e) => e.type === "timeout"),
+		overtimes: lines.filter((e) => e.type === "overtime").length,
 		result,
 	};
 };
@@ -153,10 +154,11 @@ describe("whole games", () => {
 
 	test("10 timeouts a game, no team over its seven", () => {
 		assert.closeTo(average(games.map((x) => x.timeouts.length)), 10.5, 1.5);
-		for (const { timeouts } of games) {
+		for (const { timeouts, overtimes } of games) {
 			for (const t of [0, 1]) {
 				const his = timeouts.filter((e: any) => e.t === t);
-				assert.isAtMost(his.length, NBA_BREAKS.timeouts);
+				// (And two of its own for each overtime.)
+				assert.isAtMost(his.length, NBA_BREAKS.timeouts + 2 * overtimes);
 				assert(his.every((e: any) => e.official !== true && e.numLeft >= 0));
 			}
 		}

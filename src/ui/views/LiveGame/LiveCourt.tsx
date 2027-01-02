@@ -282,8 +282,11 @@ export const synthShotSpot = (
 
 // A generic spot for non-shot plays (turnovers, fouls...) in team t's
 // frontcourt, away from the paint so faces don't sit on the rim.
-export const synthPlaySpot = (t: 0 | 1): { x: number; y: number } =>
-	toCourt(t, rand(14, 34), rand(8, 42));
+// (`at`: where it was, when the sim says - [depth, across], as a shot's spot.)
+export const synthPlaySpot = (
+	t: 0 | 1,
+	[depth, across]: readonly [number, number] = [rand(14, 34), rand(8, 42)],
+): { x: number; y: number } => toCourt(t, depth, across);
 
 // Rebound spot: right around the rim the shot was at.
 export const synthReboundSpot = (rimT: 0 | 1): { x: number; y: number } =>

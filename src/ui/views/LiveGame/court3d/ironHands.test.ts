@@ -6,8 +6,8 @@ import {
 	outOfGlass,
 	outOfRing,
 	ringBy,
-	SLAM_MS,
 	slamHand,
+	slamOver,
 } from "./ironHands.ts";
 import { BOARD_BACK, BOARD_LOW } from "./physics.ts";
 import type { Limb, V3 } from "./poses.ts";
@@ -25,10 +25,10 @@ describe("3D: hands and the rim", () => {
 		}
 		assert.isAbove(slamHand(100, down).lip, 0.95);
 		assert.strictEqual(slamHand(100, down).ball, 0);
-		assert.strictEqual(slamHand(SLAM_MS, down).lip, 0);
+		assert.strictEqual(slamHand(slamOver(down), down).lip, 0);
 		// (Never in neither, all at once: no more than a third of the way in a
 		// frame.)
-		for (let ms = 0; ms < SLAM_MS; ms += 16) {
+		for (let ms = 0; ms < slamOver(down); ms += 16) {
 			const a = slamHand(ms, down);
 			const b = slamHand(ms + 16, down);
 			assert.isBelow(Math.abs(b.ball - a.ball), 0.5);

@@ -69,3 +69,24 @@ feeds centered on the court axes. In-game team graphics replace ads and
 live arena video. Suspension, flags and exact panel seams remain unresolved.
 
     STYLE=kohl EXPORT="$PWD/public/img/arena/board-kohl.bin" BAKE_SAMPLES=64 blender -b --factory-startup --python tools/court3d-arena/scoreboard.py -- /tmp/kboard
+
+## Men's rafters
+
+[January 3, 2026 UW notes, page 12](https://uwbadgers.com/documents/download/2026/1/2/2025-26_Notes_14_PUR_010326.pdf#page=12)
+list exactly three retired men's jerseys hanging in the building. Use
+Nicholas 8, Finley 24 and Kaminsky 44. [Kaminsky photo](https://www.badgernotes.com/p/frank-kaminsky-inducted-wisconsin-athletics-hall-of-fame-class-2025)
+shows the horizontal red cloth with a white edge. Apply that treatment
+to all three. [Bo Ryan ceremony](https://uwbadgers.com/news/2024/11/11/mens-basketball-stripe-out-the-kohl-center-on-friday)
+and [UW's 2015 banner video page](https://uwbadgers.com/news/2015/11/14/MBB_1114150609)
+document the coach and finalist honors. The [student-end view](https://aviewfrommyseat.com/medium/pmp1322-20220503212905.jpg)
+shows the red 1941 and white Final Four cloths. Use simplified type for
+the event logos. Earlier photos establish designs, not exact 2026 locations.
+The two UW views linked under Center hang show the US and Wisconsin flags
+above the ring. Stars and the state arms use simplified distance graphics.
+
+Reuse the Blender wide cloth in banners.bin. The model uses 14.96 ft
+width at the existing 76 ft banner elevation, 17 ft centers, 61 ft from
+midcourt. Flag widths are 11 ft with tops at 74 ft. These are layout
+estimates for clearance, not surveyed rigging. The eight men's honors
+are a subset of the shared arena displays. Exact order, suspension points,
+other sports, state seal detail and season video walkthrough remain open.

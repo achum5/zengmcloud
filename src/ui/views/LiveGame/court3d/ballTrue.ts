@@ -48,6 +48,7 @@ import {
 	stepOf,
 	toBody,
 	withBody,
+	LEAST_HOPS,
 } from "./evaluate.ts";
 import { smooth01 } from "./crewSense.ts";
 import { FOREARMS } from "./film/throw.ts";
@@ -259,6 +260,9 @@ const HANDS_BY = 1.3;
 // (Turned by more than this between two samples of its way, feet a second, there
 // was something there.)
 const TOUCHED = 0.6;
+// (And up over the ring, held up against as much of its own fall as this: rolling
+// along the iron, or sat on it, however softly.)
+const ROLLS = 0.4;
 const at3 = (pts: readonly number[], j: number): Pt3 => ({
 	x: pts[j * 3]!,
 	y: pts[j * 3 + 1]!,
@@ -329,15 +333,16 @@ const touchesOf = (
 	};
 	for (let j = 1; j < n - 1; j++) {
 		const [a, b, c] = [at3(pts, j - 1), at3(pts, j), at3(pts, j + 1)];
-		if (
-			met(j) ||
+		const off =
 			Math.hypot(
 				a.x - 2 * b.x + c.x,
 				a.y - 2 * b.y + c.y,
 				a.z - 2 * b.z + c.z + GRAVITY * dt * dt,
-			) /
-				dt >
-				TOUCHED
+			) / dt;
+		if (
+			met(j) ||
+			off > TOUCHED ||
+			(b.z > RIM_Z && off > ROLLS * GRAVITY * dt)
 		) {
 			hits.push(j);
 		}
@@ -385,7 +390,7 @@ const hopsDown = (seg: BounceSeg, z: number): number[] => {
 	const all = hops.reduce((s, h) => s + h, 0);
 	const room = span - dropT;
 	const low =
-		dropT + all <= span || all <= 0 ? 1 : room > 0.05 ? room / all : 1;
+		dropT + all <= span || all <= 0 ? 1 : Math.max(LEAST_HOPS, room) / all;
 	const out = [dropT];
 	for (const h of hops) {
 		out.push(out.at(-1)! + h * low);

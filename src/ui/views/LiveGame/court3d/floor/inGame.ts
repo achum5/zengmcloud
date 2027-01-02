@@ -834,6 +834,12 @@ export const lossWindows = (
 		if (typeof victim !== "number") {
 			continue;
 		}
+		// (Called for where he is: the learned engine's men stay in bounds, and
+		// go where they like. The director plays that one, as it does a moving
+		// screen - see below.)
+		if (toThrow && CALLED_THERE.has(e?.kind as string)) {
+			continue;
+		}
 		const fly =
 			thief === undefined
 				? undefined
@@ -1010,6 +1016,8 @@ export const lossWindows = (
 	return out;
 };
 
+// (Over the sideline with it, back over half court, stood in the lane.)
+const CALLED_THERE = new Set(["stepOut", "backcourt", "threeSeconds"]);
 // (Thrown away no longer than this before the game takes it, ms.)
 const THROWN = 2500;
 // (Out of bounds off him with no steal: the man of theirs in on it, if one
@@ -1054,10 +1062,20 @@ export const foulWindows = (
 		if (!at || !onAt) {
 			continue;
 		}
-		// (Away from the ball: the man of theirs he has hold of, nearest
-		// him as the director has it.)
-		let to: number | undefined;
-		if (Math.hypot(at.x - onAt.x, at.y - onAt.y) > FOUL_ON) {
+		// (Away from the ball: the man of theirs he has hold of - the one the whistle
+		// has it on, or else the nearest him as the director has it.)
+		const on = tl.fx.find(
+			(x) =>
+				x.kind === "whistle" &&
+				x.pid === fouler &&
+				x.on !== undefined &&
+				Math.abs(x.t - L) < 50,
+		)?.on;
+		let to = on === ender ? undefined : on;
+		if (
+			on === undefined &&
+			Math.hypot(at.x - onAt.x, at.y - onAt.y) > FOUL_ON
+		) {
 			let best = FOUL_ON;
 			for (const tr of tl.tracks.values()) {
 				const q =

@@ -1,7 +1,7 @@
 import { fallsOn, reeling, thrownDown } from "./balance.ts";
 import { GRAVITY } from "./bounce.ts";
 import type { Act, CourtTimeline, Fx, Move, Track } from "./director.ts";
-import { floorSpotOf, forgetTurns, runSpotOf } from "./evaluate.ts";
+import { floorSpotOf, forgetTurns, offRunsTo, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
@@ -185,6 +185,31 @@ const meetOf = (d: Dunk, tr: Track, most: number): Meet | undefined => {
 		}
 	}
 	return best;
+};
+
+// WHERE HE IS, NOT WHERE HIS RUNS HAVE HIM. Stepped aside off somebody (his nudges, see
+// director.ts) he is that much off them - up to 4 feet: laid again to have him an arm
+// from a man, his hand was nowhere near him. So what he was to step aside is taken out of
+// runs laid to have him somewhere, eased out of it from a on and back into it by b. (Kept
+// off whoever he would be in there, last of all: see solid.ts.)
+const ASIDE_OUT = 450;
+export const isAt = (tr: Track, t: number): Pt =>
+	floorSpotOf(tr, t) ?? runSpotOf(tr, t);
+export const asHeIs = (
+	tr: Track,
+	a: number,
+	b: number,
+	at: (t: number) => Pt,
+): ((t: number) => Pt) => {
+	const off: Pt = { x: 0, y: 0 };
+	const over = Math.min(ASIDE_OUT, (b - a) / 2);
+	return (t) => {
+		const P = at(t);
+		offRunsTo(tr, t, off);
+		const u = Math.max(0, Math.min(1, Math.min(t - a, b - t) / over));
+		const w = u * u * (3 - 2 * u);
+		return { x: P.x - off.x * w, y: P.y - off.y * w };
+	};
 };
 
 // HIS RUNS FROM a TO b, laid again as `at` has him. (`off`: left there off

@@ -1,3 +1,4 @@
+import { kohlBanners, kohlFlags } from "./kohlBanners.ts";
 import { expect, test } from "vitest";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { gameBowlKey, gameVenueName } from "./neutralSite.ts";
@@ -66,5 +67,26 @@ test("Kohl occupancy counts the separate courtside spectators once", async () =>
 		expect(spare.filter(i => seat[i * 4 + 1]! <= limit)).toHaveLength(
 			Math.max(0, target - (bowl.seats - spare.length)),
 		);
+	}
+});
+
+test("Kohl cloth keeps permanent bays clear of the board and league duplicates", () => {
+	const honors = kohlBanners([], []);
+	expect(honors).toHaveLength(8);
+	const supplied = kohlBanners([1941], [{ number: "24" }]);
+	expect(supplied.map(face => face.mount)).toEqual(
+		honors.filter((_, i) => i !== 0 && i !== 6).map(face => face.mount),
+	);
+	const flags = kohlFlags();
+	expect(flags).toHaveLength(2);
+	for (const row of [honors, flags]) {
+		for (const [i, face] of row.entries()) {
+			expect(face.shape).toBe("wide");
+			const bottom = face.mount!.z - 11 * 0.62 * face.scale;
+			expect(bottom).toBeGreaterThan(61.2 + 3.4);
+			if (i > 0) {
+				expect(face.mount!.x - row[i - 1]!.mount!.x).toBeGreaterThan(11 * face.scale);
+			}
+		}
 	}
 });
