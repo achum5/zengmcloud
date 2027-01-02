@@ -111,6 +111,48 @@ describe("finishes at the rim from film", () => {
 		expect(seen.size).toBeGreaterThan(5);
 	});
 
+	// A floater or a hook is one of the real men's who shot one, and who went up for
+	// it off the same feet: both of them, or the one.
+	test("a floater, a hook: off the feet he goes up off", () => {
+		const all = finishesNow();
+		try {
+			for (const [anim, sort] of [
+				["floater", "float"],
+				["hook", "hook"],
+			] as const) {
+				for (const two of [true, false]) {
+					const pick = (d: number) =>
+						finishFor(
+							anim,
+							SPAN,
+							two ? 3 : 7,
+							d,
+							undefined,
+							undefined,
+							undefined,
+							two,
+						);
+					const seen = new Set<string>();
+					for (let d = 0.02; d < 1; d += 0.05) {
+						seen.add(
+							pick(d)!
+								.turn.map(([, x]) => x.toFixed(3))
+								.join(),
+						);
+					}
+					expect(seen.size).toBeGreaterThan(1);
+					setFinishes(
+						all.filter((f) => f.sort !== sort || (f.feet === "two") !== two),
+					);
+					expect(pick(0.5)).toBeUndefined();
+					setFinishes(all);
+				}
+			}
+		} finally {
+			setFinishes(all);
+		}
+	});
+
 	// A floater or a hook, there being no film of one: a body made for him out
 	// of two filmed men's, a new one each time, the arm he shoots with the
 	// shot's own as it goes - and down again after it, not held up there.

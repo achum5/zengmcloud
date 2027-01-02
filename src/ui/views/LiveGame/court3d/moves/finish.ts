@@ -34,7 +34,7 @@ import type { V3 } from "../poses.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 import { readBent, readOver } from "./reader.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=13";
+export const FINISHES_URL = "/img/moves/finishes.bin?v=14";
 // (What a filmed one is: a dunk, a man running another down from behind to
 // block it - the ball "let go" as his hand gets to it - or laid in.)
 export const DUNK = "dunk";
@@ -946,6 +946,8 @@ export const finishFor = (
 	kind?: typeof BLOCK,
 	hit?: Struck,
 	rim?: Flat,
+	// (A floater or a hook: whether he goes up off both feet - see goesUp.ts offBoth.)
+	two?: boolean,
 ): Film | undefined => {
 	const own = ownKeysOf(anim);
 	if (!own || ready.length === 0) {
@@ -959,7 +961,8 @@ export const finishFor = (
 	}
 	const most = PLAIN.has(anim) ? HAND_ANY : HAND_OFF;
 	const sort = SORTS.get(anim);
-	const want = shapeOfOwn(anim, own, span, false);
+	const shape = shapeOfOwn(anim, own, span, false);
+	const want = NOT_LAID.has(sort) ? { ...shape, two: two === true } : shape;
 	const fits: [Finish, number][] = [];
 	const struck: [Finish, number][] = [];
 	for (const fin of ready) {
@@ -981,7 +984,10 @@ export const finishFor = (
 		const free =
 			fin.whole === true &&
 			(sort === undefined ? WHOLE_ANY.has(anim) : fin.sort === sort);
-		if (s.two !== want.two && !free && !fin.hit) {
+		if (
+			s.two !== want.two &&
+			((!free && !fin.hit) || (sort !== undefined && NOT_LAID.has(sort)))
+		) {
 			continue;
 		}
 		let d = 0;
@@ -1187,13 +1193,14 @@ export const madeFor = (
 	pace: number,
 	who: number,
 	draw: number,
+	two = false,
 ): Film | undefined => {
 	const own = ownKeysOf(anim);
 	const made = MADE.get(anim);
 	if (!own || !made) {
 		return undefined;
 	}
-	const want = shapeOfOwn(anim, own, span, false);
+	const want = { ...shapeOfOwn(anim, own, span, false), two };
 	const fits = ready.flatMap((fin): [Finish, number][] => {
 		if (
 			!fin.whole ||
