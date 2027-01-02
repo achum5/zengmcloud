@@ -1,4 +1,5 @@
 import { assert, describe, test } from "vitest";
+import { compileCourt } from "./director.ts";
 import {
 	bodyPoint,
 	evalPlayer,
@@ -9,7 +10,7 @@ import {
 import { bodyOf, skeleton } from "./poses.ts";
 import { benchStates } from "./scene.ts";
 import { handsAt, handsMeet, type Hands } from "./slaps.ts";
-import { fakeGame, playedCourt } from "./testGame.ts";
+import { fakeGame, stepped } from "./testGame.ts";
 
 // HANDS THAT MEET (see slaps.ts): the man coming off slaps hands along his
 // bench, the five with those out to meet them at a timeout - palm on palm,
@@ -19,7 +20,7 @@ describe("hands that meet", () => {
 	const gameOf = (seed: string) => {
 		const { events, players } = fakeGame(seed, 90, undefined, 14);
 		return {
-			tl: playedCourt({ events, players, gid: 5 }),
+			tl: compileCourt({ events, players, gid: 5, step: stepped }),
 			roster: players.map((p) => ({ pid: p.pid, team: p.team })),
 		};
 	};

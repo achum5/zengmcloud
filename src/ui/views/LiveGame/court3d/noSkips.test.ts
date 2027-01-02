@@ -1,9 +1,10 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
+import { compileCourt } from "./director.ts";
 import { floorSpotOf } from "./evaluate.ts";
 import { setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
 import { movesOf } from "./runs.ts";
-import { fakeGame, gidOf, inParts, playedCourt } from "./testGame.ts";
+import { fakeGame, gidOf, inParts } from "./testGame.ts";
 
 beforeAll(async () => {
 	setNets(await netsForTests());
@@ -31,7 +32,7 @@ test("a man on the floor sets off from where his last run left him, and never fl
 	const flies: string[] = [];
 	for (const seed of ["ftfeet", "a1", "a2"]) {
 		const { events, players } = fakeGame(seed, 160);
-		const tl = playedCourt({
+		const tl = compileCourt({
 			events,
 			players,
 			gid: gidOf(seed),
@@ -39,8 +40,6 @@ test("a man on the floor sets off from where his last run left him, and never fl
 			possession: true,
 			learned: true,
 		});
-		// (Across the break between two periods nobody is looked at.)
-		const gaps = tl.gaps ?? [];
 		let runs = 0;
 		for (const [pid, tr] of tl.tracks) {
 			const shownAt = (t: number) =>
@@ -52,8 +51,7 @@ test("a man on the floor sets off from where his last run left him, and never fl
 				if (
 					!shownAt(m.t0) ||
 					!shownAt(m.t0 - 60) ||
-					tr.shown.some(([at]) => at >= was.t1 - 1 && at <= m.t0 + 1) ||
-					gaps.some(([a, b]) => a < m.t0 + 1 && b > was.t1 - 1)
+					tr.shown.some(([at]) => at >= was.t1 - 1 && at <= m.t0 + 1)
 				) {
 					continue;
 				}

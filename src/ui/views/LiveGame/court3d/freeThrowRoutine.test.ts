@@ -16,7 +16,7 @@ import {
 	type Side,
 } from "./geometry.ts";
 import { baseOf, bodyOf, skeleton } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 const body = bodyOf();
 const bodyFor = () => body;
@@ -26,7 +26,7 @@ describe("3D free throws", () => {
 		"the shooter's feet stay behind the line, and every man has a routine",
 		{ timeout: 120_000 },
 		() => {
-			const { tl, events } = compile("ftfeet", 160);
+			const { tl, events } = compileStepped("ftfeet", 160);
 			let trips = 0;
 			for (const b of tl.beats) {
 				const e = events[b.i]!;
@@ -95,7 +95,7 @@ describe("3D free throws", () => {
 		"the men on the lane stand in their spaces, at ease till the last - then box out",
 		{ timeout: 120_000 },
 		() => {
-			const { tl, events } = compile("ftlane", 160);
+			const { tl, events } = compileStepped("ftlane", 160);
 			let checked = 0;
 			let boxOuts = 0;
 			let easy = 0;
@@ -204,7 +204,7 @@ describe("3D free throws", () => {
 		"teammates come in and slap the shooter low fives, palm to palm",
 		{ timeout: 120_000 },
 		() => {
-			const { tl } = compile("ftlane", 160);
+			const { tl } = compileStepped("ftlane", 160);
 			let fives = 0;
 			for (const [pid, tr] of tl.tracks) {
 				for (const a of tr.acts) {
@@ -252,7 +252,7 @@ describe("3D free throws", () => {
 			timeout: 120_000,
 		},
 		() => {
-			const { tl } = compile("ftclose", 160);
+			const { tl } = compileStepped("ftclose", 160);
 			const at = tl.beats.filter((b) => /^(ft|missFt)$/.test(b.type));
 			assert.isAtLeast(at.length, 3);
 			for (const c of tl.closeUps ?? []) {
@@ -270,7 +270,7 @@ describe("3D free throws", () => {
 		"each shooter has his own routine, the same every time",
 		{ timeout: 120_000 },
 		() => {
-			const { tl, events } = compile("ftfeet", 160);
+			const { tl, events } = compileStepped("ftfeet", 160);
 			const his = new Map<number, Set<string>>();
 			for (const b of tl.beats) {
 				const e = events[b.i]!;

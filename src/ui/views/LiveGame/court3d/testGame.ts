@@ -386,13 +386,22 @@ export const compile = (seed: string, possessions = 120, late?: number) => {
 	return { events, players, tl };
 };
 
+// (Stepped, unless COURT3D_STEP=0.)
+export const stepped =
+	(globalThis as { process?: { env?: Record<string, string | undefined> } })
+		.process?.env?.COURT3D_STEP !== "0";
+
 // The director's own plans and the clips' own feet, none of the learned plays over
-// them: for the tests of just that, of hundreds of moves of a kind (five files of
-// them - as devices stage it, the learned plays have most of those moves their own
-// way, and these would take an hour and more each).
-export const compileStepped = (seed: string, possessions = 120) => {
-	const { events, players } = fakeGame(seed, possessions);
-	const tl = compileCourt({ events, players, gid: gidOf(seed), step: true });
+// them: for the tests of just that, of hundreds of moves of a kind (as devices stage
+// it, the learned plays have most of those moves their own way, and a whole game
+// takes several times as long).
+export const compileStepped = (
+	seed: string,
+	possessions = 120,
+	late?: number,
+) => {
+	const { events, players } = fakeGame(seed, possessions, late);
+	const tl = compileCourt({ events, players, gid: gidOf(seed), step: stepped });
 	return { events, players, tl };
 };
 

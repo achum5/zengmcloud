@@ -6,10 +6,11 @@ import {
 	homeChairs,
 	pickChair,
 } from "./benchChairs.ts";
+import { compileCourt } from "./director.ts";
 import { evalPlayer, shownAt } from "./evaluate.ts";
 import { BENCH_SEATS, seatSpot, type Side, standSpot } from "./geometry.ts";
 import { benchStates } from "./scene.ts";
-import { fakeGame, playedCourt } from "./testGame.ts";
+import { fakeGame, stepped } from "./testGame.ts";
 
 // WHICH CHAIR EACH MAN SITS IN (see benchChairs.ts): with a roster longer
 // than the bench, the men past the end of it were all sat in its last chair,
@@ -85,7 +86,7 @@ describe("3D: a long roster on the bench", () => {
 	for (const men of [8, 17, 21]) {
 		test(`${men} men a team`, () => {
 			const { events, players } = fakeGame(`chairs ${men}`, 70, undefined, men);
-			const tl = playedCourt({ events, players, gid: 7 });
+			const tl = compileCourt({ events, players, gid: 7, step: stepped });
 			const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
 			const home = homeChairs(roster);
 			// (8 a team: everybody in his own chair all game, as ever - till he

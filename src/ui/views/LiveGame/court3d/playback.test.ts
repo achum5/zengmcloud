@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import type { Through } from "./between.ts";
-import { compile, gidOf, playedCourt } from "./testGame.ts";
+import { compileStepped, gidOf } from "./testGame.ts";
 import {
 	KEY_PLAY_DEFAULTS,
 	planKeyPlays,
@@ -27,6 +27,7 @@ import {
 } from "./playback.ts";
 import { FAST, fastAtIn } from "./pictureSpeed.ts";
 import {
+	compileCourt,
 	isLineItem,
 	targetForCursor,
 	type CourtPlayer,
@@ -111,7 +112,7 @@ const watch = ({
 	// What the reel leaves out run through (see between.ts).
 	through?: Through;
 }) => {
-	const { tl, events, players } = compile(seed, possessions);
+	const { tl, events, players } = compileStepped(seed, possessions);
 	const ftl = stagedBy ? stagedBy(events, players) : tl;
 	const planOf = (tlx: CourtTimeline) =>
 		minutes
@@ -457,7 +458,7 @@ const freezes = (run: ReturnType<typeof watch>, from: number) => {
 // Staged by another build: the same game, one man's skills read otherwise
 // (so other sets get run).
 const otherBuild = (events: RawEvent[], players: CourtPlayer[]) =>
-	playedCourt({
+	compileCourt({
 		events,
 		players: players.map((q, k) =>
 			k === 2 ? { ...q, skills: ["3", "B"] } : q,
@@ -555,8 +556,8 @@ describe("watching another device's 3D sim", () => {
 
 	// Both devices stage the game the same way, and say so.
 	test("a court says what it staged: the same game the same, another not", () => {
-		const a = compile("along", 140);
-		const b = compile("along", 140);
+		const a = compileStepped("along", 140);
+		const b = compileStepped("along", 140);
 		assert.strictEqual(stagedAs(a.tl), stagedAs(b.tl));
 		assert.notStrictEqual(
 			stagedAs(a.tl),
@@ -671,7 +672,7 @@ describe("playing along with a game staged here only so far", () => {
 	const RATE = 1.75;
 	const settings = { ...KEY_PLAY_DEFAULTS, on: true, minutes: 2 };
 	const along = (staged: boolean) => {
-		const { tl, events } = compile("along", 140);
+		const { tl, events } = compileStepped("along", 140);
 		const n = events.length;
 		const plan = planKeyPlays(tl, events, settings, {
 			rate: RATE,
@@ -823,7 +824,7 @@ describe("onto the game from the warm-ups", () => {
 	// arrives, and the picture has a frame or two of it before the page's
 	// cursor reaches the clock (see Court3D).
 	test("the first line goes up at the tip, not on the game's first frame", () => {
-		const { tl, events } = compile("warm", 20);
+		const { tl, events } = compileStepped("warm", 20);
 		const s = device(false).s;
 		s.t = 25_000;
 		let asked = 0;
@@ -861,7 +862,7 @@ describe("the wipe into a replay and out of it", () => {
 	// cut, never over the dunk itself, and off it again as quickly; held
 	// over it while the picture on the other side is not ready.
 	test("in to cover the cut, never over the dunk, held while need be", () => {
-		const { tl, events } = compile("b", 150);
+		const { tl, events } = compileStepped("b", 150);
 		const dunks = tl.fx.filter((f) => replayed(f));
 		assert.isAtLeast(dunks.length, 1);
 		for (const [k, dunk] of dunks.slice(0, 3).entries()) {
@@ -1001,7 +1002,7 @@ describe("plays shown again", () => {
 	test("every dunk, not only a big one", () => {
 		let plain = 0;
 		for (const seed of ["a", "c"]) {
-			const { tl, events } = compile(seed, 150);
+			const { tl, events } = compileStepped(seed, 150);
 			for (const dunk of tl.fx.filter((f) => f.kind === "dunk")) {
 				plain += dunk.big ? 0 : 1;
 				assert.isTrue(
@@ -1019,7 +1020,7 @@ describe("plays shown again", () => {
 	test("an and-one, and a basket at the buzzer", () => {
 		let andOnes = 0;
 		for (const seed of ["a", "b"]) {
-			const { tl, events } = compile(seed, 150);
+			const { tl, events } = compileStepped(seed, 150);
 			const shown = tl.fx.filter((f) => replayed(f));
 			for (const [k, f] of shown.entries()) {
 				const next = shown[k + 1];
@@ -1072,7 +1073,7 @@ describe("plays shown again", () => {
 			{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 			{ type: "gameOver" },
 		);
-		const tl = playedCourt({ events, players, gid: 3 });
+		const tl = compileCourt({ events, players, gid: 3 });
 		const makes = tl.fx.filter((f) => f.kind === "swish");
 		assert.strictEqual(makes.length, 2);
 		// (Not the first, with time left.)
@@ -1141,7 +1142,7 @@ describe("cut to the next of the key plays", () => {
 	// after it is first asked (none said: always).
 	let game: { tl: CourtTimeline; events: RawEvent[] } | undefined;
 	const reel = (readyAfter?: number) => {
-		game ??= compile("cuts", 140);
+		game ??= compileStepped("cuts", 140);
 		const { tl, events } = game;
 		const n = events.length;
 		const plan = planKeyPlays(

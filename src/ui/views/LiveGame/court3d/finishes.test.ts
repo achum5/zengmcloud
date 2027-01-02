@@ -3,7 +3,7 @@ import { assert, describe, test } from "vitest";
 import { finishFrom, finishOdds, type FinishIn } from "./finishes.ts";
 import { COURT_W, dist, endX } from "./geometry.ts";
 import { LAYUPS } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 const oddsOf = (f: FinishIn) => Object.fromEntries(finishOdds(f));
 
@@ -38,7 +38,7 @@ describe("3D finishes at the rim", () => {
 		() => {
 			// (Which boards come long differs by game: one in three to a half.)
 			const putters = ["a", "b", "c"].flatMap((seed) => {
-				const { tl, events } = compile(seed, 50);
+				const { tl, events } = compileStepped(seed, 50);
 				return events
 					.filter((e) => e.type === "fgPutBack")
 					.map((e) => tl.tracks.get(e.pid as number)!);
@@ -82,7 +82,7 @@ describe("3D finishes at the rim", () => {
 		const count = new Map<string, number>();
 		let all = 0;
 		for (const seed of ["f1", "f2", "f3", "f4", "f5"]) {
-			const { tl } = compile(seed, 160);
+			const { tl } = compileStepped(seed, 160);
 			for (const tr of tl.tracks.values()) {
 				for (const a of tr.acts) {
 					if (LAYUPS.has(a.anim)) {
