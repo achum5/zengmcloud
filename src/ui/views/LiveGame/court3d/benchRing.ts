@@ -11,7 +11,7 @@ import {
 } from "./benchStand.ts";
 import { checkingInAt } from "./checkInWalk.ts";
 import type { CourtTimeline, Huddle } from "./director.ts";
-import { type PlayerState, whereIs } from "./evaluate.ts";
+import { type Blend, type PlayerState, shownAt, whereIs } from "./evaluate.ts";
 import {
 	behindChair,
 	benchLaneY,
@@ -76,6 +76,12 @@ const STANDS_CLEAR = 3000;
 const TRIES = 30;
 const WAITS = 0.04;
 const LATE = 0.02;
+// Off the floor as the break is called, a man is turned round at his chair
+// this long after he gets to it (see scene.ts sitDownState), and off out of it
+// again no sooner than this after (ms) - if there is this much of it left.
+export const SIT_TURN = 420;
+const STOOD = 300;
+const WORTH_IT = 5000;
 const FURTHER = 2.5;
 // Out meeting them: this near the way of a man coming in (feet: not in it,
 // and near enough to slap his hand).
@@ -241,7 +247,9 @@ const legsOf = (steps: Step[], at: number, from: Pt, yaw0: number): Leg[] => {
 		}
 		out.push(l);
 		const end = legPlace(l, l.t1);
-		stride = strideAt(l, end);
+		// (Off from standing on a step with both feet down, not one foot up in
+		// the air in the middle of a stride.)
+		stride = standsOn(l) ? 0 : strideAt(l, end);
 		t = l.t1;
 		P = path.at(-1)!;
 		yaw = end.yaw;
@@ -519,6 +527,20 @@ function* planning(
 			)
 			.map((c) => [c.pid, c]),
 	);
+	// Still on his way off the floor as it is called, subbed out at it: when he
+	// is at his chair (never in time: not in it).
+	const offAt = new Map<number, number>();
+	for (const p of f.roster) {
+		if (p.team === team && !sat.has(p.pid) && shownAt(tl, p.pid, h.called)) {
+			const sd = tl.sitDowns?.find((x) => x.pid === p.pid && x.t > h.called);
+			offAt.set(
+				p.pid,
+				sd && sd.t < h.t1 - WORTH_IT ? sd.t + SIT_TURN : Infinity,
+			);
+		}
+	}
+	const chairOfHis = (pid: number) =>
+		chairs.at(pid, offAt.has(pid) ? offAt.get(pid)! : h.called);
 	// Who is on the bench for it: but for any about to be down at the table,
 	// from their seats.
 	const men = f.roster
@@ -526,7 +548,8 @@ function* planning(
 			(p) =>
 				p.team === team &&
 				!sat.has(p.pid) &&
-				chairs.at(p.pid, h.called) !== undefined &&
+				offAt.get(p.pid) !== Infinity &&
+				chairOfHis(p.pid) !== undefined &&
 				!tl.checkIns?.some(
 					(c) =>
 						c.pid === p.pid &&
@@ -535,16 +558,18 @@ function* planning(
 						c.t0 < h.t1 + 7000,
 				),
 		)
-		.map((p) => ({ pid: p.pid, k: chairs.at(p.pid, h.called)! }))
+		.map((p) => ({ pid: p.pid, k: chairOfHis(p.pid)! }))
 		.sort((a, b) => a.k - b.k);
 	const free = men.filter((m) => !on.has(m.pid));
 	// WHO BRINGS A CHAIR: with enough of them, every other man along the
 	// bench from the middle of it, so each has room to turn round with his.
-	const by = [...free].sort(
-		(a, b) =>
-			Math.abs(seatSpot(team, a.k).x - cx) -
-			Math.abs(seatSpot(team, b.k).x - cx),
-	);
+	const by = free
+		.filter((m) => !offAt.has(m.pid))
+		.sort(
+			(a, b) =>
+				Math.abs(seatSpot(team, a.k).x - cx) -
+				Math.abs(seatSpot(team, b.k).x - cx),
+		);
 	const bring: typeof free = [];
 	for (const apart of [2, 1]) {
 		for (const m of by) {
@@ -662,11 +687,14 @@ function* planning(
 			.get(pid)
 			?.acts.find((a) => a.anim === "chairDown" && a.t0 >= h.called);
 	const seatedAt = (pid: number) => downOf(pid)?.t1 ?? h.t0 + 1500;
+	// (Out of this one: the end of a period has them sat there still as it
+	// ends, and up out of the break before it is no word on this one.)
 	const upAt = (pid: number) =>
 		tl.tracks
 			.get(pid)
-			?.acts.findLast((a) => a.anim === "chairUp" && a.t1 <= h.t1 + 100)?.t1 ??
-		h.t1;
+			?.acts.findLast(
+				(a) => a.anim === "chairUp" && a.t0 >= h.called && a.t1 <= h.t1 + 100,
+			)?.t1 ?? h.t1;
 	const firstUp = Math.min(...h.seats.map((s) => upAt(s.pid)));
 	const lastDown = Math.max(...h.seats.map((s) => seatedAt(s.pid)));
 
@@ -799,27 +827,35 @@ function* planning(
 			);
 			continue;
 		}
-		const up = h.called + ownTime(pid, h.called, ...UP_OUT);
+		// (Just in off the floor: stood there at his chair, and out from it.)
+		const in_ = offAt.get(pid);
+		const up = in_ ?? h.called + ownTime(pid, h.called, ...UP_OUT);
+		if (in_ !== undefined) {
+			man.legs = legsOf(
+				[{ ms: STOOD, yaw: Math.PI / 2 }],
+				in_,
+				front,
+				Math.PI / 2,
+			);
+		}
 		// (Not if he is on into the game too soon to be back round from it.)
 		const G =
-			goes !== undefined && goes < lastDown + 3600
+			in_ !== undefined || (goes !== undefined && goes < lastDown + 3600)
 				? undefined
 				: meetAt(pid, lane, spot, up);
 		if (G) {
 			meets.push(G);
 		}
-		const rise: Step = {
-			ms: 420,
-			path: [front],
-			yaw: Math.PI / 2,
-			seat: "up",
-		};
+		const rise: Step[] =
+			in_ === undefined
+				? [{ ms: 420, path: [front], yaw: Math.PI / 2, seat: "up" }]
+				: [];
 		if (G) {
 			parts.push({
 				pid,
 				at: up,
 				steps: (_, over) => [
-					rise,
+					...rise,
 					{
 						pace: PACE.out,
 						path: roundTo(team, lane, G, false, over),
@@ -862,7 +898,7 @@ function* planning(
 				pid,
 				at: up,
 				steps: (_, over) => [
-					rise,
+					...rise,
 					{ path: roundTo(team, lane, spot, false, over), yaw: "along" },
 				],
 				what: "out",
@@ -919,7 +955,9 @@ function* planning(
 			const d = Math.sqrt(dd);
 			sum += Math.max(0, CLEAR - d) ** 2 + Math.max(0, BRUSH - d) * 12;
 		};
-		const own = m.carries?.for;
+		// (The man whose chair he has for him, on his way to it - not once he
+		// is up out of it again and off.)
+		const own = m.legs.length === 0 ? m.carries?.for : undefined;
 		const last = legs.at(-1)!;
 		for (const l of legs) {
 			// (And stood there a while after: nobody on his way through it.)
@@ -1018,7 +1056,10 @@ function* planning(
 					? facesIn(team, P)
 					: legPlace(last, last.t1).yaw
 			: Math.PI / 2;
-		const t0 = settled && p.what === "out" ? h.called - 30_000 : p.at;
+		const t0 =
+			settled && p.what === "out" && !offAt.has(p.pid)
+				? h.called - 30_000
+				: p.at;
 		const byThen =
 			p.what === "out" && m.carries
 				? (downOf(m.carries.for)?.t0 ?? Infinity) + 350
@@ -1033,7 +1074,15 @@ function* planning(
 			// (On his own side of the lane, or - somebody in his way - the other.)
 			let clear = false;
 			for (const other of [false, true]) {
-				const tried = legsOf(p.steps(P, other), at, P, yaw);
+				const tried = legsOf(
+					p.steps(P, other),
+					at,
+					P,
+					// (Turned to them some of the way, as he waits at his chair.)
+					last && p.what === "out"
+						? turnTo(yaw, yawTo(P, face), smooth((at - last.t1) / 420))
+						: yaw,
+				);
 				// (Waiting costs a little too: not for ever, for a brush past. And
 				// a chair not down for the man on his way to sit in it, far more.)
 				const waited =
@@ -1213,6 +1262,26 @@ const holdOf = (hands: number, down: number, lift: number): HoldOn => {
 	};
 };
 
+// Whether he is stood easy all through it: up out of his chair, or at the one in
+// his hands.
+const standsOn = (l: Leg) =>
+	l.seat !== undefined ||
+	(l.len < 0.5 && !!l.chair && Math.abs(turnBy(l)) < 0.5);
+// How a leg of his has him, by where he is on it: stood easy, or on his way.
+const drawnOn = (
+	l: Leg,
+	P: { yaw: number; s: number },
+): Pick<Blend, "anim" | "phase" | "stepLen"> => {
+	return standsOn(l)
+		? { anim: "easy", phase: 0 }
+		: {
+				anim: l.anim,
+				phase: strideAt(l, P),
+				// (Coming round on the spot, on short steps: not a stride swung
+				// into the chair in front of him.)
+				...(l.len < 0.5 ? { stepLen: ROUND_STEP } : {}),
+			};
+};
 export const ringState = (
 	f: BenchFrame,
 	chairs: Chairs,
@@ -1221,6 +1290,8 @@ export const ringState = (
 	t: number,
 	// (How he is at his chair otherwise: sat his own way, or on his feet.)
 	rest: () => BenchPose,
+	// (And which way his head is turned there, watching.)
+	look: () => number,
 ): PlayerState | undefined => {
 	const h = ringHuddle(f.tl, team, t);
 	const m = h && ringPlan(f, h, chairs).men.get(pid);
@@ -1254,29 +1325,38 @@ export const ringState = (
 		: -Infinity;
 	const standing = (at: number): AnimName =>
 		at < met || at >= breaks ? "clap" : listens;
+	// (Stood there from the end of leg `of`, out of how that had him.)
+	const stoodAt = (
+		of: Leg,
+		t: number,
+	): Pick<Blend, "anim" | "phase" | "from"> => {
+		const own = standing(t);
+		const w = 1 - smooth((t - of.t1) / 320);
+		const was = own === "clap" && t >= met ? 1 - smooth((t - breaks) / 300) : 0;
+		return {
+			...loop(own),
+			...(w > 0
+				? { from: { ...drawnOn(of, legPlace(of, of.t1)), w } }
+				: was > 0
+					? { from: { ...loop(listens), w: was } }
+					: {}),
+		};
+	};
 	if (t >= l.t1) {
 		// STOOD THERE.
 		const P = legPlace(l, l.t1);
 		const out = t < met;
-		const own = standing(t);
 		const face = out
 			? facesIn(team, P)
 			: yawTo(P, m.carries ? outTo(m.carries.out, -3) : huddleFace(team));
 		const since = t - l.t1;
-		const w = 1 - smooth(since / 320);
-		const was = own === "clap" && !out ? 1 - smooth((t - breaks) / 300) : 0;
 		return {
 			...base,
 			x: P.x,
 			y: P.y,
 			yaw: turnTo(P.yaw, face, smooth(since / 420)),
-			...loop(own),
+			...stoodAt(l, t),
 			moving: false,
-			...(w > 0
-				? { from: { anim: l.anim, phase: strideAt(l, P), w } }
-				: was > 0
-					? { from: { ...loop(listens), w: was } }
-					: {}),
 		};
 	}
 	const u = (t - l.t0) / (l.t1 - l.t0);
@@ -1289,11 +1369,14 @@ export const ringState = (
 		const E = l.seat === "up" ? l.path.at(-1)! : l.path[0]!;
 		return { x: mix(S.x, E.x, up), y: mix(S.y, E.y, up) };
 	};
+	const prev = m.legs[i - 1];
+	const ended = prev && drawnOn(prev, legPlace(prev, prev.t1));
 	if (l.seat === "up") {
 		return {
 			...at,
 			...between(smooth(u)),
 			...underEase({ anim: "easy", phase: 0 }, { ...rest(), w: 1 - smooth(u) }),
+			look: look() * (1 - smooth(u)),
 			moving: false,
 		};
 	}
@@ -1301,29 +1384,32 @@ export const ringState = (
 		return {
 			...at,
 			...between(1 - smooth(u)),
-			...underEase(rest(), { anim: "easy", phase: 0, w: 1 - smooth(u) }),
+			...underEase(rest(), {
+				...(ended ?? { anim: "easy", phase: 0 }),
+				w: 1 - smooth(u),
+			}),
+			look: look() * smooth(u),
 			moving: false,
 		};
 	}
 	// ON HIS WAY: out of how he was stood, or the step before.
 	const still = l.len < 0.5 && !!l.chair;
-	const prev = m.legs[i - 1];
 	const w = 1 - smooth((t - l.t0) / 280);
+	// (One step straight on from the last: nothing to come out of.)
+	const drawn = drawnOn(l, P);
 	const before =
-		!prev || l.t0 - prev.t1 > 1
-			? loop(standing(l.t0 - 1))
-			: prev.seat || (prev.chair && prev.len < 0.5)
+		prev && l.t0 - prev.t1 > 1
+			? stoodAt(prev, l.t0 - 1)
+			: !ended
 				? { anim: "easy" as const, phase: 0 }
-				: undefined;
+				: ended.anim !== drawn.anim || ended.stepLen !== drawn.stepLen
+					? ended
+					: undefined;
 	const c = l.chair;
 	return {
 		...at,
-		anim: still && Math.abs(turnBy(l)) < 0.5 ? "easy" : l.anim,
-		phase: still && Math.abs(turnBy(l)) < 0.5 ? 0 : strideAt(l, P),
+		...drawn,
 		moving: !still,
-		// (Coming round on the spot, on short steps: not a stride swung into
-		// the chair in front of him.)
-		...(l.len < 0.5 ? { stepLen: ROUND_STEP } : {}),
 		...(before && w > 0 ? { from: { ...before, w } } : {}),
 		...(c
 			? { hold: holdOf(ramp(c.hands, u), ramp(c.down, u), ramp(c.lift, u)) }
