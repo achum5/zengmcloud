@@ -261,8 +261,9 @@ const resumeAfter = (tl: CourtTimeline, t: number): Resume | undefined => {
 
 // ---- where a crew starts afresh -------------------------------------------------------
 
-// (`over`: the break over, for a timeout.)
-type Start = { t: number; jump: boolean; over: number };
+// (`over`: the break over, for a timeout. `toss`: who throws it up, a jump
+// ball.)
+type Start = { t: number; jump: boolean; over: number; toss?: Ref };
 const startsOf = new WeakMap<CourtTimeline, Start[]>();
 const starts = (tl: CourtTimeline): Start[] => {
 	let list = startsOf.get(tl);
@@ -283,27 +284,49 @@ const starts = (tl: CourtTimeline): Start[] => {
 				list.push({ t, jump, over: b.type === "timeout" ? b.end : t });
 			}
 		}
+		for (const [i, s] of list.entries()) {
+			if (s.jump) {
+				const before = list[i - 1];
+				s.toss = before ? (before.toss ?? trailFrom(before)) : TOSSER;
+			}
+		}
 		startsOf.set(tl, list);
 	}
 	return list;
 };
-// The one who throws up the jump ball.
-export const TOSSER: Ref = 2;
+// WHO THROWS UP A JUMP BALL: the one who has the ball. Out of a break, that is
+// the one who had it by the table through it (the trail: see withBreakBall in
+// officials.ts) - he walks out to the circle with it. The game's first tip:
+// this one.
+const TOSSER: Ref = 2;
+export const tosserAt = (tl: CourtTimeline, t: number): Ref => {
+	const all = starts(tl);
+	return (
+		all[
+			Math.max(
+				0,
+				lastIndex(all, t, (s) => s.t),
+			)
+		]!.toss ?? TOSSER
+	);
+};
+const drawn = (s: Start) => unit(Math.round(s.t / 100), 7);
+const trailFrom = (s: Start) => Math.floor(drawn(s) * 3) as Ref;
 // (At a jump ball the other two are out by a sideline each, one up toward
 // either end: whoever's end it is tipped to has the lead, on his own side.
 // The one who threw it up is on the far side from the table: behind the ball
 // if that is the lead's side, the slot if it isn't.)
 const startShift = (tl: CourtTimeline, s: Start): Shift => {
-	const u = unit(Math.round(s.t / 100), 7);
-	if (s.jump) {
-		const near: Ref = u < 0.5 ? 0 : 1;
-		const far: Ref = near === 0 ? 1 : 0;
+	if (s.toss !== undefined) {
+		const toss = s.toss;
+		const others = REFS.filter((r) => r !== toss) as [Ref, Ref];
+		const [near, far] = drawn(s) < 0.5 ? others : [others[1], others[0]];
 		const nearsEnd = unit(Math.round(s.t / 100), 9) < 0.5 ? 1 : -1;
 		return attackDir(offenseAt(tl, setTillOf(tl, s))) === nearsEnd
-			? { t: s.t, lead: near, trail: TOSSER, slot: far, side: -1 }
-			: { t: s.t, lead: far, trail: near, slot: TOSSER, side: 1 };
+			? { t: s.t, lead: near, trail: toss, slot: far, side: -1 }
+			: { t: s.t, lead: far, trail: near, slot: toss, side: 1 };
 	}
-	const trail = Math.floor(u * 3) as Ref;
+	const trail = trailFrom(s);
 	const [a, b] = REFS.filter((r) => r !== trail) as [Ref, Ref];
 	return unit(Math.round(s.t / 100), 8) < 0.5
 		? { t: s.t, lead: a, trail, slot: b, side: 1 }
