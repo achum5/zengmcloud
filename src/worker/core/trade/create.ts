@@ -19,8 +19,7 @@ const create = async (teams: TradeTeams) => {
 		teams[0].to = tr.teams[0].to;
 	}
 
-	tr.teams = teams;
-	await idb.cache.trade.put(tr);
+	await idb.cache.trade.put({ rid: 0, teams });
 };
 
 export default create;

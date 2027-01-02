@@ -70,6 +70,7 @@ const updatePlayers = async (teamsRaw: TradeTeams): Promise<TradeTeams> => {
 	const teams = withDestinations(teamsRaw) as TradeTeams;
 
 	await idb.cache.trade.put({
+		...(await idb.cache.trade.get(0)),
 		rid: 0,
 		teams,
 	});

@@ -3,15 +3,26 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import {
 	destinationOf,
+	MAX_TRADE_TEAMS,
 	tradedWith,
 	tradeSides,
+	withDestinations,
 	withPiece,
 } from "../../../common/tradeSides.ts";
-import { orderBy } from "../../../common/utils.ts";
-import type { DraftPick, Player, TradeTeams } from "../../../common/types.ts";
+import { last, orderBy } from "../../../common/utils.ts";
+import type {
+	DraftPick,
+	Player,
+	TradeTeam,
+	TradeTeams,
+} from "../../../common/types.ts";
 import { amountOf } from "../realisticFrontOffice/contractOf.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
-import { ownReadNear, ownReadValuer } from "../smartCpu/humanTrades.ts";
+import {
+	ownDirection,
+	ownReadNear,
+	ownReadValuer,
+} from "../smartCpu/humanTrades.ts";
 import { salaryRules, salaryShort } from "../smartCpu/tradeRules.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import { dealEvenness, FAIR_FLOOR } from "./fairDeal.ts";
@@ -31,6 +42,11 @@ import { NEXT_TO_NOTHING } from "./workForAll.ts";
 // the most promising trades at each step (a beam search). Those that fit, the
 // best for the user first, are then asked about in full. Where a team says no to
 // one its pieces' sum says yes to, the search is run again with that learned.
+//
+// ANOTHER TEAM COMES IN only where nothing the teams in it have will do: each
+// CPU team there is is tried as one more, all of them searched at once and the
+// best of all those trades asked about first. It takes its side as any CPU team
+// does, and deals with two of the others, as the NBA has it.
 
 type Kind = "pids" | "dpids";
 
@@ -50,6 +66,9 @@ type Move = {
 	gotNear: number;
 	given: number;
 	givenNear: number;
+	// And how much better now it makes them (the margin they'd win by)
+	gotNow: number;
+	givenNow: number;
 	// What having it in the trade at all costs
 	penalty: number;
 	hash: number;
@@ -62,13 +81,15 @@ type Side = {
 	roster: number;
 	value: number;
 	near: number;
+	// How much better it is now
+	now: number;
 	// How far it is from one that goes, 0 if it does
 	gap: number;
 };
 
 type State = {
 	moves: readonly Move[];
-	sides: readonly Side[];
+	sides: Side[];
 	// Which pairs of teams deal with each other
 	links: number;
 	worth: number;
@@ -102,6 +123,19 @@ const LEAST_KEPT = 60;
 const ASKED_A_ROUND = 8;
 const MOST_ROUNDS = 4;
 
+// What being worse now than a team takes costs a trade, a point of the margin it
+// would win by, and how much better it has to be than one that wasn't.
+const NOW_COUNTS = 0.2;
+const A_LITTLE = 0.2;
+
+// What a team has said no to costs a trade this much more, so the search goes
+// on to others.
+const SAID_NO = 0.1;
+
+// With every other team to try, fewer trades are looked at for each.
+const LOOKED_AT_EACH = 5_000;
+const LEAST_KEPT_EACH = 20;
+
 // What a side that isn't right yet costs a trade while it is being searched
 // for, in trade value: salary by the share of the cap it is short, a player too
 // many, a team that deals with too few of the others, and how much more than
@@ -126,37 +160,33 @@ const numLinks = (links: number, side: number, n: number) => {
 const linkOf = (a: number, b: number) =>
 	1 << (a < b ? (b * (b - 1)) / 2 + a : (a * (a - 1)) / 2 + b);
 
-/**
- * The trade with the least added that gets it under the salary cap's rules and
- * that every team would make, the best for the user of those found. The same
- * teams if nothing has to be added, or undefined if nothing was found.
- *
- * @param had Pieces it had in it when it was last made to fit, which it may have
- * again, but need not.
- */
-const fitCap = async (
-	start: TradeTeams,
-	had: readonly PieceInTrade[] = [],
-): Promise<TradeTeams | undefined> => {
-	const n = start.length;
-	const sides0 = tradeSides(start);
+type Held = { piece: Kind; id: number; x: Player | DraftPick; worth: number };
+
+// WHAT EVERYTHING IS WORTH, and to whom, each asked once.
+const appraise = async () => {
 	const vanilla = new ValueChangeCalculator();
 	const neutral = new ValueChangeCalculator({ neutral: true });
-	const isCpu = start.map(({ tid }, i) => i > 0 && !byPerson(tid));
-	const anyCpu = isCpu.includes(true);
-	const smart = anyCpu && smartVanillaOn();
+	const smart = smartVanillaOn();
 	const near = smart ? await ownReadNear() : undefined;
 	const valuer = smart ? await ownReadValuer(vanilla) : vanilla;
-	const evenness0 =
-		isCpu.filter(Boolean).length < n - 1
-			? await dealEvenness(start)
-			: undefined;
+	const userTid = g.get("userTid");
+	const strategies = new Map(
+		(await idb.cache.teams.getAll()).map((t) => [t.tid, t.strategy]),
+	);
 
-	// WHAT EACH PIECE IS WORTH, and to whom.
+	const known = new Map<string, number>();
+	const ask = async (key: string, work: () => Promise<number>) => {
+		let value = known.get(key);
+		if (value === undefined) {
+			value = await work();
+			known.set(key, value);
+		}
+		return value;
+	};
 	const alone = (
 		by: ValueChangeCalculator,
 		tid: number,
-		partner: number,
+		partner: number | undefined,
 		gets: boolean,
 		piece: Kind,
 		id: number,
@@ -172,18 +202,159 @@ const fitCap = async (
 			tradingPartnerTid: partner,
 		});
 	};
-	const userTid = start[0].tid;
+
+	// How good a team is now (the margin it would win by), with a side of a trade
+	const teamNow = async (
+		tid: number,
+		gives: readonly number[],
+		gets: readonly Player[],
+	) =>
+		team.ovr(
+			[
+				...(await idb.cache.players.indexGetAll("playersByTid", tid)).filter(
+					(p) => !gives.includes(p.pid),
+				),
+				...gets,
+			].map((p) => {
+				const { ovr, pos } = last(p.ratings);
+				return { injury: p.injury, ratings: { ovr, pos }, value: p.value };
+			}),
+			{ rating: "ovr" },
+		);
+	const goodNow = new Map<number, number>();
+	const betterNow = async (
+		tid: number,
+		gives: readonly number[],
+		gets: readonly Player[],
+	) => {
+		let now = goodNow.get(tid);
+		if (now === undefined) {
+			now = await teamNow(tid, [], []);
+			goodNow.set(tid, now);
+		}
+		return (await teamNow(tid, gives, gets)) - now;
+	};
+
+	const held = new Map<number, Held[]>();
+	const players = new Map<number, Player>();
+	return {
+		smart,
+		betterNow,
+		playerOf: (pid: number) => players.get(pid)!,
+		near,
+		neutral,
+		valuer,
+		vanilla,
+		// All a team has
+		heldBy: async (tid: number) => {
+			let all = held.get(tid);
+			if (!all) {
+				all = [];
+				for (const x of [
+					...(await idb.cache.players.indexGetAll("playersByTid", tid)),
+					...(await idb.cache.draftPicks.indexGetAll("draftPicksByTid", tid)),
+				]) {
+					if ("pid" in x) {
+						players.set(x.pid, x);
+					}
+					const piece = "pid" in x ? "pids" : "dpids";
+					const id = "pid" in x ? x.pid : x.dpid;
+					const worth = -(await alone(
+						neutral,
+						tid,
+						undefined,
+						false,
+						piece,
+						id,
+					));
+					all.push({ piece, id, x, worth });
+				}
+				held.set(tid, all);
+			}
+			return all;
+		},
+		// To a CPU team that gets it, or gives it up (by trade value, every team of
+		// the same strategy reads a piece it gets alike)
+		got: (tid: number, { piece, id }: Held) =>
+			ask(`got${strategies.get(tid)}${piece}${id}`, () =>
+				alone(vanilla, tid, userTid, true, piece, id),
+			),
+		gotNow: (tid: number, { x }: Held) =>
+			smart && "pid" in x
+				? ask(`gotNow${tid}p${x.pid}`, () => betterNow(tid, [], [x]))
+				: 0,
+		givenNow: (tid: number, { x }: Held) =>
+			smart && "pid" in x
+				? ask(
+						`givenNow${x.pid}`,
+						async () => -(await betterNow(tid, [x.pid], [])),
+					)
+				: 0,
+		gotNear: (tid: number, { piece, id, x }: Held) =>
+			near ? ask(`gotNear${tid}${piece}${id}`, () => near.gets(tid, x)) : 0,
+		given: (tid: number, { piece, id }: Held) =>
+			ask(
+				`given${piece}${id}`,
+				async () => -(await alone(vanilla, tid, userTid, false, piece, id)),
+			),
+		givenNear: (tid: number, { piece, id, x }: Held) =>
+			near ? ask(`givenNear${piece}${id}`, () => near.gives(tid, x)) : 0,
+	};
+};
+type Appraised = Awaited<ReturnType<typeof appraise>>;
+
+// A side a team has said no to: what it was to get and give up, besides what was
+// in the trade from the start.
+type No = { gets: readonly Move[]; gives: readonly Move[] };
+const noOf = ({ moves }: State, side: number): No => ({
+	gets: moves.filter((move) => move.to === side),
+	gives: moves.filter((move) => move.from === side),
+});
+const isIn = (move: Move, moves: readonly Move[]) =>
+	moves.some((x) => x.id === move.id && x.piece === move.piece);
+// It gets no more than it did then, and gives up no less, so it's no again.
+const noBetter = (now: No, no: No) =>
+	now.gets.every((x) => (x.got <= 0 && x.gotNear <= 0) || isIn(x, no.gets)) &&
+	no.gives.every(
+		(x) => (x.given <= 0 && x.givenNear <= 0) || isIn(x, now.gives),
+	) &&
+	// (Nor is it rid of anything, or spared it)
+	now.gives.every(
+		(x) => (x.given >= 0 && x.givenNear >= 0) || isIn(x, no.gives),
+	) &&
+	no.gets.every((x) => (x.got >= 0 && x.gotNear >= 0) || isIn(x, now.gets));
+
+// WHAT TEAMS HAVE SAID, in any trade with the same start: the sides each said no
+// to, and the least it is about to be better now, for one out to win now that
+// said no to getting worse.
+type Learned = { noes: Map<number, No[]>; leasts: Map<number, number> };
+
+// THE TRADES BETWEEN THESE TEAMS that might do, and what each would say.
+const fitter = async (
+	league: Appraised,
+	start: TradeTeams,
+	had: readonly PieceInTrade[],
+	{ leasts, noes }: Learned,
+) => {
+	const { near, smart, valuer, vanilla } = league;
+	const n = start.length;
+	const sides0 = tradeSides(start);
+	const isCpu = start.map(({ tid }, i) => i > 0 && !byPerson(tid));
+	const anyCpu = isCpu.includes(true);
+	const evenness0 =
+		isCpu.filter(Boolean).length < n - 1
+			? await dealEvenness(start)
+			: undefined;
+
 	const nears = { value: 0, near: 0 };
 	const moveOf = async (
 		from: number,
 		to: number,
-		piece: Kind,
-		x: Player | DraftPick,
+		held: Held,
 	): Promise<Move> => {
-		const id = "pid" in x ? x.pid : x.dpid;
+		const { id, piece, worth, x } = held;
 		const fromTid = start[from]!.tid;
 		const toTid = start[to]!.tid;
-		const worth = -(await alone(neutral, fromTid, toTid, false, piece, id));
 		const move: Move = {
 			from,
 			to,
@@ -196,6 +367,8 @@ const fitCap = async (
 			gotNear: 0,
 			given: 0,
 			givenNear: 0,
+			gotNow: 0,
+			givenNow: 0,
 			penalty:
 				(EACH_PIECE + MOVED_COUNTS * Math.abs(worth)) *
 				(had.some((y) => y.piece === piece && y.id === id) ? 0.5 : 1),
@@ -203,12 +376,14 @@ const fitCap = async (
 			hash: Math.floor(Math.random() * 2 ** 48),
 		};
 		if (isCpu[to]) {
-			move.got = await alone(vanilla, toTid, userTid, true, piece, id);
-			move.gotNear = (await near?.gets(toTid, x)) ?? 0;
+			move.got = await league.got(toTid, held);
+			move.gotNear = await league.gotNear(toTid, held);
+			move.gotNow = await league.gotNow(toTid, held);
 		}
 		if (isCpu[from]) {
-			move.given = -(await alone(vanilla, fromTid, userTid, false, piece, id));
-			move.givenNear = (await near?.gives(fromTid, x)) ?? 0;
+			move.given = await league.given(fromTid, held);
+			move.givenNear = await league.givenNear(fromTid, held);
+			move.givenNow = await league.givenNow(fromTid, held);
 			nears.value += Math.abs(move.given);
 			nears.near += Math.abs(move.givenNear);
 		}
@@ -219,29 +394,17 @@ const fitCap = async (
 	const inIt: Move[] = [];
 	const rosterSizes: number[] = [];
 	for (const [from, t] of start.entries()) {
-		const players = await idb.cache.players.indexGetAll("playersByTid", t.tid);
-		rosterSizes.push(players.length);
-		const picks = await idb.cache.draftPicks.indexGetAll(
-			"draftPicksByTid",
-			t.tid,
-		);
-		const held = [
-			...players.map((x) => ({ piece: "pids" as const, id: x.pid, x })),
-			...picks.map((x) => ({ piece: "dpids" as const, id: x.dpid, x })),
-		];
-		const mayAdd: { piece: Kind; x: Player | DraftPick; worth: number }[] = [];
-		for (const { piece, id, x } of held) {
+		const held = await league.heldBy(t.tid);
+		rosterSizes.push(held.filter(({ piece }) => piece === "pids").length);
+		const mayAdd: Held[] = [];
+		for (const one of held) {
+			const { piece, id, x } = one;
 			if (t[piece].includes(id)) {
 				const toTid = destinationOf(start, t, piece, id);
 				const to = start.findIndex(({ tid }) => tid === toTid);
-				inIt.push(await moveOf(from, to, piece, x));
+				inIt.push(await moveOf(from, to, one));
 			} else if (!offLimits(t, x)) {
-				const partner = start[from === 0 ? 1 : 0].tid;
-				mayAdd.push({
-					piece,
-					x,
-					worth: -(await alone(neutral, t.tid, partner, false, piece, id)),
-				});
+				mayAdd.push(one);
 			}
 		}
 		const mayAddPicks = orderBy(
@@ -250,19 +413,38 @@ const fitCap = async (
 			"desc",
 		);
 		const half = MOST_PICKS / 2;
-		for (const { piece, x } of [
-			...mayAdd.filter((one) => one.piece === "pids"),
+		for (const one of [
+			...mayAdd.filter(({ piece }) => piece === "pids"),
 			...(mayAddPicks.length > MOST_PICKS
 				? [...mayAddPicks.slice(0, half), ...mayAddPicks.slice(-half)]
 				: mayAddPicks),
 		]) {
 			for (let to = 0; to < n; to++) {
 				if (to !== from) {
-					moves.push(await moveOf(from, to, piece, x));
+					moves.push(await moveOf(from, to, one));
 				}
 			}
 		}
 	}
+	// Whether the salary cap would allow it if each sent out all it may, which is
+	// all any other team could help with
+	const possible = () =>
+		start.every((_, i) => {
+			const most = new Map<string, number>();
+			let incoming = 0;
+			for (const { from, id, piece, salary } of [...inIt, ...moves]) {
+				if (from === i) {
+					most.set(`${piece}${id}`, salary);
+				}
+			}
+			for (const { salary, to } of inIt) {
+				incoming += to === i ? salary : 0;
+			}
+			return may[i]!(
+				incoming,
+				[...most.values()].reduce((sum, salary) => sum + salary, 0),
+			);
+		});
 	const nearScale = nears.near > 0 ? nears.value / nears.near : 1;
 
 	// WHAT EACH SIDE COMES TO.
@@ -275,7 +457,7 @@ const fitCap = async (
 	const short = start.map(({ tid }, i) => salaryShort(tid, payrolls[i]!));
 	// How much better than the sum of its pieces says a side has to be, from what
 	// the team said no to
-	const tooWell = start.map(() => ({ value: 0, near: 0 }));
+	const tooWell = start.map(() => ({ value: 0, near: 0, now: 0 }));
 	const values0: number[] = [];
 	for (const [i] of start.entries()) {
 		values0.push(isCpu[i] ? await vanilla.evaluate(askOf(start, i)) : 0);
@@ -310,6 +492,12 @@ const fitCap = async (
 			if (nearly < 0) {
 				gap += -nearly * nearScale;
 			}
+			const worse =
+				(leasts.get(start[side]!.tid) ?? -Infinity) -
+				(s.now - tooWell[side]!.now);
+			if (worse > 0) {
+				gap += NOW_COUNTS * worse;
+			}
 		} else if (evenness0 && (side > 0 || !anyCpu)) {
 			// A person's: no further from even than it was
 			const lean0 = evenness0.leans[side]!;
@@ -320,6 +508,14 @@ const fitCap = async (
 			}
 		}
 		return gap;
+	};
+	const saidNo = (state: State, side: number) => {
+		const known = noes.get(start[side]!.tid);
+		if (!known) {
+			return false;
+		}
+		const now = noOf(state, side);
+		return known.some((no) => noBetter(now, no));
 	};
 	const added = (side: number, s: Side, move: Move): Side => {
 		const gets = move.to === side;
@@ -332,6 +528,7 @@ const fitCap = async (
 				s.value +
 				(isCpu[side] ? (gets ? move.got : -move.given) : sign * move.worth),
 			near: s.near + (gets ? move.gotNear : -move.givenNear),
+			now: s.now + (gets ? move.gotNow : -move.givenNow),
 			gap: 0,
 		};
 		next.gap = gapOf(side, next);
@@ -356,6 +553,7 @@ const fitCap = async (
 			roster: rosterSizes[i]!,
 			value: 0,
 			near: 0,
+			now: 0,
 			gap: 0,
 		}));
 		for (const move of inIt) {
@@ -379,11 +577,11 @@ const fitCap = async (
 	};
 
 	// THE SEARCH: every trade it comes by that fits, by value.
-	const keep = Math.max(
-		LEAST_KEPT,
-		Math.round(LOOKED_AT / (moves.length || 1)),
-	);
-	const search = () => {
+	const search = (lookedAt: number, leastKept: number) => {
+		const keep = Math.max(
+			leastKept,
+			Math.round(lookedAt / (moves.length || 1)),
+		);
 		const fits: State[] = [];
 		let states = [first()];
 		const penalties = new Map<State, number>([[states[0]!, 0]]);
@@ -454,6 +652,12 @@ const fitCap = async (
 					score,
 					hash: state.hash + move.hash,
 				};
+				for (const i of [move.from, move.to]) {
+					if (saidNo(child, i)) {
+						const side = child.sides[i]!;
+						child.sides[i] = { ...side, gap: side.gap + SAID_NO };
+					}
+				}
 				penalties.set(child, penalty);
 				states.push(child);
 				// (From its sides, not the running sum)
@@ -470,6 +674,11 @@ const fitCap = async (
 
 	// WHAT EACH WOULD SAY, in full.
 	const allTake = async (teams: TradeTeams, state: State) => {
+		const no = (side: number) => {
+			const { tid } = start[side]!;
+			noes.set(tid, [...(noes.get(tid) ?? []), noOf(state, side)]);
+			return false;
+		};
 		if ((await summary(teams)).warning) {
 			return false;
 		}
@@ -488,21 +697,43 @@ const fitCap = async (
 				} else {
 					tooWell[i]!.value = Math.max(tooWell[i]!.value, side.value - byValue);
 				}
-				return false;
+				return no(i);
 			}
 		}
 		for (const [i, side] of sides.entries()) {
-			if (
-				isCpu[i] &&
-				!(
-					await askCpu(
-						side,
-						sides.filter((other) => other !== side),
-						{ valuer: vanilla, sayWhy: false },
-					)
-				).ok
-			) {
-				return false;
+			if (!isCpu[i]) {
+				continue;
+			}
+			const said = await askCpu(
+				side,
+				sides.filter((other) => other !== side),
+				{ valuer: vanilla, sayWhy: false },
+			);
+			if (!said.ok) {
+				const direction = smart
+					? await ownDirection(side.tid, side.gives, side.gets)
+					: undefined;
+				if (direction?.reason === "now" && direction.past < 0) {
+					// How much worse now it may be: between not at all and this
+					const { past, past0 } = direction;
+					const now = await league.betterNow(
+						side.tid,
+						side.gives.pids,
+						side.gets.pids.map((pid) => league.playerOf(pid)),
+					);
+					leasts.set(
+						side.tid,
+						Math.max(
+							leasts.get(side.tid) ?? -Infinity,
+							now < 0 ? (now * past0) / (past0 - past) : now + A_LITTLE,
+						),
+					);
+					tooWell[i]!.now = Math.max(
+						tooWell[i]!.now,
+						state.sides[i]!.now - now,
+					);
+				}
+				return no(i);
 			}
 		}
 		if (evenness0) {
@@ -521,20 +752,53 @@ const fitCap = async (
 		return true;
 	};
 
-	// (Nothing to add)
-	if (await allTake(start, first())) {
-		return start;
-	}
+	return {
+		possible,
+		nothingAdded: first,
+		search,
+		teamsOf: (state: State) => {
+			let teams = start;
+			for (const { from, to, piece, id } of state.moves) {
+				teams = withPiece(teams, start[from]!.tid, start[to]!.tid, piece, id);
+			}
+			return teams;
+		},
+		// By value, with what has been learned since
+		fits: (state: State) =>
+			state.sides.every(
+				(side, i) => gapOf(i, side) === 0 && !(isCpu[i] && saidNo(state, i)),
+			),
+		allTake,
+	};
+};
+type Fitter = Awaited<ReturnType<typeof fitter>>;
 
+// The best for the user of the trades any of these come by that every team in
+// it would make.
+const bestOf = async (
+	fitters: readonly Fitter[],
+	lookedAt: number,
+	leastKept: number,
+) => {
+	const found = new Map<Fitter, State[]>();
 	const asked = new Set<number>();
+	let learned = new Set(fitters);
 	for (let round = 0; round < MOST_ROUNDS; round++) {
+		for (const one of learned) {
+			found.set(one, one.search(lookedAt, leastKept));
+		}
+		learned = new Set();
+		const all = orderBy(
+			[...found].flatMap(([from, states]) =>
+				states.map((state) => ({ from, state })),
+			),
+			({ state }) => state.score,
+			"desc",
+		);
 		let askedNow = 0;
-		for (const state of search()) {
+		for (const { from, state } of all) {
 			// (Not one that what was learned since says no to)
-			if (
-				asked.has(state.hash) ||
-				state.sides.some((side, i) => gapOf(i, side) > 0)
-			) {
+			if (asked.has(state.hash) || !from.fits(state)) {
 				continue;
 			}
 			if (askedNow >= ASKED_A_ROUND) {
@@ -542,18 +806,58 @@ const fitCap = async (
 			}
 			asked.add(state.hash);
 			askedNow += 1;
-			let teams = start;
-			for (const { from, to, piece, id } of state.moves) {
-				teams = withPiece(teams, start[from]!.tid, start[to]!.tid, piece, id);
-			}
-			if (await allTake(teams, state)) {
+			const teams = from.teamsOf(state);
+			if (await from.allTake(teams, state)) {
 				return teams;
 			}
+			learned.add(from);
 		}
 		if (askedNow === 0) {
 			return;
 		}
 	}
+};
+
+/**
+ * The trade with the least added that gets it under the salary cap's rules and
+ * that every team would make, the best for the user of those found. The same
+ * teams if nothing has to be added, or undefined if nothing was found.
+ *
+ * @param had Pieces it had in it when it was last made to fit, which it may have
+ * again, but need not.
+ * @param others Teams that one of could come into it, if it takes that.
+ */
+const fitCap = async (
+	start: TradeTeams,
+	had: readonly PieceInTrade[] = [],
+	others: readonly TradeTeam[] = [],
+): Promise<TradeTeams | undefined> => {
+	const league = await appraise();
+	const learned: Learned = { noes: new Map(), leasts: new Map() };
+	const alone = await fitter(league, start, had, learned);
+	if (await alone.allTake(start, alone.nothingAdded())) {
+		return start;
+	}
+	if (!alone.possible()) {
+		return;
+	}
+	const fit = await bestOf([alone], LOOKED_AT, LEAST_KEPT);
+	if (fit || start.length >= MAX_TRADE_TEAMS) {
+		return fit;
+	}
+
+	const withAnother = [];
+	for (const t of others) {
+		withAnother.push(
+			await fitter(
+				league,
+				withDestinations([...start, t]) as TradeTeams,
+				had,
+				learned,
+			),
+		);
+	}
+	return bestOf(withAnother, LOOKED_AT_EACH, LEAST_KEPT_EACH);
 };
 
 export default fitCap;
