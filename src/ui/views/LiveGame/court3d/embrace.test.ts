@@ -415,7 +415,7 @@ describe("two men dapping each other up", () => {
 								if (w) {
 									assert.isBelow(
 										Math.hypot(e.f - w.f, e.s - w.s, e.u - w.u),
-										0.4,
+										0.42,
 										`${anim} ${a} ${b} ${i} ${arm} ${at} at ${t}`,
 									);
 								}

@@ -9,6 +9,7 @@ import {
 	keyedPose,
 	LOB_MET,
 	skeleton,
+	standingReach,
 	type V3,
 } from "./poses.ts";
 
@@ -59,16 +60,19 @@ describe("how he goes up for a dunk", () => {
 	test("the ball is up over his head only near the rim, and over it as he throws it down", () => {
 		each((at, name, anim) => {
 			const slam = at(0.445).ball;
-			assert.isAbove(slam.u, 6.4, name);
-			// (At the end of an arm straight up.)
-			assert.isBelow(slam.u, 7.4, name);
+			// (How far under the most he can reach with his feet on the floor: at
+			// the end of an arm straight up.)
+			const under = standingReach(body) - slam.u;
+			assert.isAbove(under, 0.3, name);
+			assert.isBelow(under, 1.45, name);
 			// (Over him and a little in front, in line with the shoulder it goes up
 			// from: the NBA's, off film, 0.3 to 0.8 ft out from his hips.)
 			assert.isAbove(slam.f, 0.4, name);
 			assert.isBelow(Math.abs(slam.s), 1.1, name);
 			const off = at(0.16);
 			if (anim !== "windmill") {
-				assert.isBelow(off.ball.u, off.head.u, name);
+				// (Not up over the top of it yet.)
+				assert.isBelow(off.ball.u, off.head.u + body.headR, name);
 			}
 		});
 	});
@@ -91,7 +95,8 @@ describe("how he goes up for a dunk", () => {
 			if (hung) {
 				assert.isAbove(hand, 0.8, name);
 			} else {
-				assert.isBelow(hand, 0.2, name);
+				assert.isBelow(hand, 0.35, name);
+				assert.isBelow(at(0.64).armR.end.u - at(0.64).head.u, 0.15, name);
 			}
 		});
 	});

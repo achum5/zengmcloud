@@ -30,7 +30,7 @@ import { AT, FILM_HZ, type FilmLib } from "./library.ts";
 
 const RAD = Math.PI / 180;
 // (Of his leg, how much his thigh is.)
-const THIGH = 0.511;
+const THIGH = 0.491;
 // HIS LEG AS FILMED, into `out` from `i` on (see legRoom.ts LEG_KEPT): `reads`
 // as chainAt has it, him there, that foot where `foot` has it.
 export const filmLeg = (

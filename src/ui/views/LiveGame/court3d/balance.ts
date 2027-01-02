@@ -539,12 +539,14 @@ export type Dive = {
 	left: boolean;
 	rest?: number;
 };
-// (How long after he leaves his feet - or starts to stop - he is there: ms.)
+// (How long after he leaves his feet - or starts to stop - he is there: ms.
+// In the seats on his feet, half way through the time he is stood in among
+// them: he is still on his way in before that, the way he came.)
 export const REACHED_MS: Record<Dive["take"], number> = {
 	dive: 755,
 	over: 755,
 	laps: 1100,
-	row: 880,
+	row: 1200,
 };
 // Pushing off, turning and stopping no harder than this going after a ball
 // (ft/s2), nor faster than this (ft/s).
@@ -783,7 +785,7 @@ export const laysOut = (
 // and pulling him up (ms, the grip HELP_UP_GRIP of the way in) - the two of
 // them made for each other there, hand in hand all the way (see helpUp and
 // pulledUp in poses.ts).
-export const HELP_UP_FRONT = 3.6;
+export const HELP_UP_FRONT = 3.9;
 export const HELP_UP_MS = 1300;
 // UP OFF THE FLOOR BY A TEAMMATE'S HANDS, sat there out of a dive ("over"):
 // the mate goes to him at a run and gets hold of him, and pulls him up onto
