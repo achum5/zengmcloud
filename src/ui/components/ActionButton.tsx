@@ -55,7 +55,7 @@ export const ActionButton = ({
 	variant?: "primary" | "secondary" | "god-mode" | "danger" | "light-bordered";
 } & Pick<
 	ButtonHTMLAttributes<HTMLButtonElement>,
-	"form" | "title" | "type"
+	"form" | "style" | "title" | "type"
 >) => {
 	const showProgress = processing && progress !== undefined;
 	const text = showProgress
