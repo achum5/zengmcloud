@@ -5,13 +5,16 @@ import {
 	dealsWithTooFew,
 	destinationOf,
 	isMultiTeam,
+	tradedWith,
 	tradeSides,
+	withDestinations,
 } from "../../../common/tradeSides.ts";
 import type { TradeTeams } from "../../../common/types.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { ownReadValuer } from "../smartCpu/humanTrades.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import { evenDeal, evenFooting, rosterLimitIssue } from "./fairDeal.ts";
+import changeTeams, { couldComeIn } from "./changeTeams.ts";
 import fitCap from "./fitCap.ts";
 import get from "./get.ts";
 import makeItWork, {
@@ -25,16 +28,19 @@ import summary from "./summary.ts";
 import { workForAll, type Approach } from "./workForAll.ts";
 
 const sameDeal = (a: TradeTeams, b: TradeTeams) =>
-	a.every((t, i) =>
-		(["pids", "dpids"] as const).every(
-			(piece) =>
-				t[piece].toString() === b[i]![piece].toString() &&
-				t[piece].every(
-					(id) =>
-						destinationOf(a, t, piece, id) ===
-						destinationOf(b, b[i]!, piece, id),
-				),
-		),
+	a.length === b.length &&
+	a.every(
+		(t, i) =>
+			t.tid === b[i]!.tid &&
+			(["pids", "dpids"] as const).every(
+				(piece) =>
+					t[piece].toString() === b[i]![piece].toString() &&
+					t[piece].every(
+						(id) =>
+							destinationOf(a, t, piece, id) ===
+							destinationOf(b, b[i]!, piece, id),
+					),
+			),
 	);
 
 // What came of it: the trade on the Trade page now, if that's another one.
@@ -44,9 +50,7 @@ type Help = Kept & { message: string };
 const keep = async (teams: TradeTeams, teams0: TradeTeams): Promise<Kept> => {
 	const changed = !sameDeal(teams, teams0);
 	if (changed) {
-		const tr = await get();
-		tr.teams = teams;
-		await idb.cache.trade.put(tr);
+		await changeTeams(teams);
 	}
 	return { changed, teams: changed ? teams : undefined };
 };
@@ -214,15 +218,18 @@ const makeItWorkTrade = async (): Promise<Help> => {
 /**
  * Make the trade on the Trade page fit the salary cap (fitCap.ts).
  *
- * @param put The pieces this put in it before, and that are still in it. They
- * aren't what the user asked for, so it is worked out again without them: one
- * that has been ruled out since takes what came with it along.
+ * @param put The pieces this put in it before, and that are still in it, and the
+ * teams it brought into it. They aren't what the user asked for, so it is worked
+ * out again without them: one that has been ruled out since takes what came with
+ * it along.
  */
 export const fitCapTrade = async (put: {
+	tids: readonly number[];
 	pids: readonly number[];
 	dpids: readonly number[];
 }): Promise<Help> => {
-	const { teams: teams0 } = await get();
+	const tr = await get();
+	const teams0 = tr.teams;
 	const cpuTids = teams0
 		.slice(1)
 		.map(({ tid }) => tid)
@@ -232,38 +239,68 @@ export const fitCapTrade = async (put: {
 		return { changed: false, message: cpuSays(wontTrade, NO_MOVES, teams0) };
 	}
 
+	const byUser = (piece: "pids" | "dpids", id: number) =>
+		!put[piece].includes(id);
+	const without = teams0.map((t) => ({
+		...t,
+		pids: t.pids.filter((id) => byUser("pids", id)),
+		dpids: t.dpids.filter((id) => byUser("dpids", id)),
+	}));
+	// (If none of what's left is the user's, it's that which is to fit.)
+	const picked = without.some((t) => t.pids.length + t.dpids.length > 0)
+		? without
+		: teams0;
 	const had = teams0.flatMap(({ tid, pids, dpids }) => [
 		...pids
-			.filter((id) => put.pids.includes(id))
+			.filter((id) => !byUser("pids", id))
 			.map((id) => ({ tid, piece: "pids" as const, id })),
 		...dpids
-			.filter((id) => put.dpids.includes(id))
+			.filter((id) => !byUser("dpids", id))
 			.map((id) => ({ tid, piece: "dpids" as const, id })),
 	]);
-	const start = teams0.map((t) => ({
-		...t,
-		pids: t.pids.filter((id) => !put.pids.includes(id)),
-		dpids: t.dpids.filter((id) => !put.dpids.includes(id)),
-	})) as unknown as TradeTeams;
+	const partners = tradedWith(picked);
+	const start = withDestinations(
+		picked.filter(
+			({ tid }, i) =>
+				i < 2 || !put.tids.includes(tid) || partners.get(tid)!.size > 0,
+		),
+	) as TradeTeams;
 
-	const teams = await fitCap(start, had);
+	// Any CPU team could come into it: a person's only if the user puts it in.
+	const others = couldComeIn(
+		tr,
+		start,
+		(await idb.cache.teams.getAll())
+			.filter(({ disabled, tid }) => !disabled && !byPerson(tid))
+			.map(({ tid }) => tid),
+	);
+
+	const teams = await fitCap(start, had, others);
 	if (!teams) {
 		return {
 			changed: false,
-			message: "Nothing we could add would make this fit the salary cap.",
+			message:
+				"Nothing would make this fit the salary cap, even with another team in it.",
 		};
 	}
 	const kept = await keep(teams, teams0);
+	const cameIn = teams.find(({ tid }) => !start.some((t) => t.tid === tid));
+	const fits = `This fits the salary cap${
+		cameIn
+			? ` with the ${g.get("teamInfoCache")[cameIn.tid]!.region} ${g.get("teamInfoCache")[cameIn.tid]!.name} in it too`
+			: ""
+	}.`;
+	const cpuTeams = teams.slice(1).filter(({ tid }) => !byPerson(tid));
 	return {
 		...kept,
 		message:
-			cpuTids.length > 0
+			cpuTeams.length > 0
 				? cpuSays(
-						cpuTids,
-						"This fits the salary cap. How does it sound?",
-						teams0,
+						cpuTeams.map(({ tid }) => tid),
+						`${fits} How does it sound?`,
+						teams,
 					)
-				: "This fits the salary cap.",
+				: fits,
 	};
 };
 
