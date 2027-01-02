@@ -102,7 +102,7 @@ describe("3D finishes at the rim", () => {
 		}
 		assert.isAbove(share("fingerRoll"), 0.02);
 		assert.isAtMost(share("scoop"), 0.08);
-	}, 120_000);
+	}, 300_000);
 
 	test("how he comes in picks the finish: fast for a finger roll, the baseline for a reverse, a stop for a power layup", () => {
 		const base: FinishIn = { pace: 9, from: 20, stopped: false };

@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2638,
+		n: 2639,
 		date: "2027-01-02",
 		text: "Dribblers in 3D games go around their defender shoulder to shoulder, like NBA players, and run straight at him less often. Players away from the ball stand a little stiller, and after a basket the ball is thrown back in a bit sooner.",
+	},
+	{
+		n: 2638,
+		date: "2027-01-02",
+		text: "Hook shots, push shots and floaters in 3D games now look like real ones. Players learned them from 12 ordinary NBA hooks and 6 floaters: up off one foot on the run, off both feet after a turn or a stop, and a soft flip with the hand away from the defender.",
 	},
 	{
 		n: 2637,
