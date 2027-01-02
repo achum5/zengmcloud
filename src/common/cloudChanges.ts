@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2603,
+		n: 2604,
 		date: "2027-01-02",
 		text: "Players in 3D games have real NBA bodies now. Shoulders sit higher, trunks and forearms are longer, and necks, hips and feet are slimmer, all measured off real players. Heads are a quarter bigger than real ones so faces still read from the TV camera. Shots, dribbles, catches, dunks, falls and sitting on the bench were fitted to the new bodies.",
+	},
+	{
+		n: 2603,
+		date: "2027-01-02",
+		text: "Overtime tip-offs in 3D games look right. The referee holding the ball during the break walks out to center court with it, waits there and tosses it up. The ball used to jump across the floor to another referee, who was often still walking in when he threw it. Referees also step round players standing in their way instead of getting stuck behind them.",
 	},
 	{
 		n: 2602,
