@@ -4,7 +4,12 @@ import { changeTracker } from "../../db/changeTracker.ts";
 import { g } from "../../util/index.ts";
 import { env } from "../../util/env.ts";
 import { PHASE } from "../../../common/constants.ts";
-import { MAX_TRADE_TEAMS, tradeSides } from "../../../common/tradeSides.ts";
+import {
+	dealsWithTooFew,
+	destinationOf,
+	MAX_TRADE_TEAMS,
+	tradeSides,
+} from "../../../common/tradeSides.ts";
 import type {
 	DraftPick,
 	TradeTeam,
@@ -12,8 +17,10 @@ import type {
 } from "../../../common/types.ts";
 import { trade } from "../index.ts";
 import { buildValuationLeague } from "../../../test/fixtures/valuationLeague.ts";
+import { dealEvenness } from "./fairDeal.ts";
 import { agreedTo, getOffers } from "./offers.ts";
 import processTrade from "./processTrade.ts";
+import { askCpu } from "./propose.ts";
 import revertTrade from "./revertTrade.ts";
 
 // The user's, and the two CPU teams it deals with
@@ -276,6 +283,151 @@ describe("a trade of three teams", () => {
 	});
 });
 
+describe("what would make it work, with three teams", () => {
+	const help = async (teams: TradeTeams) => {
+		await put(teams);
+		const { changed, message } = await trade.makeItWorkTrade();
+		return { changed, message, teams: (await trade.get()).teams };
+	};
+	// All the user put in, and where it goes, is still so.
+	const keeps = (before: TradeTeams, after: TradeTeams) => {
+		for (const [i, t] of before.entries()) {
+			for (const piece of ["pids", "dpids"] as const) {
+				for (const id of t[piece]) {
+					assert.include(after[i]![piece], id);
+					assert.strictEqual(
+						destinationOf(after, after[i]!, piece, id),
+						destinationOf(before, t, piece, id),
+					);
+				}
+			}
+		}
+	};
+
+	beforeEach(async () => {
+		for (const tid of [A, B, C]) {
+			for (const round of [1, 2]) {
+				await idb.cache.draftPicks.add({
+					...pick(200 + tid * 10 + round, tid),
+					round,
+				});
+			}
+		}
+	});
+
+	test("every CPU team then takes it, and it is a trade the rules allow", async () => {
+		const [a, b, c] = await Promise.all([A, B, C].map(pidsOf));
+		const starts: TradeTeams[] = [
+			// One man asked for, and a team that isn't in it yet
+			[side(A, {}), side(B, { [b![4]!]: A }), side(C, {})],
+			// The user's best to one of them, for one of the other's
+			[side(A, { [a![0]!]: B }), side(B, {}), side(C, { [c![3]!]: A })],
+			// Round
+			[
+				side(A, { [a![2]!]: B }),
+				side(B, { [b![3]!]: C }),
+				side(C, { [c![4]!]: A }),
+			],
+		];
+		let worked = 0;
+		for (const start of starts) {
+			const before = structuredClone(start);
+			const { changed, message, teams } = await help(start);
+			keeps(before, teams);
+			if (!message.includes("How does this sound?")) {
+				continue;
+			}
+			worked += 1;
+			assert.isTrue(changed);
+			assert.isUndefined(dealsWithTooFew(teams));
+			const offer = await trade.propose(false);
+			assert.isTrue(offer.accepted, offer.message ?? "");
+			await offer.undo!();
+		}
+		assert.isAbove(worked, 1);
+	});
+
+	test("what one team puts in can go to another that still wants something", async () => {
+		// The user has nothing to add: all C gets is what B gives for A's best.
+		const [a, , c] = await Promise.all([A, B, C].map(pidsOf));
+		const start: TradeTeams = [
+			side(A, { [a![0]!]: B }),
+			side(B, {}),
+			side(C, { [c![6]!]: A }),
+		];
+		start[0].pidsExcluded = a!.slice(1);
+		start[0].dpidsExcluded = (
+			await idb.cache.draftPicks.indexGetAll("draftPicksByTid", A)
+		).map(({ dpid }) => dpid);
+		const { message, teams } = await help(start);
+		assert.include(message, "How does this sound?");
+		assert.deepEqual(teams[0].pids, [a![0]!]);
+		assert.lengthOf(teams[0].dpids, 0);
+		const toC = tradeSides(teams)[2]!.gets;
+		assert.isAbove(toC.pids.length + toC.dpids.length, 0);
+		assert.isTrue((await trade.propose(false)).accepted);
+	});
+
+	test("says which team nothing would do it for, and changes nothing", async () => {
+		const [a, , c] = await Promise.all([A, B, C].map(pidsOf));
+		const start: TradeTeams = [
+			side(A, { [a![1]!]: B }),
+			side(B, {}),
+			side(C, { [c![0]!]: A }),
+		];
+		for (const t of start) {
+			const all = await pidsOf(t.tid);
+			t.pidsExcluded = all.filter((pid) => !t.pids.includes(pid));
+			t.dpidsExcluded = (
+				await idb.cache.draftPicks.indexGetAll("draftPicksByTid", t.tid)
+			).map(({ dpid }) => dpid);
+		}
+		const before = structuredClone(start);
+		const { changed, message, teams } = await help(start);
+		assert.isFalse(changed);
+		assert.include(
+			message,
+			`${g.get("teamInfoCache")[C]!.region} GM: "I can't afford`,
+		);
+		assert.deepEqual(teams, before);
+	});
+
+	test("between league mates, it is made fair for every one of them", async () => {
+		g.setWithoutSavingToDB("userTids", [A, B, C]);
+		const [a, b] = await Promise.all([A, B].map(pidsOf));
+		const start: TradeTeams = [
+			side(A, { [a![1]!]: C }),
+			side(B, { [b![5]!]: A }),
+			side(C, {}),
+		];
+		const before = structuredClone(start);
+		assert.isFalse((await dealEvenness(start)).even);
+		const { message, teams } = await help(start);
+		assert.match(message, /^This would be fair for every team\./);
+		keeps(before, teams);
+		assert.deepEqual((await dealEvenness(teams)).evenFor, [true, true, true]);
+		assert.isUndefined(dealsWithTooFew(teams));
+
+		const again = await help(teams);
+		assert.isFalse(again.changed);
+		assert.include(again.message, "already fair for every team");
+	});
+
+	test("with a CPU team and a league mate's, both are seen to", async () => {
+		g.setWithoutSavingToDB("userTids", [A, B]);
+		const teams0 = await round(2);
+		teams0[2]!.dpids = [];
+		const { message, teams } = await help(teams0);
+		assert.include(
+			message,
+			`${g.get("teamInfoCache")[C]!.region} GM: "How does this sound?"`,
+		);
+		assert.isTrue((await dealEvenness(teams)).evenFor[1]);
+		const sides = tradeSides(teams);
+		assert.isTrue((await askCpu(sides[2]!, sides.slice(0, 2))).ok);
+	});
+});
+
 describe("between league mates", () => {
 	const propose = async (tid: number, teams: TradeTeams) => {
 		g.setWithoutSavingToDB("userTid", tid);
@@ -325,7 +477,7 @@ describe("between league mates", () => {
 		const [a, b, c] = await Promise.all([A, B, C].map(pidsOf));
 		// C's best man for B's worst
 		const offer = await propose(A, [
-			side(A, { [a![3]!]: B }),
+			side(A, { [a![1]!]: B }),
 			side(B, { [b!.at(-1)!]: C }),
 			side(C, { [c![0]!]: A }),
 		]);

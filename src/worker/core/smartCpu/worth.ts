@@ -713,6 +713,21 @@ type Valued = {
 	settledIn?: number;
 };
 
+// Who makes no bid for what a team gets in a deal: it, who it deals with, and
+// any other team that is giving some of it up there (a trade of three teams or
+// more). Bid on by the team sending him, at his use to it and with no salary to
+// send back, a player was worth more to the next one than the same player
+// straight from the one it deals with.
+const notBidding = (tid: number, partner: number, inn: Holdings) => [
+	...new Set([
+		tid,
+		partner,
+		...[...inn.players, ...inn.picks]
+			.map((piece) => piece.tid)
+			.filter((holder) => holder >= 0),
+	]),
+];
+
 // What the league looks like to the GM, for as long as the outlook it was
 // made with: every team's holdings, read afresh from the league each time
 // (trades, signings, the draft and humans' moves are seen at once), and its
@@ -2648,6 +2663,7 @@ export class SmartView {
 			picks: inn.picks,
 		};
 		const not = [tid, partner];
+		const notFor = notBidding(tid, partner, inn);
 		// Title chances as they stand given up, as far as the seasons it is
 		// building toward make them good: worked out where they're asked for
 		// (sureWorthNow), as it plays those seasons a second time.
@@ -2673,7 +2689,7 @@ export class SmartView {
 		const base = smartSettings.gotAsItWillStand
 			? this.swappedFrom(h, out, { players: [], picks: [] })
 			: h;
-		let got = this.premiumNow(tid, keptIn, not, base);
+		let got = this.premiumNow(tid, keptIn, notFor, base);
 		if (
 			smartSettings.valueForValue &&
 			smartSettings.boughtAtUse &&
@@ -2685,7 +2701,7 @@ export class SmartView {
 				const all = this.premiumNow(
 					tid,
 					{ players, picks: inn.picks },
-					not,
+					notFor,
 					base,
 				);
 				got += Math.min(Math.max(0, all - got), given - got);
@@ -2839,7 +2855,7 @@ export class SmartView {
 	async dealWorth(tid: number, partner: number, out: Holdings, inn: Holdings) {
 		await ensureRetention(this.outlook, inn.players, tid);
 		await this.holdingsOf(tid);
-		await this.price(inn, [tid, partner]);
+		await this.price(inn, notBidding(tid, partner, inn));
 		await this.price(out, [tid, partner]);
 		return this.dealWorthNow(tid, partner, out, inn);
 	}
