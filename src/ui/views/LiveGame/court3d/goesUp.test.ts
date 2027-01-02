@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { clockOf, goesUp } from "./goesUp.ts";
+import { clockOf, goesUp, offBoth } from "./goesUp.ts";
 
 type Up = Parameters<typeof goesUp>[0];
 const man = (over: Partial<Up> = {}): Up => ({
@@ -28,7 +28,7 @@ describe("how a man goes up at the rim", () => {
 	});
 
 	test("two of his own strides with it on the run, one gather off both feet or stood", () => {
-		for (const kind of ["layup", "floater"] as const) {
+		for (const kind of ["layup", "floater", "hook"] as const) {
 			// (Last bounce to off the floor, NBA: 0.84 s at 15 ft/s and over, 1.1
 			// at 5 to 10 - a quarter of a second of it the ball's way up to him.)
 			assert.closeTo(goesUp(man({ kind, pace: 17 })).loads, 700, 60);
@@ -36,7 +36,10 @@ describe("how a man goes up at the rim", () => {
 			assert.isBelow(goesUp(man({ kind, pace: 1 })).loads, 420);
 		}
 		assert.isBelow(goesUp(man({ pace: 12, two: true })).loads, 450);
-		assert.isBelow(goesUp(man({ pace: 12, kind: "hook" })).loads, 320);
+		assert.isBelow(
+			goesUp(man({ pace: 12, kind: "hook", two: true })).loads,
+			450,
+		);
 	});
 
 	test("in the air as long as a man that high is", () => {
@@ -82,6 +85,32 @@ describe("how a man goes up at the rim", () => {
 		assert.closeTo(f.air, 400, 50);
 		assert.isBelow(f.gone * f.air, 250);
 		assert.isAbove(f.loads, 300);
+	});
+
+	test("a hook: off the one foot hardly a jump, off both a real one", () => {
+		// (Off film: 0.1 to 0.35 s off the one, 0.37 to 0.6 off both, gone 0.1 to
+		// 0.27 s after his feet are off it.)
+		const one = goesUp(man({ kind: "hook", pace: 9, met: 0.5 }));
+		const both = goesUp(man({ kind: "hook", pace: 3, met: 0.5, two: true }));
+		assert.isBelow(one.air, 430);
+		assert.closeTo(both.air, 530, 60);
+		assert.closeTo(both.gone * both.air, 190, 70);
+	});
+
+	test("a floater or a hook goes up off both feet when he has all but stopped, off the one on the run", () => {
+		for (const kind of ["floater", "hook"] as const) {
+			assert(offBoth(kind, 2, 0));
+			assert(!offBoth(kind, 15, 0.99));
+			let was = 1;
+			for (const pace of [2, 5, 8, 11, 14]) {
+				const share =
+					Array.from({ length: 100 }, (_, i) =>
+						offBoth(kind, pace, i / 100),
+					).filter(Boolean).length / 100;
+				assert(share <= was);
+				was = share;
+			}
+		}
 	});
 
 	test("his move keeps its order, whatever its time", () => {

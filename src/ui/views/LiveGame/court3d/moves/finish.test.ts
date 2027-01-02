@@ -98,6 +98,49 @@ describe("finishes at the rim from film", () => {
 		expect(seen.size).toBeGreaterThan(5);
 	});
 
+	// A floater or a hook is one of the real men's who shot one, and who went up for
+	// it off the same feet: both of them, or the one.
+	test("a floater, a hook: off the feet he goes up off", () => {
+		const all = finishesNow();
+		const span = { ...SPAN, up: 180, down: 280 };
+		try {
+			for (const [anim, sort] of [
+				["floater", "float"],
+				["hook", "hook"],
+			] as const) {
+				for (const two of [true, false]) {
+					const pick = (d: number) =>
+						finishFor(
+							anim,
+							span,
+							two ? 3 : 7,
+							d,
+							undefined,
+							undefined,
+							undefined,
+							two,
+						);
+					const seen = new Set<string>();
+					for (let d = 0.02; d < 1; d += 0.05) {
+						seen.add(
+							pick(d)!
+								.turn.map(([, x]) => x.toFixed(3))
+								.join(),
+						);
+					}
+					expect(seen.size).toBeGreaterThan(1);
+					setFinishes(
+						all.filter((f) => f.sort !== sort || (f.feet === "two") !== two),
+					);
+					expect(pick(0.5)).toBeUndefined();
+					setFinishes(all);
+				}
+			}
+		} finally {
+			setFinishes(all);
+		}
+	});
+
 	// A floater or a hook, there being no film of one: a body made for him out
 	// of two filmed men's, a new one each time, the arm he shoots with the
 	// shot's own as it goes - and down again after it, not held up there.
@@ -287,20 +330,23 @@ describe("finishes at the rim from film", () => {
 		}
 		const whole = finishesNow().filter((f) => f.whole && f.kind !== "dunk");
 		expect(whole.length).toBeGreaterThan(5);
+		const laidIn = (f: (typeof whole)[number]) =>
+			!f.hit && f.sort !== "float" && f.sort !== "hook";
 		for (let u = span.off; u <= span.land; u += 0.05) {
 			let sum = 0;
 			for (const fin of whole) {
 				const film = keysOver(fin, span);
 				const mine = spine(film.keys, u, filmTurnAt(film, u));
 				// (The rare ones are the wildest of the league's, and a man hit is sent
-				// back: further over.)
+				// back: further over. And a floater, a hook goes up over a man he leans
+				// away from.)
 				expect(mine).toBeGreaterThan(
-					fin.rare === undefined && !fin.hit ? -20 : -30,
+					fin.rare === undefined && laidIn(fin) ? -20 : -30,
 				);
-				sum += fin.hit ? 0 : mine;
+				sum += laidIn(fin) ? mine : 0;
 			}
-			const unhit = whole.filter((f) => !f.hit).length;
-			expect(Math.abs(sum / unhit - spine(own.keys, u, 0))).toBeLessThan(6);
+			const n = whole.filter(laidIn).length;
+			expect(Math.abs(sum / n - spine(own.keys, u, 0))).toBeLessThan(6);
 		}
 	});
 

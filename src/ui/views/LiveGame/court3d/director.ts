@@ -31,7 +31,7 @@ import {
 	type FinishName,
 	pickFinish,
 } from "./finishes.ts";
-import { clockOf as upClock, goesUp, TURNS } from "./goesUp.ts";
+import { clockOf as upClock, goesUp, offBoth, TURNS } from "./goesUp.ts";
 import { jumpShotAir } from "./jumpShot.ts";
 import {
 	inboundCaught,
@@ -782,6 +782,9 @@ export type Act = {
 	// A dunk he goes up for off the one foot, as men on the run do (see
 	// dunkUp.ts) - the same act: only the picture of it differs.
 	oneFoot?: true;
+	// A floater or a hook he goes up for off both feet (see goesUp.ts offBoth): the
+	// same act, its picture one of the men who did.
+	bothFeet?: true;
 	// A dunk off a lob, up in the air for it as it gets to him: there as
 	// his move has it in his hands (see LOB_MET in poses.ts).
 	thrownUp?: true;
@@ -4355,6 +4358,7 @@ const OWN_HAND = new Set<AnimName>([
 	"tomahawk",
 	"windmill",
 ]);
+const HOOK_OTHER = 0.2;
 const OUTSIDE_HAND = new Set<AnimName>([
 	"layup",
 	"fingerRoll",
@@ -7932,7 +7936,11 @@ class Director {
 		look: Pt | undefined,
 	): boolean {
 		if (OWN_HAND.has(anim)) {
-			return this.lefty(pid);
+			// (A hook goes up with the hand away from his man, over whichever shoulder
+			// he turned: two of nine right-handed men on film, their left.)
+			const other =
+				anim === "hook" && hash01(pid * 13 + 5, Math.round(t)) < HOOK_OTHER;
+			return this.lefty(pid) !== other;
 		}
 		if (!OUTSIDE_HAND.has(anim) || !look) {
 			return false;
@@ -21592,6 +21600,7 @@ class Director {
 							? [goes.loads / dur, (goes.loads + goes.air) / dur, peak]
 							: [0.24, 0.93, peak];
 				this.act(shooter, anim, gather, gather + dur, {
+					...(goes?.two && !close ? { bothFeet: true as const } : {}),
 					...(goes && laid
 						? { clock: upClock(laid, goes) }
 						: jumper
@@ -23765,11 +23774,16 @@ class Director {
 			near = Math.min(near, dist(this.posAt(p, t + 200), P));
 		}
 		const at = Math.round(t);
-		return goesUp({
+		const pace = this.paceInto(shooter, t);
+		const two =
+			kind === "layup"
+				? anim === "powerLayup"
+				: offBoth(kind, pace, hash01(shooter * 43 + 17, at));
+		const up = goesUp({
 			kind,
-			two: anim === "powerLayup",
+			two,
 			clutch: anim === "layup" && ownWay(anim, shooter, t) === "layupClutch",
-			pace: this.paceInto(shooter, t),
+			pace,
 			inches: inchesOf(this.rated.get(shooter)?.hgt),
 			leap: this.level(shooter, "jmp") ?? 0.45,
 			met: Math.min(1, Math.max(0, (MET_OUT - near) / (MET_OUT - MET_IN))),
@@ -23779,6 +23793,7 @@ class Director {
 				hash01(shooter * 41 + 13, at),
 			],
 		});
+		return { ...up, two };
 	}
 
 	// RUN STRAIGHT ON INTO IT: from when on his run in to where he gathers it,
