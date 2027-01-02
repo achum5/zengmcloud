@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2639,
+		n: 2640,
 		date: "2027-01-02",
 		text: "Dribblers in 3D games go around their defender shoulder to shoulder, like NBA players, and run straight at him less often. Players away from the ball stand a little stiller, and after a basket the ball is thrown back in a bit sooner.",
+	},
+	{
+		n: 2639,
+		date: "2027-01-02",
+		text: "Simming is about 12% faster, in every league on the realistic sim.",
 	},
 	{
 		n: 2638,

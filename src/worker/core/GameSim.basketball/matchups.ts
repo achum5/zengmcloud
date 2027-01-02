@@ -65,6 +65,15 @@ const ANYBODY = 0.22;
 // for one, or a big man, or whoever had the man that passed it to him.
 const NOT_BACK = 0.5;
 const TRADES = 0.017;
+// ... how many seconds before it, if they weren't crossed up from the first
+export const tradedAgo = (
+	early: number,
+	seconds: number,
+	random: () => number,
+): number | undefined =>
+	random() * (NOT_BACK * early + TRADES * seconds) < TRADES * seconds
+		? random() * seconds
+		: undefined;
 const TO = { hisOwn: 0.95, big: 0.53, passers: 0.63 };
 
 const pickOne = (weights: readonly number[]) => {
@@ -289,15 +298,20 @@ export class Matchups<T extends Guard> {
 	}
 
 	// Who has him as it comes to something, `seconds` after they were set (`early`:
-	// how much of the defense isn't back): have two of them traded for it? (`man`,
-	// `passer`: by their places on the floor.)
-	trades(man: number, early: number, seconds: number, passer: number) {
+	// how much of the defense isn't back): have two of them traded for it, and who
+	// has the other one now? (`man`, `passer`: by their places on the floor.)
+	trades(
+		man: number,
+		early: number,
+		seconds: number,
+		passer: number,
+	): number | undefined {
 		const { now, plan } = this;
 		if (
 			now.length < 2 ||
 			Math.random() < Math.exp(-NOT_BACK * early - TRADES * seconds)
 		) {
-			return false;
+			return undefined;
 		}
 		const to = pickOne(
 			now.map((p, i) =>
@@ -311,7 +325,7 @@ export class Matchups<T extends Guard> {
 			),
 		);
 		swap(now, man, to);
-		return true;
+		return to;
 	}
 
 	// HOW HARD HIS MAN MAKES IT: what it takes off the chance that it goes in ...

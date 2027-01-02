@@ -275,6 +275,9 @@ class GameSim extends GameSimBase {
 	// When each of it happened: stints, scores, period ends. See timelineLog.ts.
 	timelineLog: TimelineLog;
 
+	// The ones on the floor as those two last heard it
+	logged: PlayerGameSim[] = [];
+
 	// Seconds of game played so far, on the clock minutes are counted on.
 	elapsed = 0;
 
@@ -1709,26 +1712,38 @@ class GameSim extends GameSimBase {
 				if (recordStarters) {
 					this.recordStat(t, p, "gs");
 				}
-				this.recordStat(t, p, "gp");
+				if (p.stat.gp === 0 || this.playByPlay.active) {
+					this.recordStat(t, p, "gp");
+				}
 			}
 		}
 
-		// Whatever else happened above, the floor is now whatever it is. Told
-		// here rather than at the call sites because a player can also leave in
-		// the middle of this function, on the sixth foul during free throws.
-		this.shiftLog.setLineups(
-			this.playersOnCourt[0].slice(0, this.numPlayersOnCourt).map((p) => p.id),
-			this.playersOnCourt[1].slice(0, this.numPlayersOnCourt).map((p) => p.id),
-		);
-		this.timelineLog.setLineups(
-			[
-				...this.playersOnCourt[0].slice(0, this.numPlayersOnCourt),
-				...this.playersOnCourt[1].slice(0, this.numPlayersOnCourt),
-			].map((p) => p.id),
-			this.elapsed,
-		);
+		this.tellLogs();
 
 		return substitutions;
+	}
+
+	// Whatever else happened, the floor is now whatever it is. Told after every
+	// look at who should be on it rather than at the changes, because a player can
+	// also leave on the sixth foul during free throws.
+	tellLogs() {
+		const now = [
+			...this.playersOnCourt[0].slice(0, this.numPlayersOnCourt),
+			...this.playersOnCourt[1].slice(0, this.numPlayersOnCourt),
+		];
+		const same =
+			now.length === this.logged.length &&
+			now.every((p, i) => p === this.logged[i]);
+		if (same) {
+			return;
+		}
+		this.logged = now;
+		const pids = now.map((p) => p.id);
+		this.shiftLog.setLineups(
+			pids.slice(0, this.numPlayersOnCourt),
+			pids.slice(this.numPlayersOnCourt),
+		);
+		this.timelineLog.setLineups(pids, this.elapsed);
 	}
 
 	/**

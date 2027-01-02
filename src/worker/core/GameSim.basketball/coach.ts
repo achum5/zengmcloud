@@ -36,23 +36,13 @@ const LOPSIDED = [1, 0.84, 0.84 ** 2];
 // when men tire less, as in the playoffs.
 const PLAYS_THE_BEST = 1.35;
 
-// Two guards or a point guard, two forwards or a center
-const lopsided = (five: PlayerGameSim[]) => {
-	let guards = 0;
-	let bigs = 0;
-	for (const { pos } of five) {
-		if (pos === "PG") {
-			guards += 2;
-		} else if (pos === "C") {
-			bigs += 2;
-		} else {
-			guards += pos.includes("G") ? 1 : 0;
-			bigs += pos.includes("F") ? 1 : 0;
-		}
-	}
-	const need = five.length >= 5 ? 2 : five.length >= 3 ? 1 : 0;
-	return Number(guards < need) + Number(bigs < need);
-};
+// Two guards or a point guard, two forwards or a center: what each man is of
+// either
+const guard = ({ pos }: PlayerGameSim) =>
+	pos === "PG" ? 2 : pos === "C" ? 0 : pos.includes("G") ? 1 : 0;
+const big = ({ pos }: PlayerGameSim) =>
+	pos === "C" ? 2 : pos === "PG" ? 0 : pos.includes("F") ? 1 : 0;
+const needed = (men: number) => (men >= 5 ? 2 : men >= 3 ? 1 : 0);
 
 const eye = () => uniform(1 - EYE, 1 + EYE);
 
@@ -63,6 +53,8 @@ export class Coach {
 	seen: number[];
 	value: number[];
 	wear: number[];
+	guard: number[];
+	big: number[];
 	settledAt = 0;
 
 	constructor(
@@ -73,6 +65,8 @@ export class Coach {
 		this.players = players;
 		this.legs = players.map(() => 1);
 		this.seen = players.map(eye);
+		this.guard = players.map(guard);
+		this.big = players.map(big);
 		const power = (PLAYS_THE_BEST * playsTheBest) / Math.sqrt(tires);
 		this.value = players.map((p) => Math.max(1, p.valueNoPot) ** power);
 		this.wear = players.map(
@@ -156,44 +150,66 @@ export class Coach {
 	}) {
 		const { players } = this;
 		const numPlayers = players.length;
-		const five = [...on];
+		// (Everybody by his place on the roster; -1: nobody of his)
+		const spots = on.map((p) => players.indexOf(p));
 		const score: number[] = [];
 		let bestOnBench = -Infinity;
 		for (let i = 0; i < numPlayers; i++) {
 			const legs = (this.legs[i]! + restNears) / (1 + restNears);
 			const his = worth[i]! * this.value[i]! * legs * this.seen[i]!;
 			score.push(his);
-			if (his > bestOnBench && !on.includes(players[i]!)) {
+			if (his > bestOnBench && !spots.includes(i)) {
 				bestOnBench = his;
 			}
 		}
 		const bar = 1 - CLEARLY[stop];
+		const need = needed(on.length);
+		let guards = 0;
+		let bigs = 0;
+		for (const i of spots) {
+			guards += this.guard[i]!;
+			bigs += this.big[i]!;
+		}
+		const lopsided = (guards: number, bigs: number) =>
+			LOPSIDED[Number(guards < need) + Number(bigs < need)]!;
 
-		const spots = on
-			.map((p, spot) => ({ p, spot, i: players.indexOf(p) }))
-			.sort((a, b) => score[a.i]! - score[b.i]! || 0);
-		for (const { p, spot, i } of spots) {
-			if (p === stays) {
+		// (The most spent first, and as they stand if two are as spent)
+		const order = spots.map((_, spot) => spot);
+		for (let k = 1; k < order.length; k++) {
+			const spot = order[k]!;
+			const his = score[spots[spot]!]!;
+			let at = k;
+			while (at > 0 && score[spots[order[at - 1]!]!]! > his) {
+				order[at] = order[at - 1]!;
+				at -= 1;
+			}
+			order[at] = spot;
+		}
+
+		for (const spot of order) {
+			const i = spots[spot]!;
+			if (players[i] === stays) {
 				continue;
 			}
 			// (One who can't go on is changed for the best there is. Otherwise it is
 			// the first man on the bench who clears the bar.)
 			const mustGo = score[i] === -Infinity;
-			const before = LOPSIDED[lopsided(five)]!;
+			const before = lopsided(guards, bigs);
 			const edge = (mustGo ? 1 : bar) / before;
 			let best = score[i]!;
 			if (bestOnBench * edge <= best) {
 				continue;
 			}
+			guards -= this.guard[i]!;
+			bigs -= this.big[i]!;
 			let next = -1;
 			for (let j = 0; j < numPlayers; j++) {
 				const atMost = score[j]! * edge;
-				const q = players[j]!;
-				if (atMost <= best || five.includes(q)) {
+				if (atMost <= best || spots.includes(j)) {
 					continue;
 				}
-				five[spot] = q;
-				const his = atMost * LOPSIDED[lopsided(five)]!;
+				const his =
+					atMost * lopsided(guards + this.guard[j]!, bigs + this.big[j]!);
 				if (his > best) {
 					next = j;
 					best = his;
@@ -203,12 +219,15 @@ export class Coach {
 				}
 			}
 
-			five[spot] = next === -1 ? p : players[next]!;
+			const comes = next === -1 ? i : next;
+			spots[spot] = comes;
+			guards += this.guard[comes]!;
+			bigs += this.big[comes]!;
 			if (next !== -1) {
 				this.seen[next] = eye();
 				this.seen[i] = eye();
 			}
 		}
-		return five;
+		return spots.map((i) => players[i]!);
 	}
 }

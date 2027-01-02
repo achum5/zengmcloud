@@ -305,26 +305,25 @@ const CATCHES: Record<ThrowInFrom, Part> = {
 	},
 };
 
+const suits =
+	<T extends Man>(part: Part, exempt?: T) =>
+	(p: T) => {
+		if (p === exempt) {
+			return 0;
+		}
+		let x = 0;
+		for (const [rating, per] of Object.entries(part)) {
+			x += per * p.compositeRating[rating as keyof Part];
+		}
+		return Math.exp(x);
+	};
+
 const pickFor = <T extends Man>(
 	part: Part,
 	five: readonly T[],
 	exempt?: T,
 	random?: () => number,
-): T =>
-	pick(
-		five,
-		(p) => {
-			if (p === exempt) {
-				return 0;
-			}
-			let x = 0;
-			for (const [rating, per] of Object.entries(part)) {
-				x += per * p.compositeRating[rating as keyof Part];
-			}
-			return Math.exp(x);
-		},
-		random,
-	);
+): T => pick(five, suits(part, exempt), random);
 
 export const thrower = <T extends Man>(
 	from: ThrowInFrom,
@@ -339,6 +338,13 @@ export const catcher = <T extends Man>(
 	throws: T,
 	random?: () => number,
 ) => pickFor(CATCHES[from], five, throws, random);
+
+// ... how likely each of them is to be the one
+export const mayCatch = <T extends Man>(
+	from: ThrowInFrom,
+	five: readonly T[],
+	throws: T | undefined,
+) => five.map(suits(CATCHES[from], throws));
 
 // Of the turnovers on trips that begin with one, these were the throw-in itself:
 // picked off, out of bounds or never thrown.
