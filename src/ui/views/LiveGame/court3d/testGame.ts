@@ -344,7 +344,14 @@ export const stepped =
 // read off its own runs.)
 export const compileLaid = (seed: string, possessions = 120) => {
 	const { events, players } = fakeGame(seed, possessions);
-	const tl = compileCourt({ events, players, gid: gidOf(seed) });
+	const tl = compileCourt({
+		events,
+		players,
+		gid: gidOf(seed),
+		step: false,
+		possession: false,
+		learned: false,
+	});
 	return { events, players, tl };
 };
 

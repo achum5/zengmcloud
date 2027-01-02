@@ -42,7 +42,7 @@ const makeProject = (
 			...projectConfig,
 			...(environment === "node"
 				? {
-						setupFiles: ["./src/test/setup.ts", "./src/worker/index.ts"],
+						setupFiles: ["./src/test/setup.ts", "./src/worker/index.ts", "./src/test/asPlayed.ts"],
 					}
 				: {
 						setupFiles: ["./src/test/setup-e2e.ts"],

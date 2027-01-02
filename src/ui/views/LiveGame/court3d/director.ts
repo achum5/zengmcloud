@@ -44362,7 +44362,13 @@ const apart = (where: Map<number, JoinSpot>): Map<number, JoinSpot> => {
 // (Staged to the bit the same on every device - see sameMath.)
 const staging = <T>(players: CourtInput["players"], f: () => T): T =>
 	sameEverywhere(() => plainly(() => withHands(players, f)));
-export const compileCourt = (input: CourtInput): CourtTimeline =>
+const asPlayed = <T extends CourtInput>(input: T): T =>
+	(globalThis as any).AS_PLAYED
+		? { step: true, possession: true, learned: true, floor: false, ...input }
+		: input;
+export const compileCourt = (given: CourtInput): CourtTimeline =>
+	compiled(asPlayed(given));
+const compiled = (input: CourtInput): CourtTimeline =>
 	bodiesOf(
 		staging(input.players, () => playsHere(input)),
 		input.players,
@@ -44371,6 +44377,11 @@ export const compileCourt = (input: CourtInput): CourtTimeline =>
 // through as for the whole game, what they put down cut back to where things
 // stand as it starts, and only its own staged on from there.
 export const compileCourtPart = (
+	given: CourtInput & { goOn?: HandOn; handOn?: boolean },
+	part: CourtPart,
+	last: boolean,
+): Staged => partCompiled(asPlayed(given), part, last);
+const partCompiled = (
 	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
 	part: CourtPart,
 	last: boolean,
