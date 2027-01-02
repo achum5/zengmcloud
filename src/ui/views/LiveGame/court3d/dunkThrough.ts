@@ -25,10 +25,10 @@ import {
 	BOARD_BACK,
 	BOARD_HALF,
 	BOARD_LOW,
-	NET_DEPTH,
 	playShot,
 	SAMPLE_MS,
 	type ShotPlay,
+	TOUCH,
 } from "./physics.ts";
 import {
 	type ActKeys,
@@ -83,6 +83,21 @@ export const SHOW_DUNKS = new Set<AnimName>([
 export const SLAM_IN = 0.45;
 // (And this much of the way over to the side of it he comes by on.)
 export const SLAM_SIDE = 0.2;
+// PAST THE SIDE OF THE RING, NOT IN UNDER IT. A man's way through a dunk takes him by
+// beside the net, his arm out over the rim to it: the middle one of 114 NBA dunks (21
+// SportVU games) goes by .86 ft off to the side of it. (Straight on at it, his head went
+// in through the net behind the ball, and the ball came down on it.) How far off this
+// one does, at the least and so much more, and how much of that his arm has to reach over
+// besides (see DunkHow.wide).
+const GOES_BY: readonly [number, number] = [0.68, 0.4];
+export const wideBy = (pid: number, t: number, hand: V3): number =>
+	Math.max(
+		0,
+		GOES_BY[0] +
+			GOES_BY[1] * hash01(pid * 59 + 11, Math.round(t / 7)) -
+			SLAM_SIDE -
+			Math.abs(hand.s),
+	);
 // (Out of his hand and down into the ring, ms.)
 export const SLAM_IN_MS = 40;
 const slamHands = new Map<ActKeys, V3>();
@@ -1025,6 +1040,9 @@ export type DunkHow = {
 	from: number;
 	hangs: boolean;
 	holds: number;
+	// (So much farther off to the side of the rim than his move has the ball out to
+	// that side of him, feet: reached over to it - see wideBy.)
+	wide: number;
 	keeps: "made" | "met";
 	poster: boolean;
 	top: number;
@@ -1119,7 +1137,7 @@ export const dunkWayAt = (path: DunkThrough["path"], t: number): Pt => {
 const SLAM_DOWN: readonly [number, number] = [16, 34];
 const SLAM_ON: readonly [number, number] = [3.5, 1.5];
 const SWINGS_ON: readonly [number, number] = [0.15, 0.7];
-const SWINGS_OFF: readonly [number, number] = [0.8, 3.6];
+const SWINGS_OFF: readonly [number, number] = [0.6, 2.6];
 // (No side of it his, this near its line.)
 const OVER_IT = 0.12;
 export type Slam = { v: Pt3; swing: Pt; play: ShotPlay };
@@ -1156,11 +1174,13 @@ export const slamDown = (
 		play: playShot(team, from, v, undefined, 0),
 	};
 };
-// Out of the bottom of the net it goes as the net lets it go: `swing` (ft/s) on
-// top of the way it had come down through it.
+// The net gives: once it is down through the iron it goes as he threw it, `swing` (ft/s)
+// on top of the way it comes down, the net with it. (Held straight down till it was out
+// of the bottom of the net, it was .35 ft behind where 114 NBA dunks have it a tenth of
+// a second on.)
 export const outOfNet = (pts: readonly number[], swing: Pt): number[] => {
 	let out = pts.length;
-	while (out > 3 && pts[out - 4]! < RIM_Z - NET_DEPTH) {
+	while (out > 3 && pts[out - 4]! < RIM_Z - TOUCH) {
 		out -= 3;
 	}
 	return pts.map((v, i) => {

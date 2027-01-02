@@ -82,6 +82,8 @@ export const overAt = (o: Over, u: number): number => {
 // (Up no more than this, though: a filmed man lets go of it with his arms
 // bent, the ball down in the rim already.)
 const OVER_UP = 0.3;
+// (Nor in toward the ring from beside it by more than this much of the way there.)
+const CARRIED_IN = 0.35;
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 // (How far round he is turned at `u` of the act.)
 export const filmTurnAt = (film: Film, u: number): number => {
@@ -737,7 +739,13 @@ const reachOf = (keys: Keys, u: number, anim: AnimName, turn: number) => {
 };
 // (See Over: where the ball is as he lets it go, his own way of it and the
 // film's.)
-const overRim = (film: Film, own: Keys, span: Span, anim: AnimName): Over => {
+const overRim = (
+	film: Film,
+	own: Keys,
+	span: Span,
+	anim: AnimName,
+	wide: number,
+): Over => {
 	const a = reachOf(own, span.release, anim, 0);
 	const b = reachOf(
 		film.keys,
@@ -747,7 +755,10 @@ const overRim = (film: Film, own: Keys, span: Span, anim: AnimName): Over => {
 	);
 	return {
 		f: a.f - b.f,
-		s: a.s - b.s,
+		// (And so much more of it to reach over to the rim: see DunkHow.wide. One filmed
+		// with his hand straight over him, or across him, is not carried in under the
+		// ring for it, the ball down on his head: his arm gives the rest.)
+		s: Math.max(a.s - b.s - wide, CARRIED_IN * (a.s - wide)),
 		u: Math.min(OVER_UP, a.u - b.u),
 		off: span.off,
 		release: span.release,
@@ -1305,14 +1316,20 @@ const armsAt = (
 		return [u, out];
 	}),
 });
-const reachesIt = (film: Film, own: Keys, span: Span, anim: AnimName): Film => {
+const reachesIt = (
+	film: Film,
+	own: Keys,
+	span: Span,
+	anim: AnimName,
+	wide: number,
+): Film => {
 	const { release } = span;
 	const rise = span.up / Math.max(1e-6, release - span.off);
 	const fall = span.down / Math.max(1e-6, span.land - release);
 	const arm = keyedAt(own, release);
 	let out = film;
 	for (let k = 0.2; k <= 1.001; k += 0.2) {
-		const { u } = overRim(out, own, span, anim);
+		const { u } = overRim(out, own, span, anim, wide);
 		if (u < OVER_UP - 1e-6) {
 			break;
 		}
@@ -1337,6 +1354,7 @@ const upBefore = (
 	span: Span,
 	anim: AnimName,
 	toRim: ToRim,
+	wide: number,
 ): Film => {
 	const { off, release } = span;
 	const rise = span.up / Math.max(1e-6, release - off);
@@ -1365,7 +1383,7 @@ const upBefore = (
 				);
 	// (How far into the iron and the net it is on its way up, all told.)
 	const through = (f: Film): number => {
-		const over = overRim(f, own, span, anim);
+		const over = overRim(f, own, span, anim, wide);
 		const reach = (u: number): V3 => {
 			const h = reachOf(f.keys, u, anim, filmTurnAt(f, u));
 			const w = overAt(over, u);
@@ -1455,6 +1473,8 @@ export const dunkFor = (
 	draw: number,
 	own: Keys,
 	toRim?: ToRim,
+	// (So much farther to reach over to the rim: see dunkThrough.ts DunkHow.)
+	wide = 0,
 ): Film | undefined => {
 	if (NOT_FILMED.has(anim)) {
 		return undefined;
@@ -1465,7 +1485,9 @@ export const dunkFor = (
 	const handed = dunks.filter(
 		(fin) => (fin.hands === "two") === want.both && fin.show === show,
 	);
-	const over = reachOf(own, span.release, anim, 0);
+	// (Reaching so much farther over to it: see `wide`.)
+	const has = reachOf(own, span.release, anim, 0);
+	const over = { f: has.f, s: has.s - wide };
 	const timed = (fin: Finish) =>
 		((pace - fin.pace) / DUNK_PACE_FOR) ** 2 + offTime(fin, span) * DUNK_TIME;
 	const bodies = dunks.flatMap((fin): [Finish, number][] => {
@@ -1523,9 +1545,11 @@ export const dunkFor = (
 	const more = (draw * 97) % 1;
 	const share = MADE_OWN[0] + (MADE_OWN[1] - MADE_OWN[0]) * more;
 	const made = madeFrom(a.body, b.body, laidBy(a), laidBy(b), share, span);
-	const reaches = reachesIt(made, own, span, anim);
-	const film = toRim ? upBefore(reaches, own, span, anim, toRim) : reaches;
-	film.over = overRim(film, own, span, anim);
+	const reaches = reachesIt(made, own, span, anim, wide);
+	const film = toRim
+		? upBefore(reaches, own, span, anim, toRim, wide)
+		: reaches;
+	film.over = overRim(film, own, span, anim, wide);
 	return film;
 };
 // (A man's way of it with another's arms, about his own shoulders.)

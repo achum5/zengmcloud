@@ -11,11 +11,14 @@ import {
 	type Stakes,
 } from "./director.ts";
 import { COMMISSIONER } from "./draftStage.ts";
-import { holdOn } from "./embrace.ts";
+import { DAPS, holdOn } from "./embrace.ts";
 import { bodyPoint, poseOf, whereIs } from "./evaluate.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
 import { ANIMS, bodyOf, skeleton } from "./poses.ts";
+import { netsForTests } from "./learned/forTests.ts";
+import { setNets } from "./learned/load.ts";
 import { momentAt } from "./scene.ts";
+import { inParts } from "./testGame.ts";
 import {
 	STAGE,
 	TITLE_SPOTS,
@@ -32,7 +35,13 @@ import { trophyPlace } from "./trophyHold.ts";
 import { PLAIN_PLAQUE, PLAIN_TROPHY } from "./trophyShape.ts";
 
 // The last seconds of a game, side `side` winning it (1 the home team).
-const won = (stakes: Stakes | undefined, side: 0 | 1, gid = 3) => {
+// (`played`: staged as every device has it - in parts, by the learned plays.)
+const won = (
+	stakes: Stakes | undefined,
+	side: 0 | 1,
+	gid = 3,
+	played = false,
+) => {
 	const players: CourtPlayer[] = [];
 	const events: RawEvent[] = [{ type: "init", boxScore: {} }];
 	const by = side === 1 ? 0 : 1;
@@ -59,7 +68,17 @@ const won = (stakes: Stakes | undefined, side: 0 | 1, gid = 3) => {
 		{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	const tl = compileCourt({ events, players, gid, stakes });
+	const tl = played
+		? inParts({
+				events,
+				players,
+				gid,
+				stakes,
+				step: true,
+				possession: true,
+				learned: true,
+			})
+		: compileCourt({ events, players, gid, stakes });
 	return { tl, horn: tl.beats.at(-1)!.actionStart };
 };
 const TITLE: Stakes = {
@@ -113,6 +132,76 @@ describe("a title won", () => {
 			assert.isTrue(!!p.hold?.R || !!p.hold?.L, `${p.pid}`);
 		}
 	}, 60_000);
+
+	test("wherever the last play left them, the two of them are there for it", async () => {
+		setNets(await netsForTests());
+		try {
+			for (const [side, gid] of [
+				[0, 5],
+				[0, 8],
+				[1, 2],
+			] as const) {
+				const { tl, horn } = won(TITLE, side, gid, true);
+				const { star } = tl.title!;
+				const hug = (pid: number) =>
+					tl.tracks
+						.get(pid)!
+						.acts.find((a) => a.anim === "embraceMan" && a.t0 > horn)!;
+				const his = hug(star);
+				const mate = tl.title!.men.find(
+					(pid) => pid !== star && hug(pid)?.t0 === his.t0,
+				)!;
+				for (const u of [0.25, 0.5, 0.75]) {
+					const t = his.t0 + (his.t1 - his.t0) * u;
+					const P = whereIs(tl, star, t);
+					const Q = whereIs(tl, mate, t);
+					assert.isBelow(
+						Math.hypot(P.x - Q.x, P.y - Q.y),
+						2.8,
+						`${side} ${gid} at ${u}`,
+					);
+				}
+			}
+		} finally {
+			setNets(undefined);
+		}
+	}, 120_000);
+
+	test("after any other game, two men who greet each other stand in front of each other", async () => {
+		setNets(await netsForTests());
+		try {
+			let greetings = 0;
+			const missed: string[] = [];
+			for (const gid of [6, 7]) {
+				const { tl, horn } = won(undefined, 0, gid, true);
+				const all = [...tl.tracks.values()].flatMap((tr) =>
+					tr.acts
+						.filter((a) => a.t0 > horn && DAPS.has(a.anim))
+						.map((a) => ({ pid: tr.pid, a })),
+				);
+				for (const [i, { pid, a }] of all.entries()) {
+					const o = all
+						.slice(i + 1)
+						.find((x) => x.a.t0 === a.t0 && x.a.t1 === a.t1);
+					if (!o) {
+						continue;
+					}
+					greetings += 1;
+					const t = a.t0 + (a.t1 - a.t0) * 0.3;
+					const P = whereIs(tl, pid, t);
+					const Q = whereIs(tl, o.pid, t);
+					const d = Math.hypot(P.x - Q.x, P.y - Q.y);
+					if (d > 3.2) {
+						missed.push(`${gid}: ${pid} ${o.pid} ${d.toFixed(1)} ft`);
+					}
+				}
+			}
+			assert.isAbove(greetings, 30);
+			assert.deepStrictEqual(missed, []);
+		} finally {
+			setNets(undefined);
+		}
+	}, 120_000);
 
 	test("hands on it as he holds it up, more than his own", () => {
 		const { tl } = won(TITLE, 1);
