@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2602,
+		n: 2603,
 		date: "2027-01-02",
 		text: "Overtime tip-offs in 3D games look right. The referee holding the ball during the break walks out to center court with it, waits there and tosses it up. The ball used to jump across the floor to another referee, who was often still walking in when he threw it. Referees also step round players standing in their way instead of getting stuck behind them.",
+	},
+	{
+		n: 2602,
+		date: "2027-01-02",
+		text: "Players in 3D games finish around the rim more like NBA players. Layups, finger rolls and reverses are learned from 28 more real finishes: longer last steps, the knee driving up, the whole body stretched out toward the rim, and less time between the last dribble and the shot. Most are everyday finishes. The wild ones, like a double clutch or a turn in the air, show up about once every two games.",
 	},
 	{
 		n: 2601,
