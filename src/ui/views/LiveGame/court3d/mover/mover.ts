@@ -185,6 +185,9 @@ export type Says = {
 	// NOTHING IN HIS HANDS: whose arms he has then, and how they are; how low that man is
 	// and how wide he stands (see arms.ts).
 	arms?: (t: number) => ArrayLike<number>;
+	// AT THE RIM WITH IT: how the real man whose finish this is had himself then, arms, legs
+	// and trunk - told as those are - and how much he is told of it (0 to 1): see men.ts.
+	does?: (t: number) => { w: number; is: ArrayLike<number> } | undefined;
 	// Whether he has it in both hands then, and may not walk with it: going no quicker
 	// than STOOD he turns on the one foot.
 	stands?: (t: number) => boolean;
@@ -738,6 +741,21 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 					}
 				}
 				const c = t * WIDE;
+				const does = says.does?.(now);
+				if (does && does.w > 0.01) {
+					C[c + ARMS_AT] = does.w;
+					for (let k = 0; k < ARMS_TOLD; k++) {
+						C[c + ARMS_AT + 1 + k] = does.is[k]!;
+					}
+					if (net.arms.head.lows) {
+						C[c + LOW_AT] = does.w;
+						for (const k of LOW_FROM.keys()) {
+							C[c + LOW_AT + 1 + k] =
+								(does.is[ARMS_TOLD + k]! - LOW_FROM[k]!) / LOW_ONE[k]!;
+						}
+					}
+					continue;
+				}
 				// (Of a leap longer than he is told of it: up off nothing as he was told no
 				// more of it, his hands were down in a frame.)
 				for (const { t: top, high } of leaps) {

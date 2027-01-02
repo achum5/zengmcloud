@@ -451,11 +451,12 @@ import { realBodies } from "./film/leaps.ts";
 import { byFilm } from "./film/load.ts";
 import { type Aim, aimsOf } from "./aims.ts";
 import { withFloor } from "./floor/inGame.ts";
-import { noCarry } from "./noCarry.ts";
+import { COMES_UP_TO_HIM, noCarry } from "./noCarry.ts";
 import { firstBounce } from "./firstBounce.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { meetsTheBall } from "./blocks.ts";
 import { upAtTheBoard } from "./boardJumps.ts";
+import { lastTouches } from "./lastTouch.ts";
 import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
@@ -1022,6 +1023,9 @@ export type BallSeg = (
 			// from how it came down (see floorRoll) - not hops worked out
 			// from `hops` and `h0`.
 			free?: FloorRoll;
+			// Out of bounds off the last hand on it: which side's that is
+			// (see lastTouch.ts).
+			last?: Side;
 	  }
 	| { kind: "rest"; t0: number; at: Pt3 }
 	// Off the rim and the glass, down through the net (see physics.ts):
@@ -1816,7 +1820,10 @@ const REVERSE_BALL_BEHIND = 0.4;
 // never across the lane in a blink: going on in the air at this pace at
 // the most (feet a second), and with this much room the far side to come
 // down in, out from under it the way he goes (feet).
-const REVERSE_REACH = 8;
+const REVERSE_REACH = 8.5;
+// (And from no nearer straight on: so far across from the rim, and so much of how far
+// out in front of it he is.)
+const REVERSE_SIDE = [1.5, 0.7] as const;
 const REVERSE_AIR = 12;
 const REVERSE_ROOM = 8;
 // A man getting back out (to box out, say) never goes through a man
@@ -20687,11 +20694,15 @@ class Director {
 				}
 				// (Into his hands as he gets there - if it is in his hands: cut
 				// to the rim for a lob, it is still up in the air.)
+				// (Off his dribble it is still on its way up to him as he goes into
+				// it: see COMES_UP_TO_HIM.)
+				const up = drive.anim === "dribble" ? 60 + COMES_UP_TO_HIM : 0;
 				t =
 					this.holder === shooter
 						? Math.max(
 								drive.t1,
-								this.hold(shooter, Math.max(drive.t1, inHands), "hold"),
+								this.hold(shooter, Math.max(drive.t1, inHands) + up, "hold") -
+									up,
 							)
 						: drive.t1;
 			}
@@ -21227,8 +21238,28 @@ class Director {
 				// A floater: one hand, off the wrong foot on the move, let go on the
 				// way up and lofted high.
 				const floater = style === "floater" && !close && !tip;
+				// Come in from the side, now and then he goes on under the rim and
+				// lays it in off the far side of it - a reverse - facing the way he
+				// goes, his hand nearer the rim up and back at it: where he can get
+				// there, from further round to the side than straight on.
+				const front = Math.max(0, (rim.x - P1.x) * dir);
+				const across = Math.abs(P1.y - rim.y);
+				const under = Math.sign(P1.y - rim.y) || 1;
+				const reverseTo = clampPt({
+					x: rim.x - dir * FINISH_FRONT,
+					y: rim.y - under * REVERSE_OUT,
+				});
+				const canReverse =
+					style !== "euro" &&
+					zone === "atRim" &&
+					(plan.kind === "make" || plan.kind === "miss") &&
+					across >= REVERSE_SIDE[0] &&
+					across >= REVERSE_SIDE[1] * front &&
+					dist(P1, reverseTo) <= REVERSE_REACH;
 				const finish =
-					close && !tip ? this.layupFor(shooter, gather, plan) : undefined;
+					close && !tip
+						? this.layupFor(shooter, gather, plan, canReverse)
+						: undefined;
 				let anim: AnimName = tip
 					? "tipShot"
 					: finish
@@ -21252,30 +21283,7 @@ class Director {
 				} else if (style === "hook") {
 					anim = "hook";
 				}
-				// Come in along the baseline, now and then he goes on under the rim
-				// and lays it in off the far side of it - a reverse - facing along
-				// the baseline the way he goes, his hand nearer the rim up and back
-				// at it.
-				const depth = Math.abs(P1.x - (rim.x + dir * RIM_INSET));
-				const across = Math.abs(P1.y - rim.y);
-				const under = Math.sign(P1.y - rim.y) || 1;
-				const reverseTo = clampPt({
-					x: rim.x - dir * FINISH_FRONT,
-					y: rim.y - under * REVERSE_OUT,
-				});
-				const reverse =
-					close &&
-					!tip &&
-					anim !== "powerLayup" &&
-					postMove === undefined &&
-					style !== "euro" &&
-					zone === "atRim" &&
-					(plan.kind === "make" || plan.kind === "miss") &&
-					depth < 8 &&
-					across >= 2 &&
-					across <= 11 &&
-					finish === "reverseLayup" &&
-					dist(P1, reverseTo) <= REVERSE_REACH;
+				const reverse = finish === "reverseLayup" && postMove === undefined;
 				const far = reverseTo;
 				const going = unitVec(P1, far);
 				// (His left, going that way, and whether the rim is on it.)
@@ -23695,20 +23703,28 @@ class Director {
 		return { loads, up, from: needs };
 	}
 
-	private layupFor(shooter: number, t: number, plan: ShotPlan): FinishName {
+	private layupFor(
+		shooter: number,
+		t: number,
+		plan: ShotPlan,
+		reverse: boolean,
+	): FinishName {
 		const rim = rimPt(this.teamOf(shooter));
 		const pace = this.paceInto(shooter, t);
 		return pickFinish(
-			finishOdds({
-				pace,
-				from: finishFrom(this.posAt(shooter, t - 1200), rim),
-				stopped: pace < FINISH_STOPPED,
-				hgt: this.level(shooter, "hgt"),
-				drb: this.level(shooter, "drb"),
-				spd: this.level(shooter, "spd"),
-				stre: this.level(shooter, "stre"),
-				met: plan.kind === "block" || plan.kind === "foul",
-			}),
+			finishOdds(
+				{
+					pace,
+					from: finishFrom(this.posAt(shooter, t - 1200), rim),
+					stopped: pace < FINISH_STOPPED,
+					hgt: this.level(shooter, "hgt"),
+					drb: this.level(shooter, "drb"),
+					spd: this.level(shooter, "spd"),
+					stre: this.level(shooter, "stre"),
+					met: plan.kind === "block" || plan.kind === "foul",
+				},
+				reverse,
+			),
 			hash01(shooter, Math.round(t / 7)),
 		);
 	}
@@ -24389,7 +24405,14 @@ class Director {
 			this.bounce(floor.t, floor.t + span, floor.at, out, 2, floor.h0);
 			return floor.t + span;
 		}
-		const knock = (at: Pt3, tt: number) => this.knockOut(tt, at, away(at));
+		const knock = (at: Pt3, tt: number) => {
+			const gone = this.knockOut(tt, at, away(at));
+			const out = this.ball.findLast((s) => s.kind === "bounce");
+			if (out?.kind === "bounce") {
+				out.last = side;
+			}
+			return gone;
+		};
 		if (blocked && start && "pid" in start && this.teamOf(start.pid) !== side) {
 			// Swatted straight back off the man nearest it on the other side -
 			// the shooter, mostly - and off him out of bounds.
@@ -45347,6 +45370,8 @@ const playedOut = (
 		noFarContests(tl, from);
 		noFarBumps(tl, from);
 		upAtTheShot(tl, level, from);
+		// (And whose hand sends each miss out that goes out.)
+		lastTouches(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And at each ball off the rim, whoever can have a hand at it.)
 		upAtTheBoard(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever went up into a dunk, and gets it.)
