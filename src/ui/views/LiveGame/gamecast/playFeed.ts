@@ -204,7 +204,10 @@ export const feedRows = (entries: readonly FeedEntry[]): FeedRow[] => {
 		}
 		const row: FeedRow = {
 			key: e.key,
-			title: playTitle(e.type),
+			title:
+				(e.event as any)?.pidKicked === undefined
+					? playTitle(e.type)
+					: "Kicked Ball",
 			t: e.t,
 			pid: e.pid,
 			texts: [e.text],

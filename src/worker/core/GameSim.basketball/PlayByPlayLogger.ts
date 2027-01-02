@@ -28,6 +28,7 @@ export type FgMakeNormalType =
 	| "fgTipIn"
 	| "fgTipInAndOne";
 
+// (goaltend: counted, as he swatted it on its way down)
 type FgMakeWithoutAstType = "fgPutBack" | "fgPutBackAndOne";
 type FgMakeWithDefenderType = "fgAtRimAndOne" | "fgAtRim";
 export type FgMakeType =
@@ -41,6 +42,7 @@ type PlayByPlayEventInputScore =
 			pidAst: number | undefined;
 			clock: number;
 			pidFoul: number | undefined;
+			goaltend?: number;
 	  }
 	| {
 			type: FgMakeNormalType;
@@ -49,6 +51,7 @@ type PlayByPlayEventInputScore =
 			pidAst: number | undefined;
 			clock: number;
 			pidFoul: number | undefined;
+			goaltend?: number;
 	  }
 	| {
 			type: FgMakeWithoutAstType;
@@ -56,6 +59,7 @@ type PlayByPlayEventInputScore =
 			pid: number;
 			clock: number;
 			pidFoul: number | undefined;
+			goaltend?: number;
 			// Tipped back up, never in his hands
 			tip?: true;
 	  }
@@ -101,6 +105,10 @@ type PlayByPlayEventInputNoScore =
 			pid: number;
 			pid2: number;
 			clock: number;
+			// The ball tied up in the middle of a period, by these two: who had it,
+			// where, and the circle they jump at [feet from the baseline his team
+			// goes at]
+			held?: { pid: number; spot: Spot; circle: number };
 	  }
 	| {
 			type: "fgaTp" | "fgaTpFake";
@@ -131,6 +139,8 @@ type PlayByPlayEventInputNoScore =
 			clock: number;
 			// Fouled on purpose, to stop the clock (or before a three)
 			onPurpose?: true;
+			// Under the boards, nobody having the ball: the man he went through
+			pidLoose?: number;
 	  }
 	| {
 			type: "pfBonus" | "pfFG" | "pfTP";
@@ -139,6 +149,7 @@ type PlayByPlayEventInputNoScore =
 			pidShooting: number;
 			clock: number;
 			onPurpose?: true;
+			pidLoose?: number;
 	  }
 	| {
 			type: "period";
@@ -191,6 +202,8 @@ type PlayByPlayEventInputNoScore =
 			t: TeamNum;
 			on: "offense" | "defense";
 			clock: number;
+			// Not out at all: this man kicked it
+			pidKicked?: number;
 	  }
 	| {
 			type: "shootoutStart";

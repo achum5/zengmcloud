@@ -68,8 +68,8 @@ describe("off one miss", () => {
 			kept += out === "kept" ? 1 : 0;
 			lost += out === "lost" ? 1 : 0;
 		}
-		assert.closeTo(kept / N, 0.18, 0.01);
-		assert.closeTo(lost / N, 0.069, 0.01);
+		assert.closeTo(kept / N, 0.185, 0.01);
+		assert.closeTo(lost / N, 0.058, 0.01);
 	});
 
 	test("it is up about a second", () => {

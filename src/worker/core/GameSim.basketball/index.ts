@@ -178,6 +178,7 @@ export type PossessionOutcome =
 	| "fg"
 	| "ft"
 	| "timeout"
+	| "heldBall"
 	| "outOfBoundsDefense"
 	| "outOfBoundsOffense";
 
@@ -1233,6 +1234,7 @@ class GameSim extends GameSimBase {
 			outcome === "orb" ||
 			outcome === "nonShootingFoul" ||
 			outcome === "timeout" ||
+			outcome === "heldBall" ||
 			outcome === "outOfBoundsDefense"
 		) {
 			this.o = this.o === 1 ? 0 : 1;
@@ -1871,19 +1873,20 @@ class GameSim extends GameSimBase {
 		return newInjury;
 	}
 
-	getNumFoulsUntilBonus() {
+	// ... by `t`: the defense, unless it says otherwise
+	getNumFoulsUntilBonus(t: TeamNum = this.d) {
 		const foulsUntilBonus = g.get("foulsUntilBonus");
 
 		// Different cutoff for OT/regulation
 		const normal =
 			foulsUntilBonus[this.overtimes >= 1 ? 1 : 0] -
-			this.foulsThisQuarter[this.d];
+			this.foulsThisQuarter[t];
 
 		// Also check last 2 minutes limit, when appropriate;
 		if (this.t <= 2 * 60) {
 			return Math.min(
 				normal,
-				foulsUntilBonus[2] - this.foulsLastTwoMinutes[this.d],
+				foulsUntilBonus[2] - this.foulsLastTwoMinutes[t],
 			);
 		}
 
@@ -2717,7 +2720,7 @@ class GameSim extends GameSimBase {
 		passer: PlayerGameSim | undefined,
 		type: ShotType,
 		andOne: boolean = false,
-		tipped?: { tip: true },
+		said?: { tip?: true; goaltend?: number },
 	) {
 		const pid = p.id;
 		this.recordStat(this.o, p, "fga");
@@ -2778,6 +2781,7 @@ class GameSim extends GameSimBase {
 			pid,
 			clock: this.t,
 			pidFoul: fouler?.id,
+			...said,
 		};
 
 		// assign correct log events
@@ -2785,7 +2789,6 @@ class GameSim extends GameSimBase {
 			this.playByPlay.logEvent({
 				...baseLogInformation,
 				type: fgMakeLogType,
-				...tipped,
 			});
 		} else if (
 			fgMakeLogType === "fgAtRimAndOne" ||
@@ -2793,7 +2796,9 @@ class GameSim extends GameSimBase {
 		) {
 			// Randomly pick a name to be dunked on
 			const pidDefense =
-				fouler?.id ?? this.pickPlayer("blocking", this.d, 5).id;
+				fouler?.id ??
+				said?.goaltend ??
+				this.pickPlayer("blocking", this.d, 5).id;
 
 			this.playByPlay.logEvent({
 				...baseLogInformation,
@@ -3135,6 +3140,7 @@ class GameSim extends GameSimBase {
 	 * Personal foul.
 	 *
 	 * @param {number} t Team (0 or 1, this.o or this.d).
+	 * @param loose Under the boards, nobody having the ball: the man he went through.
 	 */
 	doPf(
 		info:
@@ -3144,6 +3150,7 @@ class GameSim extends GameSimBase {
 					shooter?: undefined;
 					fouler?: PlayerGameSim;
 					onPurpose?: boolean;
+					loose?: PlayerGameSim;
 			  }
 			| {
 					t: TeamNum;
@@ -3151,6 +3158,7 @@ class GameSim extends GameSimBase {
 					shooter: PlayerGameSim;
 					fouler?: PlayerGameSim;
 					onPurpose?: boolean;
+					loose?: PlayerGameSim;
 			  },
 	) {
 		const t = info.t;
@@ -3164,6 +3172,7 @@ class GameSim extends GameSimBase {
 				pid: p.id,
 				clock: this.t,
 				...(info.onPurpose ? { onPurpose: true as const } : {}),
+				...(info.loose ? { pidLoose: info.loose.id } : {}),
 			};
 			if (info.type === "pfNonShooting") {
 				this.playByPlay.logEvent({

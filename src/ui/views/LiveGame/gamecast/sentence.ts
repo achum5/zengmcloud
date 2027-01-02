@@ -48,6 +48,8 @@ const LOST: Record<string, string | undefined> = {
 	fiveSeconds: "five-second",
 };
 
+const foulOf = (e: Event) => (e.pidLoose === undefined ? "personal" : "loose ball");
+
 export const playSentence = ({
 	events,
 	finish,
@@ -84,7 +86,8 @@ export const playSentence = ({
 				? `${shooter} dunks on ${onWho}`
 				: `${shooter} makes ${kind}`;
 			const and1 = type.endsWith("AndOne") ? ", and the foul" : "";
-			return `${made}${and1}${ast ? ` (${ast} assists)` : ""}`;
+			const tended = name(result.goaltend);
+			return `${made}${and1}${tended ? `, goaltending on ${tended}` : ""}${ast ? ` (${ast} assists)` : ""}`;
 		}
 		if (type.startsWith("miss")) {
 			return `${shooter} misses ${kind}`;
@@ -122,11 +125,11 @@ export const playSentence = ({
 				: undefined;
 		}
 		case "pfNonShooting":
-			return who ? `${who} personal foul` : undefined;
+			return who ? `${who} ${foulOf(result)} foul` : undefined;
 		case "pfBonus": {
 			const to = name(result.pidShooting);
 			return who
-				? `${who} personal foul${to ? ` (${to} to the line for 2)` : ""}`
+				? `${who} ${foulOf(result)} foul${to ? ` (${to} to the line for 2)` : ""}`
 				: undefined;
 		}
 		case "foulOut":
@@ -135,7 +138,13 @@ export const playSentence = ({
 			return who ? `${who} is hurt` : undefined;
 		case "jumpBall": {
 			const other = name(result.pid2);
-			return who && other ? `${who} wins the tip over ${other}` : undefined;
+			return who && other
+				? `${result.held ? "Held ball, " : ""}${who} wins the tip over ${other}`
+				: undefined;
+		}
+		case "outOfBounds": {
+			const kicked = name(result.pidKicked);
+			return kicked ? `${kicked} kicked ball` : undefined;
 		}
 		case "sub": {
 			const on = (result.pids ?? []).map(name).filter(Boolean);

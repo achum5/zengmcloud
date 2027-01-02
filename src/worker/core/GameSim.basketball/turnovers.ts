@@ -80,7 +80,7 @@ type Dead = { kind: TurnoverKind; out?: true; foul?: true } & Tilt;
 const DEAD: Dead[] = [
 	{ kind: "badPass", out: true, often: 0.25, size: -1.9, passer: 3 },
 	{ kind: "lostBall", out: true, often: 0.136, size: -0.9, passer: 0.7 },
-	{ kind: "charge", foul: true, often: 0.056, size: 1.7, passer: -2 },
+	{ kind: "charge", foul: true, often: 0.025, size: 1.7, passer: -2 },
 	{ kind: "screen", foul: true, often: 0.215, size: 6.7, passer: -2 },
 	{ kind: "travel", often: 0.132, size: -0.5, passer: -0.4 },
 	{ kind: "stepOut", often: 0.061, size: -2.9, passer: -1.7 },
@@ -127,7 +127,7 @@ const loss = (kind: TurnoverKind, out = false): Loss => ({
 
 // Nobody is set up to screen for anybody this soon: a foul of his on the way up
 // the floor is a charge.
-const SCREENS_FROM = 5; // [seconds]
+const SCREENS_FROM = 4; // [seconds]
 export const soonKind = (kind: TurnoverKind, seconds: number): TurnoverKind =>
 	kind === "screen" && seconds < SCREENS_FROM ? "charge" : kind;
 
@@ -146,7 +146,7 @@ export const howLost = ({
 	latest: number;
 	// ... and that gets to the end of the shot clock
 	runsOut: boolean;
-	// How tightly the game is called: 1 is today's NBA
+	// How tightly it is called: 1 is today's NBA
 	fouls: number;
 }): Loss => {
 	const size = p.compositeRating.blocking - mean(five, "blocking");
@@ -165,7 +165,7 @@ export const howLost = ({
 		(dead.kind === "shotClock" && !runsOut) ||
 		(SOONEST[dead.kind] ?? 0) > latest
 			? 0
-			: odds(dead) * (dead.foul ? Math.min(1, fouls) : 1),
+			: odds(dead) * (dead.foul ? fouls : 1),
 	);
 	return loss(kind, out);
 };
