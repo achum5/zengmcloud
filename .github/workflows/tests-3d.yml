@@ -1,0 +1,113 @@
+# The 3D tests on GitHub's machines, for this branch only: never red (no
+# emails), each part's results in its log. Never on master.
+name: 3D tests as played
+on:
+  push:
+    branches: [claude/project-thread-n90k3b]
+permissions:
+  contents: read
+jobs:
+  part:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 155
+    strategy:
+      fail-fast: false
+      # (Leaves room for the deploys.)
+      max-parallel: 9
+      matrix:
+        include:
+          - {
+              name: play-1,
+              args: "common/recapReel.test.ts court3d/contact.test.ts court3d/halftime.test.ts court3d/lettingGo.test.ts court3d/postMoves.test.ts court3d/squareUp.test.ts",
+            }
+          - {
+              name: play-2,
+              args: "court3d/afterHorn.test.ts court3d/courtGame.test.ts court3d/handshake.test.ts court3d/liftOff.test.ts court3d/poster.test.ts court3d/tagged.test.ts",
+            }
+          - {
+              name: play-3,
+              args: "court3d/afterIt.test.ts court3d/coverage.test.ts court3d/highlights.test.ts court3d/momentum.test.ts court3d/ratings.test.ts court3d/tempo.test.ts",
+            }
+          - {
+              name: play-4,
+              args: "court3d/backcourtWait.test.ts court3d/crew.test.ts court3d/homeBench.test.ts court3d/mover/mover.test.ts court3d/recapPlays.test.ts court3d/tipOff.test.ts",
+            }
+          - {
+              name: play-5,
+              args: "court3d/ballHeld.test.ts court3d/crowdFollows.test.ts court3d/hotHand.test.ts court3d/moves/finish.test.ts court3d/reviews.test.ts court3d/topples.test.ts",
+            }
+          - {
+              name: play-6,
+              args: "court3d/ballScreens.test.ts court3d/crowdLag.test.ts court3d/hustle.test.ts court3d/nextCut.test.ts court3d/rimWall.test.ts court3d/wall.test.ts",
+            }
+          - {
+              name: play-7,
+              args: "court3d/beaten.test.ts court3d/cutAhead.test.ts court3d/joints.test.ts court3d/noReplay.test.ts court3d/runsWithBall.test.ts GameSim.basketball/court3dBreakTurnover.test.ts",
+            }
+          - {
+              name: play-8,
+              args: "court3d/benchIdle.test.ts court3d/deliberateFoul.test.ts court3d/kept.test.ts court3d/officials.test.ts court3d/scoreBug.test.ts",
+            }
+          - {
+              name: play-9,
+              args: "court3d/benchRing.test.ts court3d/elam.test.ts court3d/knockedOff.test.ts court3d/overFeet.test.ts court3d/sideOn.test.ts",
+            }
+          - {
+              name: play-10,
+              args: "court3d/blocks.test.ts court3d/facing.test.ts court3d/laneSet.test.ts court3d/overRim.test.ts court3d/sitsBack.test.ts",
+            }
+          - {
+              name: play-11,
+              args: "court3d/board.test.ts court3d/fight.test.ts court3d/lastTouch.test.ts court3d/ownBody.test.ts court3d/solid.test.ts",
+            }
+          - {
+              name: play-12,
+              args: "court3d/boardJumps.test.ts court3d/floor/feetFollow.test.ts court3d/leanApart.test.ts court3d/ownTime.test.ts court3d/sound/arena.test.ts",
+            }
+          - {
+              name: play-13,
+              args: "court3d/canvases.test.ts court3d/fouled.test.ts court3d/leanIn.test.ts court3d/pageBehind.test.ts court3d/sound/engine.test.ts",
+            }
+          - {
+              name: play-14,
+              args: "court3d/chaseDown.test.ts court3d/freeThrowLineup.test.ts court3d/learned/lobs.test.ts court3d/parts.test.ts court3d/sound/mics.test.ts",
+            }
+          - {
+              name: play-15,
+              args: "court3d/clipEnd.test.ts court3d/gameBall.test.ts court3d/leftyStaged.test.ts court3d/possession/strides.test.ts court3d/sound/score.test.ts",
+            }
+          - {
+              name: play-16,
+              args: "court3d/condensed.test.ts court3d/glass.test.ts court3d/letUp.test.ts court3d/postGame.test.ts court3d/sound/tone.test.ts",
+            }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22.x"
+      - run: VERCEL=1 pnpm install --frozen-lockfile
+      - run: node --run pre-test
+      # (No test's own time limit: these machines are slower than some want.)
+      - run: >-
+          sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
+      - if: ${{ matrix.args }}
+        run: npx vitest --run --project basketball ${{ matrix.args }} --maxWorkers=3 --testTimeout=3600000 --reporter=verbose --reporter=json --outputFile.json=/tmp/out.json || true
+        timeout-minutes: 75
+      - if: always()
+        run: |
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/out.json","utf8"));for(const f of r.testResults)console.log("TOOK",Math.round((f.endTime-f.startTime)/1000),f.status,f.name.split("LiveGame/").at(-1))'
+      # (Those that fail: how they do on master.)
+      - if: always()
+        run: |
+          F=$(node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/out.json","utf8"));console.log(r.testResults.filter(f=>f.status!=="passed").map(f=>f.name.replace(process.cwd()+"/","")).join(" "))')
+          echo "ON MASTER: $F"
+          [ -n "$F" ] || exit 0
+          git fetch --depth=1 origin master && git checkout FETCH_HEAD -- src public
+          sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
+          npx vitest --run --project basketball $F --maxWorkers=3 --testTimeout=3600000 --reporter=verbose || true
+        timeout-minutes: 75
