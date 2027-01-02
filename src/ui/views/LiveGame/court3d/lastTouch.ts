@@ -1,4 +1,10 @@
-import { type Chance, chanceOf, goes, onTheFloor } from "./boardJumps.ts";
+import {
+	type Chance,
+	chanceOf,
+	fromHands,
+	goes,
+	onTheFloor,
+} from "./boardJumps.ts";
 import { PALM } from "./blocks.ts";
 import { GRAVITY } from "./bounce.ts";
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
@@ -56,6 +62,8 @@ const TURNS = [24, 16] as const;
 // UP FOR IT WITH THE REST OF THEM, it goes off his fingertips. On his feet with it
 // coming to him he would mostly have it: that only if nobody can be up at it.
 const FUMBLES = 0.9;
+// (And each foot up or down from where he has his hands for it.)
+const REACHES = 0.4;
 
 const len = (x: number, y: number): number => Math.sqrt(x * x + y * y);
 const inside = (p: Pt, by: number): boolean =>
@@ -298,7 +306,7 @@ const touchOf = (
 			}
 			const asks =
 				cost +
-				(c.high > 0 ? 0 : FUMBLES) +
+				(c.high > 0 ? 0 : FUMBLES + fromHands(p.z) * REACHES) +
 				c.cost +
 				(tr.pid === meant ? 0 : OTHER_MAN);
 			if (!best || asks < best.cost) {

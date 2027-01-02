@@ -359,7 +359,13 @@ export const chanceOf = (
 
 // A hand to it on his feet, as high as it is: how he goes about it, and how long that
 // takes him, his hands on it so much of the way through (ms).
-const onFeet = (z: number): Taking => standing(z) ?? "snatch";
+const onFeet = (z: number): Taking =>
+	standing(z) ??
+	(offHands("catch", z) < offHands("snatch", z) ? "catch" : "snatch");
+const offHands = (how: Taking, z: number): number =>
+	Math.abs(z - handsFor(how).u);
+// (How far up or down from there the ball is.)
+export const fromHands = (z: number): number => offHands(onFeet(z), z);
 const FEET_MS = 550;
 const FEET_AT = 0.36;
 // (In over it, not at the end of his arms.)
