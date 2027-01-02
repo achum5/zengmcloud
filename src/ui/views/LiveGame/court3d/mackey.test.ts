@@ -7,7 +7,7 @@ import { sectionPlaces } from "./seatSections.ts";
 import { realRows } from "./seatRows.ts";
 import { seatStand } from "./cameraView.ts";
 import { sitsUp } from "./sightLine.ts";
-import { seatMackey, mackeyBowlFill, mackeyStudents } from "./mackeyStudents.ts";
+import { paintCrew, seatMackey, mackeyBowlFill, mackeyStudents } from "./mackeyStudents.ts";
 
 test("West Lafayette and Purdue play in Mackey for 2025–26 only", () => {
 	const sid = BUILT_IN_ABBREVS.indexOf("WLA");
@@ -84,12 +84,24 @@ test("Mackey reserved banks and seat cameras use the shipped geometry", async ()
 	const studentSections = new Set(["4", "5", "13", "14", "104", "105", "106", "107", "114", "115", "116"]);
 	const sections = groups.filter(g => !g.name.startsWith("Courtside "));
 	expect(sections).toHaveLength(39);
+	const shirt = { homeFan: true, kid: false, color: "#000000", fan: {} };
+	const crew = paintCrew(bowl, [
+		{ ...shirt, kid: true },
+		{ ...shirt, homeFan: false },
+		{ ...shirt, fan: { jacket: "#ff0000" } },
+		shirt,
+		{ ...shirt, color: "#cfb991" },
+	]);
+	const fallback = paintCrew(bowl, [{ ...shirt, color: "#cfb991" }]);
 	const mapped = new Set<number>();
 	const blocked: string[] = [];
 	for (const { name, rows } of sections) {
 		for (const row of rows) {
 			for (const i of row.seats) {
 				expect(mask[i]).toBe(Number(studentSections.has(name)));
+				const lower = ["4", "5", "13", "14"].includes(name);
+				expect(crew(i, 0, 4)).toBe(lower ? 3 : 4);
+				expect(fallback(i, 0, 0)).toBe(0);
 				mapped.add(i);
 			}
 			const i = row.seats[Math.floor(row.seats.length / 2)]!;

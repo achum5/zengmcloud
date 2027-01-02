@@ -49,7 +49,7 @@ export type WorkedOut =
 
 // Trade value (what a player one standard deviation better than the average is
 // worth being 1) that is no more than a second-round pick's.
-const NEXT_TO_NOTHING = 0.11;
+export const NEXT_TO_NOTHING = 0.11;
 
 const PIECES = ["pids", "dpids"] as const;
 

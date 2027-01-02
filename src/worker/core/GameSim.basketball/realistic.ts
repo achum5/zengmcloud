@@ -3,7 +3,7 @@ import g from "../../util/g.ts";
 import type { FgaType, FgMissType } from "./PlayByPlayLogger.ts";
 import {
 	foundInTime,
-	kickOutThree,
+	keptIt,
 	OWN_MISS,
 	secondChance,
 	shotsOffTheGlass,
@@ -11,6 +11,20 @@ import {
 	type MissedFrom,
 	type SecondChance,
 } from "./secondChance.ts";
+import {
+	assistedOn,
+	easier,
+	LIVE_SOONEST,
+	liveSeconds,
+	liveUsual,
+	lookAt,
+	ranDown,
+	threeOdds,
+	twoFrom,
+	type Live,
+	type Look,
+	type PickedShot,
+} from "./shotChoice.ts";
 import { assistedOdds, blockedOdds, pastTheBlock } from "./shotOdds.ts";
 import { getSituation, lateShot, type Situation } from "./situation.ts";
 import GameSim, {
@@ -29,33 +43,11 @@ import GameSim, {
 // are the original's, so a change to those goes there, and a change to what
 // teams do goes here.
 
-// FROM THE BALL WON TO THE SHOT, by how it was won. Live - a defensive rebound,
-// a steal kept in play - it is run back at the defense some of the time, and
-// the shot goes up within seconds (`mean`, `sd` [seconds], from when it was
-// won). How often goes by the shot he is going to get (`share`): a break ends
-// at the rim or with an open three, seldom posted up or pulling up. Otherwise
-// it is brought up and played in the half court: SET_MEAN is how long that
-// lasts once it is over half court - long enough that a game has as many
-// possessions as it would if nobody ever ran.
-//
-// Fit to the NBA's: a shot inside six seconds on 33% of possessions off a
-// defensive rebound and 63% off a steal, 46% of those at the rim, 40% threes
-// (2024-25 play-by-play); a median 9.3, 5.4 and 14.7 s to the shot off a
-// defensive rebound, a steal and a basket (2015-16 tracking).
-const BREAKS = {
-	drb: {
-		share: { atRim: 0.72, lowPost: 0.24, midRange: 0.12, threePointer: 0.42 },
-		mean: 5,
-		sd: 2,
-	},
-	stl: {
-		share: { atRim: 0.95, lowPost: 0.5, midRange: 0.25, threePointer: 0.78 },
-		mean: 3.8,
-		sd: 2,
-	},
-};
-const BREAK_SOONEST = 1.2; // [seconds]
-const SET_MEAN = 8.4; // [seconds]
+// FROM THE BALL WON TO THE SHOT: won live (a defensive board, a steal) the team
+// runs with it (shotChoice.ts LIVE). Otherwise it is brought up and played in
+// the half court: SET_MEAN is how long that lasts once it is over half court -
+// long enough that a game has as many possessions as it would if nobody ran.
+const SET_MEAN = 8.8; // [seconds]
 const BRING_UP_MEAN = 4; // [seconds]
 const FRONTCOURT_MEAN = 6.25; // [seconds] - possessions that start there
 const AFTER_TIMEOUT_MEAN = 9.6; // [seconds] - the same, after a timeout
@@ -81,11 +73,12 @@ const FOULED_AT = { set: [0.3, 1.05], again: [0, 0.8] } as const;
 // the 10 it was when every shot was as likely to be passed.)
 const PASSER_POWER = 8.7;
 
+// How many of his shots a good shooter takes from three (NBA: 39% of all shots)
+const THREES = 0.765;
+
 // Too many players shooting 3s at the high end - scale 0.55-1.0 to 0.55-0.85
 const scaleHighThree = (rating: number) =>
 	rating > 0.55 ? 0.55 + (rating - 0.55) * (0.3 / 0.45) : rating;
-
-type PickedShot = "threePointer" | "midRange" | "atRim" | "lowPost";
 
 const missedFrom = (type: ShotType): MissedFrom =>
 	type === "ft"
@@ -98,13 +91,13 @@ const missedFrom = (type: ShotType): MissedFrom =>
 					? "post"
 					: "rim";
 
-// A shot settled as the ball is won: a fast break (no `dt`: the ball won live
-// but not run back), or an own board played on. Whoever set it up, if known.
+// Who a shot is for, and how many seconds from the ball won to it, known as it is
+// won: live, or an own board played on. Whoever set it up, if known.
 type Quick = {
 	shooter: PlayerGameSim;
-	type: PickedShot;
-	dt: number | undefined;
+	dt: number;
 	passer?: PlayerGameSim;
+	alone?: boolean;
 };
 
 class RealisticGameSim extends GameSim {
@@ -163,7 +156,7 @@ class RealisticGameSim extends GameSim {
 				this.playersOnCourt[t].map(
 					(p) =>
 						p.compositeRating.shootingAtRim +
-						(this.college[t]?.atRimShift ?? 0),
+						(this.college[t]?.twoShift.atRim ?? 0),
 				),
 			);
 		this.offTheGlass = [offTheGlass(0), offTheGlass(1)];
@@ -369,7 +362,12 @@ class RealisticGameSim extends GameSim {
 				} else if (this.t < 8 || clockFactor === "intentionalFoul") {
 					dt = uniform(0.1, Math.min(this.t, 5));
 				} else {
-					dt = this.partOfTrip(LOST_AT, plan?.quick, clockFactor, false);
+					dt = this.partOfTrip(
+						LOST_AT,
+						plan?.quick?.dt ?? this.liveSeconds(),
+						clockFactor,
+						false,
+					);
 				}
 				this.advanceClockSeconds(dt);
 				return this.doTov();
@@ -381,12 +379,8 @@ class RealisticGameSim extends GameSim {
 			}
 		}
 
-		const quick = plan ? plan.quick : again && this.playedOn(again);
-		const shooter = plan?.shooter ?? quick?.shooter ?? this.pickShooter();
-
-		// Run back at them before they are set?
-		const run =
-			quick ?? (plan ? undefined : this.fastBreak(shooter, clockFactor));
+		const run = plan ? plan.quick : again ? this.playedOn(again) : this.runIt();
+		const shooter = plan?.shooter ?? run?.shooter ?? this.pickShooter();
 
 		// Non-shooting foul?
 		if (
@@ -417,7 +411,7 @@ class RealisticGameSim extends GameSim {
 				} else {
 					dt = this.partOfTrip(
 						again ? FOULED_AT.again : FOULED_AT.set,
-						run,
+						run?.dt,
 						clockFactor,
 						possessionStartsInFrontcourt,
 					);
@@ -452,7 +446,7 @@ class RealisticGameSim extends GameSim {
 			plan?.seconds === undefined ? undefined : this.t - plan.seconds;
 
 		// Time to advance ball to frontcourt
-		if (!possessionStartsInFrontcourt && !run?.dt) {
+		if (!possessionStartsInFrontcourt && !run) {
 			const upperLimitMin =
 				clockFactor === "catchUp" ? 1 : clockFactor === "maintainLead" ? 4 : 2;
 			const min = Math.max(Math.min(this.t - 0.3, upperLimitMin), 0);
@@ -489,11 +483,11 @@ class RealisticGameSim extends GameSim {
 	}
 
 	// Something ends the trip before the shot (a turnover, a foul): how many
-	// seconds in. A part of what the shot would have taken - quick on a break,
-	// late in a set.
+	// seconds in. A part of what the shot would have taken (`live`, with the ball
+	// won live) - quick on the run, late in a set.
 	partOfTrip(
 		[from, to]: readonly [number, number],
-		run: Quick | undefined,
+		live: number | undefined,
 		clockFactor: ClockFactor,
 		possessionStartsInFrontcourt: boolean,
 	) {
@@ -501,9 +495,8 @@ class RealisticGameSim extends GameSim {
 			this.t - 0.1,
 			this.shotClock - this.possessionLength,
 		);
-		const quick = (run ?? this.fastBreak(this.pickShooter(), clockFactor))?.dt;
 		const shot =
-			quick ??
+			live ??
 			(possessionStartsInFrontcourt ? 0 : uniform(2, 6)) +
 				truncGauss(
 					this.setMean(clockFactor, possessionStartsInFrontcourt),
@@ -526,27 +519,32 @@ class RealisticGameSim extends GameSim {
 		}
 		return secondChance(
 			this.lastOrbPlayer.compositeRating.shootingAtRim +
-				(this.college[this.o]?.atRimShift ?? 0),
+				(this.college[this.o]?.twoShift.atRim ?? 0),
 			this.t,
 			Math.min(this.shotClock, this.t - 0.1),
 			this.lastOrbFrom,
 		);
 	}
 
-	// An own board played on: who shoots, what, and off whose pass.
+	// An own board played on: who shoots, and off whose pass.
 	playedOn({ dt }: SecondChance): Quick {
-		const threes = kickOutThree(dt);
-		if (this.numPlayersOnCourt > 1 && Math.random() < threwItHimself(dt)) {
-			const passer = this.lastOrbPlayer!;
-			const shooter = this.pickShooter(0, passer);
-			return { shooter, passer, type: this.pickShotType(shooter, threes), dt };
+		const rebounder = this.lastOrbPlayer!;
+		if (this.numPlayersOnCourt === 1 || Math.random() < keptIt(dt)) {
+			return { shooter: rebounder, dt, alone: true };
+		}
+		if (Math.random() < threwItHimself(dt)) {
+			return {
+				shooter: this.pickShooter(0, rebounder),
+				passer: rebounder,
+				dt,
+			};
 		}
 		const shooter = this.pickShooter();
 		const passer =
-			this.numPlayersOnCourt > 1 && Math.random() < foundInTime(dt)
+			Math.random() < foundInTime(dt)
 				? this.pickPlayer("passing", this.o, PASSER_POWER, shooter)
 				: undefined;
-		return { shooter, passer, type: this.pickShotType(shooter, threes), dt };
+		return { shooter, passer, dt };
 	}
 
 	// Who a shot from a set is for: his usage is his part of all the shots his
@@ -574,11 +572,9 @@ class RealisticGameSim extends GameSim {
 		timed: boolean,
 		again: SecondChance | undefined,
 	): { shooter: PlayerGameSim; seconds?: number; quick?: Quick } {
+		const stars = read.last ? read.situation.stars(this.t, read.lead) : 0;
 		const quick = again && this.playedOn(again);
-		const shooter =
-			quick?.shooter ??
-			this.pickShooter(read.last ? read.situation.stars(this.t, read.lead) : 0);
-		const run = quick ?? this.fastBreak(shooter, clockFactor);
+		const live = quick ? undefined : this.wonLive();
 
 		const mean =
 			SET_OVER +
@@ -592,47 +588,79 @@ class RealisticGameSim extends GameSim {
 					t: this.t,
 					lead: read.lead,
 					last: read.last,
-					soonest: possessionStartsInFrontcourt ? 1 : 3,
+					soonest: live
+						? LIVE_SOONEST + 0.5
+						: possessionStartsInFrontcourt
+							? 1
+							: 3,
 					latest: Math.min(this.shotClock - 1, this.t - 0.1),
 					mean,
 					sd: 5,
-					fastBreak: run?.dt,
+					usual: live && ((after) => liveUsual(live, after)),
+					goesOn: quick?.dt,
 				})
 			: undefined;
-		if (seconds === undefined || seconds === run?.dt) {
-			return { shooter, quick: run };
+		if (seconds === undefined || seconds === quick?.dt) {
+			const run = quick ?? this.runIt(stars);
+			return { shooter: run?.shooter ?? this.pickShooter(stars), quick: run };
 		}
 
-		return { shooter, seconds };
-	}
-
-	// The ball won live, with time to run: the shot he is going for, and - on a
-	// fast break - how long from the ball won to it (see BREAKS).
-	fastBreak(p: PlayerGameSim, clockFactor: ClockFactor): Quick | undefined {
-		const won = this.prevPossessionOutcome;
-		if (
-			(won !== "drb" && won !== "stl") ||
-			clockFactor === "maintainLead" ||
-			this.t < 4
-		) {
-			return;
-		}
-
-		const type = this.pickShotType(p);
-		const { share, mean, sd } = BREAKS[won];
 		return {
-			shooter: p,
-			type,
-			dt:
-				Math.random() < share[type]
-					? truncGauss(mean, sd, BREAK_SOONEST, this.t - 0.3)
-					: undefined,
+			shooter: live
+				? this.liveShooter(live, seconds, stars)
+				: (quick?.shooter ?? this.pickShooter(stars)),
+			seconds,
 		};
 	}
 
-	// The shot he goes for, with time to pick one. A three can be likelier than
-	// usual (its odds times `threes`): thrown out to him off an own board.
-	pickShotType(p: PlayerGameSim, threes = 1) {
+	// The ball won live, with time to do something with it: how.
+	wonLive(): Live | undefined {
+		const won = this.prevPossessionOutcome;
+		return (won === "drb" || won === "stl") && this.t >= 4 ? won : undefined;
+	}
+
+	// ... how many seconds to the shot,
+	liveSeconds() {
+		const live = this.wonLive();
+		return live && liveSeconds(live, Math.min(this.shotClock, this.t - 0.3));
+	}
+
+	// ... whose it is,
+	liveShooter(live: Live, seconds: number, stars = 0) {
+		const thief = this.wonBy;
+		return live === "stl" &&
+			thief &&
+			this.playersOnCourt[this.o].includes(thief) &&
+			Math.random() < ranDown(seconds)
+			? thief
+			: this.pickShooter(stars);
+	}
+
+	// ... and both.
+	runIt(stars = 0): Quick | undefined {
+		const live = this.wonLive();
+		if (live) {
+			const dt = this.liveSeconds()!;
+			return { shooter: this.liveShooter(live, dt, stars), dt };
+		}
+	}
+
+	// What a shot right now is up against (see shotChoice.ts)
+	look(): Look {
+		const won = this.prevPossessionOutcome;
+		const live = won === "drb" || won === "stl";
+		return lookAt({
+			sinceWon:
+				live || (won === "fg" && this.possessionInbound > 0)
+					? this.possessionInbound + this.possessionLength
+					: undefined,
+			sinceOwnBoard: won === "orb" ? this.possessionLength : undefined,
+			shotClock: this.shotClock - this.possessionLength,
+		});
+	}
+
+	// The shot he goes for: what the play gives him, and what he is good at.
+	pickShotType(p: PlayerGameSim, look: Look): PickedShot {
 		const shootingThreePointerScaled = scaleHighThree(
 			p.compositeRating.shootingThreePointer,
 		);
@@ -654,36 +682,31 @@ class RealisticGameSim extends GameSim {
 		}
 
 		let probThree =
-			0.67 * shootingThreePointerScaled2 * g.get("threePointTendencyFactor");
+			THREES * shootingThreePointerScaled2 * g.get("threePointTendencyFactor");
 		const read = this.readSituation();
 		if (read?.last && probThree < 1) {
 			const need = read.situation.three(this.t, read.lead);
 			probThree = (probThree * need) / (1 - probThree + probThree * need);
 		}
-		if (threes !== 1 && probThree < 1) {
+		const threes = threeOdds(look);
+		if (probThree < 1) {
 			probThree = (probThree * threes) / (1 - probThree + probThree * threes);
 		}
 		if (Math.random() < probThree) {
-			return "threePointer" as const;
+			return "threePointer";
 		}
 
-		const r1 = 0.8 * Math.random() * p.compositeRating.shootingMidRange;
-		const r2 =
-			Math.random() *
-			(p.compositeRating.shootingAtRim +
-				this.synergyFactor *
-					(this.team[this.o].synergy.off - this.team[this.d].synergy.def)); // Synergy makes easy shots either more likely or less likely
-
-		const r3 =
-			Math.random() *
-			(p.compositeRating.shootingLowPost +
-				this.synergyFactor *
-					(this.team[this.o].synergy.off - this.team[this.d].synergy.def)); // Synergy makes easy shots either more likely or less likely
-
-		if (r1 > r2 && r1 > r3) {
-			return "midRange" as const;
-		}
-		return r2 > r3 ? ("atRim" as const) : ("lowPost" as const);
+		// Synergy makes easy shots either more likely or less likely
+		const synergy =
+			this.synergyFactor *
+			(this.team[this.o].synergy.off - this.team[this.d].synergy.def);
+		const shift = this.college[this.o]?.twoShift;
+		return twoFrom(look, {
+			atRim: p.compositeRating.shootingAtRim + synergy + (shift?.atRim ?? 0),
+			lowPost:
+				p.compositeRating.shootingLowPost + synergy + (shift?.lowPost ?? 0),
+			midRange: p.compositeRating.shootingMidRange + (shift?.midRange ?? 0),
+		});
 	}
 
 	getShotOdds({
@@ -692,7 +715,6 @@ class RealisticGameSim extends GameSim {
 		passer,
 		tipInFromOutOfBounds,
 		up,
-		goingFor,
 		canBePassedIt,
 	}: {
 		currentFatigue: number;
@@ -700,7 +722,6 @@ class RealisticGameSim extends GameSim {
 		passer: PlayerGameSim | undefined;
 		tipInFromOutOfBounds: boolean;
 		up: SecondChance["up"];
-		goingFor: PickedShot | undefined;
 		canBePassedIt: boolean;
 	}) {
 		const shootingThreePointerScaled = scaleHighThree(
@@ -733,10 +754,11 @@ class RealisticGameSim extends GameSim {
 		let probAndOne;
 		let probMake;
 		let probMissAndFoul;
+		const look = this.look();
 		const picked = forceThreePointer
 			? "threePointer"
-			: (goingFor ?? this.pickShotType(p));
-		if (canBePassedIt && this.probAssisted(p, picked) > Math.random()) {
+			: this.pickShotType(p, look);
+		if (canBePassedIt && this.probAssisted(p, picked, look) > Math.random()) {
 			passer = this.pickPlayer("passing", this.o, PASSER_POWER, p);
 		}
 		let type: ShotType = picked;
@@ -762,7 +784,7 @@ class RealisticGameSim extends GameSim {
 			// Three pointer
 			fgaLogType = g.get("threePointers") ? "fgaTp" : "fgaTpFake";
 			probMissAndFoul = 0.02;
-			probMake = shootingThreePointerScaled * 0.3 + 0.36;
+			probMake = shootingThreePointerScaled * 0.3 + 0.354;
 			probAndOne = 0.01;
 
 			// Better shooting in the ASG, why not?
@@ -771,23 +793,29 @@ class RealisticGameSim extends GameSim {
 			}
 			probMake *= g.get("threePointAccuracyFactor");
 		} else {
+			const shift = this.college[this.d] && this.college[this.o]?.twoShift;
+			const from = (shot: "atRim" | "lowPost" | "midRange", rating: number) =>
+				rating + (shift?.[shot] ?? 0);
 			if (picked === "midRange") {
 				// Two point jumper
 				fgaLogType = "fgaMidRange";
 				probMissAndFoul = 0.07;
-				probMake = p.compositeRating.shootingMidRange * 0.32 + 0.42;
+				probMake =
+					from("midRange", p.compositeRating.shootingMidRange) * 0.35 + 0.33;
 				probAndOne = 0.05;
 			} else if (picked === "atRim") {
 				// Dunk, fast break or half court
 				fgaLogType = "fgaAtRim";
-				probMissAndFoul = 0.37;
-				probMake = p.compositeRating.shootingAtRim * 0.41 + 0.54;
-				probAndOne = 0.25;
+				probMissAndFoul = 0.38;
+				probMake =
+					from("atRim", p.compositeRating.shootingAtRim) * 0.53 + 0.487;
+				probAndOne = 0.19;
 			} else {
 				// Post up
 				fgaLogType = "fgaLowPost";
 				probMissAndFoul = 0.33;
-				probMake = p.compositeRating.shootingLowPost * 0.32 + 0.34;
+				probMake =
+					from("lowPost", p.compositeRating.shootingLowPost) * 0.32 + 0.345;
 				probAndOne = 0.15;
 			}
 			// Better shooting in the ASG, why not?
@@ -827,6 +855,7 @@ class RealisticGameSim extends GameSim {
 
 			if (!tipInFromOutOfBounds && !up) {
 				// Adjust probMake for end of quarter situations, where shot quality will be lower without much time
+				probMake = easier(probMake, picked, look);
 				if (rushed) {
 					probMake *= Math.sqrt(this.possessionLength / 8);
 				} else if (read) {
@@ -881,6 +910,7 @@ class RealisticGameSim extends GameSim {
 				: undefined;
 		const canBePassedIt =
 			!run?.passer &&
+			!run?.alone &&
 			!tipInFromOutOfBounds &&
 			!up &&
 			this.t > 1 &&
@@ -953,7 +983,6 @@ class RealisticGameSim extends GameSim {
 			passer: run?.passer ?? inbounder,
 			tipInFromOutOfBounds,
 			up,
-			goingFor: run?.type,
 			canBePassedIt,
 		});
 
@@ -1089,7 +1118,8 @@ class RealisticGameSim extends GameSim {
 	 *
 	 * @return {number} Probability from 0 to 1.
 	 */
-	probAssisted(p: PlayerGameSim, type: PickedShot) {
+	probAssisted(p: PlayerGameSim, type: PickedShot, look: Look) {
+		const won = this.prevPossessionOutcome;
 		return assistedOdds(
 			((0.632 * (2 + this.team[this.o].compositeRating.passing)) /
 				(2 + this.team[this.d].compositeRating.defense)) *
@@ -1097,6 +1127,7 @@ class RealisticGameSim extends GameSim {
 			type,
 			p.compositeRating,
 			this.playersOnCourt[this.o].map((p2) => p2.compositeRating),
+			won === "drb" || won === "stl" ? assistedOn(look, p === this.wonBy) : 1,
 		);
 	}
 

@@ -98,4 +98,27 @@ describe("which foot is next", () => {
 		assert.strictEqual(is.slice(0, 8), s.slice(0, 8));
 		assert.strictEqual(is.slice(14), s.slice(14));
 	});
+
+	test("told his steps, he takes those, and goes on from them", () => {
+		const told = feetOf("rr.ll....rrrr..........");
+		const n = told.length / 2;
+		// (As sure as it can be of quicker ones.)
+		const says = feetOf("rr.ll.rr.ll.rr.ll.rr.ll");
+		const is = Uint8Array.from({ length: n * 2 }, (_, i) =>
+			i < 26 ? told[i]! : 0,
+		);
+		footfalls(
+			is,
+			n,
+			5,
+			n,
+			Array.from(says, (d) => (d ? 2 : -2)),
+			new Float64Array(n).fill(0.8),
+			new Float64Array(n).fill(1),
+			Uint8Array.from({ length: n }, (_, t) => Number(t >= 5 && t < 13)),
+		);
+		const s = said(is);
+		assert.strictEqual(s.slice(0, 13), "rr.ll....rrrr");
+		assert.match(s.slice(13), /^[.r]*l/);
+	});
 });

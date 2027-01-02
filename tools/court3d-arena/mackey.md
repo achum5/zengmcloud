@@ -251,3 +251,21 @@ before placing spectators outside the mapped depth of 110. A test that
 gives every unmatched position in 110 first preference reproduced 288
 occupants before the change and checks for zero after it. Keep the
 shared college3 bake, row addresses and camera anchors unchanged.
+
+### Lower Paint Crew apparel
+
+Getty Images, Iowa State at Purdue, December 6, 2025, student reaction
+views show a predominantly black bank with contrasting lettering.
+The [Paint Crew rules](https://thepaintcrew.wordpress.com/need-to-know/general-rules/)
+describe shirts, black jerseys and costume exceptions for lower seating.
+These are historical rules, not proof of enforcement in 2025. Use the
+Purdue ticket banks above, restricting the preference to 4, 5, 13 and 14.
+Reuse adult home models in black without outer jackets when available.
+This is a crowd approximation. No measured clothing ratio, costume or
+shirt graphics are implied. Upper students, color-outs, neutral games
+and fictional West Lafayette retain their existing wardrobe.
+
+[NBC February 26 highlights](https://www.youtube.com/watch?v=nqtKyYU4iag)
+were indexed but playback was unavailable. The older ESPN venue shot
+has a different centerhung and cannot establish current baseline text.
+No change to the baked entrances or court lettering on that evidence.

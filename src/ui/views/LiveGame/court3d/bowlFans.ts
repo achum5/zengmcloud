@@ -477,6 +477,7 @@ export const seatCrowd = (
 	split?: [number, number],
 	barnHome = false,
 	studentMask?: Uint8Array,
+	studentLook?: (seat: number, draw: number, usual: number) => number,
 ): SeatedCrowd => {
 	const rng = makeCourtRng(`bowl-seats|${seed}`);
 	// (How loud the home team's hype has it, and who of those who clap
@@ -511,7 +512,8 @@ export const seatCrowd = (
 			: playoffs
 				? (((section % 2) + 2) % 2) * half + Math.floor(rng() * half)
 				: Math.floor(rng() * pool.n);
-		const who = students ? students(drawn, x, z, Math.cos(a), j) : drawn;
+		const usual = students ? students(drawn, x, z, Math.cos(a), j) : drawn;
+		const who = studentLook ? studentLook(j, drawn, usual) : usual;
 		const look = looks[who]!;
 		// The best seats taken first - low and near half court - and the
 		// rest scattered up the upper deck. (With the hype known, the empty

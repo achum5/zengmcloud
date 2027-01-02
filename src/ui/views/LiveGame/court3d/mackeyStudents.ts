@@ -3,13 +3,14 @@ import { houseSeats, houseSections } from "./seatMap.ts";
 import { realRows } from "./seatRows.ts";
 import { sectionPlaces } from "./seatSections.ts";
 
-const masks = new WeakMap<Bowl, { students: Uint8Array; spare: Uint8Array }>();
+const masks = new WeakMap<Bowl, { students: Uint8Array; lower: Uint8Array; spare: Uint8Array }>();
 // Approximate Paint Crew banks behind both baskets (see mackey.md).
 const reserved = new Set(["4", "5", "13", "14", "104", "105", "106", "107", "114", "115", "116"]);
 const banks = (bowl: Bowl) => {
 	const prior = masks.get(bowl);
 	if (prior) return prior;
 	const mask = new Uint8Array(bowl.seats);
+	const lower = new Uint8Array(bowl.seats);
 	const spare = new Uint8Array(bowl.seats);
 	for (const group of houseSections(
 		bowl,
@@ -21,10 +22,13 @@ const banks = (bowl: Bowl) => {
 		for (const i of group.spare) spare[i] = group.name === "110" ? 2 : 1;
 		if (!reserved.has(group.name)) continue;
 		for (const row of group.rows) {
-			for (const i of row.seats) mask[i] = 1;
+			for (const i of row.seats) {
+				mask[i] = 1;
+				if (Number(group.name) < 100) lower[i] = 1;
+			}
 		}
 	}
-	const result = { students: mask, spare };
+	const result = { students: mask, lower, spare };
 	masks.set(bowl, result);
 	return result;
 };
@@ -55,4 +59,19 @@ export const seatMackey = (
 		crowd.wants[rank] = rank;
 	}
 	crowd.fill = mackeyBowlFill(bowl, crowd.fill);
+};
+
+// Reuse the existing draw and pool. Only the lower Paint Crew banks
+// have the apparel preference, and only when black is a home color.
+export const paintCrew = (
+	bowl: Bowl,
+	looks: readonly { homeFan: boolean; kid: boolean; color: string; fan: { jacket?: string } }[],
+) => {
+	const { lower } = banks(bowl);
+	const shirts = looks.flatMap((look, i) =>
+		look.homeFan && !look.kid && !look.fan.jacket && /^#(?:000|000000)$/.test(look.color)
+			? [i] : [],
+	);
+	return (seat: number, draw: number, usual: number) =>
+		lower[seat] ? shirts[Math.floor(draw * shirts.length / looks.length)] ?? usual : usual;
 };
