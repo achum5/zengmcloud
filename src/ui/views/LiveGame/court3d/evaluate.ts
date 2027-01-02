@@ -623,6 +623,9 @@ export type PlayerState = {
 	// His pose worked out already, by whoever moves him (another sport's
 	// men - see field3d gridiron.ts): what he is doing no matter here.
 	posed?: Posed;
+	// Out of how somebody else who moves him had him posed, so much of it
+	// still (the floor, as he gets to his chair: see scene.ts offFloor).
+	outOf?: { q: Pose; w: number };
 	// (And how each hand is held, with it: his right, his left.)
 	grips?: readonly [HandGrip, HandGrip];
 	// What goes on his head in his sport (see ownKit.ts onHeads), off it: in
@@ -28210,7 +28213,10 @@ const NOT_BORNE = [0, 0, 0] as const;
 const WAY_TWIST = 13;
 const WAY_LEAN = 6;
 const poseOfState = (st: PlayerState): Posed => {
-	const q = poseMoved(st);
+	const own = poseMoved(st);
+	const q = st.outOf
+		? { ...own, ...lerpPose(own, st.outOf.q, st.outOf.w) }
+		: own;
 	const at = st.ballAt;
 	const off = st.apart;
 	if (!at && !off) {

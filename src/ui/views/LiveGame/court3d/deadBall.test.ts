@@ -125,7 +125,9 @@ describe("the ball dead", () => {
 				for (let k = i + 1; AFTER.has(tl.beats[k]?.type ?? ""); k++) {
 					end = Math.max(end, tl.beats[k]!.end);
 				}
-				for (let t = b.actionStart + 1500; t < end - 600; t += 250) {
+				// (Up out of their chairs and off onto the floor again from .9 s
+				// before the end of it.)
+				for (let t = b.actionStart + 1500; t < end - 900; t += 250) {
 					if (fastAt(tl, t) > 1) {
 						continue;
 					}
