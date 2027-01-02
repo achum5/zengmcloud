@@ -441,7 +441,7 @@ describe("3D: the same game staged on every device", () => {
 					const starts = structuredClone(ST.startsOf(tl));
 					const piece = { ...structuredClone(tl), starts };
 					if (draw) {
-						const t0 = tl.beats[0]!.t;
+						const t0 = tl.beats[0]!.preStart;
 						for (let t = t0; t < t0 + 20_000; t += 50) {
 							for (const pid of tl.tracks.keys()) {
 								E.evalPlayer(tl, pid, t);
@@ -475,9 +475,11 @@ describe("3D: the same game staged on every device", () => {
 	// starts.ts's startsBy), the very ones worked out where it is staged all
 	// at once. On a game the real sim played - and on another, where a man kept
 	// off the rest went by sums from before he was moved (see director.ts's
-	// playedAfresh).
+	// playedAfresh) - and on one where a defender ran or slid by where the man
+	// with the ball had been (see evaluate.ts's freshNote).
 	test.each([
-		{ film: false, seed: 11, what: "as they moved before the film" },
+		{ film: false, seed: 11, what: "as every device has it" },
+		{ film: false, seed: 21, what: "up on the man with the ball" },
 		{ film: true, seed: 11, what: "its men as on film" },
 		{ film: true, seed: 8, what: "another game" },
 	])(

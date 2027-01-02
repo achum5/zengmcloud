@@ -1417,8 +1417,36 @@ type MoveNote = {
 	rawPace: AnimName | undefined;
 	keptPace: AnimName | undefined;
 	heldPace: AnimName | undefined;
+	// (What `forgotten` was as they were worked out - see notedOf.)
+	since: number;
 };
 const moveNotes = new WeakMap<Move, MoveNote>();
+// HOW HE GOES ON IT goes by where he is and where the others are - up on the man
+// with the ball or not, the runs either side of his - and so it is good only till
+// any of them is put somewhere else (see forgetSteps). Kept past that, whether a
+// man was running or down in his stance hung on how long ago the note was let go
+// to make room: on all that device had staged before it, that is, and on whether
+// one builder staged the piece or two.
+const freshNote = (note: MoveNote): MoveNote => {
+	if (note.since !== forgotten) {
+		note.since = forgotten;
+		note.groundSpeed = undefined;
+		note.backward = undefined;
+		note.sideways = undefined;
+		note.givingGround = undefined;
+		note.offStance = undefined;
+		note.slowBack = undefined;
+		note.upOnBall = undefined;
+		note.rawPace = undefined;
+		note.keptPace = undefined;
+		note.heldPace = undefined;
+	}
+	return note;
+};
+const notedOf = (mv: Move): MoveNote | undefined => {
+	const note = moveNotes.get(mv);
+	return note && freshNote(note);
+};
 const lastNoted: WeakRef<Move>[] = [];
 let notedAt = 0;
 const forgetMove = (mv: Move): void => {
@@ -1450,12 +1478,13 @@ const noteOf = (mv: Move): MoveNote => {
 			rawPace: undefined,
 			keptPace: undefined,
 			heldPace: undefined,
+			since: forgotten,
 		};
 		lastNoted[notedAt] = note.move;
 		notedAt = (notedAt + 1) % MOVE_KEEP;
 		moveNotes.set(mv, note);
 	}
-	return note;
+	return freshNote(note);
 };
 // (Worked out once a run - again only if the runs either side of it, or its
 // times, are not what they were.) The runs either side are only pointed at,
@@ -1898,7 +1927,7 @@ const gaitFor = (v: number): AnimName =>
 // (The middle third of it: a step aside eased back as he sets off is not
 // the pace he goes at.)
 const groundSpeed = (tr: Track, run: Run): number => {
-	let v = moveNotes.get(run.mv)?.groundSpeed;
+	let v = notedOf(run.mv)?.groundSpeed;
 	if (v === undefined) {
 		v = 0;
 		const { s0, s1 } = run;
@@ -2071,7 +2100,7 @@ const runAnim = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 // asked halfway along it, once a run. (The new possession sim's men: see
 // stepWayAt.)
 const backward = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let b = moveNotes.get(run.mv)?.backward;
+	let b = notedOf(run.mv)?.backward;
 	if (b === undefined) {
 		const dx = run.mv.to.x - run.mv.from.x;
 		const dy = run.mv.to.y - run.mv.from.y;
@@ -8294,7 +8323,7 @@ const guardHands = (tl: CourtTimeline, man: number, t: number): number => {
 // faces halfway along it, so his feet never switch from one to the other
 // mid-stride.
 const sideways = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let s = moveNotes.get(run.mv)?.sideways;
+	let s = notedOf(run.mv)?.sideways;
 	if (s === undefined) {
 		const dx = run.mv.to.x - run.mv.from.x;
 		const dy = run.mv.to.y - run.mv.from.y;
@@ -8313,7 +8342,7 @@ const sideways = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 // Whether a run takes him the way his back faces, by how he faces halfway
 // along it: once a run.
 const givingGround = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let g = moveNotes.get(run.mv)?.givingGround;
+	let g = notedOf(run.mv)?.givingGround;
 	if (g === undefined) {
 		const yaw = yawAt(tl, tr, (run.s0 + run.s1) / 2);
 		g =
@@ -8524,7 +8553,7 @@ const backWalks = (
 // stretch shorter than STANCE_LEAST: he goes on up into something else, a
 // run, a quicker backpedal. Longer, he has stood up and walks backward.)
 const offStance = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let off = moveNotes.get(run.mv)?.offStance;
+	let off = notedOf(run.mv)?.offStance;
 	if (off === undefined) {
 		off = false;
 		let k = runBefore(tr, run.mv.t0);
@@ -8563,7 +8592,7 @@ const offStance = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 	return off;
 };
 const slowBack = (tr: Track, run: Run, depth = 0): boolean => {
-	let slow = moveNotes.get(run.mv)?.slowBack;
+	let slow = notedOf(run.mv)?.slowBack;
 	if (slow === undefined) {
 		const v = pacedOver(tr, (run.s0 + run.s1) / 2, BACK_PACE_DT);
 		if (v <= BACK_WALK_FTPS - GAIT_BAND || v > BACK_WALK_FTPS + GAIT_BAND) {
@@ -8974,7 +9003,7 @@ const lenIn = (len: number, most: number, a: AnimName, b: AnimName) =>
 // along a run, once a run.)
 const ON_BALL_FT = 8;
 const upOnBall = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let on = moveNotes.get(run.mv)?.upOnBall;
+	let on = notedOf(run.mv)?.upOnBall;
 	if (on === undefined) {
 		on = false;
 		const t = (run.s0 + run.s1) / 2;
@@ -9037,7 +9066,7 @@ const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	if (!own) {
 		return paceAnim(tl, tr, run);
 	}
-	let got = moveNotes.get(run.mv)?.heldPace;
+	let got = notedOf(run.mv)?.heldPace;
 	if (got !== undefined) {
 		return got;
 	}
@@ -9114,7 +9143,7 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	if (!own) {
 		return paceAnim(tl, tr, run);
 	}
-	let got = moveNotes.get(run.mv)?.keptPace;
+	let got = notedOf(run.mv)?.keptPace;
 	if (got === undefined) {
 		got = heldPaceOf(tl, tr, run, own);
 		noteOf(run.mv).keptPace = got;
@@ -9138,7 +9167,7 @@ const heldPaceOf = (
 	}
 	const raw = (j: number) => {
 		const mv = runMove(tr, j);
-		let p = moveNotes.get(mv)?.rawPace;
+		let p = notedOf(mv)?.rawPace;
 		if (p === undefined) {
 			p = paceAnim(tl, tr, mv === run.mv ? run : runOf(tr, j));
 			noteOf(mv).rawPace = p;
