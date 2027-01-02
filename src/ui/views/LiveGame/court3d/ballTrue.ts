@@ -1545,6 +1545,8 @@ type Spell = {
 	floor?: number;
 	// (Thrown down through the ring as it goes: see ownAt.)
 	slams?: true;
+	// (And how high from, once it is asked for.)
+	goesAt?: number;
 	// Where his move has it, a step at a time (see STEP), as it is asked for.
 	step: number;
 	own: Map<number, Own>;
@@ -1836,6 +1838,8 @@ const outOfHim = (st: PlayerState, body: Body, p: Pt3): Pt3 | undefined => {
 // it goes: there by so long before, over so long (ms).
 const OVER_BY = 170;
 const OVER_MS = 260;
+const throwsDown = (s: Spell, t: number): number =>
+	smooth01(1 - (s.t1 - t - OVER_BY) / OVER_MS);
 // (And out round the iron till it is over it, this far over the ring at the most, ft:
 // iron stops a ball in a man's hand as it does any other.)
 const OVER_IT = 0.8;
@@ -1856,6 +1860,22 @@ const roundIron = (p: Pt3): boolean => {
 	p.y = Y + ((p.y - Y) * clear) / r;
 	return true;
 };
+// (And over it, the last of the way: his arm that much straighter as it gets there, the
+// ball up over the iron - as high as he throws it down from, no higher than this over the
+// ring - by the time it is so far in toward the middle of it, feet. Up there already
+// within so much of it: lower than that, it is still out in front.)
+const CLEARS = TOUCH + 0.03;
+const CLEARS_BY = [RING + TOUCH + 0.4, RING + TOUCH - 0.3] as const;
+const CLEARS_FROM = 1.7;
+const overIron = (p: Pt3, goes: number, w: number): void => {
+	const r = Math.hypot(p.x - ringX(p.x), p.y - COURT_H / 2);
+	const near = smooth01((CLEARS_BY[0] - r) / (CLEARS_BY[0] - CLEARS_BY[1]));
+	const short = Math.min(CLEARS, goes - RIM_Z) - (p.z - RIM_Z);
+	if (near > 0 && short > 0) {
+		p.z +=
+			w * short * near * smooth01((CLEARS_FROM - short) / (CLEARS_FROM * 0.7));
+	}
+};
 const ownAt = (
 	tl: CourtTimeline,
 	s: Spell,
@@ -1873,7 +1893,7 @@ const ownAt = (
 	);
 	const { x, y, z } = ballOf(tl, t, bodyFor);
 	const p = { x, y, z };
-	const over = s.slams ? smooth01(1 - (s.t1 - t - OVER_BY) / OVER_MS) : 0;
+	const over = s.slams ? throwsDown(s, t) : 0;
 	if (over > 0) {
 		const his = ballOfGame(tl, s.pid, t);
 		p.x += (his.x - x) * over;
@@ -2185,6 +2205,11 @@ const carried = (
 				add3(p, by, w * EVEN[Math.abs(i)]!);
 			}
 		}
+	}
+	const over = s.slams ? throwsDown(s, t) : 0;
+	if (over > 0) {
+		s.goesAt ??= ballOfGame(tl, s.pid, s.t1 - 1).z;
+		overIron(p, s.goesAt, over);
 	}
 	return p;
 };

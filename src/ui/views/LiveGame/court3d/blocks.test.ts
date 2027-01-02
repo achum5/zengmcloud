@@ -1,9 +1,10 @@
 import { assert, describe, test } from "vitest";
 import { meetsTheBall } from "./blocks.ts";
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
-import { evalBall, runSpotOf } from "./evaluate.ts";
+import { evalBall, evalPlayer, runSpotOf, withBody } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import { bodyOf, standingReach } from "./poses.ts";
+import { signatureOf } from "./possession/signature.ts";
 import { compile } from "./testGame.ts";
 
 // HIS HAND ON THE BALL (see blocks.ts): up in front of the shooter or beside him,
@@ -14,7 +15,7 @@ const GO = 5000;
 const AT = 5110;
 const RIM = { x: 88.75, y: 25 };
 // A jumper from S, and a man out at him from P, there at Q as it goes.
-const blocked = (S: Pt, P: Pt, Q: Pt, needed = 9000) => {
+const blocked = (S: Pt, P: Pt, Q: Pt, needed = 9000, inches?: number) => {
 	const man = (pid: number, team: 0 | 1, start: Pt): Track => ({
 		pid,
 		team,
@@ -47,6 +48,9 @@ const blocked = (S: Pt, P: Pt, Q: Pt, needed = 9000) => {
 	];
 	const tl = {
 		...base,
+		...(inches
+			? { gaits: new Map([[2, { sig: signatureOf(2, undefined), inches }]]) }
+			: {}),
 		tracks: new Map([by, him].map((tr) => [tr.pid, tr])),
 		ball,
 		fx: [],
@@ -85,6 +89,28 @@ describe("a hand on the ball", () => {
 		const { him } = blocked(S, { x: 78, y: 21 }, { x: 64.4, y: 24 });
 		const P = runSpotOf(him, AT);
 		assert.isAbove(P.x, S.x - 0.6);
+	});
+
+	test("no higher than it takes him, as tall as he is, and down as gravity has it", () => {
+		for (const inches of [73, 79, 86]) {
+			const { tl, made } = blocked(
+				S,
+				{ x: 78, y: 24 },
+				{ x: 69, y: 25 },
+				9000,
+				inches,
+			);
+			const body = bodyOf(inches);
+			const z = (t: number) => withBody(evalPlayer(tl, 2, t), body).z;
+			let [top, at] = [0, 0];
+			for (let t = AT - 500; t < AT + 500; t += 5) {
+				if (z(t) > top) {
+					[top, at] = [z(t), t];
+				}
+			}
+			assert.closeTo(top, made[0]!.high, 0.02, `${inches} inches`);
+			assert.closeTo((top - z(at + 100)) / 0.005, 32.2, 2, `${inches} inches`);
+		}
 	});
 
 	test("up from his own run if the ball is his too soon after", () => {

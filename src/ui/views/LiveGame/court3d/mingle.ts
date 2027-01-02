@@ -1,6 +1,6 @@
 import { COURT_W, dist, type Pt, type Side } from "./geometry.ts";
 import {
-	type AnimName,
+	type Body,
 	bodyOf,
 	HUG_APART,
 	HUG_MS,
@@ -224,34 +224,102 @@ export const greetingOf = (
 	};
 };
 
-// After the game, dapping a man up: the two stand this far
-// apart (feet, middle to middle, the way they face) and this far over to
-// each one's right of the other - each one's right hand where the other's
-// is, gripped.
-export const [DAP_APART, DAP_SIDE] = sameEverywhere(() => {
-	const sk = skeleton(bodyOf(), poseAt("dap", 0.5));
-	return [2 * sk.armR.end.f, -2 * sk.armR.end.s];
-});
-// (Pulled into a hug, nearer - see HUG_APART.)
-export const DAP_MS = 800;
-// Hands slapped, low or high: the same, for that.
-const handsAt = (anim: AnimName) =>
+// HANDS SLAPPED, low or high: the one spot the two hands meet at goes by both
+// men's own shoulders and arms, and so does how far apart they stand for it -
+// here, for the director to stand them there, and as they are drawn (see
+// embrace.ts fived).
+export type Five = "lowFive" | "highFive" | "reachFive";
+// His wrist so far out from his shoulder for it (a share of his arm, which is
+// never quite straight), and no further up over it than this; how much of
+// his hand points ahead, the rest of it up.
+const FIVE_ARM = 0.94;
+const FIVE_UP = 0.75;
+export const FIVE_HAND = { low: 0.98, high: 0.2 } as const;
+// (How far over his shoulder his wrist is as the move has it, a share of his
+// arm: the same for any man.)
+const riseOf = (anim: Five) =>
 	sameEverywhere(() => {
-		const sk = skeleton(bodyOf(), poseAt(anim, 0.5));
-		return [2 * sk.armR.end.f, -2 * sk.armR.end.s] as const;
+		const b = bodyOf();
+		const { root, end } = skeleton(b, poseAt(anim, 0.5)).armR;
+		return Math.min(FIVE_UP, (end.u - root.u) / (b.upper + b.fore));
 	});
-const FIVES = { lowFive: handsAt("lowFive"), highFive: handsAt("highFive") };
+const RISE: Record<Five, number> = {
+	lowFive: riseOf("lowFive"),
+	highFive: riseOf("highFive"),
+	reachFive: riseOf("reachFive"),
+};
+const armOf = (b: Body) => b.upper + b.fore;
+const handOf = (b: Body) => b.handR * 1.1;
+// How high their wrists are for it, their shoulders this high: down between
+// them, halfway between the two men's own; up, as high as the shorter has his.
+// And how far out along the floor each one's spot for it is from his shoulder.
+export const fiveAt = (
+	style: Five,
+	[a, ua]: readonly [Body, number],
+	[b, ub]: readonly [Body, number],
+): { u: number; out: readonly [number, number] } => {
+	const rise = RISE[style];
+	const ha = ua + rise * armOf(a);
+	const hb = ub + rise * armOf(b);
+	const u = rise > 0 ? Math.min(ha, hb) : (ha + hb) / 2;
+	const ahead = rise > 0 ? FIVE_HAND.high : FIVE_HAND.low;
+	const out = (m: Body, um: number) => {
+		const arm = armOf(m) * FIVE_ARM;
+		return (
+			Math.sqrt(Math.max(0.1, arm * arm - (u - um) * (u - um))) +
+			handOf(m) * ahead
+		);
+	};
+	return { u, out: [out(a, ua), out(b, ub)] };
+};
+
+// Dapping a man up: the two stand so far apart (the way they face) and so far
+// over to each one's right of the other that each one's right hand is where
+// the other's is, gripped. (Pulled into a hug, nearer - see HUG_APART.)
+const DAP_MS = 800;
 const FIVE_MS = 560;
-// How far apart they stand for it, over to each one's right, and how long it
-// takes them.
+type Stand = { apart: number; aside: number };
+const standOf = (
+	style: Exclude<Greeting["style"], "dapHug">,
+	a: Body,
+	b: Body,
+) =>
+	sameEverywhere((): Stand => {
+		const five = style === "lowFive" || style === "highFive";
+		const pose = poseAt(five ? style : "dap", 0.5);
+		const A = skeleton(a, pose).armR;
+		const B = skeleton(b, pose).armR;
+		if (!five) {
+			return { apart: A.end.f + B.end.f, aside: -(A.end.s + B.end.s) };
+		}
+		// (Shoulder opposite shoulder, their arms straight out to each other.)
+		const { out } = fiveAt(style, [a, A.root.u], [b, B.root.u]);
+		return {
+			apart: A.root.f + out[0] + out[1] + B.root.f,
+			aside: -(A.root.s + B.root.s),
+		};
+	});
+// How far apart these two stand for it (feet, middle to middle), how far over
+// to each one's right, and how long it takes them.
 export const standsFor = (
 	style: Greeting["style"],
-): { apart: number; aside: number; ms: number } =>
-	style === "dapHug"
-		? { apart: HUG_APART, aside: HUG_SIDE, ms: HUG_MS }
-		: style === "lowFive" || style === "highFive"
-			? { apart: FIVES[style][0], aside: FIVES[style][1], ms: FIVE_MS }
-			: { apart: DAP_APART, aside: DAP_SIDE, ms: DAP_MS };
+	a: Body,
+	b: Body,
+): Stand & { ms: number } => {
+	if (style === "dapHug") {
+		return { apart: HUG_APART, aside: HUG_SIDE, ms: HUG_MS };
+	}
+	return {
+		...standOf(style, a, b),
+		ms: style.endsWith("Five") ? FIVE_MS : DAP_MS,
+	};
+};
+// Where the other man stands, this one stood at P facing that way (a unit).
+export const acrossFrom = (P: Pt, u: Pt, { apart, aside }: Stand): Pt => ({
+	// (His right, facing u - see bodyPoint.)
+	x: P.x + u.x * apart - u.y * aside,
+	y: P.y + u.y * apart + u.x * aside,
+});
 
 // How the two of them stand to each other at a spot, `apart` the way they
 // face and `aside` over to each one's right of the other: as they come at it

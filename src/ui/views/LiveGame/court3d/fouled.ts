@@ -23,6 +23,8 @@ import {
 	type Level,
 } from "./poster.ts";
 import { hash01 } from "./hash01.ts";
+import { TIED_FOR } from "./howLost.ts";
+import { laysIn } from "./mover/plays.ts";
 import { STEP_MS } from "./stepper.ts";
 
 // FOULED GOING UP. A man fouled on his shot is really hit: the two of them
@@ -42,8 +44,12 @@ import { STEP_MS } from "./stepper.ts";
 
 // How far apart their middles are, touching (feet).
 const TOUCH = 1.3;
-// Met no sooner than this before he lets it go, nor later than this after
-// (ms); and no later than this before he is down.
+// WHEN. A man going in to the rim is met as he goes up: on film the bodies come
+// together within a tenth of a second of his leaving the floor, a quarter to nearly
+// half a second before the ball goes, and he finishes through it. A jump shooter is
+// run into as he lets it go: no sooner than BEFORE that, nor later than AFTER (ms).
+// And either no later than so long before he is down.
+const GOING_UP = 120;
 const BEFORE = 170;
 const AFTER = 200;
 const DOWN_LEAST = 90;
@@ -51,9 +57,11 @@ const DOWN_LEAST = 90;
 // more for each foot of it).
 const STEP_MOST = 2.3;
 const STEP_TIME: [number, number] = [340, 220];
-// Worth so many feet of step: a tenth of a second off the moment he lets it
-// go, to be stood in front of him for it, and each ft/s they come together at.
+// Worth so many feet of step: a tenth of a second off when they ought to meet (going
+// in, by far the surer: nobody on film is met as he comes down), to be stood in front
+// of him for it, and each ft/s they come together at.
 const LATE_COST = 0.35;
+const LATE_GOING = 0.8;
 const FRONT_WORTH = 0.5;
 const HARD_WORTH = 0.06;
 // Going at least this fast, he has a front to be stood in (ft/s); in front of
@@ -219,8 +227,10 @@ const stepMs = (m: Meet): number => STEP_TIME[0] + STEP_TIME[1] * m.far;
 const meetOf = (f: Foul, from: number): Meet | undefined => {
 	let best: Meet | undefined;
 	let least = Infinity;
+	const going = laysIn(f.act);
+	const due = going ? f.up : f.let;
 	for (
-		let t = Math.max(f.up + 40, f.let - BEFORE);
+		let t = going ? f.up - GOING_UP : Math.max(f.up + 40, f.let - BEFORE);
 		t <= Math.min(f.let + AFTER, f.down - DOWN_LEAST);
 		t += 40
 	) {
@@ -249,7 +259,7 @@ const meetOf = (f: Foul, from: number): Meet | undefined => {
 		const weigh = (m: Meet, more: number) => {
 			const cost =
 				m.far +
-				(Math.abs(f.let - t) / 100) * LATE_COST -
+				(Math.abs(due - t) / 100) * (going ? LATE_GOING : LATE_COST) -
 				m.close * HARD_WORTH +
 				more;
 			if (m.far <= STEP_MOST && m.close >= CLOSE_LEAST && cost < least) {
@@ -452,6 +462,8 @@ const ROUND_COST = 0.8;
 const OTHERS = 1.7;
 const PACES = [1, 0.6, 0.2];
 const SPRINTS = 24;
+// (Tied up, still at it this long after the whistle, ms.)
+const TIED_ON = 200;
 const A_LONG_WAY = 15;
 const LONG_RUNS = [2200, 2800, 3500, 4300];
 // (All the way there, or as much of it as he can make.)
@@ -466,12 +478,15 @@ const getsToHim = (
 	from: number,
 	upTo: number,
 	[least, there]: [number, number],
+	// (His hands on the same ball: as close to him as that, whatever he does with
+	// it, till then.)
+	stays = at,
 ): void => {
 	const S = isAt(on, at);
 	const P = isAt(by, at);
 	const off = { x: P.x - S.x, y: P.y - S.y };
 	const d = len(off);
-	if (d <= least) {
+	if (d <= least && stays === at) {
 		return;
 	}
 	const others = [...tl.tracks.values()].flatMap((o) => {
@@ -502,7 +517,7 @@ const getsToHim = (
 					0,
 				);
 			for (const going of [his, theirs]) {
-				for (const pace of PACES) {
+				for (const pace of stays > at ? [1] : PACES) {
 					const V = { x: going.x * pace, y: going.y * pace };
 					const run = runsUpTo(starts, Q, V, at);
 					const cost =
@@ -512,7 +527,14 @@ const getsToHim = (
 					if (!run || run.way.fast > SPRINTS || (best && cost >= best.cost)) {
 						continue;
 					}
-					const after = onFrom(by, at, Q, V);
+					const withHim = (t: number): Pt => {
+						const q = isAt(on, t);
+						return { x: q.x + Q.x - S.x, y: q.y + Q.y - S.y };
+					};
+					const after =
+						stays > at
+							? onFrom(by, stays, withHim(stays), goingAt(on, stays))
+							: onFrom(by, at, Q, V);
 					if (!after || after.till > upTo) {
 						continue;
 					}
@@ -526,7 +548,9 @@ const getsToHim = (
 								asHeIs(by, run.t0, after.till, (t) =>
 									t <= at
 										? run.way.at((t - run.t0) / 1000)
-										: along(after.at, at, t),
+										: t <= stays
+											? withHim(t)
+											: along(after.at, stays, t),
 								),
 								gait,
 								tl.cuts,
@@ -550,6 +574,7 @@ export const handsOnFouled = (
 		const by = fx.pid === undefined ? undefined : tl.tracks.get(fx.pid);
 		const on = fx.on === undefined ? undefined : tl.tracks.get(fx.on);
 		const shot = fx.call === "shootingFoul" || fx.call === "andOne";
+		const held = fx.call === "held";
 		// (Met already, body to body.)
 		if (
 			fx.kind !== "whistle" ||
@@ -558,7 +583,10 @@ export const handsOnFouled = (
 			!on ||
 			!(shot
 				? fx.how === undefined
-				: fx.call === "foul" || fx.call === "offensive")
+				: fx.call === "foul" ||
+					fx.call === "offensive" ||
+					// (A hand on the ball he has, tied up.)
+					held)
 		) {
 			continue;
 		}
@@ -575,12 +603,23 @@ export const handsOnFouled = (
 						s.from.pid === on.pid &&
 						s.t0 <= fx.t,
 				)?.t0
-			: (does?.onto?.t ?? fx.t);
+			: held
+				? fx.t - TIED_FOR
+				: (does?.onto?.t ?? fx.t);
 		if (at === undefined || at <= from) {
 			continue;
 		}
 		const till = Math.min(upTo, tl.end - 1);
-		getsToHim(tl, by, on, at, from, till, charge ? INTO_HIM : AN_ARM);
+		getsToHim(
+			tl,
+			by,
+			on,
+			at,
+			from,
+			till,
+			charge || held ? INTO_HIM : AN_ARM,
+			held ? fx.t + TIED_ON : at,
+		);
 		if (charge) {
 			continue;
 		}
@@ -590,7 +629,7 @@ export const handsOnFouled = (
 		const V = goingAt(by, at);
 		const left = V.y * (S.x - P.x) - V.x * (S.y - P.y) > 0;
 		const how = {
-			onto: { pid: on.pid, t: at },
+			onto: { pid: on.pid, t: held ? fx.t - TIED_FOR / 2 : at },
 			look: S,
 			...(left ? { mirror: true as const } : {}),
 		};
@@ -605,8 +644,9 @@ export const handsOnFouled = (
 	}
 };
 
-// THE SHOOTER, gone from his hand: off the line he was on by what he has been
-// hit by, till he is down - and what he comes down on, if not his feet.
+// THE SHOOTER, off the line he was on by what he has been hit by, from when they meet
+// (on the floor still, from as he leaves it: his shoes hold him till then) till he is
+// down - and what he comes down on, if not his feet.
 const knockedOff = (
 	tl: CourtTimeline,
 	f: Foul,
@@ -617,7 +657,7 @@ const knockedOff = (
 ): Falling["bad"] | undefined => {
 	const { by, on } = f;
 	const beat = beatOf(f);
-	const t1 = Math.max(hit, f.let);
+	const t1 = Math.max(hit, f.up);
 	const K = { x: -n.x * knock, y: -n.y * knock };
 	const wasOn: Track = { ...on, moves: on.moves };
 	const offLine = (t: number): Pt => {

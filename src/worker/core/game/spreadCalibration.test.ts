@@ -14,22 +14,20 @@
 // same settings, different roster shapes. Coefficients fitted on synthetic
 // rosters do not describe the game users play.
 //
-// What the last run (two leagues, 104,400 sims) found:
-//   ovr-only refit:   margin = 0.33 * dOvr + 3.2   (shipped 0.3 / 3.3504 - fine)
-//   with synergy:     margin = 0.17 * dOvr + 8.6 * dSyn + 3.2
-//   model error vs the engine: 2.8 points -> 2.0, on a 1.3 noise floor,
-//   and each league's coefficients priced the other league within 0.02 of its
-//   own best fit.
-//   within-matchup margin sigma: 13.09 / 13.10 (MARGIN_SIGMA 13 - validated),
-//   flat across spread sizes (13.0-13.8 from pick'em to 20+ blowouts).
-//   total: mean ~209, sigma 17.7-17.8 = 8.5% of the mean (overProb's 0.085).
-//   persistent per-team model error: 1.30 / 1.35 (FUTURES_MODEL_ERROR).
+// What the last run (2027-01-02: the realistic engine, the rosters of 2012, 2019
+// and 2024, 16 sims a pairing) found:
+//   ovr-only refits:  margin = 0.27 to 0.41 * dOvr + 3.2 (shipped 0.3 / 3.3504)
+//   with synergy:     margin = 0.129 * dOvr + 12.4 * dSyn + 3.2
+//   within-matchup margin sigma: 12.2-12.4 (MARGIN_SIGMA 13; the original engine
+//   12.8-13.1), flat across spread sizes.
+//   total: sigma 7.3-7.6% of the mean (the original engine 8.1-8.4%).
+//   persistent per-team model error: 1.5-1.9 (the original engine 1.2-1.5;
+//   FUTURES_MODEL_ERROR).
 //
 // With SPREAD_CALIBRATION_PLAYOFFS=1 the same run uses the engine's playoff
-// parameters (synergy x2.5, fatigue /1.85). That run found:
-//   refits (0.135, 16.7, hca 4.910) and (0.081, 18.8, hca 4.908) - the
-//   shipped playoff constants are the averages; sigma still ~13.1; totals
-//   mean drops 6.6% (the playoff totals factor).
+// parameters (synergy x2.5, fatigue /1.85). That run found: margin = 0.120 *
+//   dOvr + 20.5 * dSyn + 4.3 to 5.0; the totals' mean drops 5.5% (the playoff
+//   totals factor).
 import { assert, test } from "vitest";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { g, helpers } from "../../util/index.ts";

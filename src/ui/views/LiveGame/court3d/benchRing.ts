@@ -687,8 +687,8 @@ function* planning(
 			.get(pid)
 			?.acts.find((a) => a.anim === "chairDown" && a.t0 >= h.called);
 	const seatedAt = (pid: number) => downOf(pid)?.t1 ?? h.t0 + 1500;
-	// (Out of this one: the end of a period has them sat there still as it
-	// ends, and up out of the break before it is no word on this one.)
+	// (And up out of it again: not out of an earlier one's. At the end of a
+	// period he is sat there as long as anybody sees.)
 	const upAt = (pid: number) =>
 		tl.tracks
 			.get(pid)

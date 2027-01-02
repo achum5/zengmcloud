@@ -88,6 +88,7 @@ import {
 	OVERHEAD_UP,
 	overheadHeights,
 	standingReach,
+	dunkKeysOf,
 	ownWay,
 } from "../poses.ts";
 import {
@@ -109,6 +110,7 @@ import {
 } from "./offTheNet.ts";
 import { throwWaits } from "../waitsToThrow.ts";
 import { hash01 } from "../hash01.ts";
+import { TIED_FOR } from "../howLost.ts";
 import {
 	dribbleBeat,
 	beatsOnFloor,
@@ -118,7 +120,13 @@ import {
 	toMoves,
 } from "../stepper.ts";
 import type { BackUp } from "../carom.ts";
-import { dunkThrough, dunkWayAt, outOfNet, slamDown } from "../dunkThrough.ts";
+import {
+	dunkThrough,
+	dunkWayAt,
+	outOfNet,
+	slamDown,
+	slamLeap,
+} from "../dunkThrough.ts";
 import { goesOffOne, letGoBy, meetsLob } from "../dunkUp.ts";
 import {
 	BOX_FROM,
@@ -635,6 +643,8 @@ const gameSoFar = (tl: CourtTimeline, events: readonly RawEvent[]) => {
 	};
 };
 
+// (Time for a man to get to where he has to be, ms.)
+const LEAST_RUN = 300;
 type ShortShot = { shooter: number; on?: number; release: number };
 // (His jump shot, let go at R, if it is one he goes straight up into off the
 // floor; and when he leaves it.)
@@ -1039,12 +1049,14 @@ export const foulWindows = (
 	const live = liveBall(tl);
 	for (let bi = 0; bi < beats.length; bi++) {
 		const b = beats[bi]!;
-		if (b.type !== "pfNonShooting" && b.type !== "pfBonus") {
+		// (Tied up by him, the same: till he has his hands on it.)
+		const held = b.type === "heldBall";
+		if (b.type !== "pfNonShooting" && b.type !== "pfBonus" && !held) {
 			continue;
 		}
 		const e = events[b.i];
-		const fouler = e?.pid;
-		const L = b.actionStart;
+		const fouler = held ? e?.pidBy : e?.pid;
+		const L = b.actionStart - (held ? TIED_FOR : 0);
 		const ender = holderAt(tl, L - 1);
 		const team = ender === undefined ? undefined : tl.tracks.get(ender)?.team;
 		const fTr = typeof fouler === "number" ? tl.tracks.get(fouler) : undefined;
@@ -1124,6 +1136,38 @@ export const foulWindows = (
 	}
 	return out;
 };
+
+// THE SMALL WHISTLES the floor plays nobody up to: the man who gets a foot to a pass
+// and the one who throws it, the two who go for a board and one fouls the other, the
+// two with their hands on the ball. Who has to be there, and when.
+const smallWhistles = (
+	tl: CourtTimeline & { from?: number },
+	events: readonly RawEvent[],
+): { pid: number; release: number }[] =>
+	tl.beats
+		.flatMap((b) => {
+			const e = events[b.i];
+			const t = b.actionStart;
+			if (!e || t <= (tl.from ?? -Infinity)) {
+				return [];
+			}
+			if (b.type === "heldBall") {
+				return [e.pid, e.pidBy].map((pid) => ({ pid, release: t - TIED_FOR }));
+			}
+			if (e.pidKicked !== undefined) {
+				const pass = tl.ball.findLast((s) => s.kind === "fly" && s.t0 < t);
+				return [
+					...(pass?.kind === "fly" && "pid" in pass.from
+						? [{ pid: pass.from.pid, release: pass.t0 }]
+						: []),
+					{ pid: e.pidKicked, release: t },
+				];
+			}
+			return e.pidLoose === undefined
+				? []
+				: [e.pidLoose, e.pid].map((pid) => ({ pid, release: t }));
+		})
+		.filter(({ pid }) => typeof pid === "number");
 
 // THE CLOCK RUN OUT at the end of a period with no shot (the sim's
 // "noShot": looking for one, never finding it): the man with it keeps it
@@ -3474,6 +3518,22 @@ const throwAgain = (
 		tl.ball[i + 2] = { ...next, from: { x, y, z } };
 	}
 };
+// (How high a dunk has him, as he does it; and the heights of it with him up so high.)
+const leapFor = (act: Act, pid: number): number => {
+	const anim = ownWay(act.anim, pid, act.t0);
+	const hung = (act.rim?.grip.length ?? 0) > 0;
+	return slamLeap(
+		anim,
+		dunkKeysOf(anim, act.oneFoot === true, hung, act.thrownUp),
+	);
+};
+const risesTo = (
+	keys: NonNullable<Act["zKeys"]>,
+	leap: number,
+): NonNullable<Act["zKeys"]> => {
+	const by = leap / Math.max(1e-3, ...keys.map(([, z]) => z));
+	return keys.map(([p, z]) => [p, z * by]);
+};
 const onThrough = (
 	tl: CourtTimeline,
 	team: Side,
@@ -4307,10 +4367,7 @@ const tippedBy = ({ pid, at, t, spot, peak }: BoardTip, rim: Pt): Act => {
 		(rim.x - spot.x) * (at.y - spot.y) - (rim.y - spot.y) * (at.x - spot.x);
 	const left =
 		Math.abs(across) > 0.3 ? across < 0 : hash01(pid, Math.round(t)) < 0.4;
-	return {
-		...handUp(t - half, t + half, peak, left, { at, t }),
-		reach: true,
-	};
+	return handUp(t - half, t + half, peak, left, { at, t });
 };
 // The same, up there with it out of his hands again: they stay up to it till
 // he has it at `till` (ms), and he rips it down then, or is off up for it
@@ -9386,6 +9443,11 @@ export const spliceFloor = (
 							act.rim = { at, grip };
 						}
 					}
+					// (Up as high as that one of his has to be: his hands over the rim in
+					// both are lower than in the one.)
+					if (act.zKeys) {
+						act.zKeys = risesTo(act.zKeys, leapFor(act, win.shooter));
+					}
 					if (hisCatch) {
 						const { acts } = tl.tracks.get(win.shooter)!;
 						acts.splice(acts.indexOf(hisCatch), 1);
@@ -10234,6 +10296,11 @@ export const withFloor = (
 		.filter((s) => s.release > (tl.from ?? -Infinity))
 		.sort((a, b) => a.release - b.release)
 		.flatMap((s) => runsTo(s.release, s.shooter, s.on));
+	const small = nets
+		? smallWhistles(tl, events).flatMap(({ pid, release }) =>
+				runsTo(release, pid),
+			)
+		: [];
 	const areThere = (
 		men: readonly { pid: number; release: number; run: HisRun }[],
 	) => {
@@ -10244,6 +10311,14 @@ export const withFloor = (
 	const shortTill = (till: number) => {
 		const n = shortRuns.findIndex((r) => r.release >= till);
 		areThere(shortRuns.splice(0, n < 0 ? shortRuns.length : n));
+		// (Not one the floor has played up to.)
+		const since = played.at(-1)?.[1] ?? -Infinity;
+		const k = small.findIndex((r) => r.release >= till);
+		areThere(
+			small
+				.splice(0, k < 0 ? small.length : k)
+				.filter((r) => r.release > since + LEAST_RUN),
+		);
 	};
 	const picks = nets ? pickUpsOf(tl) : [];
 	// (The next of them, where the floor has it on from the shot before it: from

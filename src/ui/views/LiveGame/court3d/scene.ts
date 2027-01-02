@@ -102,7 +102,7 @@ import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { type Tight, tightAt } from "./coverage.ts";
 import { asksAt } from "./crew.ts";
 import { atTable } from "./crewWho.ts";
-import { ballSpot, smooth01 } from "./crewSense.ts";
+import { ballSpot, nextFx, smooth01 } from "./crewSense.ts";
 import { slapsAlong } from "./slaps.ts";
 import {
 	chairsOf,
@@ -4508,7 +4508,11 @@ export const aimFor = (
 			: narrow
 				? TIP_WIDTH_NARROW
 				: TIP_WIDTH;
-		return { x: COURT_W / 2, width, y: fit ? fit.y(width) : 24 };
+		return {
+			x: nextFx(tl, beat!.preStart, "toss")?.at?.x ?? COURT_W / 2,
+			width,
+			y: fit ? fit.y(width) : 24,
+		};
 	}
 	// On the ball - but once the game is over, on the players: the
 	// handshakes, the bench out onto the floor, not the ball thrown up and

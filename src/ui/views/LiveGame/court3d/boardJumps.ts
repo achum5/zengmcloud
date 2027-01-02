@@ -404,7 +404,6 @@ const reaches = (
 	const across = (side.x - M.x) * (at.y - M.y) - (side.y - M.y) * (at.x - M.x);
 	const act = handUp(up, down, high, across < 0, { at, t });
 	if (sure) {
-		act.reach = true;
 		act.tap = handOnto(at, t, act.t0, act.t1);
 	}
 	tr.acts = upAgain(tr.acts, act).sort((a, b) => a.t0 - b.t0);
