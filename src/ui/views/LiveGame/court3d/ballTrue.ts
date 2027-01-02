@@ -979,6 +979,55 @@ const overBy = (
 	}
 	return k >= 1;
 };
+// (Round the iron and the glass on its way, all of it that is a throw or a bounce.)
+const clearOfIron = ({ from, to, legs }: Span): boolean => {
+	const t0 = from.t + (from.pid === undefined ? OFF_IT : 0);
+	const t1 = to.t - (to.pid === undefined ? OFF_IT : 0);
+	return legs.every((leg) => {
+		for (
+			let t = Math.max(t0, leg.t0);
+			t < Math.min(t1, leg.t1);
+			t += SAMPLE_MS
+		) {
+			const { p, v } = onLeg(leg, t);
+			if (intoRim(p) > THROUGH || upTheNet(p, v.z)) {
+				return false;
+			}
+		}
+		return true;
+	});
+};
+// (Off him it goes round the iron still: to the other side of him if it would be in it
+// this side, and on past him as it was if it would be both ways.)
+const offHim = (
+	span: Span,
+	off: Seen["off"],
+	by: NonNullable<Seen["by"]>,
+	him: DrawnMan,
+): boolean => {
+	const { roll } = span;
+	const legs = [...span.legs];
+	const was = off.map((o) => ({ ...o }));
+	const back = () => {
+		span.legs = [...legs];
+		span.roll = roll;
+		off.splice(0, off.length, ...was.map((o) => ({ ...o })));
+	};
+	const round = clearOfIron(span);
+	const { p } = onSpan(span, by.t);
+	const there = overBy(span, off, by);
+	if (!round || clearOfIron(span)) {
+		return there;
+	}
+	back();
+	const other = outAlong(p, [him], [-by.x, -by.y]);
+	const past = overBy(span, off, { ...by, ...other });
+	if (clearOfIron(span)) {
+		return past;
+	}
+	back();
+	return false;
+};
 const manKey = (span: Span, pid: number, t: number): number =>
 	pid * 1e6 + Math.round((t - span.from.t) / MEN_STEP);
 // How far along `way` p is out of them all, feet (over the floor).
@@ -1087,11 +1136,11 @@ const offMen = (
 		const was =
 			seen.off.find((o) => o.pid === by.pid && near(o.t)) ??
 			[from, to].find((o) => o.by && near(o.t))?.by;
+		const him = seen.men.get(manKey(span, by.pid, by.t))!;
 		if (was && was.x * by.x + was.y * by.y < 0) {
-			const him = seen.men.get(manKey(span, by.pid, by.t))!;
 			Object.assign(by, outAlong(onSpan(span, by.t).p, [him], [was.x, was.y]));
 		}
-		if (!overBy(span, seen.off, by)) {
+		if (!offHim(span, seen.off, by, him)) {
 			seen.stuck.push(by.t);
 		}
 		seen.tries++;

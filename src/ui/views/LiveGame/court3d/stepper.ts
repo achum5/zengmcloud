@@ -1311,7 +1311,7 @@ const meetAt = (
 // (His runs up to `at` - or from it on: the one he is on then cut there, at
 // the pace he is going at right then.)
 const RUN_LOOK = 5;
-const cutAt = (tr: Track, at: number, after: boolean): Move[] =>
+export const cutAt = (tr: Track, at: number, after: boolean): Move[] =>
 	tr.moves.flatMap((m) => {
 		if (after ? m.t0 >= at : m.t1 <= at) {
 			return [m];
