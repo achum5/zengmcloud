@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2605,
+		date: "2027-01-02",
+		text: "Three-pointers in 3D games are taken from behind the line now, both feet, in the NBA and in college. Before, about one in thirteen went up with a toe on it or inside it.",
+	},
+	{
 		n: 2604,
 		date: "2027-01-02",
 		text: "When a miss goes out of bounds in a 3D game, it now always goes out off a player of the team that loses the ball. About one in four used to go off the wrong team, or change direction in the air with nobody near it.",
