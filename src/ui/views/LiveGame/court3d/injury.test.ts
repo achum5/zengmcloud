@@ -1,10 +1,9 @@
 import { assert, describe, test } from "vitest";
 import { crewAt } from "./crew.ts";
 import { crewFor } from "./crewWho.ts";
-import type { CourtPlayer, RawEvent } from "./director.ts";
+import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { evalPlayer, poseOf, withBody } from "./evaluate.ts";
 import { bodyOf, skeleton } from "./poses.ts";
-import { playedCourt } from "./testGame.ts";
 
 const body = bodyOf();
 
@@ -40,7 +39,7 @@ const hurtWith = (
 		{ type: "gameOver" },
 	);
 	players.push({ pid: 6, team: 1, pos: "G" });
-	return playedCourt({ events, players, gid: 1 });
+	return compileCourt({ events, players, gid: 1 });
 };
 
 describe("3D injuries", () => {
