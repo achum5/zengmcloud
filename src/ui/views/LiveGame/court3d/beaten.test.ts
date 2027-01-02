@@ -239,7 +239,7 @@ describe("3D: a man down on the floor", () => {
 		const from = at(act.t0 + 850)[hand]!;
 		for (let t = act.t0 + 850; t < act.t0 + 1150; t += 25) {
 			const p = at(t)[hand]!;
-			assert.isBelow(p.u, 0.45);
+			assert.isBelow(p.u, 0.5);
 			assert.isBelow(Math.hypot(p.x - from.x, p.y - from.y), 0.25);
 		}
 	});

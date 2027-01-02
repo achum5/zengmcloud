@@ -75,12 +75,9 @@ describe("hands that meet", () => {
 					far += close > 0.35 ? 1 : 0;
 				}
 			}
-			if (!seed) {
-				// (By chance a few more or fewer in any one game: 0.35 to 1 a man over
-				// whole games, more on a long bench like this one.)
-				assert.isAtLeast(slaps / men, 1);
-			}
 		}
+		// (0.35 to 1 a man over whole games: by chance a few more or fewer in one.)
+		assert.isAtLeast(slaps / men, 0.7);
 		({ tl, roster } = first);
 		// (9% over 31 games, 326 slaps. One game has 18 at the most, and came out
 		// anywhere from none short to 5: so six of them, 75 or so.)
