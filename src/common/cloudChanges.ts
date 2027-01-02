@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2635,
+		date: "2027-01-02",
+		text: "Every player has a man to guard now, sorted out the way NBA teams do it: big men on big men, the same man most trips, mixed up on fast breaks and after switches. Most blocks and fouls, and many of the steals, come from the man guarding you, a good defender makes his man's shots harder, and 3D games show the same matchups. Scoring and who is good at what haven't changed.",
+	},
+	{
 		n: 2634,
 		date: "2027-01-02",
 		text: "When a team wins the title in 3D games, its best player always has a teammate in his arms now. Before, he hugged the air almost half the time. After every other game, players shaking hands are really in front of each other.",
