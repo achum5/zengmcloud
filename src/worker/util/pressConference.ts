@@ -3,6 +3,7 @@ import { isCollegeEvent } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import { helpers } from "../../common/helpers.ts";
 import { PHASE } from "../../common/constants.ts";
+import { giverOf } from "../../common/tradeSides.ts";
 import type { EventBBGM, Player } from "../../common/types.ts";
 import { takeArenaLooks } from "../core/game/replayLooks.ts";
 import { inferRaceFromFace } from "./realisticFaces.ts";
@@ -39,10 +40,9 @@ export const pressersOf = async (event: EventBBGM): Promise<Presser[]> => {
 			return [];
 		}
 		const out: Presser[] = [];
-		for (const k of [0, 1] as const) {
-			const tid = event.tids[k];
+		for (const [k, tid] of event.tids.entries()) {
 			const pids: number[] = [];
-			for (const a of event.teams[k].assets) {
+			for (const a of event.teams[k]!.assets) {
 				if (!("pid" in a)) {
 					continue;
 				}
@@ -176,8 +176,16 @@ export const pressConference = async (eid: number, tid: number) => {
 	let from: { region: string; name: string; abbrev: string } | undefined;
 	let contract: { amount: number; years: number } | undefined;
 	if (event.type === "trade") {
-		const other = event.tids[0] === tid ? event.tids[1] : event.tids[0];
-		const info = await getTeamInfoBySeason(other, season);
+		// (Whoever gave up the best of them.)
+		const side = event.tids.indexOf(tid);
+		const { pid } = players[0]!;
+		const asset = event.teams?.[side]?.assets.find(
+			(a) => "pid" in a && a.pid === pid,
+		);
+		const info = await getTeamInfoBySeason(
+			giverOf(event.tids, side, asset ?? {}),
+			season,
+		);
 		if (info) {
 			from = { region: info.region, name: info.name, abbrev: info.abbrev };
 		}

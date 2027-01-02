@@ -251,6 +251,15 @@ replaces it:
 | clearing room by trade                                                                                                       | try 1's plans re-vetted by vanilla+                         | off for now: room is used by signing and through the market                                                                                         |
 | extensions                                                                                                                   | off                                                         | off                                                                                                                                                 |
 
+**Three teams or more.** A trade a person puts together with several CPU
+teams (`common/tradeSides.ts` says who gets what) is taken only if every one
+of them takes its whole side as an offer straight from the person
+(`core/trade/propose.ts`, `askCpu`). So a third team gets nobody a deal a team
+wouldn't make with the person alone; only the check on helping a rival
+contender looks at every other team's own side. Permanent test:
+`core/trade/multiTeam.test.ts`; on the owner's 2028 league, 193 sides asked
+both ways, none answered differently (2027-01-01).
+
 **The market.** At each market moment every CPU team's tradable players are
 priced by their owner's use and the keenest teams' bids. A player is a
 candidate sale when a keen team bids above both the owner's use and what

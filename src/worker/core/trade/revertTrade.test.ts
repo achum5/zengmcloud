@@ -181,9 +181,11 @@ describe("revertTrade", () => {
 		if ("error" in plan) {
 			throw new Error("unreachable");
 		}
-		// Side 0 received p1 and the pick; side 1 received p0. Each gives back
-		// what it received.
-		assert.deepEqual(plan.pids, [[p1.pid], [p0.pid]]);
-		assert.deepEqual(plan.dpids, [[1], []]);
+		// Side 0 received p1 and the pick; side 1 received p0. Each gets back
+		// what it gave.
+		assert.deepEqual(plan.back, [
+			{ tid: 0, pids: [p0.pid], dpids: [] },
+			{ tid: 1, pids: [p1.pid], dpids: [1] },
+		]);
 	});
 });

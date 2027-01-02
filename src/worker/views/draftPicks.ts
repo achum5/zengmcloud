@@ -197,13 +197,13 @@ export const processDraftPicks = async (draftPicksRaw: DraftPick[]) => {
 
 				// Which team traded the pick?
 				if (event.teams) {
-					for (const i of [0, 1] as const) {
+					for (const [i, team] of event.teams.entries()) {
 						if (
-							event.teams[i].assets.some(
+							team.assets.some(
 								(asset) => "dpid" in asset && asset.dpid === dp.dpid,
 							)
 						) {
-							tid = event.tids[i];
+							tid = event.tids[i]!;
 							break;
 						}
 					}

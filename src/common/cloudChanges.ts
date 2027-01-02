@@ -11,6 +11,16 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2570,
+		date: "2027-01-01",
+		text: "Fouls in 3D games are real contact now. About four times a game a foul was called with nobody touched, and a player could fall over from a hit that never reached him. Now the two players meet, and the whistle comes right after. Players also go through each other about half as often when bodies get close.",
+	},
+	{
+		n: 2569,
+		date: "2027-01-01",
+		text: 'Trades can have three teams or more, up to five. On the Trade page, "Add team" puts another team in, and every player and pick says which team it goes to. Every CPU team in it has to like its own side, every league mate in it has to agree, and each team has to trade with at least two of the others, as in the NBA.',
+	},
+	{
 		n: 2568,
 		date: "2027-01-01",
 		text: "The handshake line after 3D college games is walked for real. Players used to jump across the floor into their spot in line and slide along it. Now they walk over from where the game left them, go down the line shaking hands, and walk off. Players leaving the floor after any 3D game also no longer get stuck walking in place at its edge.",

@@ -47,16 +47,16 @@ type Trade = {
 	phase: Phase;
 	// The day it was made, on the NBA calendar.
 	date: string | undefined;
-	teams: [Team, Team];
+	teams: Team[];
 	most: Most;
 };
 
 const genTeam = async (
 	event: TradeEvent,
-	i: 0 | 1,
+	i: number,
 	cacheTeamInfoSeason: CacheTeamInfoSeason,
 ): Promise<Team> => {
-	const tid = event.tids[i];
+	const tid = event.tids[i]!;
 	const teamInfo = await cacheTeamInfoSeason.get(tid);
 	if (!teamInfo) {
 		throw new Error("teamInfo not found");
@@ -87,7 +87,7 @@ const getMostXRows = async ({
 	sortParams,
 }: {
 	filter?: (event: TradeEvent) => boolean;
-	getValue: (ts: [Team, Team]) => Most;
+	getValue: (ts: Team[]) => Most;
 	sortParams: OrderBySortParams;
 }) => {
 	const LIMIT = 100;
@@ -121,10 +121,10 @@ const getMostXRows = async ({
 		const cache = new CacheTeamInfoSeason(season);
 
 		for (const event of eventsSeason) {
-			const teams = [
-				await genTeam(event, 0, cache),
-				await genTeam(event, 1, cache),
-			] as [Team, Team];
+			const teams = [];
+			for (const i of event.tids.keys()) {
+				teams.push(await genTeam(event, i, cache));
+			}
 
 			const most = getValue(teams);
 
@@ -199,9 +199,9 @@ export default defineView({
 					"Trades where one team's assets produced a lot more value than the other.";
 
 				getValue = (teams) => {
-					const value = Math.abs(teams[0].statSum - teams[1].statSum);
+					const statSums = teams.map((t) => t.statSum);
 
-					return { value };
+					return { value: Math.max(...statSums) - Math.min(...statSums) };
 				};
 				sortParams = [[(x: any) => x.most.value], ["desc"]];
 			} else {
