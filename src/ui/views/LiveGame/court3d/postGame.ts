@@ -121,7 +121,7 @@ const RISES = /^(layup|powerLayup|dunk|tomahawk|windmill|finger|reverse)/;
 const JUMPERS = /^(shoot|fade|setShot)/;
 const HOOKS = /^hook/;
 const WHISTLE =
-	/^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|tov|gameOver)/;
+	/^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|heldBall|tov|gameOver)/;
 const HOLDS_HIM = /^(block|swat|chaseDown|steal|strip|fall|takeCharge|offFeet)/;
 
 type Touch = {

@@ -25,19 +25,19 @@ export const COLLEGE_RULES: Partial<GameAttributesLeague> = {
 	// pro sim about 39%). 3.5 here alone pinned every decent shooter at 100%
 	// threes.
 	threePointTendencyFactor: 1.15,
-	foulRateFactor: 1.85,
+	foulRateFactor: 2,
 	// Free throws as the pros shoot them, with a floor for weak shooters
 	// (COLLEGE_TUNING.ftFloor, simGame.ts). 1.75 here put every man rated
 	// 48+ at the 95% cap (Alex 12-08: a 53 FT shooting 97%).
 	ftAccuracyFactor: 1,
 	orbFactor: 1.1,
 	// D1's 69.2 possessions a team
-	pace: 83.2,
+	pace: 83.6,
 	// The pro league's own tweaks never carry over.
 	twoPointAccuracyFactor: 1,
-	threePointAccuracyFactor: 1.06,
-	turnoverFactor: 0.97,
-	stealFactor: 1.05,
+	threePointAccuracyFactor: 1.045,
+	turnoverFactor: 1.08,
+	stealFactor: 0.99,
 	blockFactor: 2.08,
 	assistFactor: 0.73,
 	threePointers: true,

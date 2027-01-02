@@ -49,7 +49,7 @@ import {
 	type Pt3,
 	type Side,
 	spot,
-	TOSS,
+	TOSS_BESIDE,
 	benchEnd,
 } from "./geometry.ts";
 import { loopPhase } from "./loopTime.ts";
@@ -319,9 +319,10 @@ const LINE_NEAR = 8;
 const TOSS_WATCH = 13;
 // (Stood out there with it so long, at the least, before he throws it up: ms.)
 const TOSS_READY = 700;
+const CENTER: Pt = { x: COURT_W / 2, y: COURT_H / 2 };
 // Backed out after the toss, his eyes on it, for so long (ms), before he
 // goes where he is to be.
-const TOSS_OUT = { x: COURT_W / 2, y: COURT_H / 2 + 5 };
+const TOSS_OUT = 5;
 const TOSS_ASIDE = 4.5;
 // (Stood where he is till the ball is away from there, as they come down round
 // him - NBA officials on film: 1.3 to 2 seconds - and then back.)
@@ -335,21 +336,30 @@ const TOSS_WIND = 1300;
 // (Stood still for it, his legs in it too: no quicker than this, ft/s.)
 const STOOD_FTPS = 0.4;
 // (Off to the side the ball isn't tipped to.)
-export const tossedOut = (tl: CourtTimeline, toss: number): Pt => {
-	const away = ballSpot(tl, toss + 1000).x < COURT_W / 2 ? 1 : -1;
-	return { x: TOSS_OUT.x + away * TOSS_ASIDE, y: TOSS_OUT.y };
+export const tossedOut = (
+	tl: CourtTimeline,
+	toss: { t: number; at?: Pt },
+): Pt => {
+	const c = toss.at ?? CENTER;
+	const away = ballSpot(tl, toss.t + 1000).x < c.x ? 1 : -1;
+	return { x: c.x + away * TOSS_ASIDE, y: c.y + TOSS_OUT };
 };
 // (In his hands out there: not up over them at the top of his toss.)
-const atCenter = (p: BallEnd) =>
-	!("pid" in p) &&
-	p.z < TOSS_HELD &&
-	Math.hypot(p.x - COURT_W / 2, p.y - COURT_H / 2) < 0.6;
+const atCircle =
+	(c: Pt = CENTER) =>
+	(p: BallEnd) =>
+		!("pid" in p) && p.z < TOSS_HELD && Math.hypot(p.x - c.x, p.y - c.y) < 0.6;
 const TOSS_HELD = 8;
 // When the ball is given to him out there, if it is (from `t0` on).
-const tossBallSent = (tl: CourtTimeline, t0: number): number | undefined => {
+const tossBallSent = (
+	tl: CourtTimeline,
+	t0: number,
+	c: Pt | undefined,
+): number | undefined => {
+	const there = atCircle(c);
 	for (let i = lastIndex(tl.ball, t0, (b) => b.t0); i < tl.ball.length; i++) {
 		const seg = tl.ball[i];
-		if (seg?.kind === "fly" && seg.t0 >= t0 && atCenter(seg.to)) {
+		if (seg?.kind === "fly" && seg.t0 >= t0 && there(seg.to)) {
 			return seg.t0;
 		}
 	}
@@ -1013,6 +1023,7 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 	if (type === "jumpBall") {
 		const toss = nextFx(tl, beat!.preStart, "toss");
 		const tosser = r === tosserAt(tl, t);
+		const c = toss?.at ?? CENTER;
 		if (toss && t < toss.t + (tosser ? TOSS_STAYS_MS : 150)) {
 			// Straight out to the middle of it, there before they have closed
 			// in round him, in good time to throw it up - or to be given the
@@ -1021,10 +1032,12 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 			// one up toward either end.
 			if (tosser) {
 				const sent =
-					beat === tl.beats[0] ? undefined : tossBallSent(tl, beat!.preStart);
+					beat === tl.beats[0]
+						? undefined
+						: tossBallSent(tl, beat!.preStart, toss.at);
 				return {
-					at: TOSS,
-					face: { x: TOSS.x, y: 0 },
+					at: { x: c.x, y: c.y + TOSS_BESIDE },
+					face: { x: c.x, y: 0 },
 					set: true,
 					walk: true,
 					by: sent ?? toss.t - TOSS_WIND - TOSS_READY,
@@ -1033,7 +1046,7 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 			const ahead = r === s.lead ? 1 : -1;
 			return {
 				at: {
-					x: COURT_W / 2 + ahead * attackDir(team) * TOSS_WATCH,
+					x: c.x + ahead * attackDir(team) * TOSS_WATCH,
 					y: ahead * s.side > 0 ? 0.9 : COURT_H + 1.2,
 				},
 			};
@@ -1043,8 +1056,8 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 		// his place.
 		if (toss && tosser && t < toss.t + TOSS_BACK_MS) {
 			return {
-				at: tossedOut(tl, toss.t),
-				face: { x: COURT_W / 2, y: COURT_H / 2 },
+				at: tossedOut(tl, toss),
+				face: c,
 			};
 		}
 	}
@@ -1652,8 +1665,10 @@ const whose = (tl: CourtTimeline, h: Has): Ref | -1 => {
 				continue;
 			}
 			const plan = planFor(tl, t, t + STEP * 2);
+			const beat = beatAt(tl, t);
 			const r =
-				beatAt(tl, t)?.type === "jumpBall" && atCenter(h.at)
+				beat?.type === "jumpBall" &&
+				atCircle(nextFx(tl, beat.preStart, "toss")?.at)(h.at)
 					? tosserAt(tl, t)
 					: REFS.find((q) =>
 							hisToHave(tl, plan, q, t).some((near) => near(h.at)),
