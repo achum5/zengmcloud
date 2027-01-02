@@ -17312,9 +17312,13 @@ let typical: Body | undefined;
 const typicalBody = (): Body => (typical ??= bodyOf());
 
 // AN OVERHEAD PASS, HOW HIGH. How high the ball is in the hands of a man
-// of his build (`b`) - between them - as he lets one go up over the top,
-// and as he takes one up high (CATCH_HIT of the way through his catch),
-// and how high the top of his head is stood up (see CROWN_OVER), feet.
+// of his build (`b`) - between them - as he lets one go up over the top, and
+// as he takes it, and how high the top of his head is stood up (see
+// CROWN_OVER), feet.
+// (Taken down in front of him, not up there where it was let go: 2,051 NBA passes
+// over the top left 8 ft up and were caught at 4.9, the middle one of them - so much
+// of the way up to his shoulders.)
+const CAUGHT_DOWN = 0.87;
 const handsUp = (b: Body, q: Pose): number => {
 	const sk = skeleton(b, q);
 	return (sk.armR.end.u + sk.armL.end.u) / 2;
@@ -17364,9 +17368,10 @@ export const overheadHeights = (
 ): { let: number; caught: number; crown: number } => {
 	let h = overheads.get(b);
 	if (!h) {
+		const up = b.hipH + b.torso;
 		h = {
 			let: handsUp(b, poseAt("passOverhead", OVERHEAD_LET)),
-			caught: handsUp(b, poseAt("catchHigh", 0.45)),
+			caught: CAUGHT_DOWN * (up - b.shoulderDrop),
 			crown: skeleton(b, pose({})).head.u + CROWN_OVER * b.headR,
 		};
 		overheads.set(b, h);

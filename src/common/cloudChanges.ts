@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2650,
+		date: "2027-01-02",
+		text: "Passes over a defender in 3D games now go over him: the passer lets the ball go from up over his head, as high as in the NBA, where it often went by the defender at face height before. The best passer on the floor also runs more of his team's offense, above all after a basket.",
+	},
+	{
 		n: 2649,
 		date: "2027-01-02",
 		text: "On iPhones, the game now clears out memory that simming leaves behind, right after you sim and again as a 3D game starts. That leaves more room for the 3D, so the page is less likely to crash and reload during a game.",

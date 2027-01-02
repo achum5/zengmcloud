@@ -1,8 +1,10 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import {
 	baseOf,
+	bodyOf,
 	footWay,
 	type Limb,
+	overheadHeights,
 	type Skeleton,
 	type V3,
 } from "../poses.ts";
@@ -1082,12 +1084,19 @@ const passAs = (
 	).map(([who, of]) => {
 		const free = freeAt(game, tl, who, of.t);
 		const within = withinOf(game, tl, who, of, free);
+		// (Thrown over the top: from as high as the way it goes is worked out from, or
+		// the men it clears there have it in their faces.)
+		const inches = tl.gaits?.get(who.pid)?.inches;
+		const up =
+			(overheadHeights(bodyOf(inches)).let * LEG) / game.leg(tl, who.pid) +
+			HAS_LOWER;
 		return {
 			who,
 			of,
 			free,
 			within,
-			is: keptWithin(placeOf(game, tl, who, of), within),
+			up,
+			is: keptWithin(placeOf(game, tl, who, of, up), within),
 		};
 	});
 	const all = ends.map(({ of, is }): [Play, Place] => [of, is]);
@@ -1117,7 +1126,7 @@ const passAs = (
 	}
 	const endOf = (e: (typeof ends)[number] | undefined, as: typeof at) =>
 		e?.free
-			? placesOf(game, tl, e.who, e.of).map(({ place, unlike }) => {
+			? placesOf(game, tl, e.who, e.of, e.up).map(({ place, unlike }) => {
 					const is = keptWithin(place, e.within);
 					return { is, at: on(is, e.who.pid), unlike };
 				})

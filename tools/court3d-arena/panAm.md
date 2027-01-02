@@ -16,7 +16,7 @@ loader. Without a logo pack, the real school now uses a simplified NM STATE text
   lists 12,572. White Sands naming was announced November 13, 2026, after this season.
 
 Blender 4.3.2 confirmed school-LCR equals college4 except seat #7a1a2a.
-Reuse bowl.py output v5 and campusMid v1 with their light maps. No second bake.
+Reuse bowl.py output v5 and campusMid v2 with their light maps. No duplicate bowl bake.
 The arenas.py photo solve estimates fixed rows at 2.75 ft run and 1.07 ft rise,
 rear at 75 ft offset and 24 ft elevation, upper rail about 31 ft. Parsed roof
 anchor 71 ft is a model value. Eight retractable rows, octagonal fixed bowl,
@@ -91,3 +91,19 @@ Sponsor and conference typography and stain strength are approximations.
 This is the ticket-photo configuration. The February 21 video listing
 still supplied no playable frames to confirm any game-specific replacements.
 No new evidence changes the south bank estimate or banner inventory.
+
+## Center display, version 2
+
+[NM State's installation announcement](https://nmstatesports.com/news/2021/9/2/general-nm-state-unveils-new-daktronics-video-board-inside-pan-american-center.aspx)
+specifies four 18 × 11.5 ft displays. Both LED rings are 3 ft 3⅜ in
+high. The upper width is 21 ft 10½ in and the lower width is 19 ft
+8 5/16 in. Treat each width as the outside span, not the perimeter.
+Use the 2021 installation for 2025–26 based on the continuing center
+display in the venue review. No independent survey confirms the casing.
+The former lower shell narrowed to 14.9 ft at its foot. Use constant
+width at both edges now. The corner cuts, 31 ft suspension height,
+speaker mounts and game-driven graphics remain approximations.
+
+The shared college4 board uses this bake wherever campusMid is selected.
+Rebuild from the repository root with
+`STYLE=campusMid LM=512 EXPORT=public/img/arena/board-campusMid.bin blender -b --factory-startup -P tools/court3d-arena/scoreboard.py`.

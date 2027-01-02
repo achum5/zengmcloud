@@ -861,7 +861,7 @@ CUBES = {
     "cube": (33.0, 26.5, 3.7, 36.2, 39.4, 57.4, 61.8, 63.6, 6),
     "campus": (28.0, 28.0, 3.8, 39.2, 42.0, 55.6, 58.8, 60.6, 6),
     "campusLarge": (34.0, 34.0, 4.4, 45.0, 48.2, 63.4, 67.5, 69.3, 6),
-    "campusMid": (21.3, 21.3, 1.7, 31.0, 34.3, 46.1, 49.4, 50.9, 4),
+    "campusMid": (21.3, 21.3, 1.53, 31.0, 34.3, 46.1, 49.4, 50.9, 4),
     "campusSmall": (16.0, 16.0, 1.6, 31.0, 33.6, 45.2, 47.8, 49.0, 3),
 }
 
@@ -990,14 +990,28 @@ def build_cube():
     skirt_lo = box_foot(W - 6.4, D - 6.4, C * 0.53)
     crown = box_foot(W - 8, D - 8, 2)
     sk = ["lower"] * len(skirt_lo)
-    screens_of(skirt_lo, sk, z0 - zs - 2 * LIP + 0.6, "lower")
-    level(skirt_lo, skirt_hi, zs, z0, sk, belly="belly", lip=0.22)
+    lower_lip = 0.22
+    lower_h = z0 - zs - 2 * LIP + 0.6
+    main_lip = bar_lip = LIP
+    if STYLE == "campusMid":
+        # NM State's September 2021 Daktronics installation (panAm.md).
+        # Keep the suspension and shell heights. Fit the exposed LEDs.
+        upper = 21 + 10.5 / 12
+        lower = 19 + 8.3125 / 12
+        lower_h = 3 + 3.375 / 12
+        bar = box_foot(upper, upper, C + 0.2)
+        skirt_lo = skirt_hi = box_foot(lower, lower, C - 0.3)
+        lower_lip = (z0 - zs - lower_h) / 2
+        bar_lip = (z2 - z1 - lower_h) / 2
+        main_lip = (z1 - z0 - 11.5) / 2
+    screens_of(skirt_lo, sk, lower_h, "lower")
+    level(skirt_lo, skirt_hi, zs, z0, sk, belly="belly", lip=lower_lip)
     ms = skins_for(main, "mainLong", "mainEnd", "cornerMain")
-    screens_of(main, ms, z1 - z0 - 2 * LIP, "main", px=20 * k)
-    level(main, main, z0, z1, ms, cap_top=False, cap_bottom=True)
+    screens_of(main, ms, z1 - z0 - 2 * main_lip, "main", px=20 * k)
+    level(main, main, z0, z1, ms, cap_top=False, cap_bottom=True, lip=main_lip)
     bs = skins_for(bar, "barLong", "barEnd", "cornerBar")
-    screens_of(bar, bs, z2 - z1 - 2 * LIP, "bar", px=30 * k)
-    level(bar, bar, z1, z2, bs, top="deck")
+    screens_of(bar, bs, z2 - z1 - 2 * bar_lip, "bar", px=30 * k)
+    level(bar, bar, z1, z2, bs, top="deck", lip=bar_lip)
     level(crown, crown, z2, z3, [None] * len(crown), top="deck", cap_bottom=False)
     deck(crown, z3)
     truss(bar, z2 + 0.02)

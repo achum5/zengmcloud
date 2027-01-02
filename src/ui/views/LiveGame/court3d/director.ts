@@ -11619,7 +11619,7 @@ class Director {
 							OVER_AIR_MOST,
 							overAirFor(
 								standingReach(this.builtOf(pid)) +
-									overRoom(across, 1 - roll) -
+									overRoom(across, 1 - roll, u) -
 									(let0 + ((caught - let0) * u) / d),
 								u / d,
 							),

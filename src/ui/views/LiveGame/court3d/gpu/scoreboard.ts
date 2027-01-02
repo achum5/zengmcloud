@@ -589,7 +589,7 @@ const FILES: Record<BoardFile, number> = {
 	mackey: 4,
 	campus: 2,
 	campusLarge: 2,
-	campusMid: 1,
+	campusMid: 2,
 	campusSmall: 2,
 	marquee: 3,
 	trestle: 1,

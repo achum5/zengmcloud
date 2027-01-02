@@ -32,7 +32,18 @@ test("Pan Am sections and board use the shipped geometry", async () => {
 	const bowl = parseBowl(read("bowl-college4.bin"));
 	expect(bowl.anchors.roof).toBe(71);
 	expect(bowl.seats).toBeGreaterThan(10000);
-	expect(parseBoard(read("board-campusMid.bin")).style).toBe("campusMid");
+	const board = parseBoard(read("board-campusMid.bin"));
+	expect(board.style).toBe("campusMid");
+	for (const face of ["mainLong", "mainEnd"]) {
+		expect(board.regions[face]?.ft).toEqual([18, 11.5]);
+	}
+	for (const ring of ["barLong", "barEnd", "lower"]) {
+		expect(board.regions[ring]?.ft[1]).toBeCloseTo(3 + 3.375 / 12, 2);
+	}
+	// One continuous lower texture wraps the chamfered footprint.
+	const width = 19 + 8.3125 / 12;
+	const perimeter = 4 * (width - (2 - Math.SQRT2) * 1.23);
+	expect(board.regions.lower!.ft[0]).toBeCloseTo(perimeter - 0.24, 2);
 	const sections = sectionPlaces("college4");
 	expect(sections?.length).toBeGreaterThan(30);
 	const groups = houseSections(bowl, sections, realRows("college4"), "college4");

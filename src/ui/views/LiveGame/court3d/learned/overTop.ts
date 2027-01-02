@@ -112,10 +112,9 @@ export const OVER_ROOM = 0.65;
 // standingReach in ../poses.ts; an NBA man's, 8.7) as it goes by him, by how
 // far off its way he is (ROOM_OFF, ft: rows), the lowest tenth of them to the
 // highest (ROOM_QS) - NBA passes over the top, 11 SportVU games, 1,060 of
-// them. A man right under it: 1.5 ft over his hand, 10 ft up, with him near
-// the passer, halfway or near the catcher alike - a 24 ft pass takes a second
-// for it. One 5 ft off: just under it. Farther than ROOM_FAR, nobody it has
-// to get up over.
+// them. A man right under it: 1.5 ft over his hand, 10 ft up - a 24 ft pass
+// takes a second for it. One 5 ft off: just under it. Farther than ROOM_FAR,
+// nobody it has to get up over.
 const ROOM_OFF = [1.5, 2.5, 3.5, 4.5, 5.5] as const;
 const ROOM_QS = [0.1, 0.25, 0.5, 0.75, 0.9] as const;
 const ROOM = [
@@ -126,8 +125,15 @@ const ROOM = [
 	[-1.4, -1, -0.5, 0, 0.6],
 ] as const;
 const ROOM_FAR = 6;
-// (`off`: how far off its way he is, ft; `u` a roll, 0 to 1. None: -Infinity.)
-export const overRoom = (off: number, u: number): number => {
+// Less of it over a man close to the passer, where it is still on its way up out
+// of his hands: 8.3 ft up 3 ft from them, 8.7 at 4.5, 9.2 at 6, 9.6 at 12 and 9.9
+// from there on (24 games, 2,148 men gone over). So much (ft) right at his hands,
+// and a third of that is left every ROOM_RISE ft.
+const ROOM_HANDS = 2.2;
+const ROOM_RISE = 8;
+// (`off`: how far off its way he is, ft; `u` a roll, 0 to 1; `from`, how far from
+// the passer, ft. None: -Infinity.)
+export const overRoom = (off: number, u: number, from: number): number => {
 	if (off >= ROOM_FAR) {
 		return -Infinity;
 	}
@@ -135,7 +141,11 @@ export const overRoom = (off: number, u: number): number => {
 	const q = place(ROOM_QS, u);
 	const at = (row: readonly number[]) =>
 		row[q.i]! + (row[q.i + 1]! - row[q.i]!) * q.f;
-	return at(ROOM[x.i]!) + (at(ROOM[x.i + 1]!) - at(ROOM[x.i]!)) * x.f;
+	return (
+		at(ROOM[x.i]!) +
+		(at(ROOM[x.i + 1]!) - at(ROOM[x.i]!)) * x.f -
+		ROOM_HANDS * Math.exp(-from / ROOM_RISE)
+	);
 };
 // (In the air no longer than this for it, ms, however near the one man or the
 // other he is: as long as NBA passes over a man ever were, but for lobs.)
