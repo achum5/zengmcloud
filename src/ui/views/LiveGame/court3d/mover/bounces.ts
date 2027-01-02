@@ -16,12 +16,17 @@ export type Bounced = {
 	// Top to top (s), and how high the ball is there (feet, a typical man's).
 	gap: number;
 	high: number;
+	// Where he is to have it there, over the floor from his hips (feet, a typical
+	// man's, as the floor lies) - off the man on him, if anybody is.
+	off?: { x: number; y: number };
 };
 const ROW = 7;
 // (How much one is like another: feet a second ahead and to the side, tenths of a foot
 // up, twentieths of a second. And no two bounces of his are the same man's.)
 const LIKE = { ahead: 4, side: 3, high: 2.5, gap: 2.5 } as const;
 const OTHER = 2;
+// (And how far from where he is to have it, feet.)
+const PLACE = 0.35;
 // (Behind his back is like nothing but another behind the back.)
 const BEHIND = 100;
 const ANY = 1.5;
@@ -30,7 +35,7 @@ export const WRIST_OVER = 0.42;
 // Out from him, film's way of the floor and the size of a typical man (see men.ts): he
 // faces `face`, going (vx, vy) feet a second.
 export const topAt = (
-	{ left, over, behind, gap, high }: Bounced,
+	{ left, over, behind, gap, high, off: from }: Bounced,
 	face: number,
 	vx: number,
 	vy: number,
@@ -44,6 +49,9 @@ export const topAt = (
 	const up = (high + WRIST_OVER) * 10;
 	const long = gap * 20;
 	const across = behind ? 2 : over ? 1 : 0;
+	const place = from && !behind ? 1 / (10 * PLACE) : 0;
+	const out = place && 10 * (from!.x * cos + from!.y * sin);
+	const wide = place && 10 * (from!.y * cos - from!.x * sin) * to;
 	let best = Infinity;
 	let row = 0;
 	for (let i = 0; i < TOPS.length; i += ROW) {
@@ -52,6 +60,8 @@ export const topAt = (
 			((side - TOPS[i + 4]!) / LIKE.side) ** 2 +
 			((up - TOPS[i + 2]!) / LIKE.high) ** 2 +
 			((long - TOPS[i + 5]!) / LIKE.gap) ** 2 +
+			((out - TOPS[i]!) * place) ** 2 +
+			((wide - TOPS[i + 1]!) * place) ** 2 +
 			(TOPS[i + 6] === across
 				? 0
 				: behind || TOPS[i + 6] === 2

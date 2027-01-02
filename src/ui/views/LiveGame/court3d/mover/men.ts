@@ -1918,8 +1918,9 @@ const toppedAt = (
 	const [fx, fy] = [from.x, from.y];
 	const to = game.spot(tl, tr, t + PACE_MS);
 	const pace = (500 / PACE_MS) * by;
+	// (As film has the floor: its y the other way.)
 	const { dx, dy } = topAt(
-		b,
+		b.off ? { ...b, off: { x: b.off.x, y: -b.off.y } } : b,
 		-game.yaw(tl, tr, t),
 		(to.x - fx) * pace,
 		(fy - to.y) * pace,

@@ -129,6 +129,30 @@ export const handlerAt = (
 	return q;
 };
 
+// HOW FAR OFF HIS MAN HE KEEPS IT. Alone, an NBA handler has the ball out in
+// front of him at the top of each bounce; the nearer his man, the further back
+// it comes: beside his hip going by him, behind it stood in front of him, him
+// turned between the two (the same games: 18,500 bounces within 47 ft of the
+// rim, a man 2 ft off to 30, at any pace: said and was within a tenth or two
+// of a foot in every one of 40 such places). From the middle of him, feet, in
+// his own frame (see facingOf): so far ahead, and so far to the hand it is in.
+// (`front`: how much of the way to his man is ahead of him, -1 to 1.)
+const OFF_HIM = 4;
+const SLOW_BY = 10;
+export const ballFrom = (
+	far: number,
+	front: number,
+	pace: number,
+): { ahead: number; side: number } => {
+	const near = Math.exp(-Math.max(far - 2, 0) / OFF_HIM);
+	const slow = Math.max(0, 1 - pace / SLOW_BY);
+	return {
+		ahead:
+			0.61 - near * (0.66 + 0.78 * slow) - near * front * (0.97 + 0.08 * slow),
+		side: 1.2 + near * (0.53 - 0.59 * slow),
+	};
+};
+
 // Fitted (see above): a logistic, + for his left.
 const SIDE = {
 	// his strong hand (1 his left, -1 his right)
@@ -284,7 +308,8 @@ export const calledFor = (
 	u: number,
 ): "spin" | "snatch" | undefined => {
 	const able = Math.min(1, handle / POOR_HANDLE);
-	if (far > CUT_NEAR) {
+	// (Never over to his man's side.)
+	if (far > CUT_NEAR || side <= -1) {
 		return undefined;
 	}
 	if (
@@ -293,8 +318,7 @@ export const calledFor = (
 		into[1] > 0 &&
 		on >= SPIN_INTO[1] &&
 		across[0] >= SPIN_ACROSS &&
-		across[1] <= -SPIN_ACROSS &&
-		side > -1
+		across[1] <= -SPIN_ACROSS
 	) {
 		return u < SPIN_SHARE * able ? "spin" : undefined;
 	}

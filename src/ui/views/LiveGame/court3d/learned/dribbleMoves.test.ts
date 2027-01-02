@@ -1,6 +1,6 @@
 // The move his path calls for (dribbleMoves.ts calledFor).
 import { expect, test } from "vitest";
-import { calledFor, SPIN_ROUND, spinTurned } from "./dribbleMoves.ts";
+import { ballFrom, calledFor, SPIN_ROUND, spinTurned } from "./dribbleMoves.ts";
 
 const draws = Array.from({ length: 100 }, (_, k) => (k + 0.5) / 100);
 const share = (
@@ -57,4 +57,25 @@ test("in at his man and back out off him, he snatches it back", () => {
 	expect(share("snatch", back)).toBeGreaterThan(0.5);
 	expect(share("snatch", back, 9)).toBe(0);
 	expect(share("snatch", { ...back, into: [6, 3] })).toBe(0);
+	// (Nor over to the side his man is on.)
+	expect(share("snatch", back, 3, -2)).toBe(0);
+});
+
+test("the nearer his man, the further back off him he has the ball", () => {
+	// (SportVU, the middle of each: alone; a man in front of him 2.5 ft off
+	// stood; and over on one side of him, at a run.)
+	expect(ballFrom(Infinity, 0, 5).ahead).toBeCloseTo(0.61);
+	expect(ballFrom(2.5, 1, 1).ahead).toBeLessThan(-1.2);
+	expect(Math.abs(ballFrom(2.5, 0.1, 14).ahead)).toBeLessThan(0.3);
+	expect(ballFrom(2.5, 0.1, 14).side).toBeGreaterThan(1.5);
+	for (const front of [0, 1]) {
+		for (const pace of [0, 6, 15]) {
+			let last = -Infinity;
+			for (const far of [2, 3, 5, 8, 12, 30]) {
+				const { ahead } = ballFrom(far, front, pace);
+				expect(ahead).toBeGreaterThan(last);
+				last = ahead;
+			}
+		}
+	}
 });

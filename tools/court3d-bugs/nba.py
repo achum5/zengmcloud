@@ -22,6 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "court3d-tape", "scan"))
 import scan  # noqa: E402
+import loose  # noqa: E402
 import sense  # noqa: E402
 
 warnings.simplefilter("ignore", RuntimeWarning)
@@ -33,7 +34,7 @@ BAD = dict(
     open_lane_then_jumper=3, dribble_into_man_pullup=2, open_pullup_trailing_d=2, wide_open_jumper=1, parked_long_board=2,
     long_board_runner=2, out_of_bounds_live=2, ft_lane_walkers=2, statue=3, team_frozen=3, holder_stands=2, out_and_back=3,
     pinball_pass=2, unguarded_holder=3, wide_open_catch=1, loose_ball_lying=3, mates_bunched=2, pass_through_man=3, pass_by_man=2,
-    pass_into_lane=2, passer_crowded=1, steal_from_afar=3, board_read_early=2, slow_get_back=2, three_seconds=1, **sense.BAD,
+    pass_into_lane=2, passer_crowded=1, steal_from_afar=3, board_read_early=2, slow_get_back=2, three_seconds=1, **sense.BAD, **loose.BAD,
 )
 
 
@@ -268,6 +269,7 @@ def flow(G):
                     by = np.linalg.norm(G["xy"][fly][:, d] - B[:, None], axis=-1).min(1)
                     low = (ends > 3) & (by < 3) & (G["ball"][fly, 2] < 8)
                     put("passes within 3 ft of a defender and 8 ft of the floor (share)", long, low.any())
+    loose.measured(G, put)
     # How often a half court possession swings: ball movement overall.
     hc = G["HCL"]
     if hc.sum() > 50:
