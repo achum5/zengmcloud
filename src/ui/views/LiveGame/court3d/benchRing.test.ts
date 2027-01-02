@@ -4,7 +4,13 @@ import { chairsFor } from "./benchChairs.ts";
 import { chairsOf, ringPlan } from "./benchRing.ts";
 import { evalPlayer, shownAt, whereIs } from "./evaluate.ts";
 import { benchStates } from "./scene.ts";
-import { playedGame, playedCourt } from "./testGame.ts";
+import {
+	fakeGame,
+	inParts,
+	playedCourt,
+	playedGame,
+	stepped,
+} from "./testGame.ts";
 
 // THE BENCH OVER A BREAK (see benchRing.ts): up, chairs carried out for the
 // five, hands slapped with them as they come in, round them listening - and
@@ -126,3 +132,62 @@ describe("the bench over a break", () => {
 		assert.isAtLeast(slaps, 10);
 	});
 });
+
+// As every device has a game, in parts: the end of a period has its five sat
+// there still as it ends, and nobody of the bench is off back to his chair
+// before the break is over - which had all of them walking back through each
+// other as soon as they were there. And a man subbed out just as a break is
+// called is at his own chair before he is anywhere else.
+test("in parts: round the five till the break is over, nobody inside anybody", () => {
+	const { events, players } = fakeGame("b 17", 70, undefined, 17);
+	const tl = inParts({ events, players, gid: 7, step: stepped });
+	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
+	const chairs = chairsFor(tl, roster, NOBODY);
+	let stays = 0;
+	let apart = Infinity;
+	let where = "";
+	for (const h of tl.huddles ?? []) {
+		const at = { tl, roster, now: h.called, moment: { t: h.called } };
+		const ring = ringPlan(at, h, chairs);
+		const up = h.seats.some(({ pid }) =>
+			tl.tracks
+				.get(pid)!
+				.acts.some(
+					(a) => a.anim === "chairUp" && a.t0 > h.called && a.t1 <= h.t1 + 100,
+				),
+		);
+		stays += up ? 0 : 1;
+		for (const m of ring.men.values()) {
+			if (Number.isFinite(m.to)) {
+				assert.isAbove(m.to, h.t1 - 4500, `${m.pid} in ${h.called}`);
+			}
+		}
+		for (let t = h.called; t < h.t1 + 12_000; t += 200) {
+			const on = new Set(
+				roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid),
+			);
+			const men = benchStates({ tl, roster, now: t, moment: { t } }, on)
+				.map((b) => b.st)
+				.filter((st) => st.team === h.team && ring.men.has(st.pid));
+			for (const [i, A] of men.entries()) {
+				for (const B of men.slice(i + 1)) {
+					const d = Math.hypot(A.x - B.x, A.y - B.y);
+					if (d < apart) {
+						apart = d;
+						where = `${A.pid} ${B.pid} at ${t - h.called} of ${h.t1 - h.called}`;
+					}
+				}
+			}
+		}
+	}
+	assert.isAbove(stays, 0);
+	assert.isAbove(apart, 0.85, where);
+	for (const sd of tl.sitDowns ?? []) {
+		const was = evalPlayer(tl, sd.pid, sd.t - 1);
+		const st = benchStates(
+			{ tl, roster, now: sd.t, moment: { t: sd.t + 300 } },
+			NOBODY as Set<number>,
+		).find((b) => b.st.pid === sd.pid)!.st;
+		assert.isBelow(Math.hypot(was.x - st.x, was.y - st.y), 0.6, `${sd.pid}`);
+	}
+}, 240_000);

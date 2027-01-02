@@ -22,7 +22,7 @@ import { readNet } from "./mover/net.ts";
 import { ringBy } from "./ironHands.ts";
 import { momentAt } from "./scene.ts";
 import { bodyOf, posed, skeleton, LAYUPS } from "./poses.ts";
-import { compileStepped, whenOf } from "./testGame.ts";
+import { compile, compileStepped, whenOf } from "./testGame.ts";
 import {
 	body,
 	bodyFor,

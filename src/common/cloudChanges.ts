@@ -11,6 +11,26 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2634,
+		date: "2027-01-02",
+		text: "When a team wins the title in 3D games, its best player always has a teammate in his arms now. Before, he hugged the air almost half the time. After every other game, players shaking hands are really in front of each other.",
+	},
+	{
+		n: 2633,
+		date: "2027-01-02",
+		text: "Dunkers in 3D games fly past beside the rim and the ball drops through the net next to them, like NBA players. Before, on about one dunk in eight they ended up right under the rim and the ball came down on their head. Their free hand no longer twitches as they let go of the ball either.",
+	},
+	{
+		n: 2632,
+		date: "2027-01-02",
+		text: "Bench players in 3D games get up, walk, greet a teammate and sit back down in one smooth motion, without their hands and knees jumping from one spot to another. And a player subbed out just as a timeout is called walks to his own chair first, where now and then he used to jump several feet to another spot.",
+	},
+	{
+		n: 2631,
+		date: "2027-01-02",
+		text: "Players in 3D games run the floor more like NBA players. After a steal or a rebound more of them follow the break all the way to the rim while the last man or two trail behind, a man going in for a layup comes at full speed instead of slowing down under the basket, and he runs on after he lets it go instead of standing there.",
+	},
+	{
 		n: 2630,
 		date: "2027-01-02",
 		text: "Sneakers squeak as often in 3D games as on a real NBA broadcast again. Since players learned to move by themselves, more than half of the squeaks had gone missing.",
