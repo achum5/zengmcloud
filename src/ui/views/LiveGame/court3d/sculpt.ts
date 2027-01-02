@@ -31,6 +31,7 @@ import {
 	type Placed,
 	neckLook,
 	oneOnRim,
+	slamsWith,
 	poseOf,
 	type PlayerState,
 } from "./evaluate.ts";
@@ -2082,8 +2083,7 @@ const HOOK_ON = 0.5;
 const hooks = (st: PlayerState, which: "R" | "L"): boolean =>
 	((st.dunk?.grip ?? 0) > HOOK_ON &&
 		(!oneOnRim(st) || which === (st.mirror ? "L" : "R"))) ||
-	((st.slam?.lip ?? 0) > HOOK_ON &&
-		(gripOf(st.anim) === "two" || which === (st.mirror ? "L" : "R")));
+	((st.slam?.lip ?? 0) > HOOK_ON && slamsWith(st, which === "L" ? 1 : -1));
 // Hands clasped with another man's, from when to when, and which: a dap's
 // right hand; both, pulling a man up off the floor or being pulled up.
 const CLASP = new Map<string, readonly [number, number, "R" | "RL"]>([

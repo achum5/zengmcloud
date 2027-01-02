@@ -834,6 +834,12 @@ export const lossWindows = (
 		if (typeof victim !== "number") {
 			continue;
 		}
+		// (Called for where he is: the learned engine's men stay in bounds, and
+		// go where they like. The director plays that one, as it does a moving
+		// screen - see below.)
+		if (toThrow && CALLED_THERE.has(e?.kind as string)) {
+			continue;
+		}
 		const fly =
 			thief === undefined
 				? undefined
@@ -1010,6 +1016,8 @@ export const lossWindows = (
 	return out;
 };
 
+// (Over the sideline with it, back over half court, stood in the lane.)
+const CALLED_THERE = new Set(["stepOut", "backcourt", "threeSeconds"]);
 // (Thrown away no longer than this before the game takes it, ms.)
 const THROWN = 2500;
 // (Out of bounds off him with no steal: the man of theirs in on it, if one
