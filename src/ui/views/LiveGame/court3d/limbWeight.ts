@@ -26,7 +26,9 @@ import {
 	holdOf,
 	type PlayerState,
 	poseOf,
+	toBody,
 } from "./evaluate.ts";
+import type { Pt3 } from "./geometry.ts";
 import type { Body, Limb, Pose, Skeleton, V3 } from "./poses.ts";
 
 // How much the way a bone points may change its going by from one frame to the next, a
@@ -76,6 +78,9 @@ export type Weight = {
 	// (His arms as they are kept off the others: when, and how.)
 	kept: number;
 	arms?: [Limb, Limb];
+	// (And how far each limb was kept off them: when, and how far.)
+	offAt: [number, number, number, number];
+	offs: Float64Array;
 };
 const weights = new WeakMap<CourtTimeline, Map<number, Weight>>();
 // (Told a man as he is worked out for the picture: at `t`.)
@@ -83,7 +88,8 @@ export const weightAt = (
 	tl: CourtTimeline,
 	pid: number,
 	t: number,
-): { of: Weight; t: number } => {
+	ball?: Pt3,
+): { of: Weight; t: number; ball?: Pt3 } => {
 	let men = weights.get(tl);
 	if (!men) {
 		men = new Map();
@@ -97,10 +103,12 @@ export const weightAt = (
 			at: new Float64Array((BONES + OFFS + ROUNDS) * KEPT),
 			free: [1, 1],
 			kept: Number.NaN,
+			offAt: [Number.NaN, Number.NaN, Number.NaN, Number.NaN],
+			offs: new Float64Array(4 * 6),
 		};
 		men.set(pid, of);
 	}
-	return { of, t };
+	return { of, t, ball };
 };
 
 // Where something of him is now (`x`, `y`, `z`), a frame of `ms` on from the last:
@@ -248,6 +256,8 @@ const limbOn = (
 // much further.)
 const ON_BALL = 0.7;
 const OFF_BALL = 0.5;
+// (Or in the air, on its way to him: he has to be there as it is.)
+const COMES_IN = 1.5;
 // (And how long it takes to be all on it, ms.)
 const COMES_ON = 90;
 // (What is left of a change gone that much quicker once it is, ms.)
@@ -257,6 +267,7 @@ const freeOf = (
 	hand: "R" | "L",
 	arm: Limb,
 	ball: V3 | undefined,
+	off: number,
 ): number => {
 	let free = (1 - handDribbles(st, hand)) * (1 - (st.dunk?.grip ?? 0));
 	if (ball && free > 0) {
@@ -266,7 +277,7 @@ const freeOf = (
 		const u = (arm.end.u + tip.u) / 2 - ball.u;
 		free *= Math.max(
 			0,
-			Math.min(1, (Math.sqrt(f * f + s * s + u * u) - ON_BALL) / OFF_BALL),
+			Math.min(1, (Math.sqrt(f * f + s * s + u * u) - ON_BALL) / off),
 		);
 	}
 	return free;
@@ -504,6 +515,7 @@ const weighted = (sk: Skeleton, st: PlayerState, ball?: V3): Skeleton => {
 	const s = Math.sin(st.yaw);
 	const on = (i: number, a: V3, b: V3, bends: number) =>
 		boneOn(K, i * KEPT, a, b, c, s, next, bends);
+	const air = st.weight!.ball && toBody(st, st.weight!.ball);
 	// (His back first, all there is on it gone with it; his shoulders round or over.)
 	let { chest } = sk;
 	let [f, l, u] = [0, 0, 0];
@@ -531,7 +543,7 @@ const weighted = (sk: Skeleton, st: PlayerState, ball?: V3): Skeleton => {
 		// (Off the ball at once, and on it a little at a time.)
 		const i = side < 0 ? 0 : 1;
 		const free = Math.max(
-			freeOf(st, hand, a, ball),
+			freeOf(st, hand, a, ball ?? air, ball ? OFF_BALL : COMES_IN),
 			next > 0 ? of.free[i]! - next / COMES_ON : 0,
 		);
 		of.free[i] = free;
@@ -582,22 +594,40 @@ export const bonesOwn = (
 };
 
 // HOW FAR A LIMB OF HIS IS KEPT OFF THE OTHERS (`v`, feet: see handsOff.ts; `i`: his arms,
-// his legs, the right one first), with its weight too: written into `v` - whether any of it
-// is left of before. As much as `clear` lets it (1: all): what would have him back in
-// somebody, he goes out of at once.
+// his legs, the right one first), with its weight too: written into `v`. As much as
+// `clear` lets it (1: all): what would have him back in somebody, he goes out of at once.
 export const offOn = (
-	{ of }: { of: Weight },
+	{ of, t }: { of: Weight; t: number },
 	i: 0 | 1 | 2 | 3,
 	v: number[],
 	clear?: (v: readonly number[]) => number,
-): boolean => {
+): void => {
+	if (of.offAt[i] !== t) {
+		of.offAt[i] = t;
+		offNow(of, i, v, clear);
+		for (let k = 0; k < 6; k++) {
+			of.offs[i * 6 + k] = v[k]!;
+		}
+		return;
+	}
+	// (Asked of the same moment again: as it was.)
+	for (let k = 0; k < 6; k++) {
+		v[k] = of.offs[i * 6 + k]!;
+	}
+};
+const offNow = (
+	of: Weight,
+	i: 0 | 1 | 2 | 3,
+	v: number[],
+	clear?: (v: readonly number[]) => number,
+): void => {
 	const K = of.at;
 	const o = (BONES + 2 * i) * KEPT;
 	const most = WRIST * bendsIn(of.ms);
 	const round = weighOn(K, o, v[0]!, v[1]!, v[2]!, of.ms, most, 1);
 	const hand = weighOn(K, o + KEPT, v[3]!, v[4]!, v[5]!, of.ms, most, 1);
 	if (!round && !hand) {
-		return false;
+		return;
 	}
 	const has = v.map((x, k) => x + K[o + (k < 3 ? 6 + k : KEPT + 3 + k)]!);
 	const w = clear ? clear(has) : 1;
@@ -616,7 +646,6 @@ export const offOn = (
 			}
 		}
 	}
-	return true;
 };
 
 // HIS ELBOWS, HIS HANDS KEPT OFF THE OTHERS (`sk`): a hand gone by his shoulder from the

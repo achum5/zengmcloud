@@ -1888,11 +1888,10 @@ export const handsOffBodies = (
 					offLen(armOff(p, armWith(arm, by), them, torsoAt(p), 1) ?? NONE);
 				return 1 - smooth01((into(at) - into(v) - BACK_IN) / BACK_IN_ALL);
 			};
-			if (offOn(p.weight, i, v, clear)) {
-				p.handsOff = {
-					...p.handsOff,
-					[hand]: v.map((x) => Math.round(x / q)),
-				};
+			offOn(p.weight, i, v, clear);
+			const so = v.map((x) => Math.round(x / q));
+			if (p.handsOff?.[hand] || so.some((x) => x !== 0)) {
+				p.handsOff = { ...p.handsOff, [hand]: so };
 			}
 		}
 	}
