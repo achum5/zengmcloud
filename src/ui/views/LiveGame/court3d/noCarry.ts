@@ -186,6 +186,16 @@ export const noCarry = (
 			n.style !== "hold" &&
 			t1 > s.t0
 		) {
+			// (Pulled round with him in a spin: in his hand all the way.)
+			if (
+				tl.tracks
+					.get(pid)
+					?.acts.some(
+						(a) => a.anim === "spinMove" && a.t0 <= s.t0 && a.t1 > s.t0,
+					)
+			) {
+				continue;
+			}
 			const k = Math.max(1, Math.round(((t1 - s.t0) * rateOf(n)) / 1000));
 			out[out.length - 1] = lay({
 				kind: "hold",

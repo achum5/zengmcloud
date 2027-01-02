@@ -182,7 +182,8 @@ import {
 	pastGlass,
 	ringBy,
 	slamHand,
-	SLAM_MS,
+	slamOver,
+	SLAM_DOWN,
 } from "./ironHands.ts";
 import { type Torso, torsoShape } from "./bodyShape.ts";
 import { degreesToMeet, leanOnto, PUSH } from "./press.ts";
@@ -309,6 +310,7 @@ import {
 	SWING_ENDS,
 	swingInto,
 } from "./possession/legRoom.ts";
+import { SPIN_ROUND, spinTurned } from "./learned/dribbleMoves.ts";
 import {
 	armsFor,
 	type Catch,
@@ -438,6 +440,7 @@ import {
 	passesHimself,
 	selfAt,
 	sentOf,
+	slamsOf,
 	shareOf,
 	shootsAt,
 } from "./mover/men.ts";
@@ -665,9 +668,9 @@ export type PlayerState = {
 	// givesDown.)
 	gives?: number;
 	// (Pushing up off the floor into a jump: how high his hips are over where
-	// they are stood up straight, a typical man's feet, and how much of that is
-	// so - see pushesUp.)
-	springs?: readonly [number, number];
+	// they are stood up straight, a typical man's feet, how much of that is so,
+	// and how far gone off his feet he is by then - see pushesUp.)
+	springs?: readonly [number, number, number];
 	// (And his legs, right and left, as men's are going up off that foot or
 	// those feet: thigh, knee, how much of that is so - see legsOff - and how
 	// much of a foot he is not pushing off is still his step's.)
@@ -868,6 +871,10 @@ export type PlayerState = {
 		rim: Pt3;
 		grip: number;
 		one?: boolean;
+		// (How long he has hold of it, ms: see dunkHolds.)
+		holds?: number;
+		// (Moving by himself: the hand he throws it down with, or both.)
+		own?: "L" | "R" | "both";
 	};
 	// Throwing it down: the ball, his hand still on it, and how much the hand
 	// or hands he threw it down with are on the iron (0 to 1) - see slammed.
@@ -7066,8 +7073,6 @@ const chestAhead = (tl: CourtTimeline, tr: Track, t: number): number => {
 // faces coming out of it - the long way, right round, the way his right
 // hand takes him (turning to his right) or his left's (see spinBy in
 // director.ts).
-const SPIN_IN = 0.06;
-const SPIN_OUT = 0.9;
 // (Of a 360: from his takeoff to the ball going up over his head - see the
 // dunk360's keys.)
 const SPIN_360: [number, number] = [0.15, 0.42];
@@ -7138,22 +7143,32 @@ const spinYawAt = (
 	if (round !== 0) {
 		return wrapAngle(yawAt(tl, tr, t) + round);
 	}
-	if (a?.anim !== "spinMove") {
+	const spin = a ?? tr.acts[lastT0(tr.acts, t)];
+	if (spin?.anim !== "spinMove" || t >= spin.t1 + SPIN_ON) {
 		return undefined;
 	}
-	const y0 = yawAt(tl, tr, a.t0);
-	const turn = (a.mirror ? -TAU : TAU) + wrapAngle(yawAt(tl, tr, a.t1) - y0);
-	const u = clamp01(
-		((t - a.t0) / (a.t1 - a.t0) - SPIN_IN) / (SPIN_OUT - SPIN_IN),
+	const y0 = yawAt(tl, tr, spin.t0);
+	const turnBy = (at: number) =>
+		(spin.mirror ? -TAU : TAU) + wrapAngle(yawAt(tl, tr, at) - y0);
+	// (A bounce is over sooner than he is round: he comes the rest of the way on his
+	// next step - unless the next thing he does is on him. As much longer at it as he
+	// has further to go than right round.)
+	const next = tr.acts[tr.acts.indexOf(spin) + 1]?.t0 ?? Infinity;
+	const long = (SPIN_ROUND * Math.abs(turnBy(spin.t0 + SPIN_ROUND))) / TAU;
+	const till = Math.max(
+		spin.t1,
+		Math.min(spin.t0 + long, spin.t1 + SPIN_ON, next),
 	);
-	return wrapAngle(y0 + turn * spinTurned(u));
+	if (t >= till) {
+		return undefined;
+	}
+	const turn = turnBy(till);
+	return wrapAngle(
+		y0 + turn * spinTurned(clamp01((t - spin.t0) / (till - spin.t0))),
+	);
 };
-// How far round a spin he is, `u` of the way through it: most of it early,
-// off the plant - half way round in under two fifths of it - then slowing as
-// he comes out of it going (CMU 78, trials 13, 14 and 17), not eased in and
-// out evenly either side of the middle. (Getting up to that over his push off
-// it: not at 1,700 degrees a second in a frame, his arms whipped along.)
-const spinTurned = (u: number) => 1 - pow(1 - pow(u, 1.8), 3.3);
+// (No further on past the bounce than that, ms.)
+const SPIN_ON = 400;
 
 // OFF THE BALL.
 //
@@ -10274,6 +10289,7 @@ const doingNow = (
 					leap: Math.max(...act.zKeys.map((k) => k[1])),
 					rim: act.rim.at,
 					grip: keyAt(act.rim.grip, clamp01(u)),
+					holds: act.rim.how?.holds,
 					...(act.rim.one ? { one: true } : {}),
 				};
 			}
@@ -12987,7 +13003,7 @@ const pushesUp = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
-): readonly [number, number] | undefined => {
+): readonly [number, number, number] | undefined => {
 	const ai = lastT0(tr.acts, t);
 	const last = Math.min(tr.acts.length - 1, ai + 3);
 	for (let k = Math.max(0, ai - 3); k <= last; k++) {
@@ -13029,17 +13045,26 @@ const pushesUp = (
 		const toes = SPRING_TOES * Math.min(1, v / 0.007);
 		if (t >= up[0]) {
 			const s = (t - up[0]) / ((up[1] - up[0]) * 0.5 * SPRING_OFF);
-			return s < 1 ? [toes, 1 - smooth01(s)] : undefined;
+			return s < 1 ? [toes, 1 - smooth01(s), 1] : undefined;
 		}
 		const over = Math.min(most, (2 * (a.form ? SHOT_DEEP : SPRING_DEEP)) / v);
 		const s = up[0] - t;
 		const into =
 			t < down ? 0 : smooth01((t - down) / Math.min(SPRING_LOW, up[0] - down));
+		// (Off both his feet as he comes up, however lately one came down: it rolls
+		// up over its toes under him. Still flat on it till he was in the air, it
+		// held his hips down - and let go of them, he was 2 to 5 inches up in a
+		// frame.)
 		return s <= over
-			? [toes - v * s + (v * s * s) / (2 * over), into]
+			? [
+					toes - v * s + (v * s * s) / (2 * over),
+					into,
+					smooth01(1 - s / over) * into,
+				]
 			: [
 					toes - (v * over) / 2,
 					Math.min(into, 1 - smooth01((s - over) / SPRING_LOW)),
+					0,
 				];
 	}
 	return undefined;
@@ -13536,7 +13561,7 @@ const pushing = (
 const pushedTo = (
 	q: Posed,
 	st: PlayerState,
-	[to, w]: readonly [number, number],
+	[to, w]: readonly [number, number, number],
 ): number => {
 	const had = q.carried ?? 0;
 	return had + (to - hipsRest(q, st.ride) - had) * w;
@@ -14911,6 +14936,16 @@ const byHimself = (
 	if (tap) {
 		st.tap = tap;
 	}
+	const slams = slamsOf(GAME, tl, pid, t);
+	if (slams) {
+		st.dunk = {
+			leap: 0,
+			rim: slams.rim,
+			holds: slams.holds,
+			grip: 0,
+			own: slams.hand ?? "both",
+		};
+	}
 	const round = roundIt(tl, pid, t);
 	if (round !== undefined) {
 		st.grip = round;
@@ -15091,6 +15126,7 @@ const GAME: Game = {
 		const most = roundBy(offFloorAt(act) - t);
 		return d > most ? to + side * most : own;
 	},
+	faces: (tl, tr, t) => spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t),
 	turns: (tl, tr, t) =>
 		roundToShot(tl, tr, t).w > 0 ||
 		shotNext(tr, t) !== undefined ||
@@ -28620,7 +28656,9 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			st.goes?.film,
 		);
 	}
-	// (His planned feet, in his own frame - see reachFeet.)
+	// (His planned feet, in his own frame - see reachFeet. Pushing up off them
+	// into a jump, he is leaving them both, however lately one came down.)
+	const off = st.springs?.[2] ?? 0;
 	const feetAt = st.feet.map((p): FootAt => {
 		// (Off the floor itself, wherever he is up off it.)
 		const v = toBody(st, { x: p.x, y: p.y, z: 0 });
@@ -28660,8 +28698,13 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			}
 		}
 		if ((p.down || p.air) && p.stance !== undefined) {
-			at.leave = smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM));
+			at.leave = Math.max(
+				smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM)),
+				off,
+			);
 			at.deep = p.deep;
+		} else if (off > 0) {
+			at.leave = off;
 		}
 		if (p.land) {
 			at.land = bodySpot(st, p.land);
@@ -28671,7 +28714,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		}
 		if (p.landed && p.keep) {
 			at.landed = bodySpot(st, p.landed);
-			at.keep = p.keep;
+			at.keep = p.keep * (1 - off);
 		}
 		return at;
 	}) as [FootAt, FootAt];
@@ -30664,6 +30707,12 @@ export const onRim = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 };
 const HUNG_ON = 0.45;
 // (How much a hand of his is on the iron: hanging on it, and through the slam.)
+// (The hand or hands he throws it down with.)
+const slamsBoth = (st: PlayerState): boolean =>
+	st.dunk?.own ? st.dunk.own === "both" : gripOf(st.anim) === "two";
+export const slamsWith = (st: PlayerState, side: 1 | -1): boolean =>
+	slamsBoth(st) ||
+	(st.dunk?.own ? st.dunk.own === "L" : st.mirror === true) === (side === 1);
 const ironOf = (
 	st: PlayerState,
 	side: 1 | -1,
@@ -30671,15 +30720,23 @@ const ironOf = (
 	const his = side === (st.mirror ? 1 : -1);
 	return {
 		hangs: !st.dunk || (oneOnRim(st) && !his) ? 0 : st.dunk.grip,
-		lip: his || gripOf(st.anim) === "two" ? (st.slam?.lip ?? 0) : 0,
+		lip: slamsWith(st, side) ? (st.slam?.lip ?? 0) : 0,
 	};
+};
+// (How much that hand is on it, either way.)
+export const ironOn = (st: PlayerState, hand: Hand): number => {
+	if (!st.dunk) {
+		return 0;
+	}
+	const { hangs, lip } = ironOf(st, hand === "L" ? 1 : -1);
+	return Math.max(hangs, lip);
 };
 // (Where round the front of it: one hand alone in the middle of it, two of them
 // each to its own side.)
 const bothOn = (st: PlayerState, side: 1 | -1): 1 | 0 | -1 =>
 	oneOnRim(st) ? 0 : side;
 const lipSide = (st: PlayerState, side: 1 | -1): 1 | 0 | -1 =>
-	gripOf(st.anim) === "two" ? side : 0;
+	slamsBoth(st) ? side : 0;
 // THROUGH THE SLAM. The game has the ball out of his hands as he starts it down;
 // his hand goes down with it into the ring, and from there onto the front of the
 // iron, before his arm comes down out of it (see ironHands.ts). For the picture:
@@ -30704,17 +30761,18 @@ export const slammed = (
 			continue;
 		}
 		const ms = t - seg.t0;
+		const down = Math.min(SLAM_DOWN, seg.t1 - seg.t0);
 		// (Not one a man of theirs has a hand on.)
 		if (
 			seg.from.pid !== st.pid ||
 			ms < 0 ||
-			ms > SLAM_MS ||
+			ms > slamOver(down, st.dunk.holds) ||
 			"pid" in seg.to ||
 			tl.ball[i + 1]?.kind !== "path"
 		) {
 			return undefined;
 		}
-		const { ball, lip } = slamHand(ms, Math.min(SLAM_DOWN, seg.t1 - seg.t0));
+		const { ball, lip } = slamHand(ms, down, st.dunk.holds);
 		if (ball <= 0) {
 			return { slam: { lip }, grip: undefined, withBall: undefined };
 		}
@@ -30730,7 +30788,6 @@ export const slammed = (
 	}
 	return undefined;
 };
-const SLAM_DOWN = 40;
 
 // NOBODY'S ARM UP THROUGH THE RING, or through the glass (see ironHands.ts): his
 // arms as they are, out of it - but for a hand going down into it with the ball.

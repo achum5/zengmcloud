@@ -17,21 +17,39 @@ export type PickedShot = "atRim" | "lowPost" | "midRange" | "threePointer";
 // FROM THE BALL WON LIVE TO THE SHOT [seconds]: half are up by the median, and
 // the rest spread as a log curve, more so on the late side of it.
 export type Live = "drb" | "stl";
+// A steal is run back from where it is [feet from his own basket]: every foot out
+// from there is a hundredth off the time.
 const LIVE: Record<Live, { median: number; sooner: number; later: number }> = {
 	drb: { median: 9.5, sooner: 0.5, later: 0.5 },
-	stl: { median: 4.6, sooner: 0.5, later: 0.7 },
+	stl: { median: 4.6, sooner: 0.46, later: 0.67 },
 };
 export const LIVE_SOONEST = 1; // [seconds]
+const USUAL_STEAL = 23; // [feet]
+const PER_FOOT = -0.01;
+const medianFrom = (won: Live, feet: number) =>
+	LIVE[won].median *
+	(won === "stl" ? Math.exp(PER_FOOT * (feet - USUAL_STEAL)) : 1);
 
 // How likely a shot `seconds` after the ball was won is, next to others'
-export const liveUsual = (won: Live, seconds: number) => {
-	const { median, sooner, later } = LIVE[won];
-	const x = Math.log(Math.max(LIVE_SOONEST / 2, seconds) / median);
+export const liveUsual = (
+	won: Live,
+	seconds: number,
+	feet: number = USUAL_STEAL,
+) => {
+	const { sooner, later } = LIVE[won];
+	const x = Math.log(
+		Math.max(LIVE_SOONEST / 2, seconds) / medianFrom(won, feet),
+	);
 	return Math.exp(-((x / (x < 0 ? sooner : later)) ** 2) / 2) / seconds;
 };
 
-export const liveSeconds = (won: Live, latest: number) => {
-	const { median, sooner, later } = LIVE[won];
+export const liveSeconds = (
+	won: Live,
+	latest: number,
+	feet: number = USUAL_STEAL,
+) => {
+	const { sooner, later } = LIVE[won];
+	const median = medianFrom(won, feet);
 	for (let tries = 0; tries < 20; tries++) {
 		const x = realGauss(0, 1);
 		// (Half of them on either side of the median)
@@ -44,9 +62,12 @@ export const liveSeconds = (won: Live, latest: number) => {
 };
 
 // How often the man who stole it takes it all the way himself, beyond his part of
-// any other shot: 63% of the shots a second after a steal are his, 26% at five.
-export const ranDown = (seconds: number) =>
-	0.55 * Math.exp(-((seconds / 3.4) ** 2.5));
+// any other shot: 63% of the shots a second after a steal are his, 26% at five -
+// near his own basket he has the whole floor and help ahead of him, out at half
+// court there is nobody in front.
+export const ranDown = (seconds: number, feet: number) =>
+	Math.min(0.9, 0.2 + 0.02 * Math.min(feet, 47)) *
+	Math.exp(-((seconds / 3.7) ** 2.5));
 
 // WHAT THE SHOT IS UP AGAINST. `early`: how much of the defense isn't back yet,
 // 1 as the ball is won and 0 from SET_BY on; a dead ball gives it all the time

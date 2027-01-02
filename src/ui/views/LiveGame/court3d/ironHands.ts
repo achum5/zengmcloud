@@ -62,12 +62,17 @@ export const lipOf = (
 
 // HIS HAND THROUGH THE SLAM, `ms` after the ball is out of it as the game has
 // it, `down` of them till the ball is down in the ring: how much his hand is
-// still on the ball, and how much it is on the iron.
+// still on the ball, and how much it is on the iron - for as long as he has hold of
+// it, `holds` of them from there (see dunkHolds).
+// (Down in the ring this soon at the latest.)
+export const SLAM_DOWN = 40;
 const OFF_BALL_MS = 50;
 const LIP_FROM_MS = 10;
-const LIP_TILL_MS = 130;
-const LIP_OFF_MS = 270;
-export const SLAM_MS = LIP_TILL_MS + LIP_OFF_MS;
+const LIP_OFF_MS = 200;
+// (Coming off it already, so long before it is off it.)
+const LIP_GIVES_MS = 60;
+// (As most do: NBA film, see dunkHolds.)
+const HOLDS_MS = 140;
 const smooth = (x: number): number => {
 	const u = Math.min(1, Math.max(0, x));
 	return u * u * (3 - 2 * u);
@@ -75,19 +80,24 @@ const smooth = (x: number): number => {
 export const slamHand = (
 	ms: number,
 	down: number,
+	holds = HOLDS_MS,
 ): { ball: number; lip: number } => ({
 	ball: ms <= down ? 1 : 1 - smooth((ms - down) / OFF_BALL_MS),
 	lip:
 		smooth((ms - LIP_FROM_MS) / (down - LIP_FROM_MS + OFF_BALL_MS)) *
-		(1 - smooth((ms - LIP_TILL_MS) / LIP_OFF_MS)),
+		(1 - smooth((ms - down - holds + LIP_GIVES_MS) / LIP_OFF_MS)),
 });
+export const slamOver = (down: number, holds = HOLDS_MS): number =>
+	down + holds - LIP_GIVES_MS + LIP_OFF_MS;
 
 // A HAND ON THE IRON ONLY AS FAR AS HIS ARM GOES: how much of it, his wrist's
 // place on it so far (feet) past where a straight arm gets to from his shoulder
-// - or, not hanging on it, behind it, gone on by under the rim: his own way on
-// taking it off, not his arm drawn out or bent back after it.
+// - or, not hanging on it, how far back from straight up off his shoulder (feet
+// back for each up), gone on by under the rim: his own way on taking it off, not his
+// arm drawn out or bent back after it.
 const LIP_PAST = 1.6;
-const LIP_BACK = [0.2, 1.7] as const;
+const LIP_BACK = [0.45, 1.45] as const;
+const LIP_LOW = 0.3;
 export const lipWithin = (root: V3, wrist: V3, reach: number): number =>
 	1 -
 	smooth(
@@ -95,7 +105,11 @@ export const lipWithin = (root: V3, wrist: V3, reach: number): number =>
 			LIP_PAST,
 	);
 export const lipAhead = (root: V3, wrist: V3): number =>
-	1 - smooth((root.f - wrist.f - LIP_BACK[0]) / (LIP_BACK[1] - LIP_BACK[0]));
+	1 -
+	smooth(
+		((root.f - wrist.f) / Math.max(LIP_LOW, wrist.u - root.u) - LIP_BACK[0]) /
+			(LIP_BACK[1] - LIP_BACK[0]),
+	);
 
 // NO ARM UP THROUGH THE RING: his forearm and his hand, where they go up past
 // the iron, outside it by half as thick as they are - put there across the

@@ -18,6 +18,7 @@ import {
 	leftOdds,
 	calledFor,
 	moveFor,
+	SPIN_ROUND,
 	type HandlerAt,
 } from "./learned/dribbleMoves.ts";
 import { steerAlong } from "./routeSteering.ts";
@@ -2541,25 +2542,39 @@ export const handsThroughout = (
 				continue;
 			}
 			// (Not one straight after another.)
-			const call =
+			let call =
 				turned === n - 1
 					? undefined
 					: called(tr, tops[n - 1]!, t, q, has, able);
+			// (Nor round with something else to do before he is.)
+			const t0 = tops[n - 1]!;
+			if (
+				call === "spin" &&
+				tr.acts.some((x) => x.t1 > t0 && x.t0 < t0 + SPIN_ROUND)
+			) {
+				call = undefined;
+			}
 			if (call) {
 				turned = n;
 			}
 			const to: Hand = call ? otherHand(has) : wants(t, q, has);
-			if (to !== has) {
+			if (call === "spin") {
+				// (Round with it in the hand he had it in, and off the other way with
+				// it: it goes over to his other one on the bounce after - unless he
+				// picks it up as he is round.)
+				cuts.push({ at: n, to: has, move: "spin" });
+				if (n + 1 < tops.length) {
+					n += 1;
+					turned = n;
+					cuts.push({ at: n, to, move: "front" });
+					has = to;
+				}
+			} else if (to !== has) {
 				const u = hash01(pid * 29 + 11, Math.round(t));
 				cuts.push({
 					at: n,
 					to,
-					move:
-						call === "spin"
-							? "spin"
-							: call === "snatch"
-								? "legs"
-								: moveFor(q, has, able, u),
+					move: call === "snatch" ? "legs" : moveFor(q, has, able, u),
 				});
 				has = to;
 			}
@@ -2567,6 +2582,10 @@ export const handsThroughout = (
 		if (must !== undefined && has !== must) {
 			// (One fewer, to have it there - or, none, the one it takes: the
 			// last he is free for.)
+			// (A spin he picks it up out of leaves it where it was.)
+			while (cuts.at(-1)?.move === "spin") {
+				cuts.pop();
+			}
 			if (cuts.length > 0) {
 				cuts.pop();
 			} else if (hand !== undefined) {

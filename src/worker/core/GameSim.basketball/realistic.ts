@@ -44,6 +44,21 @@ import {
 	type PickedShot,
 } from "./shotChoice.ts";
 import { assistedOdds, blockedOdds, pastTheBlock } from "./shotOdds.ts";
+import {
+	catcher,
+	howLost,
+	LOST_ON_THROW_IN,
+	meantFor,
+	otherWay,
+	soonKind,
+	STARTS_AT,
+	thrower,
+	throwInLost,
+	upFront,
+	whereLost,
+	type Loss,
+	type ThrowInFrom,
+} from "./turnovers.ts";
 import { getSituation, lateShot, type Situation } from "./situation.ts";
 import GameSim, {
 	getGarbageTimeRest,
@@ -66,10 +81,10 @@ import GameSim, {
 // runs with it (shotChoice.ts LIVE). Otherwise it is brought up and played in
 // the half court: SET_MEAN is how long that lasts once it is over half court -
 // long enough that a game has as many possessions as it would if nobody ran.
-const SET_MEAN = 8.8; // [seconds]
+const SET_MEAN = 9.15; // [seconds]
 const BRING_UP_MEAN = 4; // [seconds]
 const FRONTCOURT_MEAN = 6.25; // [seconds] - possessions that start there
-const AFTER_TIMEOUT_MEAN = 9.6; // [seconds] - the same, after a timeout
+const FULL_CLOCK_MEAN = 9.6; // [seconds] - the same, after a timeout or the ball lost there
 // (No set is over in under 2 seconds, so they last this much longer than their
 // mean, near enough.)
 const SET_OVER = 0.6; // [seconds]
@@ -84,8 +99,14 @@ const BACK_UP = {
 // the time the shot would have taken. The NBA's, 2022-24: 8.2 s in off a
 // defensive rebound and 15.2 off a basket (shots 9.5 and 16.5), fouls 6.1 and
 // 12.6; after an own board 1.7 s in (shots 4.8).
-const LOST_AT = [0.7, 1.1] as const;
+const LOST_AT = { set: [0.7, 1.1], again: [0, 1] } as const;
 const FOULED_AT = { set: [0.3, 1.05], again: [0, 0.8] } as const;
+// The NBA's fouls away from a shot, next to the original's: there they stand for
+// the offense's too, which are turnovers here (turnovers.ts)
+const NOT_SHOOTING = 0.86;
+
+// A shot this soon after a throw-in is by the man who got it, off that pass
+const OFF_THE_THROW_IN = 1.2; // [seconds]
 
 // How far the best passer on the floor stands above the rest of them in
 // assists. (Shots he makes for himself are nobody else's assist, so less than
@@ -157,6 +178,15 @@ class RealisticGameSim extends GameSim {
 
 	// The ball has been over half court on this trip
 	overHalf = false;
+
+	// Where the ball was lost last, and where this trip starts from [feet from the
+	// baseline the team with it goes at]
+	lostAt: number | undefined;
+	startsAt = STARTS_AT.tip;
+	// A period begins with a throw-in, unless there was a jump ball
+	tippedOff = true;
+	// This trip began with one: from where
+	throwInFrom: ThrowInFrom | undefined;
 
 	// What the shot clock starts from: a new trip, and the same team's again
 	fullShotClock: number;
@@ -285,7 +315,14 @@ class RealisticGameSim extends GameSim {
 	// How the last one ended says nothing about the first possession of this one
 	override startPeriod() {
 		super.startPeriod();
+		this.shotClock = this.fullShotClock;
 		this.prevPossessionOutcome = undefined;
+		this.tippedOff = false;
+	}
+
+	override jumpBall() {
+		this.tippedOff = true;
+		return super.jumpBall();
 	}
 
 	// What is on the shot clock: as much as was left if the ball never got to the
@@ -309,6 +346,74 @@ class RealisticGameSim extends GameSim {
 				break;
 			default:
 				this.shotClock = this.fullShotClock;
+		}
+
+		this.startsAt = this.tripStartsAt();
+		this.lostAt = undefined;
+	}
+
+	tripStartsAt() {
+		switch (this.prevPossessionOutcome) {
+			case undefined:
+				return this.tippedOff ? STARTS_AT.tip : STARTS_AT.ownBasket;
+			case "orb":
+				return STARTS_AT.ownBoard;
+			case "drb":
+				return STARTS_AT.board;
+			case "stl":
+			case "outOfBoundsOffense":
+				return this.lostAt === undefined
+					? STARTS_AT.ownBasket
+					: otherWay(this.lostAt);
+			case "nonShootingFoul":
+				return STARTS_AT.side;
+			case "outOfBoundsDefense":
+				return this.overHalf ? STARTS_AT.side : STARTS_AT.ownBasket;
+			case "timeout":
+				return this.timeoutAdvancesBall() ? STARTS_AT.side : this.startsAt;
+			default:
+				return STARTS_AT.ownBasket;
+		}
+	}
+
+	// Is this trip thrown in, and by whom to whom? (The next line of the
+	// play-by-play says so, for who watches it.)
+	throwIn() {
+		const won = this.prevPossessionOutcome;
+		this.throwInFrom =
+			won === "drb" ||
+			won === "stl" ||
+			won === "orb" ||
+			(won === undefined && this.tippedOff) ||
+			this.numPlayersOnCourt === 1
+				? undefined
+				: won === "fg" || won === "ft"
+					? "basket"
+					: upFront(this.startsAt)
+						? "front"
+						: "ownEnd";
+		if (this.throwInFrom && this.playByPlay.active) {
+			this.threwItIn(thrower(this.throwInFrom, this.playersOnCourt[this.o]));
+		}
+	}
+
+	threwItIn(throws: PlayerGameSim, catches?: PlayerGameSim) {
+		if (this.throwInFrom && this.playByPlay.active) {
+			const five = this.playersOnCourt[this.o];
+			this.playByPlay.thrownIn = [
+				throws.id,
+				(catches ?? catcher(this.throwInFrom, five, throws)).id,
+			];
+		}
+	}
+
+	// He did something with it right off the throw-in: then it was thrown to him
+	rightOffTheThrowIn(p: PlayerGameSim, passer?: PlayerGameSim) {
+		if (this.throwInFrom && this.possessionLength < OFF_THE_THROW_IN) {
+			this.threwItIn(
+				passer ?? thrower(this.throwInFrom, this.playersOnCourt[this.o], p),
+				p,
+			);
 		}
 	}
 
@@ -641,7 +746,13 @@ class RealisticGameSim extends GameSim {
 		);
 	}
 
+	override probNonShootingFoul() {
+		return super.probNonShootingFoul() * NOT_SHOOTING;
+	}
+
 	override getPossessionOutcome(clockFactor: ClockFactor): PossessionOutcome {
+		this.throwIn();
+
 		// If winning at end of game, just run out the clock
 		if (clockFactor === "runOutClock") {
 			this.advanceClockSeconds(Infinity);
@@ -696,6 +807,8 @@ class RealisticGameSim extends GameSim {
 			this.prevPossessionOutcome === "orb" ||
 			this.prevPossessionOutcome === "nonShootingFoul" ||
 			(this.prevPossessionOutcome === "outOfBoundsDefense" && this.overHalf) ||
+			(this.prevPossessionOutcome === "outOfBoundsOffense" &&
+				upFront(this.startsAt)) ||
 			(this.prevPossessionOutcome === "timeout" && timeoutAdvancesBall);
 		this.overHalf = possessionStartsInFrontcourt;
 
@@ -757,6 +870,7 @@ class RealisticGameSim extends GameSim {
 			}
 
 			if (takeTimeout) {
+				this.playByPlay.thrownIn = undefined;
 				this.isClockRunning = false;
 				this.timeouts[this.o] -= 1;
 				this.logTimeouts();
@@ -787,8 +901,14 @@ class RealisticGameSim extends GameSim {
 		if (!possessionStartsInFrontcourt) {
 			// Turnover in backcourt? Actually for possessions starting in backcourt, currently this simulates
 			if (this.t > 0.2 && Math.random() < this.probTov()) {
+				const loss = this.losesIt();
 				let dt;
-				if (plan?.seconds !== undefined && clockFactor !== "intentionalFoul") {
+				if (loss.seconds !== undefined) {
+					dt = loss.seconds;
+				} else if (
+					plan?.seconds !== undefined &&
+					clockFactor !== "intentionalFoul"
+				) {
 					dt = Math.max(
 						Math.min(1, this.t / 2),
 						plan.seconds * Math.sqrt(Math.random()),
@@ -797,14 +917,14 @@ class RealisticGameSim extends GameSim {
 					dt = uniform(0.1, Math.min(this.t, 5));
 				} else {
 					dt = this.partOfTrip(
-						LOST_AT,
+						LOST_AT.set,
 						plan?.quick?.dt ?? this.liveSeconds(),
 						clockFactor,
 						false,
+						loss,
 					);
 				}
-				this.advanceClockSeconds(dt);
-				return this.doTov();
+				return this.lose(loss, dt);
 			}
 
 			// Offense loses ball out of bounds, but retains possession
@@ -912,8 +1032,16 @@ class RealisticGameSim extends GameSim {
 			: clockFactor === "maintainLead"
 				? 12
 				: possessionStartsInFrontcourt
-					? FRONTCOURT_MEAN
+					? this.upFrontMean()
 					: SET_MEAN + (this.drawnUp ? DRAWN_UP : 0);
+	}
+
+	// ... and when it starts there: what is left of it, or all of a new one
+	upFrontMean() {
+		const began = this.prevPossessionOutcome;
+		return began === "timeout" || began === "outOfBoundsOffense"
+			? FULL_CLOCK_MEAN
+			: FRONTCOURT_MEAN;
 	}
 
 	// Something ends the trip before the shot (a turnover, a foul): how many
@@ -924,6 +1052,10 @@ class RealisticGameSim extends GameSim {
 		live: number | undefined,
 		clockFactor: ClockFactor,
 		possessionStartsInFrontcourt: boolean,
+		{ when, soonest }: Pick<Loss, "when" | "soonest"> = {
+			when: 1,
+			soonest: 0.3,
+		},
 	) {
 		const latest = Math.min(
 			this.t - 0.1,
@@ -937,7 +1069,109 @@ class RealisticGameSim extends GameSim {
 					5,
 					2,
 				);
-		return Math.min(latest, Math.max(0.3, shot * uniform(from, to)));
+		return Math.min(
+			latest,
+			Math.max(0.3, soonest, shot * when * uniform(from, to)),
+		);
+	}
+
+	// The ball is going to be lost on this trip: by whom and how (turnovers.ts).
+	// `seconds`: and when, if that is settled with it.
+	losesIt(inbounder?: PlayerGameSim): Loss & {
+		p: PlayerGameSim;
+		stolen: boolean;
+		seconds?: number;
+	} {
+		const from = this.throwInFrom;
+		const five = this.playersOnCourt[this.o];
+		if (from && (inbounder || Math.random() < LOST_ON_THROW_IN[from])) {
+			const p = inbounder ?? thrower(from, five);
+			const stolen = this.probStl() > Math.random();
+			this.threwItIn(p);
+			const loss = throwInLost(from, stolen);
+			return {
+				...loss,
+				p,
+				stolen,
+				seconds: stolen ? Math.min(this.t / 2, uniform(0.1, 1)) : 0,
+			};
+		}
+
+		const p = this.pickPlayer("turnovers", this.o, 2);
+		const stolen = this.probStl() > Math.random();
+		const shotClock = this.shotClock - this.possessionLength;
+		const loss = howLost({
+			p,
+			five,
+			stolen,
+			latest: Math.min(this.t - 0.1, shotClock),
+			runsOut: this.t > shotClock + 0.1,
+			fouls: this.allStarGame ? 0.4 : g.get("foulRateFactor"),
+		});
+		return {
+			...loss,
+			p,
+			stolen,
+			seconds: loss.kind === "shotClock" ? shotClock : undefined,
+		};
+	}
+
+	lose(
+		{ p, kind: how, out, stolen }: ReturnType<RealisticGameSim["losesIt"]>,
+		seconds: number,
+	) {
+		if (how === "shotClock") {
+			// (To its very end, however fast the league plays)
+			this.t -= seconds;
+			this.possessionLength += seconds;
+		} else {
+			this.advanceClockSeconds(seconds);
+		}
+
+		const five = this.playersOnCourt[this.o];
+		this.recordStat(this.o, p, "tov");
+		const kind = soonKind(how, this.possessionLength);
+		const spot = whereLost(kind, this.possessionLength, this.startsAt);
+		this.lostAt = spot[0];
+		const said = {
+			kind,
+			spot,
+			...(kind === "badPass" && five.length > 1
+				? { pidTo: meantFor(p, five).id }
+				: undefined),
+		};
+
+		if (stolen) {
+			const thief = this.pickPlayer("stealing", this.d, 4);
+			this.wonBy = thief;
+			this.recordStat(this.d, thief, "stl");
+			this.playByPlay.logEvent({
+				type: "stl",
+				t: this.d,
+				pid: thief.id,
+				pidTov: p.id,
+				outOfBounds: false,
+				clock: this.t,
+				...said,
+			});
+			return "stl" as const;
+		}
+
+		this.isClockRunning = false;
+		this.playByPlay.logEvent({
+			type: "tov",
+			t: this.o,
+			pid: p.id,
+			outOfBounds: out,
+			clock: this.t,
+			...said,
+		});
+		if (kind === "charge" || kind === "screen") {
+			// His foul, but none of his team's towards the bonus
+			this.recordStat(this.o, p, "pf");
+			this.foulsOut(this.o, p);
+		}
+		return "outOfBoundsOffense" as const;
 	}
 
 	// An own board, just now: straight back up with it, or played on, and how
@@ -1014,9 +1248,7 @@ class RealisticGameSim extends GameSim {
 			SET_OVER +
 			(!possessionStartsInFrontcourt
 				? BRING_UP_MEAN + SET_MEAN + (this.drawnUp ? DRAWN_UP : 0)
-				: this.prevPossessionOutcome === "timeout"
-					? AFTER_TIMEOUT_MEAN
-					: FRONTCOURT_MEAN);
+				: this.upFrontMean());
 		const seconds = timed
 			? read.situation.shotTime({
 					t: this.t,
@@ -1030,7 +1262,9 @@ class RealisticGameSim extends GameSim {
 					latest: Math.min(this.shotClock - 1, this.t - 0.1),
 					mean,
 					sd: 5,
-					usual: live && ((after) => liveUsual(live, after)),
+					usual:
+						live &&
+						((after) => liveUsual(live, after, otherWay(this.startsAt))),
 					goesOn: quick?.dt,
 				})
 			: undefined;
@@ -1056,7 +1290,14 @@ class RealisticGameSim extends GameSim {
 	// ... how many seconds to the shot,
 	liveSeconds() {
 		const live = this.wonLive();
-		return live && liveSeconds(live, Math.min(this.shotClock, this.t - 0.3));
+		return (
+			live &&
+			liveSeconds(
+				live,
+				Math.min(this.shotClock, this.t - 0.3),
+				otherWay(this.startsAt),
+			)
+		);
 	}
 
 	// ... whose it is,
@@ -1065,7 +1306,7 @@ class RealisticGameSim extends GameSim {
 		return live === "stl" &&
 			thief &&
 			this.playersOnCourt[this.o].includes(thief) &&
-			Math.random() < ranDown(seconds)
+			Math.random() < ranDown(seconds, otherWay(this.startsAt))
 			? thief
 			: this.pickShooter(stars);
 	}
@@ -1388,15 +1629,26 @@ class RealisticGameSim extends GameSim {
 				upperLimit,
 			);
 		}
+
+		// Turnovers for possessions that start in the frontcourt only (other turnovers are already handled above for the entire possession, although I guess it'd be better to do it here)
+		if (possessionStartsInFrontcourt && !up && Math.random() < this.probTov()) {
+			const loss = this.losesIt(inbounder);
+			const [from, to] =
+				LOST_AT[this.prevPossessionOutcome === "orb" ? "again" : "set"];
+			this.overHalf = true;
+			return this.lose(
+				loss,
+				loss.seconds ??
+					Math.min(
+						upperLimit,
+						Math.max(loss.soonest, dt * loss.when * uniform(from, to)),
+					),
+			);
+		}
 		this.advanceClockSeconds(dt);
 		this.overHalf = true;
 
-		// Turnovers for possessions that start in the frontcourt only (other turnovers are already handled above for the entire possession, although I guess it'd be better to do it here)
 		if (possessionStartsInFrontcourt && !up) {
-			if (Math.random() < this.probTov()) {
-				return this.doTov(inbounder);
-			}
-
 			// Offense loses ball out of bounds, but retains possession
 			if (Math.random() < 0.01) {
 				return this.doOutOfBounds(1);
@@ -1420,6 +1672,7 @@ class RealisticGameSim extends GameSim {
 			up,
 			canBePassedIt,
 		});
+		this.rightOffTheThrowIn(p, passer);
 
 		const baseLogInformation = {
 			t: this.o,
@@ -1606,8 +1859,13 @@ class RealisticGameSim extends GameSim {
 			}
 			return this.getBoard(
 				"orb",
-				this.pickPlayer("rebounding", this.o, ownPower, undefined, (ratio, i) =>
-					this.playersOnCourt[this.o][i] === shooter ? ratio * his : ratio,
+				this.pickPlayer(
+					"rebounding",
+					this.o,
+					ownPower,
+					undefined,
+					(ratio, i) =>
+						this.playersOnCourt[this.o][i] === shooter ? ratio * his : ratio,
 				),
 			);
 		}

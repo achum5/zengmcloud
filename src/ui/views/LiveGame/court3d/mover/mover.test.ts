@@ -37,7 +37,7 @@ import {
 	rising,
 	turnsRound,
 } from "./body.ts";
-import { jointsOf, legWhole, setNet } from "./men.ts";
+import { jointsOf, legWhole, roundBetween, setNet } from "./men.ts";
 import {
 	framesIn,
 	newStretch,
@@ -507,6 +507,15 @@ describe("a man moving by himself", () => {
 		assert.isAbove(arm({ laid: true }), own * 0.9);
 	});
 
+	test("half round between two of the game's own frames, he is told of those between", () => {
+		const told = [0, 1, 4, 7];
+		// (A frame is a fifteenth of a second: 850 degrees a second, and a turn into a cut.)
+		const spin = (i: number) => Math.atan2(Math.sin(i), Math.cos(i));
+		assert.isTrue(roundBetween(told, spin));
+		assert.isTrue(roundBetween(told, (i) => -spin(i)));
+		assert.isFalse(roundBetween(told, (i) => i * 0.2));
+		assert.isFalse(roundBetween(told, () => 3));
+	});
 	test("a foot down stays where it came down", () => {
 		const n = 24;
 		const X = new Float64Array(n * N3);

@@ -29,6 +29,36 @@ const getName = (pid: number) => {
 	return playersByPid?.[pid]?.name ?? "???";
 };
 
+// (The original engine doesn't say how)
+const lostIt = (event: Extract<PlayByPlayEventOutput, { type: "tov" }>) => {
+	switch (event.kind) {
+		case "badPass":
+			return "throws the ball out of bounds";
+		case "travel":
+			return "travels";
+		case "charge":
+			return "is called for a charge";
+		case "screen":
+			return "is called for an illegal screen";
+		case "stepOut":
+			return "steps out of bounds";
+		case "backcourt":
+			return "is called for a backcourt violation";
+		case "threeSeconds":
+			return "is called for three seconds";
+		case "doubleDribble":
+			return "is called for a double dribble";
+		case "shotClock":
+			return "is caught with the ball as the shot clock runs out";
+		case "fiveSeconds":
+			return "takes too long to throw the ball in";
+		default:
+			return event.outOfBounds
+				? "loses the ball out of bounds"
+				: "turns the ball over";
+	}
+};
+
 const getText = (
 	event: PlayByPlayEventOutput,
 	boxScore: {
@@ -61,26 +91,19 @@ const getText = (
 	} else if (event.type === "injury") {
 		texts = [`${getName(event.pid)} was injured!`];
 	} else if (event.type === "tov") {
-		if (event.outOfBounds) {
-			texts = [
-				`${getName(event.pid)} loses the ball out of bounds${formatLiveGameStat(playersByPid[event.pid], "tov")}`,
-			];
-		} else {
-			texts = [
-				`${getName(event.pid)} turns the ball over${formatLiveGameStat(playersByPid[event.pid], "tov")}`,
-			];
-		}
+		const stat = formatLiveGameStat(playersByPid[event.pid], "tov");
+		texts = [`${getName(event.pid)} ${lostIt(event)}${stat}`];
 	} else if (event.type === "stl") {
+		const stat = formatLiveGameStat(playersByPid[event.pid], "stl");
+		const lost = `${getName(event.pidTov)}${formatLiveGameStat(playersByPid[event.pidTov], "tov")}`;
 		if (event.outOfBounds) {
 			texts = [
-				`${getName(event.pid)} knocks the ball out of bounds${formatLiveGameStat(playersByPid[event.pid], "stl")} off ${getName(
-					event.pidTov,
-				)}${formatLiveGameStat(playersByPid[event.pidTov], "tov")}`,
+				`${getName(event.pid)} knocks the ball out of bounds${stat} off ${lost}`,
 			];
+		} else if (event.kind === "badPass") {
+			texts = [`${getName(event.pid)} picks off${stat} a pass by ${lost}`];
 		} else {
-			texts = [
-				`${getName(event.pid)} stole${formatLiveGameStat(playersByPid[event.pid], "stl")} the ball from ${getName(event.pidTov)}${formatLiveGameStat(playersByPid[event.pidTov], "tov")}`,
-			];
+			texts = [`${getName(event.pid)} stole${stat} the ball from ${lost}`];
 		}
 	} else if (event.type === "fgaTipIn") {
 		texts = [
