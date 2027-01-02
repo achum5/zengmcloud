@@ -18,17 +18,17 @@ export const LEG_KEPT = 16;
 // each hip out from the middle of him; half as thick as his leg is at his hip,
 // his knee and his ankle.
 // The men drawn, 13 000 legs.)
-const HIP_UP = 0.46;
+const HIP_UP = 0.5;
 const THIGH = 0.246;
-const SHIN = 0.2355;
-const ANKLE_UP = 0.034;
-const HIP_OUT = 0.0585;
-const HALF_THICK = [0.046, 0.031, 0.02] as const;
+const SHIN = 0.255;
+const ANKLE_UP = 0.0526;
+const HIP_OUT = 0.0448;
+const HALF_THICK = [0.0424, 0.0286, 0.0184] as const;
 // (Half as wide as his shoe is, how long from his ankle to the toes of it but
 // for that, and how high the middle of it is, down.)
-const HALF_SHOE = 0.02;
-const TO_TOES = 0.105;
-export const SHOE_UP = 0.021;
+const HALF_SHOE = 0.0184;
+const TO_TOES = 0.092;
+export const SHOE_UP = 0.0194;
 // (His knee bends this much of the way in from where his toes point: his
 // shin's twist, some 8 degrees - see SHIN_TWIST in poses.ts.)
 const KNEE_IN = 0.14;
@@ -136,7 +136,7 @@ export const SWING = {
 };
 // (From his ankle to the ball of his foot, feet: his heel up over it, that is
 // how far his ankle comes up, and on over his toes.)
-const TO_BALL = 0.6;
+const TO_BALL = 0.53;
 // (Coming up off the floor and down onto it over this share of its swing,
 // each: from there it goes with him, as film has it left behind and brought
 // through - see ../moves/swing.ts leftBehind.)

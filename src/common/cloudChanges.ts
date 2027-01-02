@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2607,
+		n: 2609,
 		date: "2027-01-02",
 		text: "Dunkers in 3D games get their hands on the rim again. They throw it down, grab the iron and let go as quickly as NBA players do, and now and then one hangs on it for a moment. Before, most of them came down hardly touching it.",
+	},
+	{
+		n: 2608,
+		date: "2027-01-02",
+		text: "A defender in a 3D game no longer disappears for a second or two after a shooter bumps him back. He rocks back on his heels and stays in the play.",
+	},
+	{
+		n: 2607,
+		date: "2027-01-02",
+		text: "Players in 3D games have real NBA bodies now. Shoulders sit higher, trunks and forearms are longer, and necks, hips and feet are slimmer, all measured off real players. Heads are a quarter bigger than real ones so faces still read from the TV camera. Shots, dribbles, catches, dunks, falls and sitting on the bench were fitted to the new bodies.",
 	},
 	{
 		n: 2606,

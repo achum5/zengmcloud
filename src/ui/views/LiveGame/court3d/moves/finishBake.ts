@@ -110,7 +110,8 @@ const FEET = new Set<keyof Pose>(["wideN", "wideF", "toeN", "toeF"]);
 // (His feet and hands are held the game's own way - see fit.ts FOOT_W: how
 // near the rest of him came is how near he came.)
 const ENDS = [5, 8, 11, 14];
-export const posesNear = (m: Move, step: number) => {
+// (`most`: a frame no nearer than this is left out.)
+export const posesNear = (m: Move, step: number, most = MISFIT) => {
 	const at: number[] = [];
 	const films: number[][] = [];
 	for (let i = 0; i < m.n; i += step) {
@@ -207,7 +208,7 @@ export const posesNear = (m: Move, step: number) => {
 			picked[k] = run(fitFrame(picked[k]!.x, films[k]!, STEPS_FIRST, near));
 		}
 	}
-	const good = there.filter((k) => picked[k]!.e <= MISFIT);
+	const good = there.filter((k) => picked[k]!.e <= most);
 	return {
 		at: good.map((k) => at[k]!),
 		poses: smoothed(good.map((k) => picked[k]!.x)).map(poseFrom),

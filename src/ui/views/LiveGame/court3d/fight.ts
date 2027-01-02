@@ -23,6 +23,7 @@ import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { releaseAt, stoodHeights } from "./poses.ts";
 import { between } from "./learned/offRoom.ts";
 import { hash01 } from "./hash01.ts";
+import { sameEverywhere } from "./sameMath.ts";
 
 type Pt3 = { x: number; y: number; z: number };
 
@@ -230,20 +231,39 @@ export const handsFor = (how: Taking): { u: number; f: number } => {
 };
 
 // OUT OF THE AIR ON HIS FEET. Coming down past where he goes up for it, it is
-// his where he stands, over his head or at his chest, the ball between these
-// heights (ft). NBA men out from the rim take most of theirs so (SportVU
-// 2015-16, 81 games, misses from 10 ft and out: his side's, 12-18 ft from the
-// rim as it gets there, 6.8 ft up at the median, 5-8 ft 9.7; the other
-// side's, 40 games, 6.5 and 6.0). With nothing between the top of a jump and
-// the floor, ours a foot too late to go up for it let it bounce, 44% of the
-// other side's, NBA's 24.
-const STAND: readonly { how: Taking; low: number; high: number }[] = [
-	{ how: "catch", low: 4.5, high: 5.9 },
-	{ how: "catchHigh", low: 5.9, high: 7.2 },
-];
-export const STAND_LOW = STAND[0]!.low;
+// his where he stands, over his head or at his chest, the ball this near his
+// hands as they are for it (ft, under them and over them). NBA men out from the
+// rim take most of theirs so (SportVU 2015-16, 81 games, misses from 10 ft and
+// out: his side's, 12-18 ft from the rim as it gets there, 6.8 ft up at the
+// median, 5-8 ft 9.7; the other side's, 40 games, 6.5 and 6.0). With nothing
+// between the top of a jump and the floor, ours a foot too late to go up for it
+// let it bounce, 44% of the other side's, NBA's 24.
+//
+// From his chest's up to the lowest he goes up off his feet for one, and nothing
+// between them - by his own hands, not by feet off the floor: written in feet,
+// they were a shorter-armed man's, and a real one had half a foot of air over his
+// head he could neither stand under nor jump for.
+const CHEST_UNDER = 0.7;
+const HEAD_UNDER = 0.85;
+const UP_OVER = 0.25;
+const stands = sameEverywhere(() => {
+	const over = handsFor("catchHigh").u - HEAD_UNDER;
+	return [
+		{
+			how: "catch" as Taking,
+			low: handsFor("catch").u - CHEST_UNDER,
+			high: over,
+		},
+		{
+			how: "catchHigh" as Taking,
+			low: over,
+			high: handsFor("board").u + UP_OVER,
+		},
+	];
+});
+export const STAND_LOW = stands[0]!.low;
 export const standing = (z: number): Taking | undefined =>
-	STAND.find((s) => z >= s.low && z < s.high)?.how;
+	stands.find((s) => z >= s.low && z < s.high)?.how;
 
 // HOW FAR HE LETS IT COME DOWN. In by the rim he goes up and gets it before
 // anybody else does; the farther out he is, the more often it is let come to
@@ -255,6 +275,10 @@ const LET_FAR = [3.8, 6.5, 9.5, 14, 22];
 const LET_HOP = [0.02, 0.05, 0.1, 0.23, 0.49];
 const LET_LOW = [0.06, 0.15, 0.24, 0.44, 0.76];
 const LET_HIGH = [0.16, 0.29, 0.41, 0.64, 0.93];
+// (Those 5.9 ft, and the lowest of them off the floor, under where the hands of a
+// man as tall as they are get to for one stood on the floor: 7.5 ft.)
+const LOW_UNDER = 1.55;
+const HOP_UNDER = 2.4;
 // WHERE HE MEETS IT, the same shares of them: up off the floor (undefined), at his
 // chest, over his head, or up for it off his feet, as high as he goes for one (`up`,
 // ft) - how high the ball is, over where his own hands get to from the floor (`own`).
@@ -273,9 +297,9 @@ export const meetsAt = (
 	return u < hop
 		? undefined
 		: u < low
-			? on(hop, low, own - 2, own - 1.2)
+			? on(hop, low, own - HOP_UNDER, own - LOW_UNDER)
 			: u < high
-				? on(low, high, own - 1.2, own)
+				? on(low, high, own - LOW_UNDER, own)
 				: own + up;
 };
 
