@@ -1368,8 +1368,8 @@ describe("a man moving by himself", () => {
 	});
 
 	test("made over the next moments, no finish of his further on is looked at yet", () => {
-		const { tl } = compile("rim", 24);
-		const from = tl.end * 0.3;
+		const { tl } = compile("rim", 44);
+		const from = 60_000;
 		const looked = new Set<number>();
 		let far = 0;
 		setNet(stood({ handles: true, passes: true, leaps: true, finishes: true }));

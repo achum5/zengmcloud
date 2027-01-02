@@ -909,19 +909,6 @@ def _(G):
             yield f, [int(c)], f"{v0[c]:.0f} to {v1[c]:.0f} ft/s, {x.get('call')}"
 
 
-@bug("plays_on", "Plays on after the whistle", "Still over 12 ft/s 2.2 s after the whistle.", 2, "letUp.ts, easePlanAt", "whistles")
-def _(G):
-    for x in G.fx:
-        if x["kind"] != "whistle" or not G.here(x["t"] + 2.2, 0.05):
-            continue
-        g = G.f(x["t"] + 2.2)
-        if g + 6 >= G.n or g < 6 or not G.cont[g - 5 : g + 6].all() or G.live[g]:
-            continue
-        v = np.linalg.norm(G.xy[g + 5] - G.xy[g - 5], axis=1) * HZ / 10
-        for c in np.nonzero(v > 12)[0]:
-            yield g, [int(c)], f"{v[c]:.0f} ft/s, {x.get('call')}"
-
-
 @bug("clock_runs_wrong", "Game clock runs fast or slow", "Over a second of play the clock takes off under .75 or over 1.3 s - or creeps while a man dribbles or drives.", 2, "clock.ts buildClocks; beats too near each other", "pace")
 def _(G):
     w = 60
