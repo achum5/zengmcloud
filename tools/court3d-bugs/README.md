@@ -105,6 +105,7 @@ note, how bad this one is)`. Then **look at what it flags** (`draw.py --every
 - a ball out of bounds may be called the wrong way on purpose (a coach's
   challenge turns it round): go by the line, not the whistle; and the man who
   has it first after it is often of the other side, tossing it to the official
+- the man who takes a make out of the net may walk with it, the clock running on
 - an average by seconds into the possession mixes throw-ins and breaks: split by
   how it began
 - feet, crossed shins and quick turns read off film are noisier than ours: film

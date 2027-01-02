@@ -6,6 +6,8 @@
 # `bad`: how bad it looks when it is seen, 1 to 5 - 1 only in slow motion, 2 if
 # you look for it, 3 most people notice, 4 everybody does, 5 it breaks the game
 # (see bugs.py WEIGHT). `cause`: where in the engine to look first.
+import re
+
 import numpy as np
 
 from part import BALL_R, DT, GRAVITY, HOOPS, HZ, RIM_Z, joined, runs, seg_seg
@@ -969,12 +971,23 @@ def landings(G, c, a, b):
     return out
 
 
+MADE = re.compile(r"^(fg|tp|ft)(?!a)")
+
+
+def out_of_net(G, c, a):
+    """The man who takes it out of the net to throw it in, the clock running on: he
+    may walk with it."""
+    made = [b["at"] for b in G.beats if MADE.match(b["type"]) and b["at"] <= G.t[a]]
+    first = made and next((p for p in G.pieces if p["k"] == "hold" and p["t0"] > made[-1] + 0.05), None)
+    return bool(first) and first["pid"] == G.pids[c] and abs(first["t0"] - G.t[a]) < 0.5
+
+
 @bug("walks_with_ball", "Runs with the ball in his hands",
      "With the ball in his hands and no bounce, both his feet come down twice or more (the gather's step and two more are three in all).", 3,
      "the gather: how long he is given it before the finish or the next dribble (drives, plays.ts), and the learned man's quicker steps", "whistles")
 def _(G):
     for c, a, b, off in in_hands(G):
-        if not G.live[a:b].mean() > 0.5:
+        if not G.live[a:b].mean() > 0.5 or out_of_net(G, c, a):
             continue
         L, R = landings(G, c, a, b)
         if min(len(L), len(R)) < 2:
