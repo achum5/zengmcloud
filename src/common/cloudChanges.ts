@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2571,
+		date: "2027-01-01",
+		text: "Players in 3D games travel far less. About 26 times a game someone ran four or five steps with the ball in his hands before a shot or a pass. Now he keeps dribbling until he goes up with it or throws it, and takes the steps the NBA allows, so it is down to about 5 a game.",
+	},
+	{
 		n: 2570,
 		date: "2027-01-01",
 		text: "Fouls in 3D games are real contact now. About four times a game a foul was called with nobody touched, and a player could fall over from a hit that never reached him. Now the two players meet, and the whistle comes right after. Players also go through each other about half as often when bodies get close.",

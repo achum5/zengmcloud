@@ -1786,10 +1786,18 @@ const stepsOn = (
 			? s
 			: undefined;
 	};
-	let w =
-		has(k) || !has(k - 1)
-			? Number(!!has(k))
-			: eased(Math.min(1, 1 - (t - tl.ball[k]!.t0 - STEPS_STILL) / STEPS_ON));
+	// (When he last had it so: one piece of his dribble may end another.)
+	let w = Number(!!has(k));
+	for (let i = k; w === 0 && i > 0; i--) {
+		const gone = t - tl.ball[i]!.t0 - STEPS_STILL;
+		if (gone >= STEPS_ON) {
+			break;
+		}
+		if (has(i - 1)) {
+			w = eased(Math.min(1, 1 - gone / STEPS_ON));
+			break;
+		}
+	}
 	for (let i = k + 1; w < 1; i++) {
 		const s = tl.ball[i];
 		if (!s || s.t0 - t >= STEPS_INTO) {

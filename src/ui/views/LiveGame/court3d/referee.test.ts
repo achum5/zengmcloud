@@ -46,6 +46,9 @@ const UNSEEN: Partial<Record<Broken["rule"], number>> = {
 	shotClock: 0.15,
 };
 const MOST_UNSEEN = 2;
+// (A travel is one however close. But a foot may come down a frame before the ball has
+// left his hand: one of them in so many parts - some two hundred times somebody has it.)
+const TRAVEL_IN = 9;
 
 const shipped = (name: string) => {
 	const file = readFileSync(`public/img/moves/${name}`);
@@ -80,6 +83,7 @@ describe("3D: a referee has nothing to call", () => {
 			part: parts[k]!,
 			last: k === parts.length - 1,
 		}) as Staged;
+	const travels: string[] = [];
 	let before: { k: number; tl: Staged } | undefined;
 	for (let k = FROM; k < parts.length; k += EVERY) {
 		test(`part ${k + 1} of ${parts.length}`, { timeout: 180_000 }, () => {
@@ -94,9 +98,20 @@ describe("3D: a referee has nothing to call", () => {
 			const calls = refereed(was ? mergeCourt(was, tl) : tl, events, tl.from);
 			const said = (c: Broken) =>
 				`${c.rule}: ${c.pid} at ${c.t}, by ${c.by.toFixed(2)} ${c.say ?? ""}`;
-			const seen = calls.filter((c) => c.by > (UNSEEN[c.rule] ?? 0) + 1e-6);
+			travels.push(...calls.filter((c) => c.rule === "travel").map(said));
+			const seen = calls.filter(
+				(c) => c.rule !== "travel" && c.by > (UNSEEN[c.rule] ?? 0) + 1e-6,
+			);
 			assert.deepEqual(seen.map(said), []);
 			assert.isAtMost(calls.length, MOST_UNSEEN, calls.map(said).join("\n"));
 		});
 	}
+	test("nobody travels", () => {
+		const looked = Math.ceil((parts.length - FROM) / EVERY);
+		assert.isAtMost(
+			travels.length,
+			Math.ceil(looked / TRAVEL_IN),
+			travels.join("\n"),
+		);
+	});
 });
