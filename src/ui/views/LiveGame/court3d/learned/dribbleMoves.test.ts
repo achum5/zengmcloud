@@ -1,11 +1,6 @@
 // The move his path calls for (dribbleMoves.ts calledFor).
 import { expect, test } from "vitest";
-import {
-	ballFrom,
-	calledFor,
-	SPIN_ROUND,
-	spinTurned,
-} from "./dribbleMoves.ts";
+import { ballFrom, calledFor, SPIN_ROUND, spinTurned } from "./dribbleMoves.ts";
 
 const draws = Array.from({ length: 100 }, (_, k) => (k + 0.5) / 100);
 const share = (
