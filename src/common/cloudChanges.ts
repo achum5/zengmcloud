@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2582,
+		date: "2027-01-02",
+		text: "Teams in 3D games move the ball at an NBA pace. Players catch it and pass or shoot right away about as often as NBA players do, where they used to hold it too long, so there are about 15 passes a minute instead of 13. The player with the ball also no longer lurches as he picks it up or crosses over.",
+	},
+	{
 		n: 2581,
 		date: "2027-01-02",
 		text: "Players in 3D games no longer cover ground faster than anybody could run. When a team runs out the clock, nobody leaps across the floor any more. A blocked shot goes where the player who gets it can reach it, and a ball out of bounds waits until somebody gets there. Players who rebound a few steps from the rim also go straight back up instead of dribbling first.",
