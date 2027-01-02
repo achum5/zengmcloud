@@ -11,6 +11,31 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2646,
+		date: "2027-01-02",
+		text: "CPU teams no longer hand out second-round picks like candy. A second that could land early costs more than a late one, one from a future draft counts as if it could land early, and the fewer a team has left, the more it wants for the next one. A late first is never worth less than an early second.",
+	},
+	{
+		n: 2645,
+		date: "2027-01-02",
+		text: "Players' legs in 3D games give way to each other when men get tangled up, where they often went straight through. Two players also no longer end up with their heads in the same spot at a handoff.",
+	},
+	{
+		n: 2644,
+		date: "2027-01-02",
+		text: "The game clock in 3D games runs at real speed far more of the time. It used to slow down or hurry about 30 times a game to keep up with the play, mostly around rebounds, steals and balls out of bounds, and now does it about 8 times. Late in a game, shots after a throw-in from the far end also take about a second longer, as they do in the NBA.",
+	},
+	{
+		n: 2643,
+		date: "2027-01-02",
+		text: "Players picking the ball up off the floor in 3D games now bend over to it and come back up with it at a real man's pace. Before, they dropped onto their heels and popped back up in a blink.",
+	},
+	{
+		n: 2642,
+		date: "2027-01-02",
+		text: "Tip-ins in 3D games now look like tip-ins. Players learned them from real NBA ones: up in the crowd, one hand on the ball for a blink at the rim, and back in off the glass or the iron. Before, most of them were drawn as a rebound and then a new shot.",
+	},
+	{
 		n: 2641,
 		date: "2027-01-02",
 		text: "When the ball goes out of bounds in 3D games, the whistle comes as it crosses the line. Before, it blew about a third of a second too early, and players who dived for the ball could slide right through it.",

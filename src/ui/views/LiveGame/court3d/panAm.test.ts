@@ -1,3 +1,4 @@
+import { panAmBanners, panAmStudents } from "./panAmStands.ts";
 import { houseSections } from "./seatMap.ts";
 import { realRows } from "./seatRows.ts";
 import { expect, test } from "vitest";
@@ -34,10 +35,32 @@ test("Pan Am sections and board use the shipped geometry", async () => {
 	const sections = sectionPlaces("college4");
 	expect(sections?.length).toBeGreaterThan(30);
 	const groups = houseSections(bowl, sections, realRows("college4"), "college4");
+	const students = panAmStudents(bowl);
+	expect(panAmStudents(bowl)).toBe(students);
+	expect(students.length).toBe(bowl.seats);
+	for (const name of ["102", "110", "114", "115", "116", "117", "118", "119"]) {
+		const section = groups.find(group => group.name === name)!;
+		const seats = section.rows.flatMap(row => row.seats);
+		expect(seats.length).toBeGreaterThan(0);
+		const expected = Number(name) >= 114 && Number(name) <= 118 ? 1 : 0;
+		expect(seats.every(i => students[i] === expected)).toBe(true);
+	}
 	for (const [name, first, last] of [["102", "1", "22"], ["104", "9", "29"], ["109", "1", "22"], ["123", "1", "24"], ["208", "1", "15"]] as const) {
 		const rows = groups.find(group => group.name === name)!.rows;
 		expect(rows[0]?.name).toBe(first);
 		expect(rows.at(-1)?.name).toBe(last);
 		expect(rows.every(row => row.seats.length > 0)).toBe(true);
 	}
+});
+
+test("Pan Am sideline cloths clear each other and the catwalk", () => {
+	const banners = panAmBanners();
+	expect(banners).toHaveLength(10);
+	for (const [i, face] of banners.entries()) {
+		const mount = face.mount!;
+		expect(mount.z).toBeLessThan(54.5);
+		expect(mount.y).toBeLessThan(0);
+		if (i) expect(mount.x - banners[i - 1]!.mount!.x).toBeGreaterThan(6);
+	}
+	expect(banners.filter(face => face.back === "#fff")).toHaveLength(1);
 });

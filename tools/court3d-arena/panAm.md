@@ -46,3 +46,28 @@ The ticket photo supports the NM STATE lettering. Full logo art still
 requires a supplied team image. Neither chart establishes the current
 student allocation. Video search located the February 21, 2026 highlights
 but did not expose playable frames to verify banners or courtside placement.
+
+## South bank and tournament cloths
+
+[The university's 2016 seating change](https://nmstatesports.com/news/2016/9/2/aggies-look-to-enhance-atmosphere.aspx)
+kept most of the south end for students, dropped 102, sold 119 separately
+and extended into rows 1–8 of 110 and 111. The 2025 chart above groups
+114–118 together in blue and prices 110/111 separately. Use only that
+south bank as an estimate. Color alone cannot establish student eligibility.
+[Stadium Journey's 2026 visit](https://www.stadiumjourney.com/stadiums/pan-american-center-s805)
+confirms the Panamaniacs, NCAA rafters, retired numbers and central video
+board, without enumerating seats or mounts.
+
+[Sideline overview](https://abcnews.com/US/basketball-players-sue-new-mexico-state-university-former/story?id=99048743)
+shows ten legible tournament panels from 1952 through 1987. Read the
+physical display, including the change to white at 1987, independently
+of record-book adjustments. [December 2024 reverse angle](https://nmstatesports.com/news/2024/12/18/mens-basketball-nm-state-set-to-host-northern-new-mexico.aspx)
+also shows the early red panels. The ten are a subset. No assumption
+about the sequence of remaining cloths or retired numbers. The shared
+Blender tall cloth is 6 by 12 ft. The 53 ft pole height under the 54.5 ft
+catwalk and 9/17 ft alternating centers are visual estimates. Reuse the
+shipped banners.bin mesh and cables, with team-specific canvas lettering.
+The [November 15, 2025 game](https://nmstatesports.com/news/2025/11/15/mens-basketball-aggies-silence-lobos-in-rivalry-win.aspx)
+and [video report](https://www.youtube.com/watch?v=VziQY-n1Zfs) identify
+a further comparison game. Playback was unavailable. Check exact banner
+order and the south boundary against wide video before final signoff.

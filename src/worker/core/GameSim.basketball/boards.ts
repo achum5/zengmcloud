@@ -128,19 +128,32 @@ export const ownBoardOdds = (prob: number, miss: Miss, look: Look) => {
 	return withOdds(prob, Math.exp(kindOf(miss).own + around));
 };
 
-// From the rim - or the hand that blocked it - till somebody has it, or it is
-// out [seconds]: a log curve. (Off a free throw the clock only starts as it is
-// touched.)
+// From the rim - or the hand that blocked it - till somebody has it [seconds]: a
+// log curve. (Off a free throw the clock only starts as it is touched.)
 const UP = { median: 0.9, spread: 0.42, min: 0.35, max: 2.6 };
 const BLOCKED_MEDIAN = 1.15;
 const OFF_FREE_THROW = [0.1, 0.7] as const;
-export const boardSeconds = ({ from, blocked }: Miss) => {
-	if (from === "ft") {
+// ... or till it is out and the clock stopped: most of them come down first and
+// are fought for, or roll there, a long one from farther off. (21 games its
+// cameras tracked, 83 of them: half by 1.8, 2.4 off a three, 1.8 blocked.)
+const OUT = { median: 1.8, three: 2.4, spread: 0.45, min: 0.6, max: 3.8 };
+export const boardSeconds = (
+	{ from, blocked }: Miss,
+	out?: "kept" | "lost",
+) => {
+	if (from === "ft" && !out) {
 		return uniform(...OFF_FREE_THROW);
 	}
-	const median = blocked ? BLOCKED_MEDIAN : UP.median;
-	const seconds = median * Math.exp(UP.spread * realGauss(0, 1));
-	return Math.min(UP.max, Math.max(UP.min, seconds));
+	const { spread, min, max } = out ? OUT : UP;
+	const median = out
+		? from === "three" && !blocked
+			? OUT.three
+			: OUT.median
+		: blocked
+			? BLOCKED_MEDIAN
+			: UP.median;
+	const seconds = median * Math.exp(spread * realGauss(0, 1));
+	return Math.min(max, Math.max(min, seconds));
 };
 
 // A shot in the air, from his hand to the rim [seconds]

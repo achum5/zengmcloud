@@ -1,3 +1,4 @@
+import { panAmBanners, panAmStudents } from "./panAmStands.ts";
 import { atPanAm } from "./panAm.ts";
 import { kohlBanners, kohlFlags, kohlHockey } from "./kohlBanners.ts";
 import { kohlCrest } from "./kohlMark.ts";
@@ -1140,6 +1141,11 @@ export const makeCourtLooks = ({
 						}
 					: undefined,
 			);
+			if (bowlKey === "college4" && atPanAm(home, schoolSid, season) &&
+				home?.region === "New Mexico State" && !host && !site && !practiceGym &&
+				!building?.own && !building?.bannerStyle) {
+				return paintBanners([...panAmBanners(), ...faces]);
+			}
 			if (bowlKey === "college2" && atKohl(home, schoolSid, season) &&
 				home?.region === "Wisconsin" && !host && !site && !practiceGym &&
 				!building?.own && !building?.bannerStyle) {
@@ -1334,6 +1340,7 @@ export const makeCourtLooks = ({
 					!host,
 				h.sid === undefined || h.own || host
 					? undefined
+					: panAmHome ? panAmStudents(bowlData)
 					: kohlHome ? kohlStudents(bowlData)
 					: mackeyHome
 						? mackeyStudents(bowlData)

@@ -30,6 +30,7 @@ import {
 } from "./pickProbsCache.ts";
 import type { TeamSeasonRecord } from "./getHypotheticalTeam.ts";
 import { tradeDifficulty } from "../../util/difficulty.ts";
+import { normalCdf } from "../../../common/sportsbookOdds.ts";
 
 export type TradeValueAsset = Asset;
 type Asset =
@@ -57,6 +58,8 @@ type Asset =
 			dp: DraftPick;
 			draftPick: number;
 			draftYear: number;
+			// See addLatePickScarcity. Multiplies its trade value
+			scarcity?: number;
 	  };
 
 const zscore = (value: number) =>
@@ -548,14 +551,41 @@ const getPickValue = (
 // Since rookies can be cut after the draft, value of a draft pick can't be negative
 const MIN_PICK_VALUE = 0.1;
 
+// After the 1st round, nearly every prospect in basketball looks worse than MIN_PICK_VALUE, and then the 31st pick costs the same as the 60th. What differs is how likely he is to become somebody. So price a late pick by that: the average of what prospects like him turn into, when the ones who don't make it are cut for nothing.
+const PRICE_LATE_PICKS = __SPORT === "basketball";
+
+// The average of max(0, x), for x spread around value by LATE_PICK_STD. That spread is measured, on 24 drafts of a league (1440 picks) over the three years after each (docs/smart-cpu.md). It's in units of zscore, so this is about as much as players differ from each other.
+const LATE_PICK_STD = 1;
+const getLatePickTradeValue = (value: number) => {
+	const z = value / LATE_PICK_STD;
+	const density = Math.exp(-(z ** 2) / 2) / Math.sqrt(2 * Math.PI);
+	return LATE_PICK_STD * density + value * normalCdf(z);
+};
+
 // tradeValue rather than value because any averaging over possible picks needs to happen after applying EXPONENT, since that's what actually gets added up to evaluate a trade. Like a 10% chance at a superstar is worth a lot more than a player who is 10% as good as a superstar.
 const getPickTradeValue = (
 	cache: ValueChangeCache,
 	season: number,
 	pick: number,
-) => {
-	return valueToTradeValue(
-		Math.max(MIN_PICK_VALUE, getPickValue(cache, season, pick)),
+): number => {
+	const value = getPickValue(cache, season, pick);
+
+	if (!PRICE_LATE_PICKS || value > 1) {
+		return valueToTradeValue(Math.max(MIN_PICK_VALUE, value));
+	}
+
+	const numPicksPerRound = getNumPicksPerRound();
+	if (pick > numPicksPerRound) {
+		return Math.min(1, getLatePickTradeValue(value));
+	}
+
+	// The last picks of the 1st round are not worth less than the first one of the 2nd
+	return Math.max(
+		MIN_PICK_VALUE,
+		value,
+		g.get("numDraftRounds") > 1
+			? getPickTradeValue(cache, season, numPicksPerRound + 1)
+			: 0,
 	);
 };
 
@@ -674,9 +704,9 @@ const getSlotProbs = async (
 ) => {
 	let shift = pickNumber.bias;
 
-	// After the first round the differences between picks are small, so it's not worth worrying about uncertainty
+	// After the first round the differences between picks are small, so it's not worth worrying about uncertainty - unless they're priced by where they land, because then the chance that a pick turns out to be an early one is a good part of its value
 	let slotProbs;
-	if (dp.round === 1) {
+	if (dp.round === 1 || PRICE_LATE_PICKS) {
 		const pickEstimates = pickNumber.futureDraft ? cache.future : cache;
 		slotProbs = (await getSimulatedSlotProbs(pickEstimates, cache.quick)).get(
 			dp.originalTid,
@@ -796,7 +826,7 @@ const getPickInfo = async (
 						1,
 						getNumPicksPerRound(),
 					));
-		value = Math.max(MIN_PICK_VALUE, getPickValue(cache, season, estPick));
+		value = tradeValueToValue(getPickTradeValue(cache, season, estPick));
 	} else {
 		// We don't know where this pick will be, so consider all the possibilities
 		// userTradeShift is there because the user has a lot of control over where its picks wind up, and knows more than the AI about how good teams will be. Neither of those matter when the draft order is random.
@@ -851,6 +881,54 @@ const getPickInfo = async (
 		draftPick: estPick,
 		draftYear: season,
 	};
+};
+
+// The picks after the 1st round a team has, for tradable drafts
+const isLatePick = (dp: DraftPick) =>
+	dp.round > 1 && typeof dp.season === "number";
+
+// A team's late picks are the small change of a trade: when it comes out ahead, the other team can ask for some back. At one price for all of them, teams gave them away down to the last one. So each is worth more to a team the fewer others it has, compared to what an average team has - and less, if it already has plenty.
+const addLatePickScarcity = async (
+	cache: ValueChangeCache,
+	tid: number,
+	add: Asset[],
+	remove: Asset[],
+) => {
+	const latePicks = (assets: Asset[]) =>
+		assets.filter(
+			(asset) => asset.type === "pick" && isLatePick(asset.dp),
+		) as Extract<Asset, { type: "pick" }>[];
+	const gets = latePicks(add);
+	const gives = latePicks(remove);
+	if (gets.length === 0 && gives.length === 0) {
+		return;
+	}
+
+	cache.latePicksPerTeam ??=
+		(await idb.cache.draftPicks.getAll()).filter(isLatePick).length /
+		g.get("numActiveTeams");
+	const scarcity = (numOthers: number) =>
+		cache.latePicksPerTeam! / (Math.max(0, numOthers) + 2);
+
+	const numBefore = (
+		await idb.cache.draftPicks.indexGetAll("draftPicksByTid", tid)
+	).filter(isLatePick).length;
+
+	// Giving them up, the cheapest first: it asks more when it's low, but it doesn't give a discount when it has plenty
+	gives.sort((a, b) => a.value - b.value);
+	for (const [i, asset] of gives.entries()) {
+		asset.scarcity = Math.max(1, scarcity(numBefore + gets.length - i - 1));
+	}
+
+	// Getting more: only so many second rounders can make a team
+	gets.sort((a, b) => b.value - a.value);
+	for (const [i, asset] of gets.entries()) {
+		asset.scarcity = helpers.bound(
+			scarcity(numBefore - gives.length + i),
+			0.5,
+			1,
+		);
+	}
 };
 
 const getPicks = async ({
@@ -970,6 +1048,10 @@ const getPicks = async ({
 				}
 			}
 		}
+
+		if (PRICE_LATE_PICKS && !neutral && tid !== userTid) {
+			await addLatePickScarcity(cache, tid, add, remove);
+		}
 	}
 };
 
@@ -1079,6 +1161,9 @@ const sumValues = (
 		}
 
 		let tradeValue = valueToTradeValue(playerValue);
+		if (p.type === "pick" && p.scarcity !== undefined) {
+			tradeValue *= p.scarcity;
+		}
 		if (adjust) {
 			// By its size, as applyFactor: more is more, either way round.
 			tradeValue += Math.abs(tradeValue) * (adjust(p) - 1);
@@ -1221,6 +1306,9 @@ type ValueChangeCache = PickEstimates & {
 
 	// Filled in only when needed
 	currentFirstRoundPickProbs?: ReturnType<typeof getCurrentFirstRoundPickProbs>;
+
+	// How many picks after the 1st round an average team has. Filled in only when needed
+	latePicksPerTeam?: number;
 
 	teamOvrs: {
 		tid: number;
@@ -1474,6 +1562,7 @@ export class ValueChangeCalculator {
 			return {
 				...(await getEstPicks(teamOvrs)),
 				currentFirstRoundPickProbs: undefined,
+				latePicksPerTeam: undefined,
 				estValues,
 				quick: this.quick,
 				teamOvrs,

@@ -20,6 +20,7 @@ import {
 	buildClocks,
 	gameClockAt,
 	inboundCaught,
+	LAG_MOST,
 	LEAD_MOST,
 	runsOn,
 } from "./clock.ts";
@@ -445,18 +446,24 @@ describe("3D director", () => {
 			const at = (t: number) => gameClockAt(clocks, t)!;
 			const mid = (b.actionStart + b.end) / 2;
 			if (/^fga/.test(e.type) && n.clock < e.clock - 0.3) {
-				// In the air: already running down to the result's reading (or
-				// a little past it, the picture taking longer - see LEAD_MOST).
+				// In the air: already running down to the result's reading (or a
+				// little past it or short of it, the picture taking longer, or
+				// not as long - see LEAD_MOST, LAG_MOST).
 				const air = next!.actionStart - 1;
-				assert.isBelow(at(air), e.clock, `${e.type} at ${b.actionStart}`);
+				assert.isBelow(
+					at(air),
+					at(b.actionStart),
+					`${e.type} at ${b.actionStart}`,
+				);
+				assert.isAtMost(at(air), n.clock + LAG_MOST + 0.01);
 				assert.isAtLeast(at(air), n.clock - LEAD_MOST);
 				live += 1;
 			} else if (/^(pf|ft|missFt)/.test(e.type) && n.clock === e.clock) {
-				// (Stopped at it - or as far ahead of it as it had got - and on
-				// through the dead time to the next free throw.)
+				// (Stopped at it - or as far ahead of it or behind as it had got -
+				// and on through the dead time to the next free throw.)
 				const stopped = at(b.actionStart);
 				assert.strictEqual(at(mid), stopped, `${e.type} at ${b.actionStart}`);
-				assert.isAtMost(stopped, e.clock);
+				assert.isAtMost(stopped, e.clock + LAG_MOST);
 				assert.isAtLeast(stopped, e.clock - LEAD_MOST);
 				if (/^(ft|missFt)$/.test(n.type)) {
 					assert.strictEqual(
