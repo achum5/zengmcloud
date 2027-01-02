@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2620,
+		date: "2027-01-02",
+		text: "In 3D games players now get to each kind of shot the way NBA players do. Floaters come at the end of a drive, on the move, where about one in five used to go up from a standstill. Hooks start from a slower move near the basket, fadeaways drift away from it, and layups have a real run to the rim.",
+	},
+	{
 		n: 2619,
 		date: "2027-01-02",
 		text: "Referees, coaches, dancers and bench players in 3D games move smoothly now. A referee catches the ball, holds it and passes it on without his arms jumping to another spot, and coaches turn and walk back to their spot instead of sliding or spinning round.",
