@@ -1,4 +1,3 @@
-import { spotOf } from "../../../../common/shotSpots.ts";
 import type { TurnoverKind as SimKind } from "../../../../worker/core/GameSim.basketball/turnovers.ts";
 import type { Call, RawEvent } from "./director.ts";
 import type { TurnoverKind } from "./plays.ts";
@@ -31,7 +30,16 @@ export type HowLost = {
 
 export const howLost = (e: RawEvent): HowLost | undefined => {
 	const kind = STAGED[e.kind as SimKind];
-	return kind && { kind, to: e.pidTo, spot: spotOf(e) };
+	// (Read here, not with common/shotSpots.ts's spotOf: staging may only use
+	// math that comes out the same in every browser - see sameMath.ts.)
+	const spot = e.spot as readonly [number, number] | undefined;
+	return (
+		kind && {
+			kind,
+			to: e.pidTo,
+			spot: spot?.every(Number.isFinite) ? spot : undefined,
+		}
+	);
 };
 
 // The sets it can go wrong in that way: most ways of losing it off the dribble

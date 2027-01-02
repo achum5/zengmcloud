@@ -456,6 +456,7 @@ import { firstBounce } from "./firstBounce.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { meetsTheBall } from "./blocks.ts";
 import { upAtTheBoard } from "./boardJumps.ts";
+import { lastTouches } from "./lastTouch.ts";
 import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
@@ -724,6 +725,8 @@ export type Act = {
 	// Or leaning off balance to his left or right, away from a hand right up
 	// at it.
 	lean?: "L" | "R";
+	// A three: from behind which line, his feet and all (see mover/behindLine.ts).
+	behind?: "pro" | "college";
 	// A chest pass thrown instead up over his head off the chin, as the man
 	// who came down with a board throws the outlet (see passOutlet) - the
 	// same act, at the same moments: only the picture of it differs.
@@ -1030,6 +1033,9 @@ export type BallSeg = (
 			// from how it came down (see floorRoll) - not hops worked out
 			// from `hops` and `h0`.
 			free?: FloorRoll;
+			// Out of bounds off the last hand on it: which side's that is
+			// (see lastTouch.ts).
+			last?: Side;
 	  }
 	| { kind: "rest"; t0: number; at: Pt3 }
 	// Off the rim and the glass, down through the net (see physics.ts):
@@ -5262,8 +5268,15 @@ class Director {
 		// does not pull up at the end of it. (`lane`: how much of
 		// the way out to his lane he goes, the ball brought up over half
 		// court - see below; all of it if it is not said. `off`: the pace he
-		// sets off on it at, if who sends him has kept count - see carried.)
-		how: { effort?: number; onto?: number; lane?: number; off?: number } = {},
+		// sets off on it at, if who sends him has kept count - see carried.
+		// `back`: back over half court with it, and called for it.)
+		how: {
+			effort?: number;
+			onto?: number;
+			lane?: number;
+			off?: number;
+			back?: true;
+		} = {},
 	): number {
 		const tr = this.track(pid);
 		if (!tr) {
@@ -5272,7 +5285,7 @@ class Director {
 		const from = this.posOf(pid);
 		// Over half court with it, he may not take it back (rules.ts): as far
 		// back out as he can still have both feet and the ball over it.
-		if (anim === "dribble" || anim === "dribbleWalk") {
+		if ((anim === "dribble" || anim === "dribbleWalk") && !how.back) {
 			const team = this.teamOf(pid);
 			const out = Math.max(OVER_HALF, depthOf(team, from));
 			if (out < OVER_HALF_BY && depthOf(team, to) > out) {
@@ -21513,6 +21526,9 @@ class Director {
 					jump,
 					...(reverse && offLeft ? { mirror: true as const } : {}),
 					...(lean ? { lean } : {}),
+					...(zone === "three" && !heave
+						? { behind: this.floorLines.college ? "college" : "pro" }
+						: {}),
 					...(library ? { form: jumperAnim(library) } : {}),
 				});
 				onItsOwn(() => {
@@ -24451,7 +24467,14 @@ class Director {
 			this.bounce(floor.t, floor.t + span, floor.at, out, 2, floor.h0);
 			return floor.t + span;
 		}
-		const knock = (at: Pt3, tt: number) => this.knockOut(tt, at, away(at));
+		const knock = (at: Pt3, tt: number) => {
+			const gone = this.knockOut(tt, at, away(at));
+			const out = this.ball.findLast((s) => s.kind === "bounce");
+			if (out?.kind === "bounce") {
+				out.last = side;
+			}
+			return gone;
+		};
 		if (blocked && start && "pid" in start && this.teamOf(start.pid) !== side) {
 			// Swatted straight back off the man nearest it on the other side -
 			// the shooter, mostly - and off him out of bounds.
@@ -29373,12 +29396,14 @@ class Director {
 			if (stl && this.loseItOwn(e, i, t, victim, stl, oob, true)) {
 				return;
 			}
-			// (A foul of his, or over the line with it: that takes no longer.)
+			// (A foul of his, or over the line with it: that takes no longer. And
+			// stood in the lane too long, he hasn't got the ball.)
 			if (
 				how &&
 				(how.kind === "screen" ||
 					how.kind === "charge" ||
-					how.kind === "stepOut") &&
+					how.kind === "stepOut" ||
+					how.kind === "threeSeconds") &&
 				this.loseItOwn(e, i, t, victim, stl, oob)
 			) {
 				return;
@@ -31011,6 +31036,7 @@ class Director {
 			DRIBBLE * 0.8,
 			"dribble",
 			kind === "backcourt" ? (-dir as 1 | -1) : dir,
+			kind === "backcourt" ? { back: true, lane: 0 } : {},
 		);
 		if (kind === "doubleDribble") {
 			const again = this.hold(victim, tw, "hold") + DRIBBLED_AGAIN.held;
@@ -45598,6 +45624,8 @@ const playedOut = (
 		noFarContests(tl, from);
 		noFarBumps(tl, from);
 		upAtTheShot(tl, level, from);
+		// (And whose hand sends each miss out that goes out.)
+		lastTouches(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And at each ball off the rim, whoever can have a hand at it.)
 		upAtTheBoard(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever went up into a dunk, and gets it.)
