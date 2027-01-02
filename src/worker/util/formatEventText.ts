@@ -1,5 +1,6 @@
 import { PHASE } from "../../common/constants.ts";
 import { howPhrases } from "../../common/signingHow.ts";
+import { giverOf, isMultiTeam, teamsInWords } from "../../common/tradeSides.ts";
 import type {
 	DraftPickSeason,
 	EventBBGM,
@@ -104,7 +105,8 @@ const formatPick = async (
 
 const formatAssets = async (
 	assets: TradeEventTeams[number]["assets"],
-	tidTradedAway: number,
+	// Whoever gave it up.
+	tidTradedAway: (asset: TradeEventTeams[number]["assets"][number]) => number,
 	tradeSeason: number,
 ) => {
 	const strings: string[] = [];
@@ -116,64 +118,58 @@ const formatAssets = async (
 				}</a>`,
 			);
 		} else {
-			strings.push(await formatPick(asset, tidTradedAway, tradeSeason));
+			strings.push(await formatPick(asset, tidTradedAway(asset), tradeSeason));
 		}
 	}
 
-	return strings;
+	return inAList(strings);
 };
+
+// "nothing", "a", "a and b", "a, b, and c"
+const inAList = (strings: string[]) =>
+	strings.length === 0
+		? "nothing"
+		: strings.length <= 2
+			? strings.join(" and ")
+			: `${strings.slice(0, -1).join(", ")}, and ${strings.at(-1)}`;
 
 export const formatEventText = async (event: EventBBGM) => {
 	if (event.type === "trade" && event.teams) {
-		let text = "";
-
-		// assets is indexed on the receiving teams, so swap indexes when making text about the former teams
-		const tids = [event.tids[1], event.tids[0]] as const;
-
-		for (const i of [0, 1] as const) {
-			const tid = tids[i];
-			const teamInfo = await getTeamInfoBySeason(tid, event.season);
-			const assets = event.teams[i].assets;
-			const teamName = teamInfo
+		const { season, teams, tids } = event;
+		const teamLink = async (tid: number) => {
+			const teamInfo = await getTeamInfoBySeason(tid, season);
+			return teamInfo
 				? `<a href="${helpers.leagueUrl([
 						"roster",
 						`${teamInfo.abbrev}_${tid}`,
-						event.season,
+						season,
 					])}">${teamInfo.name}</a>`
 				: "???";
+		};
+		// What a team got
+		const got = (side: number) =>
+			formatAssets(
+				teams[side]!.assets,
+				(asset) => giverOf(tids, side, asset),
+				season,
+			);
 
-			if (text === "") {
-				text += `The ${teamName} traded `;
-			} else {
-				text += ` to the ${teamName} for `;
+		let text;
+		if (isMultiTeam(tids)) {
+			const received = [];
+			for (const [side, tid] of tids.entries()) {
+				received.push(`the ${await teamLink(tid)} received ${await got(side)}`);
 			}
-
-			const strings = await formatAssets(assets, tid, event.season);
-			if (strings.length === 0) {
-				text += "nothing";
-			} else if (strings.length === 1) {
-				text += strings[0];
-			} else if (strings.length === 2) {
-				text += `${strings[0]} and ${strings[1]}`;
-			} else {
-				text += strings[0];
-
-				for (let i = 1; i < strings.length; i++) {
-					if (i === strings.length - 1) {
-						text += `, and ${strings[i]}`;
-					} else {
-						text += `, ${strings[i]}`;
-					}
-				}
-			}
+			text = `In a ${teamsInWords(tids.length)} trade, ${inAList(received)}`;
+		} else {
+			// assets is indexed on the receiving teams, so swap indexes when making text about the former teams
+			text = `The ${await teamLink(tids[1])} traded ${await got(0)} to the ${await teamLink(tids[0])} for ${await got(1)}`;
 		}
 
-		text += `. <a href="${helpers.leagueUrl([
+		return `${text}. <a href="${helpers.leagueUrl([
 			"trade_summary",
 			event.eid,
 		])}">(Details)</a>`;
-
-		return text;
 	}
 	if (
 		(event.type === "freeAgent" || event.type === "reSigned") &&

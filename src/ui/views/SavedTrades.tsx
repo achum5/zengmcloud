@@ -74,10 +74,7 @@ const SavedTrades = ({ offers }: View<"savedTrades">) => {
 					<Dropdown.Item
 						onClick={async () => {
 							const hashes = offers
-								.filter(
-									(offer) =>
-										offer.missing.length > 0 || offer.missingUser.length > 0,
-								)
+								.filter((offer) => offer.missing.length > 0)
 								.map((offer) => offer.hash);
 							await toWorker("main", "clearSavedTrades", hashes);
 						}}

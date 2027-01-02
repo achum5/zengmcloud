@@ -10,6 +10,7 @@ import { MAX_LEVEL } from "../src/common/budgetLevels.ts";
 import { checkCourt } from "../src/common/courtFile.ts";
 import { PLAYER } from "../src/common/constants.ts";
 import { isOffer } from "../src/common/faOffers.ts";
+import { MAX_TRADE_TEAMS, isMultiTeam } from "../src/common/tradeSides.ts";
 import type { TradeTeams } from "../src/common/types.ts";
 import type { NoteInfo } from "../src/ui/views/Player/Note.tsx";
 import api from "../src/worker/api/index.ts";
@@ -410,13 +411,38 @@ export const CHECKS: Record<string, (param: any) => unknown> = {
 
 // The trade a GM has put together, with everybody in it where they say he is.
 export const checkTrade = async (teams: unknown): Promise<TradeTeams> => {
-	need(Array.isArray(teams) && teams.length === 2);
-	const [give, get] = teams as TradeTeams;
-	need(give.tid === g.get("userTid") && get.tid !== give.tid);
 	need(
-		give.pids.length + give.dpids.length + get.pids.length + get.dpids.length >
-			0,
+		Array.isArray(teams) &&
+			teams.length >= 2 &&
+			teams.length <= MAX_TRADE_TEAMS,
 	);
+	const tids = (teams as TradeTeams).map(({ tid }) => tid);
+	need(
+		tids[0] === g.get("userTid") &&
+			new Set(tids).size === tids.length &&
+			tids.every((tid) => {
+				const t = g.get("teamInfoCache")[tid];
+				return t && !t.disabled;
+			}),
+	);
+	need(
+		(teams as TradeTeams).some(
+			({ pids, dpids }) => pids.length + dpids.length > 0,
+		),
+	);
+	// With more than two, everything in it says which of the others gets it.
+	if (isMultiTeam(teams as TradeTeams)) {
+		for (const t of teams as TradeTeams) {
+			for (const piece of ["pids", "dpids"] as const) {
+				need(
+					t[piece].every((id) => {
+						const to = t.to?.[piece]?.[id];
+						return to !== undefined && to !== t.tid && tids.includes(to);
+					}),
+				);
+			}
+		}
+	}
 	const asked = structuredClone(teams as TradeTeams);
 	const good = await trade.updatePlayers(structuredClone(asked));
 	for (const [i, { pids, dpids }] of asked.entries()) {

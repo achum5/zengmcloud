@@ -49,7 +49,7 @@ import {
 import { byFilm } from "../film/load.ts";
 import { offGlass, ontoWay } from "../offGlass.ts";
 import { foughtAs } from "../fight.ts";
-import { goesUp, heldOff } from "../upForIt.ts";
+import { handUp } from "../upForIt.ts";
 import {
 	BALL_R,
 	attacks,
@@ -86,6 +86,7 @@ import {
 	overheadHeights,
 } from "../poses.ts";
 import {
+	type HisRun,
 	hisRunTo,
 	pickUpsOf,
 	thereForIt,
@@ -616,6 +617,7 @@ const gameSoFar = (tl: CourtTimeline, events: readonly RawEvent[]) => {
 	};
 };
 
+type ShortShot = { shooter: number; on?: number; release: number };
 // The shots the floor could play up to, each from the earliest moment it
 // can have it.
 export const shotWindows = (
@@ -626,6 +628,9 @@ export const shotWindows = (
 	// the man who blocks or fouls him on him as it goes up.)
 	cut = false,
 	least = LEAST,
+	// (Those too soon after whatever was before them for the floor to play: who
+	// takes each, who fouls him on it or blocks it, and when he lets it go.)
+	short?: ShortShot[],
 ): ShotWindow[] => {
 	const out: ShotWindow[] = [];
 	const beats = tl.beats;
@@ -643,7 +648,9 @@ export const shotWindows = (
 				: e?.kind === "floater"
 					? "post"
 					: KIND[b.type];
-		if (!kind || !e || typeof e.pid !== "number") {
+		// (Back up with a board: too soon after it, always.)
+		const again = short !== undefined && b.type === "fgaPutBack";
+		if ((!kind && !again) || !e || typeof e.pid !== "number") {
 			continue;
 		}
 		const shooter = e.pid;
@@ -724,8 +731,11 @@ export const shotWindows = (
 		if (sideAt(tl, release - 1) !== team) {
 			continue;
 		}
-		const ta = firstStart(tl, live, team, lo, release - least, lead);
-		if (ta === undefined) {
+		const ta = kind
+			? firstStart(tl, live, team, lo, release - least, lead)
+			: undefined;
+		if (!kind || ta === undefined) {
+			short?.push({ shooter, release, ...(on === undefined ? {} : { on }) });
 			continue;
 		}
 		const chinned = after.chinned && ta === after.lo;
@@ -1759,7 +1769,7 @@ const REACH_LEAD = 220;
 const HANDS_MS = 240;
 // The rest of them right under it, either side, in at it as the first hand
 // gets there: this near (ft), this many at the most. NBA men within 4 ft of it
-// then: 1.8, two or more 58% of the time. (Up off the floor, few: upForIt.ts.)
+// then: 1.8, two or more 58% of the time. (Up off the floor, few: boardJumps.ts.)
 const WITH_NEAR = 4.5;
 const WITH_MOST = 2;
 // A loose ball (see THE BOARD): every man within this far of where it hits
@@ -4068,30 +4078,6 @@ const upFor = (t: number, peak: number) => {
 		] as [number, number, number],
 	};
 };
-// UP AT IT WITH THE ONE HAND, not to come down with it: off the floor and down
-// again then (ms), so high, that hand at the ball at a moment (see Act.handTo) -
-// gathered for it this long, and as long over his landing.
-const HAND_GATHER = 240;
-const HAND_LAND = 200;
-const handUp = (
-	off: number,
-	down: number,
-	peak: number,
-	left: boolean,
-	handTo: NonNullable<Act["handTo"]>,
-): Act => {
-	const t0 = off - HAND_GATHER;
-	const t1 = down + HAND_LAND;
-	return {
-		t0,
-		t1,
-		anim: "rebound",
-		look: { x: handTo.at.x, y: handTo.at.y },
-		jump: [(off - t0) / (t1 - t0), (down - t0) / (t1 - t0), peak],
-		oneHand: left ? "L" : "R",
-		handTo,
-	};
-};
 // (A fingertip to it at the top of his jump: on the hand it is on the side of,
 // his face to the rim.)
 const tippedBy = ({ pid, at, t, spot, peak }: BoardTip, rim: Pt): Act => {
@@ -5681,36 +5667,8 @@ export const spliceFloor = (
 							})
 							.filter((x) => x.d < most)
 							.sort((a, b) => a.d - b.d);
-					// (Who of them goes up at it, and how, each by himself: see
-					// upForIt.ts. The rest are in there with him on their feet.)
-					const upWith = (
-						{ m, q, d }: ReturnType<typeof under>[number],
-						spot: Pt,
-						key: number,
-						ball: BoardTip["at"],
-					): Act | undefined => {
-						const up = goesUp(
-							{
-								pid: m.pid,
-								d,
-								reb: levels?.(m.pid, "reb"),
-								jmp: levels?.(m.pid, "jmp"),
-								held: heldOff(
-									q,
-									spot,
-									others.filter((o) => o.team !== m.team).map((o) => o.at(key)),
-								),
-							},
-							key,
-						);
-						return (
-							up &&
-							handUp(up.off, up.down, up.peak, up.left, {
-								at: ball,
-								t: (up.off + up.down) / 2,
-							})
-						);
-					};
+					// (Who of them goes up at it is settled once they are all where they
+					// end up: see boardJumps.ts. Here they are only in there with him.)
 					const first = pick.tips?.[0] ?? { spot: pick.spot, t: bb.top };
 					const up = pick.hop && !pick.tips;
 					if (!pick.tips || (!pick.upAt && how !== "catchHigh")) {
@@ -5724,7 +5682,7 @@ export const spliceFloor = (
 								key: bb.top,
 								act:
 									how === "board"
-										? upWith(near, pick.spot, bb.top, pick.C)
+										? undefined
 										: {
 												t0: bb.top - REACH_LEAD,
 												t1: bb.top + REACH_AFTER,
@@ -5743,12 +5701,6 @@ export const spliceFloor = (
 								pid: x.m.pid,
 								to: beside(first.spot, x.q, x.d),
 								key: first.t,
-								act: upWith(
-									x,
-									first.spot,
-									first.t,
-									pick.tips?.[0]?.at ?? pick.C,
-								),
 							});
 						}
 					}
@@ -9589,10 +9541,11 @@ export const withFloor = (
 			);
 		};
 	const lead = nets && isWhole(nets) ? TRIP_LEAD : LEARNED_LEAD;
+	const short: ShortShot[] = [];
 	const wins = (
 		nets
 			? [
-					...shotWindows(tl, events, lead, true, LEARNED_LEAST),
+					...shotWindows(tl, events, lead, true, LEARNED_LEAST, short),
 					...lossWindows(tl, events, lead, LEARNED_LEAST, true).filter(
 						learnedLoss,
 					),
@@ -9628,15 +9581,36 @@ export const withFloor = (
 	};
 	// (Each of the shots as the director has him come to it, for one the floor
 	// does not play: see thereForIt.ts.)
+	// (And the man who fouls him on it or blocks it: he is there for it too, and
+	// was left 4 to 6 feet off the man he hit.)
+	const runsTo = (release: number, ...men: (number | undefined)[]) =>
+		men.flatMap((pid) => {
+			const run = pid === undefined ? undefined : hisRunTo(tl, pid, release);
+			return run ? [{ pid: pid!, release, run }] : [];
+		});
 	const runs = wins.map((w) =>
-		nets && !w.lose && !w.letUp
-			? hisRunTo(tl, w.shooter, w.release)
-			: undefined,
+		nets && !w.lose && !w.letUp ? runsTo(w.release, w.shooter, w.cut?.on) : [],
 	);
+	const shortRuns = short
+		.filter((s) => s.release > (tl.from ?? -Infinity))
+		.sort((a, b) => a.release - b.release)
+		.flatMap((s) => runsTo(s.release, s.shooter, s.on));
+	const areThere = (
+		men: readonly { pid: number; release: number; run: HisRun }[],
+	) => {
+		for (const { pid, release, run } of men) {
+			thereForIt(tl, pid, release, run, played.at(-1)?.[1] ?? -Infinity);
+		}
+	};
+	const shortTill = (till: number) => {
+		const n = shortRuns.findIndex((r) => r.release >= till);
+		areThere(shortRuns.splice(0, n < 0 ? shortRuns.length : n));
+	};
 	const picks = nets ? pickUpsOf(tl) : [];
 	for (const [n, first] of wins.entries()) {
 		if (nets) {
 			thereToPickUp(tl, picks, first.ta, played.at(-1)?.[1] ?? -Infinity);
+			shortTill(first.ta);
 			// (From where it was found - or, with a window before it laid in
 			// since, the ball in the air there now, or his dribble picked up,
 			// from as soon after as it is in a man's hands to do with as he
@@ -9721,15 +9695,7 @@ export const withFloor = (
 				played.push([ta, first.release]);
 			} else {
 				ahead?.undo();
-				if (runs[n]) {
-					thereForIt(
-						tl,
-						first.shooter,
-						first.release,
-						runs[n],
-						played.at(-1)?.[1] ?? -Infinity,
-					);
-				}
+				areThere(runs[n]!);
 			}
 			stagingBeat();
 			continue;
@@ -9782,6 +9748,7 @@ export const withFloor = (
 		played.push([win.ta, win.release]);
 	}
 	thereToPickUp(tl, picks, Infinity, played.at(-1)?.[1] ?? -Infinity);
+	shortTill(Infinity);
 	return { played, tried: wins.length };
 };
 // A turnover as the game has it: the thief with it on the tick, off a

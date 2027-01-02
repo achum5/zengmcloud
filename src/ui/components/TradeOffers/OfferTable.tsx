@@ -14,7 +14,7 @@ import { SaveTrade } from "../SaveTrade.tsx";
 import { TradeMoodButton, TradeMoodValue } from "../TradeMood.tsx";
 import { wrappedCurrency } from "../wrappedCurrency.ts";
 import { wrappedTeamAbbrevLink } from "../TeamAbbrevLink.tsx";
-import { OvrChange } from "../../views/Trade/Summary.tsx";
+import { getToTids, OvrChange } from "../../views/Trade/Summary.tsx";
 import {
 	teamOvrDeltaBand,
 	teamOvrDeltaSymbols,
@@ -22,6 +22,31 @@ import {
 import { orderBy } from "../../../common/utils.ts";
 import type { OfferType } from "./Offer.tsx";
 import { wrappedActionCell } from "../../components/wrappedActionCell.ts";
+
+// A cell about the other team in an offer: with more than one, a line for each.
+const lineEach = (cells: DataTableCell[]): DataTableCell => {
+	const [first] = cells;
+	if (cells.length === 1) {
+		return first!;
+	}
+	const parts = cells.map((cell) =>
+		typeof cell === "object" && cell !== null && "value" in cell
+			? {
+					sortValue: cell.value as string | number | undefined,
+					...cell,
+				}
+			: { value: cell, sortValue: cell as string | number | undefined },
+	);
+	return {
+		value: parts.map(({ value }, i) => <div key={i}>{value}</div>),
+		sortValue: parts[0]!.sortValue,
+		searchValue: parts
+			.map((part) =>
+				"searchValue" in part ? part.searchValue : part.sortValue,
+			)
+			.join(" "),
+	};
+};
 
 export const OfferTable = <Offer extends OfferType>({
 	assetCols,
@@ -37,22 +62,15 @@ export const OfferTable = <Offer extends OfferType>({
 	assetCols: Col[];
 	challengeNoRatings: boolean;
 	getAssetColContents: (offer: OfferType) => DataTableCell[];
-	handleNegotiate: (tradeInfo: {
-		tid: number;
-		pids: number[];
-		pidsUser: number[];
-		dpids: number[];
-		dpidsUser: number[];
-	}) => void;
+	handleNegotiate: (offer: Offer) => void;
 	handleRemove?: (offer: Offer) => void;
 	// When every offer trades away the same players (Trading Block)
 	hideTradeMood?: boolean;
 	offers: Offer[];
 } & Pick<LocalStateUI, "salaryCap" | "salaryCapType">) => {
-	const { hideTeamRatings, teamInfoCache, userTid } = useLocal([
+	const { hideTeamRatings, teamInfoCache } = useLocal([
 		"hideTeamRatings",
 		"teamInfoCache",
-		"userTid",
 	]);
 
 	const showEnds = offers.some((offer) => offer.endsAt !== undefined);
@@ -122,11 +140,9 @@ export const OfferTable = <Offer extends OfferType>({
 	);
 
 	const offerRows = offersByTeam.map(({ offer, i }) => {
-		const salaryCapOrPayroll =
-			salaryCapType === "none" ? offer.payroll : salaryCap - offer.payroll;
-
-		const t = teamInfoCache[offer.tid];
-		if (!t) {
+		const [user, ...others] = offer.summary.teams;
+		const otherSides = offer.sides.slice(1);
+		if (otherSides.some(({ tid }) => !teamInfoCache[tid])) {
 			return {
 				key: i,
 				data: [],
@@ -136,48 +152,44 @@ export const OfferTable = <Offer extends OfferType>({
 		return {
 			key: i,
 			data: [
-				wrappedActionCell(
-					<SaveTrade
-						tradeTeams={[
-							{
-								pids: offer.pidsUser,
-								dpids: offer.dpidsUser,
-								tid: userTid,
-							},
-							{
-								pids: offer.pids,
-								dpids: offer.dpids,
-								tid: offer.tid,
-							},
-						]}
-					/>,
+				wrappedActionCell(<SaveTrade tradeTeams={offer.teams} />),
+				lineEach(
+					otherSides.map(({ tid }) =>
+						wrappedTeamAbbrevLink({
+							tid,
+							abbrev: teamInfoCache[tid]!.abbrev,
+						}),
+					),
 				),
-				wrappedTeamAbbrevLink({ tid: offer.tid, abbrev: t.abbrev }),
-				helpers.formatRecord(offer),
-				!challengeNoRatings ? ovrCell(offer.summary.teams[1]) : null,
-				!challengeNoRatings ? ovrCell(offer.summary.teams[0]) : null,
+				lineEach(otherSides.map((side) => helpers.formatRecord(side))),
+				!challengeNoRatings ? ovrCell(user) : null,
+				!challengeNoRatings ? lineEach(others.map(ovrCell)) : null,
 				...getAssetColContents(offer),
-				wrappedCurrency(salaryCapOrPayroll / 1000, "M"),
+				lineEach(
+					otherSides.map(({ payroll }) =>
+						wrappedCurrency(
+							(salaryCapType === "none" ? payroll : salaryCap - payroll) / 1000,
+							"M",
+						),
+					),
+				),
 				...(hideTradeMood
 					? []
 					: [
-							offer.summary.teams[0].tradeMood
+							user.tradeMood
 								? {
 										value: (
 											<span className="text-nowrap">
-												<TradeMoodValue
-													mood={offer.summary.teams[0].tradeMood}
-												/>
+												<TradeMoodValue mood={user.tradeMood} />
 												<TradeMoodButton
-													pids={offer.pidsUser}
-													tid={userTid}
-													toTid={offer.tid}
+													pids={user.trade.map((p) => p.pid)}
+													tid={user.tid}
+													toTids={getToTids(offer.summary, user)}
 												/>
 											</span>
 										),
-										sortValue: offer.summary.teams[0].tradeMood.after,
-										searchValue:
-											offer.summary.teams[0].tradeMood.after.toFixed(2),
+										sortValue: user.tradeMood.after,
+										searchValue: user.tradeMood.after.toFixed(2),
 									}
 								: null,
 						]),
@@ -209,13 +221,7 @@ export const OfferTable = <Offer extends OfferType>({
 							type="submit"
 							className="btn btn-light-bordered"
 							onClick={() => {
-								handleNegotiate({
-									tid: offer.tid,
-									pids: offer.pids,
-									pidsUser: offer.pidsUser,
-									dpids: offer.dpids,
-									dpidsUser: offer.dpidsUser,
-								});
+								handleNegotiate(offer);
 							}}
 						>
 							Negotiate
