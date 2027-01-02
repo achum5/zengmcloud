@@ -16,11 +16,15 @@ const OWN = 4;
 const OTHER = 5;
 
 const shown = async ({
+	allUserTeams = false,
+	userTids = [OWN, OTHER],
 	cloudOnly = false,
 	connected = false,
 	userTeamToo = false,
 	sharedWithLeague = false,
 }: {
+	allUserTeams?: boolean;
+	userTids?: number[];
 	cloudOnly?: boolean;
 	connected?: boolean;
 	userTeamToo?: boolean;
@@ -29,7 +33,8 @@ const shown = async ({
 	resetG();
 	g.setWithoutSavingToDB("season", 2010);
 	g.setWithoutSavingToDB("userTid", OWN);
-	g.setWithoutSavingToDB("userTids", [OWN, OTHER]);
+	g.setWithoutSavingToDB("userTids", userTids);
+	g.setWithoutSavingToDB("hideRatingsOnesDigitAllUserTeams", allUserTeams);
 	g.setWithoutSavingToDB("hideRatingsOnesDigit", true);
 	g.setWithoutSavingToDB("hideRatingsOnesDigitExceptUserTeam", true);
 	g.setWithoutSavingToDB("hideRatingsOnesDigitUserTeamCloudOnly", cloudOnly);
@@ -94,6 +99,45 @@ describe("Coarse Ratings, your team exempt", () => {
 		assert.deepStrictEqual(
 			await shown({ connected: true, sharedWithLeague: true }),
 			{ own: 5, other: 5 },
+		);
+	});
+});
+
+describe("Coarse Ratings, all user teams exempt", () => {
+	test("a league mate's team exact too, only while connected", async () => {
+		assert.deepStrictEqual(await shown({ allUserTeams: true }), {
+			own: 56,
+			other: 5,
+		});
+		assert.deepStrictEqual(
+			await shown({ allUserTeams: true, connected: true }),
+			{ own: 56, other: 56 },
+		);
+	});
+
+	test("the tens digit again once nobody runs the team", async () => {
+		assert.deepStrictEqual(
+			await shown({ allUserTeams: true, connected: true, userTids: [OWN] }),
+			{ own: 56, other: 5 },
+		);
+	});
+
+	test("put back on the tens digit for a screenshot, both", async () => {
+		assert.deepStrictEqual(
+			await shown({ allUserTeams: true, connected: true, userTeamToo: true }),
+			{ own: 5, other: 5 },
+		);
+	});
+
+	test("written for the whole league: exact, whatever this device shows", async () => {
+		assert.deepStrictEqual(
+			await shown({
+				allUserTeams: true,
+				connected: true,
+				userTeamToo: true,
+				sharedWithLeague: true,
+			}),
+			{ own: 56, other: 56 },
 		);
 	});
 });

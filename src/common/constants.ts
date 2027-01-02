@@ -659,6 +659,7 @@ export const STARTING_NUM_TIMEOUTS = bySport({
 	hockey: undefined,
 
 	// Should actually be 7, but since timeouts are only used at the end of the game currently, it's silly to have those extra 5 timeouts lying around all game
+	// (The original sim. The realistic one calls them all game: GameSim.basketball/breaks.ts)
 	basketball: 2,
 });
 
