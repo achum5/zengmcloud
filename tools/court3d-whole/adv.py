@@ -43,11 +43,13 @@ if __name__=='__main__':
     ema=copy.deepcopy(net); 
     if 'J' in C: ema.load_state_dict(grow(C['ema'],net))
     EM=E('EM',.999); og=torch.optim.AdamW(net.parameters(),lr=LG,betas=(0.,.99),weight_decay=.001); oj=torch.optim.AdamW(J.parameters(),lr=LD,betas=(0.,.99),weight_decay=.001); ts=sched(KS); print('passes',KS,ts,'BS',BS,flush=True)
+    z=D.Z; i=D.trip; sx=np.where(z['h'][i]>0,94-z['spot'][i,0],z['spot'][i,0]); sy=z['spot'][i,1]; w=1+(E('DEEP',4)-1)*((z['kind'][i]==3)&(np.hypot(sx-5.25,sy-25)>25.25)&(sx<47)); pt=w/w.sum(); print('threes from well behind the line',float(pt[w>1].sum()),'of the trips, were',float((w>1).mean()),flush=True)      # (each asked about more often, the NBA's and ours alike: our leagues' shots come from there)
+    gTe={}          # (how hard the man-and-guard sums pull as a rule: a batch that has little for them to say, all of it after a shot, is pulled that much less, not as hard by the little there is)
     q=queue.Queue(6)
     def feed(seed):
         rng=np.random.default_rng(seed); ln=D.Z['e']
         while True:
-            n=int(BS*16*(1-AFT)); I=np.r_[rng.choice(D.trip,n),rng.choice(D.aft,BS*16-n)]; c=np.array([D.start(i,rng) for i in I]); L=np.minimum(ln[I]-c,240)/2+10; o=np.argsort(L+rng.random(len(I))*2); I,c,L=I[o],c[o],L[o]; cut=[0]
+            n=int(BS*16*(1-AFT)); I=np.r_[rng.choice(D.trip,n,p=pt),rng.choice(D.aft,BS*16-n)]; c=np.array([D.start(i,rng) for i in I]); L=np.minimum(ln[I]-c,240)/2+10; o=np.argsort(L+rng.random(len(I))*2); I,c,L=I[o],c[o],L[o]; cut=[0]
             for j in range(len(I)):
                 if (j+1-cut[-1])*L[j]>BS*64 or j+1-cut[-1]>BS*4: cut.append(j)
             cut.append(len(I))
@@ -88,7 +90,7 @@ if __name__=='__main__':
             gA=.9*gA+.1*gJ.norm().item()
         c=c4=0.; gS=gB=gT=torch.zeros(())
         if full or step%2:             # (the sums pull as hard as the judge, no harder)
-            hd2=hf.detach().requires_grad_(); sk=s+KS*fr_; ls,o_=SU(sk,base+integ(zd),torch.where(un>0,hard(hd2,base+integ(zd),b),b['ball']),b,un); o_=torch.stack(o_).numpy(); so[sk]=.9*so[sk]+.1*o_[0] if so[sk].any() else o_[0]; gS,gB=torch.autograd.grad(ls[0],[zd,hd2],retain_graph=True); gT,=torch.autograd.grad(ls[1],[zd]); so2[sk]=.9*so2[sk]+.1*o_[1] if so2[sk] else o_[1]; c4=min(RG*gA/max(gT.norm().item(),1e-9),MW*2)*min(1.,(float(o_[1])/(E('OREF',.01) if not fr_ else E('OREFR',.0015)))**.5); gM=gS.norm().item(); c=min(RM*gA/max(gM,1e-9),MW)*min(1.,(float(o_[0])/(E('OREF',.01) if not fr_ else E('OREFR',.0015)))**.5)
+            hd2=hf.detach().requires_grad_(); sk=s+KS*fr_; ls,o_=SU(sk,base+integ(zd),torch.where(un>0,hard(hd2,base+integ(zd),b),b['ball']),b,un); o_=torch.stack(o_).numpy(); so[sk]=.9*so[sk]+.1*o_[0] if so[sk].any() else o_[0]; gS,gB=torch.autograd.grad(ls[0],[zd,hd2],retain_graph=True); gT,=torch.autograd.grad(ls[1],[zd]); so2[sk]=.9*so2[sk]+.1*o_[1] if so2[sk] else o_[1]; gt_=gT.norm().item(); gTe[sk]=.95*gTe.get(sk,gt_)+.05*gt_; c4=min(RG*gA/max(gTe[sk],.5*gt_,1e-9),MW*2)*min(1.,(float(o_[1])/(E('OREF',.01) if not fr_ else E('OREFR',.0015)))**.5); gM=gS.norm().item(); c=min(RM*gA/max(gM,1e-9),MW)*min(1.,(float(o_[0])/(E('OREF',.01) if not fr_ else E('OREFR',.0015)))**.5)
         gF=gG=torch.zeros(()); c3=0.
         if s>=1 and b['x'].shape[1]>=16:
             hd3=hf.detach().requires_grad_(); xx=base+integ(zd); e,q_,i_=cut(xx,b,un); b_={'A':b['A'][i_]}; ky=(s+KS*fr_ if q_<2 else 10+s,q_); fk=FI.phi(FI.see(xx[i_],torch.where(un>0,hard(hd3,xx,b),b['ball'])[i_],b_,e))

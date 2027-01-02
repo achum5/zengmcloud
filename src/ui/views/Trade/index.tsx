@@ -10,7 +10,11 @@ import Buttons from "./Buttons.tsx";
 import type { TradeClearType } from "./Buttons.tsx";
 import Summary from "./Summary.tsx";
 import type { TradeTeam, TradeTeams, View } from "../../../common/types.ts";
-import { isMultiTeam, MAX_TRADE_TEAMS } from "../../../common/tradeSides.ts";
+import {
+	destinationOf,
+	isMultiTeam,
+	MAX_TRADE_TEAMS,
+} from "../../../common/tradeSides.ts";
 import { formatList } from "../../../common/formatList.ts";
 import clsx from "clsx";
 import { SaveTrade } from "../../components/SaveTrade.tsx";
@@ -39,7 +43,8 @@ const asTradeTeams = (teams: TradeTeam[]): TradeTeams => {
 
 type Pieces = Record<"pids" | "dpids", number[]>;
 const NOTHING: Pieces = { pids: [], dpids: [] };
-type PutIn = { help: Pieces; fit: Pieces };
+type PutIn = Pieces & { tids: number[] };
+const NOTHING_PUT: PutIn = { ...NOTHING, tids: [] };
 
 // What is in the second of them and not in the first
 const newPieces = (before: TradeTeams, after: TradeTeams): Pieces => {
@@ -49,6 +54,10 @@ const newPieces = (before: TradeTeams, after: TradeTeams): Pieces => {
 		);
 	return { pids: added("pids"), dpids: added("dpids") };
 };
+const newTeams = (before: TradeTeams, after: TradeTeams) =>
+	after
+		.map(({ tid }) => tid)
+		.filter((tid) => !before.some((t) => t.tid === tid));
 const plus = (a: Pieces, b: Pieces): Pieces => ({
 	pids: [...a.pids, ...b.pids],
 	dpids: [...a.dpids, ...b.dpids],
@@ -137,8 +146,8 @@ const Trade = (props: View<"trade">) => {
 	const [asked, setAsked] = useState<TradeTeams | undefined>();
 	const lastAsk = useRef(0);
 
-	// What the buttons put in this trade, not the user: taken out again, it is ruled out, so the next click doesn't bring it back. And what of it was to fit the salary cap, which the next click for that works out again.
-	const putIn = useRef<PutIn>({ help: NOTHING, fit: NOTHING });
+	// What the help with a trade put in it, not the user, and the teams it brought in: a piece taken out again is ruled out, so the next click doesn't bring it back. What's left of it is worked out again where it has to fit the salary cap too.
+	const putIn = useRef<PutIn>(NOTHING_PUT);
 
 	// The trade as it stands, the user's team first
 	const tradeTeams =
@@ -235,19 +244,17 @@ const Trade = (props: View<"trade">) => {
 			if (included) {
 				return {
 					[piece]: without(t[piece]),
-					...(putIn.current.help[piece].includes(id) && !excluded
+					...(putIn.current[piece].includes(id) && !excluded
 						? { [pieceExcluded]: [...t[pieceExcluded], id] }
 						: undefined),
 				};
 			}
 
 			// The user's own choice now
-			for (const by of ["help", "fit"] as const) {
-				putIn.current[by] = {
-					...putIn.current[by],
-					[piece]: without(putIn.current[by][piece]),
-				};
-			}
+			putIn.current = {
+				...putIn.current,
+				[piece]: without(putIn.current[piece]),
+			};
 			return { [piece]: [...t[piece], id] };
 		});
 	};
@@ -298,10 +305,40 @@ const Trade = (props: View<"trade">) => {
 		});
 	};
 
-	// Another team in the place of one in the trade, one more, or one less
-	const handleChangeTeams = async (teams: TradeTeam[]) => {
+	// Another team in the place of one in the trade, one more, or one less. Any turned down for it isn't brought into it again.
+	const handleChangeTeams = async (
+		teams: TradeTeam[],
+		turnedDown: number[] = [],
+	) => {
 		resetMessages();
-		await toWorker("main", "createTrade", asTradeTeams(teams));
+		const still = (tid: number) =>
+			[tradeTeams, teams].every((x) => x.some((t) => t.tid === tid));
+		putIn.current = {
+			...putIn.current,
+			tids: putIn.current.tids.filter(still),
+		};
+		await toWorker("main", "changeTradeTeams", {
+			teams: asTradeTeams(teams),
+			turnedDown,
+		});
+	};
+
+	// A team that was brought in for the user goes with what it was to get for it
+	const withoutTeam = (side: number): TradeTeam[] => {
+		const { tid } = tradeTeams[side]!;
+		const put = putIn.current;
+		return tradeTeams
+			.filter((t) => t.tid !== tid)
+			.map((t) => {
+				const stays = (piece: "pids" | "dpids") =>
+					t[piece].filter(
+						(id) =>
+							!put.tids.includes(tid) ||
+							!put[piece].includes(id) ||
+							destinationOf(tradeTeams, t, piece, id) !== tid,
+					);
+				return { ...t, pids: stays("pids"), dpids: stays("dpids") };
+			});
 	};
 
 	// Either button that puts pieces in
@@ -321,7 +358,7 @@ const Trade = (props: View<"trade">) => {
 			result =
 				type === "asking"
 					? await toWorker("main", "tradeCounterOffer", undefined)
-					: await toWorker("main", "fitTradeCap", putIn.current.fit);
+					: await toWorker("main", "fitTradeCap", putIn.current);
 		} catch (error) {
 			setState((prevState) => ({ ...prevState, [type]: false }));
 			showNotification({
@@ -334,13 +371,9 @@ const Trade = (props: View<"trade">) => {
 		const { message, teams } = result;
 
 		if (teams) {
-			const added = newPieces(before, teams);
 			putIn.current = {
-				help: plus(putIn.current.help, added),
-				fit:
-					type === "fitting"
-						? plus(putIn.current.fit, added)
-						: putIn.current.fit,
+				...plus(putIn.current, newPieces(before, teams)),
+				tids: [...putIn.current.tids, ...newTeams(before, teams)],
 			};
 		}
 
@@ -355,7 +388,7 @@ const Trade = (props: View<"trade">) => {
 	const handleClickClear = async (type: TradeClearType) => {
 		resetMessages();
 		if (type === "all" || type === "keepUntradeable") {
-			putIn.current = { help: NOTHING, fit: NOTHING };
+			putIn.current = NOTHING_PUT;
 		}
 		await toWorker("main", "clearTrade", type);
 	};
@@ -529,7 +562,10 @@ const Trade = (props: View<"trade">) => {
 						);
 						const index = options.findIndex(({ tid }) => tid === t.tid);
 						const changeTeam = (tid: number) =>
-							handleChangeTeams(replaceTeam(tradeTeams, side, tid));
+							handleChangeTeams(
+								replaceTeam(tradeTeams, side, tid),
+								putIn.current.tids.includes(t.tid) ? [t.tid] : [],
+							);
 						return (
 							<div key={side} className={i > 0 ? "mt-3" : undefined}>
 								<div className="d-flex mb-2 align-items-center">
@@ -580,9 +616,7 @@ const Trade = (props: View<"trade">) => {
 											<button
 												className="btn btn-light-bordered btn-xs"
 												onClick={() => {
-													handleChangeTeams(
-														tradeTeams.filter((_, j) => j !== side),
-													);
+													handleChangeTeams(withoutTeam(side), [t.tid]);
 												}}
 											>
 												Remove
@@ -666,11 +700,10 @@ const Trade = (props: View<"trade">) => {
 												className="btn btn-secondary btn-sm"
 												onClick={async () => {
 													if (state.prevTeams) {
-														await toWorker(
-															"main",
-															"updateTrade",
-															state.prevTeams,
-														);
+														await toWorker("main", "changeTradeTeams", {
+															teams: state.prevTeams,
+															turnedDown: newTeams(state.prevTeams, tradeTeams),
+														});
 														setState((prevState) => ({
 															...prevState,
 															message: null,
@@ -708,7 +741,6 @@ const Trade = (props: View<"trade">) => {
 											numAssets={numAssets}
 											onlyPeople={people.length === others.length}
 											otherName={multiTeam ? "Other teams" : others[0]!.name}
-											overCap={summary.overCap}
 											userName={user!.name}
 										/>
 									</div>

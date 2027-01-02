@@ -145,12 +145,79 @@ const putOff = (
 	return undefined;
 };
 
+// THE THROW HE MAKES at `j` put off by `by` (ms), or as much of that as there is to
+// spare: the ball, and the arms of everybody it goes to or from. How long it waits.
+export const throwWaits = (
+	tl: CourtTimeline,
+	j: number,
+	by: number,
+): number => {
+	const { ball } = tl;
+	const s = ball[j];
+	if (s?.kind !== "fly" || !("pid" in s.from) || !isPassed(ball, j)) {
+		return 0;
+	}
+	const thrower = s.from.pid;
+	// (Straight to him, or off the floor to him.)
+	const last = "pid" in s.to ? j : j + 1;
+	const got = ball[last + 1];
+	if (got?.kind !== "hold") {
+		return 0;
+	}
+	let put: BallSeg[] | undefined;
+	while (by > 0 && !(put = putOff(tl, ball, j, by, tl.end))) {
+		by -= LOOK;
+	}
+	if (!put) {
+		return 0;
+	}
+	// (And whoever throws it on after that, his arms with it.)
+	const later: [Act, number, number][] = [];
+	for (let k = last - j + 1; k < put.length; k++) {
+		const was = ball[j + k]!;
+		const a = throwOf(tl, was);
+		if (a && was.kind === "fly" && "pid" in was.from) {
+			later.push([a, put[k]!.t0 - was.t0, was.from.pid]);
+		}
+	}
+	// (The hands of the two of them go with it. Each a new one: a play gone back on
+	// has the old ones still.)
+	const waits = new Map(later.map(([a, d]) => [a, d]));
+	for (const [pid, t, d] of [
+		[thrower, s.t0, by],
+		[got.pid, got.t0, (put[last + 1 - j]?.t0 ?? got.t0) - got.t0],
+	] as const) {
+		for (const a of tl.tracks.get(pid)?.acts ?? []) {
+			if (a.t0 <= t && a.t1 >= t && !waits.has(a)) {
+				waits.set(a, d);
+			}
+		}
+	}
+	for (const pid of new Set([
+		thrower,
+		got.pid,
+		...later.map(([, , who]) => who),
+	])) {
+		const tr = tl.tracks.get(pid);
+		if (tr) {
+			tr.acts = tr.acts
+				.map((a) => {
+					const d = waits.get(a);
+					return d ? { ...a, t0: a.t0 + d, t1: a.t1 + d } : a;
+				})
+				.sort((a, b) => a.t0 - b.t0);
+		}
+	}
+	tl.ball = [...ball.slice(0, j), ...put, ...ball.slice(j + put.length)];
+	return by;
+};
+
 // Every throw-in from `from` on (the part just staged). How many wait.
 export const waitsToThrow = (tl: CourtTimeline, from = -Infinity): number => {
 	const live = liveBall(tl);
-	const { ball } = tl;
 	let n = 0;
-	for (let j = 1; j < ball.length; j++) {
+	for (let j = 1; j < tl.ball.length; j++) {
+		const { ball } = tl;
 		const s = ball[j]!;
 		if (
 			s.kind !== "fly" ||
@@ -162,10 +229,7 @@ export const waitsToThrow = (tl: CourtTimeline, from = -Infinity): number => {
 			continue;
 		}
 		const tr = tl.tracks.get(s.from.pid);
-		// (Straight to him, or off the floor to him.)
-		const last = "pid" in s.to ? j : j + 1;
-		const got = ball[last + 1];
-		if (!tr || got?.kind !== "hold") {
+		if (!tr) {
 			continue;
 		}
 		const outAt = (t: number) => {
@@ -187,43 +251,9 @@ export const waitsToThrow = (tl: CourtTimeline, from = -Infinity): number => {
 			}
 		}
 		// (Not all of that to spare: as much of it as there is.)
-		let put: BallSeg[] | undefined;
-		while (by > 0 && !(put = putOff(tl, ball, j, by, tl.end))) {
-			by -= LOOK;
+		if (throwWaits(tl, j, by) > 0) {
+			n += 1;
 		}
-		if (!put) {
-			continue;
-		}
-		// (And whoever throws it on after that, his arms with it.)
-		const later: [Act, number, number][] = [];
-		for (let k = last - j + 1; k < put.length; k++) {
-			const was = ball[j + k]!;
-			const a = throwOf(tl, was);
-			if (a && was.kind === "fly" && "pid" in was.from) {
-				later.push([a, put[k]!.t0 - was.t0, was.from.pid]);
-			}
-		}
-		// (The hands of the two of them go with it.)
-		for (const [pid, t, d] of [
-			[tr.pid, s.t0, by],
-			[got.pid, got.t0, (put[last + 1 - j]?.t0 ?? got.t0) - got.t0],
-		] as const) {
-			for (const a of tl.tracks.get(pid)?.acts ?? []) {
-				if (a.t0 <= t && a.t1 >= t && !later.some(([b]) => b === a)) {
-					a.t0 += d;
-					a.t1 += d;
-				}
-			}
-		}
-		for (const [a, d] of later) {
-			a.t0 += d;
-			a.t1 += d;
-		}
-		for (const pid of [tr.pid, got.pid, ...later.map(([, , by]) => by)]) {
-			tl.tracks.get(pid)?.acts.sort((a, b) => a.t0 - b.t0);
-		}
-		ball.splice(j, put.length, ...put);
-		n += 1;
 	}
 	return n;
 };

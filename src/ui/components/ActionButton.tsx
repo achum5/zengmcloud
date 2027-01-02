@@ -35,6 +35,8 @@ export const ActionButton = ({
 	progress,
 	ref,
 	size,
+	style,
+	title,
 	type,
 	variant = "primary",
 }: {
@@ -51,7 +53,10 @@ export const ActionButton = ({
 	ref?: Ref<HTMLButtonElement>;
 	size?: "lg";
 	variant?: "primary" | "secondary" | "god-mode" | "danger" | "light-bordered";
-} & Pick<ButtonHTMLAttributes<HTMLButtonElement>, "form" | "type">) => {
+} & Pick<
+	ButtonHTMLAttributes<HTMLButtonElement>,
+	"form" | "style" | "title" | "type"
+>) => {
 	const showProgress = processing && progress !== undefined;
 	const text = showProgress
 		? `${processingText ?? "Processing"} ${progress}%`
@@ -62,6 +67,9 @@ export const ActionButton = ({
 		<button
 			form={form}
 			type={type}
+			style={style}
+			title={title}
+			aria-label={title}
 			className={clsx(
 				`btn btn-${variant}`,
 				size ? `btn-${size}` : undefined,

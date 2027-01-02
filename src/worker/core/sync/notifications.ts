@@ -240,14 +240,15 @@ export const endLotteryReveal = (): SyncNotification[] => {
 // outright was getting them too. Same rule as everywhere else: gone entirely
 // under No Visible Player Ratings, floored to the tens digit under Coarse
 // Ratings, and left exact for a draft class when the prospects exemption is on,
-// since those numbers ARE the scouting report.
+// since those numbers ARE the scouting report, and for a user team's players
+// when the league shows those in full.
 //
 // Display only. Anything that RANKS or thresholds on a rating (the free-agent
 // ordering below, the re-sign potential bar) keeps using the true values - a
 // top-5 chosen from 0-10 inputs would be a coin flip.
 const displayRating = (
 	value: unknown,
-	{ prospect = false }: { prospect?: boolean } = {},
+	{ exact = false }: { exact?: boolean } = {},
 ): number | undefined => {
 	if (typeof value !== "number") {
 		return undefined;
@@ -259,7 +260,7 @@ const displayRating = (
 	if (!coarseRatingsAt("pro")) {
 		return value;
 	}
-	if (prospect && g.get("hideRatingsOnesDigitExceptProspects")) {
+	if (exact) {
 		return value;
 	}
 	return coarsenRating(value);
@@ -269,7 +270,7 @@ const displayRating = (
 const ratingPair = (
 	ovr: unknown,
 	pot: unknown,
-	opts?: { prospect?: boolean },
+	opts?: { exact?: boolean },
 ): string => {
 	const o = displayRating(ovr, opts);
 	const p = displayRating(pot, opts);
@@ -282,10 +283,10 @@ const ratingPair = (
 	return "";
 };
 
-// Is this player spared the coarsening because he's still an undrafted prospect?
-// (A notification goes to the whole league: the league's rule, never this
-// device's own-team exemption.)
-const isProspect = (p: any): boolean =>
+// Is this player spared the coarsening - an undrafted prospect, or on a user
+// team where the league shows those in full? (A notification goes to the whole
+// league: the league's rule, never this device's own-team exemption.)
+const exactForAll = (p: any): boolean =>
 	exemptFromCoarseRatings(p?.tid, atAnyLevel(leagueCoarseRules()));
 
 // The current best available free agents, as "Name (ovr/pot)" lines.
@@ -1649,7 +1650,7 @@ const signingBody = (
 		totalValueM,
 		"M",
 	);
-	const ratingStr = ratingPair(ovr, pot, { prospect: isProspect(p) });
+	const ratingStr = ratingPair(ovr, pot, { exact: exactForAll(p) });
 	const parenParts = [ratingStr, pos].filter(Boolean).join(", ");
 	const who = parenParts ? `${playerName(p)} (${parenParts})` : playerName(p);
 	return `The ${teamLabel(teamById, p.tid)} ${verb} ${who} to a ${years}-year, ${totalStr} contract.`;
@@ -1824,7 +1825,10 @@ const buildDraftNotifications = (
 		const ovr = p.draft.ovr ?? rating?.ovr;
 		const pot = p.draft.pot ?? rating?.pot;
 		const pos = rating?.pos;
-		const ratingPartText = ratingPair(ovr, pot, { prospect: true });
+		const ratingPartText = ratingPair(ovr, pot, {
+			// (His draft-day numbers are the scouting report.)
+			exact: g.get("hideRatingsOnesDigitExceptProspects") || exactForAll(p),
+		});
 		const ratingPart = ratingPartText
 			? ` (${ratingPartText.replace("/", ", ")})`
 			: "";

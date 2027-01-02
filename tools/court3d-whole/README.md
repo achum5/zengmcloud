@@ -10,9 +10,11 @@ game runs it, `learned/whole.ts`. Here is what its file is made from:
   `plain.h` the same sums one at a time, for browsers without four at once
   (`whole-plain.wasm`): new with every change to `whole.c`, and the same plays to the
   bit as the other (`bits.mjs`).
-- `ball.h` (`balls.py` fits it): who has the ball, one man or nobody, as the likeliest
-  way it goes round for a ball that goes as the NBA's go, out of what the network says
-  of each man at each moment. The same in the game and in the teaching.
+- `ball.h` (`balls.py`; its costs: `touches.py`): who has the ball, one man or nobody, as
+  the likeliest way it goes round for a ball that goes as the NBA's go, out of what the
+  network says of each man at each moment. The same in the game and in the teaching.
+  What a touch costs goes by how long it is, fitted so that whole plays come out with
+  the NBA's: **after any change of the network, fit it again**.
 - `wm.py`: the network, what it is told, what it is taught by at first (a play blurred
   by some noise, and out of it the play again).
 - `prior.py`: the plainest men there are, whose random ways are that noise.
@@ -23,7 +25,9 @@ game runs it, `learned/whole.ts`. Here is what its file is made from:
   seconds, and each man and his guard apart for a catch, a dribble, a cut, far from the
   ball. `fisher.py`: the one line that tells the two apart best, worked out, not taught.
   Both hold each beginning to its own: off a board, a steal, a basket, a dead ball, by
-  how long ago it was; the shooter once it has left his hand; the man who throws it in.
+  how long ago it was; the shooter once it has left his hand; the man who throws it in;
+  the shooter and the man on him as he lets go, by what kind of shot it is (`lets`); two
+  men going by each other between one moment and the next (`by`).
 - `whom.py`: whom each guards as it begins, by where they are and what they play,
   beside whom he comes to have.
 - `export.py`, `bin.py`: the weights as `whole.c` wants them, and the file. `mean.py`:

@@ -552,7 +552,7 @@ export type EventBBGMWithoutKey = (
 			// event.tids order).
 			aiTrade?: {
 				initiatorTid: number;
-				tiers: [string, string];
+				tiers: string[];
 				dv: number;
 				motivation: string;
 			};
@@ -1592,6 +1592,8 @@ export type GameAttributesLeague = {
 	// league is connected to its cloud room, with the second one on.
 	hideRatingsOnesDigitExceptUserTeam: boolean;
 	hideRatingsOnesDigitUserTeamCloudOnly: boolean;
+	// ...and every team a person runs, on every device, while it's connected.
+	hideRatingsOnesDigitAllUserTeams: boolean;
 	// Device-local (never synced): this device has put its own team back on the
 	// tens digit, for a screenshot.
 	hideRatingsOnesDigitUserTeamToo: boolean;
@@ -6148,6 +6150,11 @@ export type TradeTeams = [TradeTeam, TradeTeam, ...TradeTeam[]];
 export type Trade = {
 	rid: 0;
 	teams: TradeTeams;
+	// Teams that were in it and aren't any more: what was ruled out of each, and
+	// if the team itself was (trade/changeTeams.ts).
+	left?: (Pick<TradeTeam, "tid" | "pidsExcluded" | "dpidsExcluded"> & {
+		out?: true;
+	})[];
 };
 
 export type UpdateEvent =
