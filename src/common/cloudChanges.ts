@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2651,
+		date: "2027-01-02",
+		text: "Every player's body in 3D games now has as much to it as his listed weight says. Light players used to be drawn too thin and the heaviest too thick, some of them as much as 25 pounds off. Chests, hips and thighs are also as deep front to back as a real player's.",
+	},
+	{
 		n: 2650,
 		date: "2027-01-02",
 		text: "Passes over a defender in 3D games now go over him: the passer lets the ball go from up over his head, as high as in the NBA, where it often went by the defender at face height before. The best passer on the floor also runs more of his team's offense, above all after a basket.",
