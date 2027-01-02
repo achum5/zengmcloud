@@ -3179,7 +3179,17 @@ class GameSim extends GameSimBase {
 			}
 		}
 
-		// Foul out
+		this.foulsOut(t, p, info.shooter);
+
+		this.foulsThisQuarter[t] += 1;
+
+		if (this.t <= 2 * 60) {
+			this.foulsLastTwoMinutes[t] += 1;
+		}
+	}
+
+	// Was that his last one?
+	foulsOut(t: TeamNum, p: PlayerGameSim, shooter?: PlayerGameSim) {
 		const foulsNeededToFoulOut = this.foulsNeededToFoulOut;
 		if (foulsNeededToFoulOut > 0 && p.stat.pf >= foulsNeededToFoulOut) {
 			this.playByPlay.logEvent({
@@ -3191,15 +3201,9 @@ class GameSim extends GameSimBase {
 
 			// Force substitutions now
 			this.updatePlayersOnCourt({
-				shooter: info.shooter,
+				shooter,
 			});
 			this.updateSynergy();
-		}
-
-		this.foulsThisQuarter[t] += 1;
-
-		if (this.t <= 2 * 60) {
-			this.foulsLastTwoMinutes[t] += 1;
 		}
 	}
 

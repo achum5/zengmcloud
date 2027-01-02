@@ -93,8 +93,9 @@ describe("what the play gives", () => {
 		assert.isBelow(assistedOn(won(1), true), 0.15);
 		assert.isAbove(assistedOn(won(1), false), 2);
 		assert.strictEqual(assistedOn(SET, true), 1);
-		assert.isAbove(ranDown(1), 0.45);
-		assert.isBelow(ranDown(8), 0.01);
+		assert.isAbove(ranDown(1, 23), 0.45);
+		assert.isBelow(ranDown(8, 23), 0.01);
+		assert.isAbove(ranDown(3, 45), 1.5 * ranDown(3, 10));
 	});
 
 	test("what he is good at is what he goes for", () => {

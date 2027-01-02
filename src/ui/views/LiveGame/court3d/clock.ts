@@ -84,6 +84,8 @@ const FREE_THROW = /^(ft|missFt)$/;
 // A line with the shot already up, or come down: what its shot clock read
 // holds nothing back.
 const SHOT_GONE = /^(fg(?!a)|tp|miss|blk|drb|orb)/;
+// A line that wins the other side's ball, still live.
+const WINS_IT = /^(stl|drb)$/;
 // What happens with the ball in play - what a trip thrown in after a dead
 // ball can end in.
 const IN_PLAY = /^(fga|tov$|stl$|pfNonShooting$|pfBonus$|outOfBounds$)/;
@@ -205,8 +207,7 @@ export const buildClocks = (
 	let live: number | undefined;
 	// The last line that carried the sim's shot clock.
 	let anchor:
-		| { t: number; clock: number; shot: number; period: number }
-		| undefined;
+		{ t: number; clock: number; shot: number; period: number } | undefined;
 	// Whether this game's lines carry the shot clock at all (older saved
 	// replays don't, and fall back to reading it off possession).
 	let exact = false;
@@ -385,13 +386,23 @@ export const buildClocks = (
 			// happened on the earlier line, so it restarts there, not here.
 			// (A new possession already gets its fresh clock when the ball is
 			// inbounded - see tl.poss below - so it isn't restarted twice. One
-			// that starts on this line, a steal, leaves the last one's to be.)
+			// that starts on this line, a steal, leaves the last one's to be -
+			// also when the ball was loose for a moment before he had it: it is
+			// his side's from when it was knocked away.)
+			const own = possStartSet.has(b.actionStart)
+				? b.actionStart
+				: WINS_IT.test(e.type) &&
+					  (e as { outOfBounds?: unknown }).outOfBounds !== true
+					? possStarts.findLast(
+							(t) => t > (anchor?.t ?? Infinity) && t < b.actionStart,
+						)
+					: undefined;
 			if (
 				anchor !== undefined &&
 				anchor.period === period &&
 				Math.abs(shot - (anchor.shot - (anchor.clock - e.clock))) > 0.5 &&
 				!possStarts.some(
-					(t) => t > (anchor?.t ?? Infinity) && t < b.actionStart,
+					(t) => t > (anchor?.t ?? Infinity) && t < (own ?? b.actionStart),
 				)
 			) {
 				resets.push({
@@ -402,7 +413,7 @@ export const buildClocks = (
 			// A line that hands the ball over (a defensive rebound, a steal)
 			// carries the clock of the possession that just ended; the new
 			// one starts fresh there (tl.poss), so it isn't an anchor for it.
-			if (!possStartSet.has(b.actionStart)) {
+			if (own === undefined) {
 				resets.push({ t: b.actionStart, from: shot, line: true });
 				anchor = { t: b.actionStart, clock: e.clock, shot, period };
 			}

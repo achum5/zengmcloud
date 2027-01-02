@@ -96,7 +96,7 @@ describe("dunked on", () => {
 					up: 420,
 					from: 2.6,
 					hangs: true,
-					holds: -60,
+					holds: 95,
 					keeps: "made",
 					poster,
 					top: 600,
@@ -116,6 +116,54 @@ describe("dunked on", () => {
 		assert.isAbove(after(true), 11 * 0.6);
 		assert.isBelow(after(true), 11 * 0.8);
 		assert.isAbove(after(false), 11 * 0.85);
+	});
+
+	test("meaning to hang on it he holds himself back for it, as far as men do; faster than that he goes on through", () => {
+		const dunked = (pace: number, holds: number) => {
+			const { grip, path, weight } = dunkThrough(
+				{
+					loads: 320,
+					up: 420,
+					from: 3,
+					hangs: true,
+					holds,
+					keeps: "made",
+					poster: false,
+					top: 700,
+					lets: 740,
+				},
+				{ anim: "dunk", left: false, oneFoot: true, lob: false },
+				0,
+				{ x: RIM.x - 1, y: RIM.y - 1.25 },
+				{ x: 0.62, y: 0.785 },
+				pace,
+				RIM,
+				{ x: RIM.x - 0.48, y: RIM.y - 0.6, z: 9.76 },
+			);
+			const a = dunkWayAt(path, 940);
+			const b = dunkWayAt(path, 1040);
+			return {
+				on: Math.max(0, ...grip.map((k) => k[1])),
+				weight,
+				goes: Math.hypot(a.x - b.x, a.y - b.y) * 10,
+			};
+		};
+		for (const pace of [4, 6]) {
+			const hung = dunked(pace, 400);
+			assert.isAbove(hung.on, 0.99, `${pace}`);
+			assert.isAbove(hung.weight, 0.35);
+			assert.isBelow(hung.goes, pace * 1.05);
+			assert.isAbove(hung.goes, pace * 0.4);
+		}
+		// (Meaning only to touch it on his way by, or too fast to hold on.)
+		for (const [pace, holds] of [
+			[6, 130],
+			[14, 400],
+		] as const) {
+			const by = dunked(pace, holds);
+			assert.strictEqual(by.on, 0);
+			assert.isAbove(by.goes, pace * 0.7);
+		}
 	});
 
 	test("in his way: up into him, they meet, and he is thrown back clear of him", () => {
