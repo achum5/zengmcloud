@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2586,
+		date: "2027-01-02",
+		text: "CPU teams now make three-team trades with each other. When the team that wants a player most can't buy him, because the salary cap won't let it or it has nothing his team wants, it can bring in a third team that can help. All three have to come out better, as in any other trade, so expect a few a season. The Trade Summary has all three teams' reasons.",
+	},
+	{
 		n: 2585,
 		date: "2027-01-02",
 		text: "The \"Make it fit the salary cap\" button on the Trade page can now bring in a third team. It only looks for one when the teams already in the trade can't make it fit. Every CPU team still has to say yes, and a league mate's team is never pulled in. Don't like the team it found? Hit Undo or Remove and click again: it looks for another one. Players you ruled out stay out.",
