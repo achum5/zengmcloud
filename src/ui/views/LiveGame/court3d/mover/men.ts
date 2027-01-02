@@ -2443,11 +2443,17 @@ const bit = (game: Game, c: Chain): void => {
 		if (c.nth === 0) {
 			c.told = toldAt(game, c, end);
 		}
-		const i = c.told[c.nth]!;
-		c.nth++;
-		if (!put(game, c, end ? st.most - PAST + i : i)) {
-			letGo(c);
-		} else if (i === PAST - 1) {
+		// (As many bits as is counted on, however many there are: see bitsTill.)
+		const upTo = c.nth + Math.ceil(c.told.length / TOLDS);
+		while (c.nth < Math.min(upTo, c.told.length)) {
+			const i = c.told[c.nth]!;
+			c.nth++;
+			if (!put(game, c, end ? st.most - PAST + i : i)) {
+				letGo(c);
+				return;
+			}
+		}
+		if (c.nth === c.told.length) {
 			c.put = end ? 2 : 1;
 			c.nth = 0;
 			between(game, c, end);
@@ -2866,7 +2872,9 @@ const REACH_BITS = 10;
 const FURTHER = 600;
 // (Of the game's own frames at the end he is at, those not in yet.)
 const leftOf = ({ nth, told }: Chain): number =>
-	nth === 0 ? TOLDS : told.length - nth;
+	nth === 0
+		? TOLDS
+		: Math.ceil((told.length - nth) / Math.ceil(told.length / TOLDS));
 // How many bits till all of him that is wanted by `t` is made.
 const bitsTill = (game: Game, c: Chain, t: number): number => {
 	const { st } = c;

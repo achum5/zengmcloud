@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2609,
+		date: "2027-01-02",
+		text: "Spin moves in 3D games turn all the way round like a real player's now. Before, most of them flipped the body round in a frame or two, and some never got all the way round. The ball stays in his hand through the spin, and he comes out of it dribbling into his other hand.",
+	},
+	{
 		n: 2608,
 		date: "2027-01-02",
 		text: "A defender in a 3D game no longer disappears for a second or two after a shooter bumps him back. He rocks back on his heels and stays in the play.",
