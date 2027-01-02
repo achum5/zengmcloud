@@ -1,5 +1,16 @@
 import { truncGauss, uniform } from "../../../common/random.ts";
 import g from "../../util/g.ts";
+import {
+	CALLED_WITHIN,
+	callsTime,
+	COLLEGE_BREAKS,
+	LAST_MINUTES,
+	NBA_BREAKS,
+	tvBreaks,
+	type BreakRules,
+} from "./breaks.ts";
+import { Coach } from "./coach.ts";
+import type { TeamNum } from "../../../common/types.ts";
 import type { FgaType, FgMissType } from "./PlayByPlayLogger.ts";
 import {
 	foundInTime,
@@ -28,6 +39,7 @@ import {
 import { assistedOdds, blockedOdds, pastTheBlock } from "./shotOdds.ts";
 import { getSituation, lateShot, type Situation } from "./situation.ts";
 import GameSim, {
+	getGarbageTimeRest,
 	TIP_IN_ONLY_LIMIT,
 	type ClockFactor,
 	type PlayerGameSim,
@@ -91,6 +103,24 @@ const missedFrom = (type: ShotType): MissedFrom =>
 					? "post"
 					: "rim";
 
+// How fast men tire on the floor and recover on the bench, next to the original,
+// where they come and go every two minutes: turns here are an NBA team's, seven
+// minutes and more. And what halftime is worth [minutes on the bench].
+const TIRES = 0.65;
+const RECOVERS = 0.5;
+const HALFTIME = 5;
+
+// A set drawn up in a timeout takes this much longer
+const DRAWN_UP = 1.3; // [seconds]
+
+// From here on the less tired legs count, the nearer the end of the half - and of
+// the game, as fatigue() has it [minutes]
+const REST_NEARS = 6;
+
+// A man on the bench is not always at the table by the time of the first of two
+// free throws
+const READY_AT_ONCE = 0.1;
+
 // Who a shot is for, and how many seconds from the ball won to it, known as it is
 // won: live, or an own board played on. Whoever set it up, if known.
 type Quick = {
@@ -114,8 +144,43 @@ class RealisticGameSim extends GameSim {
 	// Where the last shot rebounded by the offense was taken from
 	lastOrbFrom: MissedFrom | undefined;
 
+	// Each team's coach, and whether he is sending out his five for a new half.
+	// (Made in the middle of setting the game up too, if it is picked up partway.)
+	declare coaches: [Coach, Coach];
+	declare opensHalf: [boolean, boolean];
+
+	// Play last stopped for a timeout, or a period to begin: the clock, the
+	// score, and who has called one since this period began
+	breakRules: BreakRules;
+	tvBreaks: number[];
+	lastBreak: { t: number; lead: number };
+	calledThisPeriod: TeamNum[] = [];
+	atBreak = false;
+
+	// This trip begins out of a timeout
+	drawnUp = false;
+
 	constructor(options: ConstructorParameters<typeof GameSim>[0]) {
 		super(options);
+		this.hireCoaches();
+		this.breakRules =
+			(this.college[0] ?? this.college[1]) ? COLLEGE_BREAKS : NBA_BREAKS;
+		this.tvBreaks = tvBreaks(this.breakRules, this.quarterLength);
+		this.lastBreak = { t: this.t, lead: this.leadOf(0) };
+		if (this.overtimes === 0) {
+			const { timeouts, lastPeriod } = this.breakRules;
+			// (Picked up partway: as many as are usually gone by then.)
+			const period = this.team[0].stat.ptsQtrs.length;
+			const left = options.soFar
+				? Math.min(
+						period >= this.numPeriods ? lastPeriod : timeouts,
+						Math.round(
+							timeouts * (1 - (0.75 * (period - 1)) / this.numPeriods),
+						),
+					)
+				: timeouts;
+			this.timeouts = [left, left];
+		}
 		this.situation = getSituation({
 			shotClock: this.shotClock,
 			threePointers: g.get("threePointers"),
@@ -143,10 +208,329 @@ class RealisticGameSim extends GameSim {
 		this.synergySkillsCache = new WeakMap();
 	}
 
+	hireCoaches() {
+		if (!this.coaches) {
+			const coach = (t: TeamNum) => {
+				const college = this.college[t];
+				return new Coach(this.team[t].player, {
+					tires: this.fatigueFactor[t] / (0.055 * (college?.fatigueScale ?? 1)),
+					playsTheBest: college?.playsTheBest ?? 1,
+				});
+			};
+			this.coaches = [coach(0), coach(1)];
+			this.opensHalf = [false, false];
+		}
+	}
+
+	override pickUp(soFar: Parameters<GameSim["pickUp"]>[0]) {
+		this.hireCoaches();
+		super.pickUp(soFar);
+
+		const half = this.halfStarts(soFar.period + 1);
+		for (const t of [0, 1] as const) {
+			const spans = new Map(soFar.teams[t].map((man) => [man.pid, man.spans]));
+			this.coaches[t].playedSoFar(
+				this.team[t].player.map((p) => spans.get(p.id) ?? []),
+				half * this.quarterLength * 60,
+				this.elapsed,
+			);
+		}
+	}
+
+	// The first period of the half this one is in: halftime is the long rest
+	halfStarts(period: number) {
+		const second = Math.ceil(this.numPeriods / 2);
+		return period > second && this.numPeriods > 1 ? second : 0;
+	}
+
+	// How near the long rest is: 0 while it is out of sight
+	restNears(lateGame: boolean) {
+		const near = Math.max(0, REST_NEARS - this.t / 60);
+		if (lateGame) {
+			return this.elamActive ? 2 : near;
+		}
+		const half =
+			this.numPeriods > 1 &&
+			this.team[0].stat.ptsQtrs.length === Math.ceil(this.numPeriods / 2);
+		return half ? near / 2 : 0;
+	}
+
+	leadOf(t: TeamNum) {
+		return this.team[t].stat.pts - this.team[t === 0 ? 1 : 0].stat.pts;
+	}
+
 	// How the last one ended says nothing about the first possession of this one
 	override startPeriod() {
 		super.startPeriod();
 		this.prevPossessionOutcome = undefined;
+	}
+
+	override simRegulation() {
+		if (!this.pickedUp) {
+			this.logTimeouts();
+		}
+		super.simRegulation();
+	}
+
+	override doSubstitutionsIfDeadBall(
+		info: Parameters<GameSim["doSubstitutionsIfDeadBall"]>[0],
+	) {
+		this.updateGarbageTime();
+		this.drawnUp = false;
+
+		let atBreak;
+		if (info.type === "newPeriod") {
+			const period = this.team[0].stat.ptsQtrs.length;
+			const half =
+				this.overtimes === 0 && this.halfStarts(period) === period - 1;
+			if (half) {
+				for (const { player } of this.team) {
+					for (const p of player) {
+						this.rest(p, HALFTIME);
+					}
+				}
+				this.opensHalf = [true, true];
+				this.coaches[0].halftime(this.elapsed);
+				this.coaches[1].halftime(this.elapsed);
+			}
+			if (this.overtimes === 0 && period === this.numPeriods) {
+				this.atMost(this.breakRules.lastPeriod);
+			}
+			this.calledThisPeriod = [];
+			this.lastBreak = { t: this.t, lead: this.leadOf(0) };
+			atBreak = true;
+		} else {
+			const outcome = this.prevPossessionOutcome;
+			const whistle =
+				outcome === "outOfBoundsDefense" ||
+				outcome === "outOfBoundsOffense" ||
+				outcome === "nonShootingFoul" ||
+				outcome === "tov";
+			atBreak =
+				outcome === "timeout" ||
+				((whistle || outcome === "fg") && this.callsTime(whistle, this.d));
+			if (!atBreak && !whistle && !info.injuries) {
+				return;
+			}
+			this.drawnUp = atBreak;
+		}
+		this.makeChanges(atBreak);
+	}
+
+	override tire(p: PlayerGameSim, min: number, t: TeamNum) {
+		super.tire(p, min * TIRES, t);
+	}
+
+	override rest(p: PlayerGameSim, min: number) {
+		super.rest(p, min * RECOVERS);
+	}
+
+	makeChanges(atBreak: boolean, shooter?: PlayerGameSim) {
+		this.atBreak = atBreak;
+		if (this.updatePlayersOnCourt({ shooter })) {
+			this.updateSynergy();
+		}
+	}
+
+	// Nobody has more than this many timeouts left now
+	atMost(timeouts: number) {
+		if (this.timeouts[0] > timeouts || this.timeouts[1] > timeouts) {
+			this.timeouts = [
+				Math.min(timeouts, this.timeouts[0]),
+				Math.min(timeouts, this.timeouts[1]),
+			];
+			this.logTimeouts();
+		}
+	}
+
+	// Play has stopped (a whistle), or a basket has gone in: does it stop for a
+	// timeout? (See breaks.ts. With the ball and two minutes or less left, a team
+	// has more to gain from one: see situation.ts timeout.)
+	callsTime(whistle: boolean, withBall: TeamNum) {
+		const last = this.team[0].stat.ptsQtrs.length >= this.numPeriods;
+		if (this.elamActive || (last && this.t <= 120)) {
+			return false;
+		}
+		const { tvCharged, lastMinutes } = this.breakRules;
+
+		const marks = this.overtimes > 0 ? [] : this.tvBreaks;
+		const owes = (mark: number, i: number) =>
+			tvCharged
+				? this.calledThisPeriod.length <= i
+				: this.lastBreak.t > mark + 30;
+		const owed = marks.some((mark, i) => this.t < mark && owes(mark, i));
+		const saved = last && this.t <= LAST_MINUTES;
+		if (saved && !owed) {
+			this.atMost(lastMinutes);
+		}
+
+		if (whistle && owed) {
+			// Television's: the home team's to pay for, or whoever didn't pay for
+			// the period's first
+			if (!tvCharged) {
+				this.stopFor(withBall, true);
+				return true;
+			}
+			const pays = this.calledThisPeriod[0] === 0 ? 1 : 0;
+			const caller = this.timeouts[pays] > 0 ? pays : pays === 0 ? 1 : 0;
+			if (this.timeouts[caller] > 0) {
+				this.stopFor(caller);
+				return true;
+			}
+			return false;
+		}
+
+		const soon =
+			!owed &&
+			marks.some(
+				(mark, i) => this.t >= mark && this.t < mark + 60 && owes(mark, i),
+			);
+		const game = this.numPeriods * this.quarterLength * 60;
+		for (const t of whistle
+			? ([withBall, withBall === 0 ? 1 : 0] as const)
+			: [withBall]) {
+			const has = this.timeouts[t];
+			if (
+				has > 0 &&
+				Math.random() <
+					callsTime({
+						lost: (t === 0 ? 1 : -1) * (this.lastBreak.lead - this.leadOf(0)),
+						since: this.lastBreak.t - this.t,
+						left: this.t,
+						owed,
+						soon,
+						lastPeriod: last,
+						whistle,
+						has,
+						of: this.breakRules.timeouts,
+						played: this.elapsed / game,
+						spare:
+							last && !saved && this.t < LAST_MINUTES + 60 && has > lastMinutes,
+					})
+			) {
+				if (!whistle && this.isClockRunning) {
+					// (The clock runs on till it is called)
+					const seconds = Math.min(this.t / 2, uniform(0, CALLED_WITHIN));
+					this.t -= seconds;
+					this.updatePlayingTime(seconds);
+				}
+				this.stopFor(t);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	stopFor(t: TeamNum, official = false) {
+		if (!official) {
+			this.timeouts[t] -= 1;
+			this.logTimeouts();
+			this.calledThisPeriod.push(t);
+		}
+		this.isClockRunning = false;
+		this.lastBreak = { t: this.t, lead: this.leadOf(0) };
+		this.playByPlay.logEvent({
+			type: "timeout",
+			clock: this.t,
+			t,
+			numLeft: this.timeouts[t],
+			advancesBall: false,
+			...(official ? { official: true as const } : {}),
+		});
+	}
+
+	override beforeFreeThrow(shooter: PlayerGameSim, i: number, amount: number) {
+		const stops = i === 0 && this.callsTime(true, this.o);
+		if (
+			stops ||
+			i === amount - 1 ||
+			(i === 0 && Math.random() < READY_AT_ONCE)
+		) {
+			// What has been played of this is the men's who played it
+			const played = this.possessionInbound + this.possessionLength;
+			this.updatePlayingTime(played - this.minutesIn);
+			this.minutesIn = played;
+			this.updateGarbageTime();
+			this.makeChanges(stops, shooter);
+		}
+	}
+
+	override coachChanges(
+		t: TeamNum,
+		{
+			foulLimit,
+			lateGame,
+			planned,
+			recordStarters,
+			restLevel,
+			shooter,
+		}: Parameters<GameSim["coachChanges"]>[1],
+	) {
+		if (recordStarters) {
+			return;
+		}
+
+		const now = this.playersOnCourt[t];
+		const coach = this.coaches[t];
+		coach.settle(this.elapsed, now);
+		const opens = this.opensHalf[t];
+		this.opensHalf[t] = false;
+		if (planned) {
+			return;
+		}
+
+		// What each man is worth to him now. The one that is hurt or has fouled out
+		// can't play - unless there is nobody else.
+		const players = this.team[t].player;
+		const out = (p: PlayerGameSim, foulsToo: boolean) =>
+			p.injured ||
+			(foulsToo &&
+				this.foulsNeededToFoulOut > 0 &&
+				p.stat.pf >= this.foulsNeededToFoulOut);
+		let canPlay = 0;
+		for (const p of players) {
+			canPlay += out(p, true) ? 0 : 1;
+		}
+		const foulsToo = canPlay >= this.numPlayersOnCourt;
+		let reserve = 0;
+		const worth = players.map((p) => {
+			if (out(p, foulsToo)) {
+				return -Infinity;
+			}
+			const isStarter = p.stat.gs > 0;
+			const rest =
+				restLevel *
+				getGarbageTimeRest(isStarter, reserve, this.numPlayersOnCourt - 1);
+			if (!isStarter) {
+				reserve += 1;
+			}
+			return (
+				(this.allStarGame ? 1 : p.ptModifier) *
+				(1 - rest) *
+				this.getFoulTroubleFactor(p, foulLimit)
+			);
+		});
+
+		const starters = opens ? players.filter((p) => p.stat.gs > 0) : [];
+		const five = coach.changes({
+			on: starters.length === now.length ? starters : now,
+			worth,
+			stop: opens ? "opening" : this.atBreak ? "break" : "whistle",
+			stays: t === this.o ? shooter : undefined,
+			restNears: this.restNears(lateGame),
+		});
+
+		const off = now.filter((p) => !five.includes(p));
+		const on = five.filter((p) => !now.includes(p));
+		for (const [i, p] of on.entries()) {
+			const gone = off[i]!;
+			now[now.indexOf(gone)] = p;
+			p.courtTime = 0;
+			p.benchTime = 0;
+			gone.courtTime = 0;
+			gone.benchTime = 0;
+		}
+		return { pids: on.map((p) => p.id), pidsOff: off.map((p) => p.id) };
 	}
 
 	override updateSynergy() {
@@ -479,7 +863,7 @@ class RealisticGameSim extends GameSim {
 				? 12
 				: possessionStartsInFrontcourt
 					? FRONTCOURT_MEAN
-					: SET_MEAN;
+					: SET_MEAN + (this.drawnUp ? DRAWN_UP : 0);
 	}
 
 	// Something ends the trip before the shot (a turnover, a foul): how many
@@ -579,7 +963,7 @@ class RealisticGameSim extends GameSim {
 		const mean =
 			SET_OVER +
 			(!possessionStartsInFrontcourt
-				? BRING_UP_MEAN + SET_MEAN
+				? BRING_UP_MEAN + SET_MEAN + (this.drawnUp ? DRAWN_UP : 0)
 				: this.prevPossessionOutcome === "timeout"
 					? AFTER_TIMEOUT_MEAN
 					: FRONTCOURT_MEAN);
