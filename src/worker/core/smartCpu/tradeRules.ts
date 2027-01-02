@@ -46,7 +46,29 @@ export const salaryRules = (
 	};
 };
 
-// The same, asked once.
+// And how far a side that isn't allowed is from one that is: about how much more
+// it would have to send out, or less take in.
+export const salaryShort = (tid: number, payroll: number) => {
+	const cap = g.get("salaryCap");
+	const capType = g.get("salaryCapType");
+	const match = g.get("softCapTradeSalaryMatch");
+	const ceiling = getHardCap(tid);
+	return (incoming: number, outgoing: number) => {
+		const after = payroll + incoming - outgoing;
+		const more = incoming - outgoing;
+		return Math.max(
+			0,
+			capType === "soft"
+				? Math.min(after - cap, (100 * incoming) / match - outgoing)
+				: capType === "hard"
+					? Math.min(after - cap, more)
+					: 0,
+			Math.min(after - ceiling, more),
+		);
+	};
+};
+
+// What salaryRules says, asked once.
 export const salaryRulesAllow = (
 	tid: number,
 	payroll: number,

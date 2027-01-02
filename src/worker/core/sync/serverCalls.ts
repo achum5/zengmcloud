@@ -156,6 +156,7 @@ const HERE = new Set([
 	"main.clearSavedTrades",
 	"main.clearTrade",
 	"main.createTrade",
+	"main.fitTradeCap",
 	"main.incrementTradeProposalsSeed",
 	"main.saveTradingBlock",
 	"main.setSavedTrade",
