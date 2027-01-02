@@ -189,6 +189,23 @@ export const caromOf = (
 		down: (t - (play.touches[0]?.t ?? t)) / 1000 + fall,
 	};
 };
+
+// How one only put at the rim (a dunk missed, say: no bounces of it worked out)
+// comes off it from `p`: up off the iron and `far` feet out along `way`, down to
+// a man's hands up for it, `hands` high, `s` seconds on. A ball in the air from
+// there, whoever gets to it and whenever: never held up there for him.
+export const offIron = (
+	p: { x: number; y: number; z: number },
+	way: { x: number; y: number },
+	far: number,
+	s: number,
+	hands: number,
+): { x: number; y: number; z: number } => ({
+	x: (way.x * far) / s,
+	y: (way.y * far) / s,
+	z: (hands - p.z) / s + (GRAVITY * s) / 2,
+});
+
 // (This far off the place drawn (ft), and the time (s), as costly as a man
 // of theirs on the spot.)
 const FAR_OFF = 1.3;
