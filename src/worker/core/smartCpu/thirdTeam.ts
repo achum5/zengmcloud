@@ -344,14 +344,15 @@ export const thirdTeamDeals = async ({
 				tid !== buyer &&
 				looked.get(tid) !== view.changesOf(tid),
 		);
+	const notWith = ({ looked }: Try, tid: number) =>
+		looked.set(tid, view.changesOf(tid));
 	const bases: Base[] = [];
 	for (const x of tries) {
 		if (thirdsFor(x).length === 0) {
 			continue;
 		}
 		const [seller, buyer] = sidesOf(x);
-		const past: [number, number] = [await pastOf(seller), await pastOf(buyer)];
-		bases.push({ ...x, past });
+		bases.push({ ...x, past: [await pastOf(seller), await pastOf(buyer)] });
 	}
 
 	// By the rough reads, each piece's added up: what sending some of what the
@@ -360,6 +361,9 @@ export const thirdTeamDeals = async ({
 	for (const of of bases) {
 		const { seller, buyer, out, offer, past } = of;
 		if (past[0] + past[1] < -settings.short) {
+			for (const third of thirdsFor(of)) {
+				notWith(of, third);
+			}
 			continue;
 		}
 		const inOffer = new Set<Player | DraftPick>(pieces(offer));
@@ -416,6 +420,8 @@ export const thirdTeamDeals = async ({
 			}
 			if (best) {
 				heads.add(best, best.score);
+			} else {
+				notWith(of, third);
 			}
 		}
 	}
@@ -547,11 +553,10 @@ export const thirdTeamDeals = async ({
 			continue;
 		}
 		const asked = looksAt.get(head.of) ?? 0;
-		if (asked >= settings.looksEach) {
-			continue;
-		}
-		const first = await look(dealOf(head));
+		const first =
+			asked < settings.looksEach ? await look(dealOf(head)) : undefined;
 		if (!first) {
+			notWith(head.of, head.third);
 			continue;
 		}
 		let at = first;
@@ -570,15 +575,8 @@ export const thirdTeamDeals = async ({
 		if (Math.min(...at.past) > 0) {
 			done.push((await straight(at.deal)) ?? at.deal);
 			had.add(head.of.x);
-		}
-	}
-	if (heads.size === 0) {
-		for (const of of bases) {
-			if (!had.has(of.x)) {
-				for (const tid of thirdsFor(of)) {
-					of.looked.set(tid, view.changesOf(tid));
-				}
-			}
+		} else {
+			notWith(head.of, head.third);
 		}
 	}
 	return done;

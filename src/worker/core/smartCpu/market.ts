@@ -1768,8 +1768,9 @@ const marketRound = async (
 		for (const found of open) {
 			queue.push(await pricedAt(found));
 		}
-		// What no two can make, with a third team.
-		if (thirdTeamSettings.on) {
+		// What no two can make, with a third team. (Not between two picks of the
+		// draft: over a whole one it found nothing, in two thirds more time.)
+		if (thirdTeamSettings.on && !draftNight()) {
 			const sold = new Set(queue.filter(stands).map((d) => pieceId(d.x)));
 			const found = await timed("market: third team", () =>
 				thirdTeamDeals({
