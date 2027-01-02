@@ -3,6 +3,7 @@ import { apart } from "./apart.ts";
 import { fastAt, shownFast, showsWhole } from "./pictureSpeed.ts";
 import { KEPT_ROUND, KEPT_SPAN, KEPT_STEP, keptStepsOf } from "./keptSteps.ts";
 import { lastFirst, lastIndex, lastT0 } from "./lastOf.ts";
+import { ballFrom, facingOf } from "./learned/dribbleMoves.ts";
 import type { Acting } from "./acting.ts";
 import { BALLS, ballsOf, leansOf, type Two } from "./leanApart.ts";
 import { breathOf } from "./loopTime.ts";
@@ -660,6 +661,10 @@ export type PlayerState = {
 	// (Just down out of a jump: how far his legs give to it, feet - see
 	// givesDown.)
 	gives?: number;
+	// (The same in any other game than one that goes by film: how high his hips
+	// are, going on down as they came and up out of it again, and how much of that
+	// is so - see landsOn.)
+	lands?: readonly [number, number];
 	// (Pushing up off the floor into a jump: how high his hips are over where
 	// they are stood up straight, a typical man's feet, how much of that is so,
 	// and how far gone off his feet he is by then - see pushesUp.)
@@ -9441,12 +9446,12 @@ const NO_FRONT: Readonly<{
 }> = { tight: 0, ready: 0, open: 0, near: Infinity };
 // SIDE ON TO HIS MAN. Up on a man in front of him, stood or walking it, a
 // man with the ball turns side on to him: all of him round away from the
-// man by up to SIDE_MOST (radians) - his hips, his shoulders and his feet
-// with them, so the one on his other hand's side is out in front - the
-// ball on his far side, his head still on his man (see sideLook). From
-// SIDE_FAR in (feet), more so, and all of it by SIDE_NEAR; all of it up to
-// SIDE_SLOW (feet a second), none from SIDE_QUICK - on his way by him he
-// goes the way he goes (see plannedYaw). Not in a move of his own, nor about
+// man, as far as it takes to have the ball where NBA handlers had it off one
+// that near (see ballFrom): SIDE_MOST (radians) or so - his hips, his
+// shoulders and his feet with them, so the one on his other hand's side is out
+// in front - the ball on his far side, his head still on his man (see
+// sideLook). All of it up to SIDE_SLOW (feet a second), none from SIDE_QUICK -
+// on his way by him he goes the way he goes (see plannedYaw). Not in a move of his own, nor about
 // to pass it, reach with it or pull up into his shot: squared up to that.
 // Over to his other hand, he comes round the other way with it. Each
 // moment's the mean of the SIDE_EASE either side (ms, more of the nearer):
@@ -9475,10 +9480,11 @@ const sideLook = (side: number): number => {
 		(a <= back ? 1 : Math.max(0, (Math.PI - a) / (Math.PI - back)))
 	);
 };
-const SIDE_FAR = 8;
-const SIDE_NEAR = 4;
-const SIDE_SLOW = 3;
-const SIDE_QUICK = 8;
+// (How far round the ball is off in front of him - see ballFrom - is in his
+// body up to the slower, his hand out where it always is; from the quicker,
+// ft/s, in his hand.)
+const SIDE_SLOW = 6;
+const SIDE_QUICK = 11;
 const SIDE_EASE = 240;
 const SIDE_GRID = 40;
 // (How quick he goes, read over this long either side, ms.)
@@ -9516,6 +9522,30 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 	) {
 		return 0;
 	}
+	const hand = bouncingHand(tl, i, seg, t);
+	const off = offHisMan(tl, tr, t, hand);
+	const slow = clamp01((SIDE_QUICK - off.pace) / (SIDE_QUICK - SIDE_SLOW));
+	return (
+		((hand === "L" ? -1 : 1) * slow * Math.max(0, off.round - BALL_ALONE)) /
+		SIDE_MOST
+	);
+};
+// WHERE HE HAS HIS DRIBBLE, FOR THE MAN ON HIM: see ballFrom. From his hips over
+// the floor (ft), how far round from the way he goes that is (radians), and
+// how quick he goes.
+// (His middle ahead of his hips, ft, leaning as he does.)
+const HIPS_BACK = 0.27;
+// (And his hand further out than the network has it: his arms are a pro's, two
+// inches longer than those of the men it learned from.)
+const HAND_OUT = 0.35;
+// (And with nobody near him, that far round: 63 degrees.)
+const BALL_ALONE = 1.1;
+const offHisMan = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	hand: Hand,
+): { x: number; y: number; round: number; pace: number } => {
 	const a = spotAt(tr, t - SIDE_PACE_DT, false);
 	const b = spotAt(tr, t + SIDE_PACE_DT, false);
 	// (His weight thrown over and back with the ball takes him nowhere: stood
@@ -9530,29 +9560,18 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 		gx -= offX;
 		gy -= offY;
 	}
-	const pace = Math.hypot(gx, gy) / ((2 * SIDE_PACE_DT) / 1000);
-	const slow = clamp01((SIDE_QUICK - pace) / (SIDE_QUICK - SIDE_SLOW));
-	if (slow <= 0) {
-		return 0;
-	}
-	// His man: in front of him, the way he goes or toward the rim (as
-	// frontAt has it).
-	const here = spotAt(tr, t);
-	const rx0 = rimXAt(tl, tr.team, t) - here.x;
-	const ry0 = COURT_H / 2 - here.y;
-	const rn = Math.hypot(rx0, ry0) || 1;
-	const rx = rx0 / rn;
-	const ry = ry0 / rn;
-	let fx = rx;
-	let fy = ry;
-	if (here.moving && Math.hypot(here.hx, here.hy) > 1e-6) {
-		const n = Math.hypot(here.hx, here.hy);
-		fx = here.hx / n;
-		fy = here.hy / n;
-	}
-	let on = 0;
+	const s = (2 * SIDE_PACE_DT) / 1000;
+	const v = { x: gx / s, y: gy / s };
+	const pace = Math.hypot(v.x, v.y);
+	const here = spotAt(tr, t, false);
+	const rx = rimXAt(tl, tr.team, t) - here.x;
+	const ry = COURT_H / 2 - here.y;
+	const rn = Math.hypot(rx, ry) || 1;
+	const f = facingOf({ x: rx / rn, y: ry / rn }, v);
+	let far = Infinity;
+	let front = 0;
 	for (const o of tl.tracks.values()) {
-		if (o.team === tr.team) {
+		if (o.team === tr.team || o.pid < 0) {
 			continue;
 		}
 		const si = lastFirst(o.shown, t);
@@ -9563,22 +9582,20 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 		const dx = p.x - here.x;
 		const dy = p.y - here.y;
 		const d = Math.hypot(dx, dy);
-		if (d >= SIDE_FAR || d < 0.01) {
-			continue;
+		if (d < far) {
+			far = d;
+			front = (dx * f.x + dy * f.y) / Math.max(d, 1.5);
 		}
-		const front = Math.max(
-			clamp01(((dx * fx + dy * fy) / d - 0.1) / 0.5),
-			clamp01(((dx * rx + dy * ry) / d - 0.1) / 0.5),
-		);
-		on = Math.max(
-			on,
-			smooth01((SIDE_FAR - d) / (SIDE_FAR - SIDE_NEAR)) * front,
-		);
 	}
-	if (on <= 0) {
-		return 0;
-	}
-	return (bouncingHand(tl, i, seg, t) === "L" ? -1 : 1) * on * slow;
+	const { ahead, side } = ballFrom(far, front, pace);
+	const out = ahead + HIPS_BACK - HAND_OUT;
+	const wide = hand === "L" ? side : -side;
+	return {
+		x: f.x * out + f.y * wide,
+		y: f.y * out - f.x * wide,
+		round: Math.atan2(side, ahead),
+		pace,
+	};
 };
 // POSTED UP. Down by the basket with his man right up on him between him
 // and it, the ball his and going nowhere much, a man has his back to him:
@@ -13082,6 +13099,82 @@ const pushesUp = (
 	}
 	return undefined;
 };
+// AND DOWN OUT OF IT, INTO HIS LEGS. He comes down on knees as bent as the jump has
+// them, his hips going down at 7 to 10 feet a second - and as his feet touched, what
+// he did next had him: stood, an inch or two higher, in a frame. He hit the floor and
+// stopped dead, or popped up off it. So his hips go on from as low as they were, as
+// fast as they were going down, slower and slower into his legs - GIVES_BY in all
+// coming down as fast as from a jump as long as GIVES_AIR, GIVES_ON of that at the
+// least, however bent they are already - and come up out of it into whatever he does
+// by then.
+const GIVES_ON = 0.6;
+// (None takes longer than this to stop, ms.)
+const GIVES_LONGEST = 200;
+type Landed = { at: number; v: number };
+const landings = new WeakMap<Act, Landed>();
+const landedOf = (
+	tl: CourtTimeline,
+	pid: number,
+	a: Act,
+	down: number,
+): Landed => {
+	let l = landings.get(a);
+	if (!l) {
+		const was = (t: number) =>
+			pushing(
+				tl,
+				pid,
+				t,
+				hipsCarried(tl, pid, t, evalPlain(tl, pid, t, false)),
+			);
+		const at = was(down - 1);
+		const before = was(down - 1 - CARRY_SPAN);
+		const low = hipsOf(at);
+		const v = before.shown
+			? (at.z + low - before.z - hipsOf(before)) / CARRY_SPAN
+			: 0;
+		// (No faster than a man falls.)
+		l = { at: low, v: Math.max(-CARRY_MOST, Math.min(0, v)) };
+		landings.set(a, l);
+	}
+	return l;
+};
+const landsOn = (
+	tl: CourtTimeline,
+	pid: number,
+	tr: Track,
+	t: number,
+): readonly [number, number] | undefined => {
+	const ai = lastT0(tr.acts, t);
+	for (let k = ai; k >= Math.max(0, ai - 3); k--) {
+		const a = tr.acts[k]!;
+		const up = a.flash || a.quiet ? undefined : airOf(a);
+		if (!up || t <= up[0]) {
+			continue;
+		}
+		if (t < up[1]) {
+			return undefined;
+		}
+		const s = t - up[1];
+		if (s >= GIVES_LONGEST + GIVES_UP) {
+			continue;
+		}
+		const { at, v } = landedOf(tl, pid, a, up[1]);
+		if (-v < SPRING_LEAST / 1000) {
+			continue;
+		}
+		const long = Math.min(1.2, -v / (GIVES_V * GIVES_AIR));
+		const by = GIVES_BY * long * Math.sqrt(long);
+		const deep = Math.max(by + at, by * GIVES_ON);
+		const over = (2 * deep) / -v;
+		if (s < over + GIVES_UP) {
+			return s < over
+				? [at + v * s + (v * v * s * s) / (4 * deep), 1]
+				: [at - deep, 1 - smooth01((s - over) / GIVES_UP)];
+		}
+	}
+	return undefined;
+};
 const GRAVITY_MS = 32.2 / 1e6;
 const upOver = (a: Act, t: number): boolean => {
 	const up = a.jump || a.zKeys ? airOf(a) : undefined;
@@ -13546,6 +13639,8 @@ const pushing = (
 		// is the last of the way into it, off the floor by then.)
 		const games = !st.moved || st.moved.w < 1;
 		const springs = games ? pushesUp(tl, tr, t) : undefined;
+		const lands =
+			games && st.feet && !filmFor(tl) ? landsOn(tl, pid, tr, t) : undefined;
 		const leap =
 			games && (springs || st.z > 0)
 				? legsOff(tl, tr, t, !!st.keys)
@@ -13554,8 +13649,8 @@ const pushing = (
 		const drifts = driftsAt(tl, tr, t);
 		const bumped = bumpsHim(tl, tr, t);
 		on =
-			springs || leap || drifts || bumped
-				? { ...selfHit(st, bumped), springs, leap, drifts, bumped }
+			springs || lands || leap || drifts || bumped
+				? { ...selfHit(st, bumped), springs, lands, leap, drifts, bumped }
 				: st;
 		if (leap && st.feet && (leap[0][3] < 1 || leap[1][3] < 1)) {
 			on.feet = st.feet.map((f, i) =>
@@ -13578,7 +13673,7 @@ const pushing = (
 const pushedTo = (
 	q: Posed,
 	st: PlayerState,
-	[to, w]: readonly [number, number, number],
+	[to, w]: readonly [number, number, number?],
 ): number => {
 	const had = q.carried ?? 0;
 	return had + (to - hipsRest(q, st.ride) - had) * w;
@@ -15290,6 +15385,7 @@ const GAME: Game = {
 			behind: cross?.move === "back" && from !== to,
 			gap,
 			high: high ?? topOf(gap),
+			off: offHisMan(tl, tr, t, from),
 		};
 	},
 	inHand: (tl, pid, t) => {
@@ -28755,7 +28851,8 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const q6 = st.drifts ? drifting(q5, st, st.drifts) : q5;
 	const q7 = st.bumped ? givesToHit(q6, st, st.bumped) : q6;
 	const q4 = st.leap ? leaping(q7, st.leap) : q7;
-	const q = st.springs ? { ...q4, carried: pushedTo(q4, st, st.springs) } : q4;
+	const q8 = st.lands ? { ...q4, carried: pushedTo(q4, st, st.lands) } : q4;
+	const q = st.springs ? { ...q8, carried: pushedTo(q8, st, st.springs) } : q8;
 	if (!st.feet) {
 		return headKept(
 			st.hipsAt !== undefined

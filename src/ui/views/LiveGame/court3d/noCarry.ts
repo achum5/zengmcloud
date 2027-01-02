@@ -93,15 +93,24 @@ const where = (tr: Track, t: number): Pt =>
 	floorSpotOf(tr, t) ?? runSpotOf(tr, t);
 
 // The ball's timeline, from `from` on (the part just staged), with nobody
-// walking with it.
-export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
+// walking with it. (And the dribbles laid in it: nobody has chosen yet what
+// hand he has those in, with his man where he is - see handsThroughout.)
+export const noCarry = (
+	tl: CourtTimeline,
+	from = -Infinity,
+): ReadonlySet<BallSeg> => {
 	const ball = tl.ball;
+	const laid = new Set<BallSeg>();
 	if (ball.length < 2) {
-		return;
+		return laid;
 	}
 	const { deadAt, whistledIn } = liveBall(tl);
 	const out: BallSeg[] = [];
 	let changed = false;
+	const lay = (s: Hold): Hold => {
+		laid.add(s);
+		return s;
+	};
 	for (let j = 0; j < ball.length; j++) {
 		let s = ball[j]!;
 		out.push(s);
@@ -154,7 +163,9 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			const tr = tl.tracks.get(pid);
 			const later = tr && goesOnIntoIt(out, tr, p, s, n);
 			if (later) {
-				out.splice(out.length - 1, 1, ...later);
+				// (In place of all of that stretch of it, if they are all it was.)
+				const all = later[0]!.t0 <= p.t0 + 1e-6 ? 1 : 0;
+				out.splice(out.length - 1 - all, 1 + all, ...later);
 				s = later.at(-1)!;
 				changed = true;
 			}
@@ -186,14 +197,14 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 				continue;
 			}
 			const k = Math.max(1, Math.round(((t1 - s.t0) * rateOf(n)) / 1000));
-			out[out.length - 1] = {
+			out[out.length - 1] = lay({
 				kind: "hold",
 				t0: s.t0,
 				pid,
 				style: "dribble",
 				hand: handAfter(p, s.t0),
 				rate: (k * 1000) / (t1 - s.t0),
-			};
+			});
 			changed = true;
 			continue;
 		}
@@ -512,14 +523,16 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			}
 			const k = Math.max(1, Math.round((t1 - a) / ms));
 			out[out.length - 1] = holdOf(s.t0, gone, a);
-			out.push({
-				kind: "hold",
-				t0: a,
-				pid,
-				style: "dribble",
-				...(n.hand ? { hand: n.hand } : {}),
-				rate: (k * 1000) / (t1 - a),
-			});
+			out.push(
+				lay({
+					kind: "hold",
+					t0: a,
+					pid,
+					style: "dribble",
+					...(n.hand ? { hand: n.hand } : {}),
+					rate: (k * 1000) / (t1 - a),
+				}),
+			);
 			changed = true;
 			continue;
 		}
@@ -558,14 +571,14 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 				out[out.length - 1] =
 					best === at
 						? picking(at)
-						: {
+						: lay({
 								kind: "hold",
 								t0: s.t0,
 								pid,
 								style: "dribble",
 								hand: handAfter(prev, s.t0),
 								rate: 1000 / (best - s.t0),
-							};
+							});
 				if (best !== at) {
 					out.push(picking(best));
 				}
@@ -610,14 +623,14 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 		}
 		out[out.length - 1] = holdOf(s.t0, gone, a);
 		out.push(
-			{
+			lay({
 				kind: "hold",
 				t0: a,
 				pid,
 				style: "dribble",
 				hand: handOf(out, pid),
 				rate,
-			},
+			}),
 			picking(pickUp(tops) ?? a + ms),
 		);
 		changed = true;
@@ -625,6 +638,7 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 	if (changed || out.length !== ball.length) {
 		tl.ball = out;
 	}
+	return laid;
 };
 
 // INTO HIS HANDS AS HE GOES UP WITH IT. On the go and off his own dribble into a shot, he
@@ -678,18 +692,27 @@ const goesOnIntoIt = (
 		if (each < BOUNCE_LEAST || Math.abs(each / beat - 1) > OFF_BEAT) {
 			continue;
 		}
-		const hand = handAfter(p, from);
-		return [
-			{
+		// (Those he was taking it across in still do: the ball is where that
+		// was to have it, away from his man, as he goes up.)
+		const hand = handAfter(p, from) ?? "R";
+		const over = p.style === "cross" ? Math.min(m, k) : 0;
+		const laid: Hold[] = [];
+		if (over > 0) {
+			laid.push({ ...p, t0: from, hand, rate: 1000 / each });
+		}
+		if (k > over) {
+			const t0 = from + over * each;
+			laid.push({
 				kind: "hold",
-				t0: from,
+				t0,
 				pid: s.pid,
 				style: "dribble",
-				...(hand ? { hand } : {}),
+				hand: over > 0 ? handAfter(laid[0]!, t0) : hand,
 				rate: 1000 / each,
-			},
-			{ ...s, t0: into },
-		];
+			});
+		}
+		laid.push({ ...s, t0: into });
+		return laid;
 	}
 	return undefined;
 };

@@ -11,6 +11,36 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2621,
+		date: "2027-01-02",
+		text: "Players in 3D games go after loose balls the way NBA players do. When a ball is knocked loose or comes off the rim onto the floor, those with a real chance at it run for it, hustlers more often than others, and pull up if somebody else gets there first. Before, nobody moved for nearly half of them.",
+	},
+	{
+		n: 2620,
+		date: "2027-01-02",
+		text: "In 3D games players now get to each kind of shot the way NBA players do. Floaters come at the end of a drive, on the move, where about one in five used to go up from a standstill. Hooks start from a slower move near the basket, fadeaways drift away from it, and layups have a real run to the rim.",
+	},
+	{
+		n: 2619,
+		date: "2027-01-02",
+		text: "Referees, coaches, dancers and bench players in 3D games move smoothly now. A referee catches the ball, holds it and passes it on without his arms jumping to another spot, and coaches turn and walk back to their spot instead of sliding or spinning round.",
+	},
+	{
+		n: 2618,
+		date: "2027-01-02",
+		text: "Players in 3D games land on their legs now. Coming down from a contest, a rebound or a shot, they bend into the landing and come back up out of it. Before, they stopped dead at the floor or popped back up off it.",
+	},
+	{
+		n: 2617,
+		date: "2027-01-02",
+		text: "Players in 3D games run, cut and slide without a hitch now. Before, every player checked in his stride for a split second about every 2.7 seconds.",
+	},
+	{
+		n: 2616,
+		date: "2027-01-02",
+		text: "Ball handlers in 3D games protect the ball from their defender like NBA players do. With a man on them they dribble it back beside their hip, on the side away from him, and turn their body between him and the ball. They used to hold it out in front of them whoever was there, and a last crossover before a shot often got lost, so the ball ended up on the defender's side.",
+	},
+	{
 		n: 2615,
 		date: "2027-01-02",
 		text: "Blocked shots in 3D games have the blocker's hand on the ball now, and fouls are a hand or a body on the player who was fouled. Before, about half the blocks missed the ball by half a foot or more, and two or three times a game a foul was called on somebody who hadn't touched anyone, once from the other end of the floor.",
