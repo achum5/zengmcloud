@@ -105,6 +105,9 @@ note, how bad this one is)`. Then **look at what it flags** (`draw.py --every
   while nobody sees it (left out of the recording since)
 - a board at his own end, or a throw-in after a make, is not a layup passed up:
   ask which rim his team goes at
+- a ball out of bounds may be called the wrong way on purpose (a coach's
+  challenge turns it round): go by the line, not the whistle; and the man who
+  has it first after it is often of the other side, tossing it to the official
 - an average by seconds into the possession mixes throw-ins and breaks: split by
   how it began
 - feet, crossed shins and quick turns read off film are noisier than ours: film
