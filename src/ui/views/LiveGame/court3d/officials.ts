@@ -1638,13 +1638,16 @@ const hasIn = (tl: CourtTimeline): Has[] => {
 	allHas.set(tl, { n: tl.ball.length, of });
 	return of;
 };
-// (By when he got it - or, nobody's then, when it goes.)
+// (By when he got it - or, nobody's then, when it goes. Not thrown to him, it is there
+// in his hands as the next of the game begins: by that one, not by what was before it.)
 const whose = (tl: CourtTimeline, h: Has): Ref | -1 => {
 	if (h.r === undefined) {
 		h.r = -1;
-		for (const t of h.in || !h.out
+		for (const t of h.in
 			? [h.from - 1, h.from + 1, h.to - 1]
-			: [h.to - 1, h.to + 1]) {
+			: h.out
+				? [h.to - 1, h.to + 1]
+				: [h.from + 1, h.to - 1, h.from - 1]) {
 			if (!Number.isFinite(t)) {
 				continue;
 			}
