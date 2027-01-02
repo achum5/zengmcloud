@@ -10,6 +10,7 @@
 // All in the engine's own frame: attacking the rim at (5.25, 25), ft, a
 // frame every tenth of a second.
 
+import type { ShotSaid } from "../../../../../common/shotKinds.ts";
 import {
 	limitsOf,
 	OWN_QUICK,
@@ -1348,6 +1349,8 @@ export type LearnedResult = {
 	stepsBack?: true;
 	// He goes up to dunk it, in or not.
 	dunks?: true;
+	// What he goes up with otherwise (the game says so: shotKinds.ts).
+	said?: ShotSaid;
 	// (What the man who shoots it is rated, for his own touch - rimCatch.ts.)
 	rated?: OwnRated;
 	// A post-up, thrown to him for it (postUp.ts).

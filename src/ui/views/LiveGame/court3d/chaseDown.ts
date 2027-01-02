@@ -193,6 +193,8 @@ export const wayTo = (P: Pt, V: Pt, Q: Pt, W: Pt, s: number): Way => {
 	};
 };
 
+// (Nearer his own way than this, ft, he is on it, whoever else is there.)
+const ROUNDS = 3;
 // ON FROM WHERE HE LANDS, going V: carried on till he is over his feet, then
 // slowing as hard as he can and round onto the way he was going to be on,
 // from every tick to the next. Till when, or never (further past the line
@@ -204,6 +206,8 @@ export const carriesOn = (
 	V: Pt,
 	line: number,
 	dir: 1 | -1,
+	// (Round whoever is in his way: what he heads for now, going v from p to q.)
+	round?: (p: Pt, v: Pt, q: Pt, t: number) => Pt,
 ): { till: number; at: Pt[] } | undefined => {
 	const at = [Q];
 	let P = Q;
@@ -223,8 +227,12 @@ export const carriesOn = (
 				return { till: t, at };
 			}
 			const close = Math.min(far * 3.2, Math.sqrt(2 * SLOWS * 0.6 * far));
-			let wx = w.x + (dx / (far || 1)) * close;
-			let wy = w.y + (dy / (far || 1)) * close;
+			const h = far > ROUNDS ? round?.(P, v, W, t) : undefined;
+			const hx = h ? h.x - P.x : dx;
+			const hy = h ? h.y - P.y : dy;
+			const to = (h ? len(hx, hy) : far) || 1;
+			let wx = w.x + (hx / to) * close;
+			let wy = w.y + (hy / to) * close;
 			const pace = len(wx, wy);
 			if (pace > BACK_TOP) {
 				wx *= BACK_TOP / pace;

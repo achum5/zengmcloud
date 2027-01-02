@@ -67,6 +67,8 @@ tools/court3d-bugs/bugs.py --out /tmp/bugs` (10 s). More of one fault, drawn:
   in play, floating, two in one place, players running through them.
 - `sense.py`: decisions, asked of real tracking too: open at the rim and no
   shot, a man nobody guards, running in circles, long heaves with time left.
+- `loose.py`: the ball loose and down on the floor: who runs at it, how long nobody
+  does, and how many NBA men would have from where ours stand.
 - `../court3d-tape/scan/scan.py`: its detectors that real tracking can be asked
   too; only what ours do more often than the NBA counts.
 - `nba.py`: every possession by how it began (after a make, a defensive board, a
