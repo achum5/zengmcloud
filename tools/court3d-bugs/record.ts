@@ -8,7 +8,9 @@
 // ball is run through fast, and that is left out. OUT.f32: the frames, then the
 // men, a row a man a frame (see HEAD, MAN). OUT.json: what they hold, the
 // staged lines, the ball's pieces, each man's acts, the whistles, screens, and
-// what the referee would call (referee.ts).
+// what the referee would call (referee.ts). OUT.off: everybody off the floor
+// (the benches, the coaches, the officials, those working the game), 20 times
+// a second, a row a man (see OFF).
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { gunzipSync } from "node:zlib";
@@ -41,6 +43,8 @@ import {
 	shownAt,
 	stageStarts,
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import { crewAt, crewBody } from "../../src/ui/views/LiveGame/court3d/crew.ts";
+import { crewFor } from "../../src/ui/views/LiveGame/court3d/crewWho.ts";
 import {
 	rimX,
 	withEndsAt,
@@ -66,7 +70,10 @@ import {
 	MESH_BUILD,
 } from "../../src/ui/views/LiveGame/court3d/poses.ts";
 import { refereed } from "../../src/ui/views/LiveGame/court3d/referee.ts";
-import { momentAt } from "../../src/ui/views/LiveGame/court3d/scene.ts";
+import {
+	benchStates,
+	momentAt,
+} from "../../src/ui/views/LiveGame/court3d/scene.ts";
 import { withSpots } from "../../src/ui/views/LiveGame/court3d/shotSpots.ts";
 import {
 	type TvOver,
@@ -149,6 +156,34 @@ const JOINTS = [
 	"toeL",
 	"toeR",
 ] as const;
+const OFF = [
+	"frame",
+	"pid",
+	// (OFF_KINDS)
+	"kind",
+	"team",
+	"anim",
+	"x",
+	"y",
+	"z",
+	"yaw",
+] as const;
+const OFF_KINDS = ["bench", "ref", "coach", "photo", "other"];
+const OFF_JOINTS = [
+	"pelvis",
+	"chest",
+	"head",
+	"handL",
+	"handR",
+	"kneeL",
+	"kneeR",
+	"toeL",
+	"toeR",
+] as const;
+const OFF_EVERY = 3;
+// (Those who hardly leave their spots, once a second.)
+const STILL = ["photo", "table", "staff"];
+const STILL_EVERY = 60;
 const FRAME = 1000 / 60;
 // (The court asks for what comes next this often, ms - see courtFrames.ts.)
 const AHEAD = 80;
@@ -221,6 +256,25 @@ const bodyFor = (pid: number) => {
 const tracks: any[] = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 const roster = tracks.map((tr) => ({ pid: tr.pid as number }));
 const clocks = buildClocks(tl, events, college);
+const everybody = raw.players.map((p: any) => ({ pid: p.pid, team: p.team }));
+const crew = crewFor(
+	gid,
+	{ tid: 0, abbrev: "AWY", region: "Away", name: "Team" } as any,
+	{ tid: 1, abbrev: "HOM", region: "Home", name: "Team" } as any,
+	undefined,
+	undefined,
+	college,
+).filter((m) => !m.extra);
+const crewOf = new Map(
+	crew.map((m) => [
+		m.pid,
+		{
+			body: crewBody(m),
+			kind: OFF_KINDS.indexOf(OFF_KINDS.includes(m.role) ? m.role : "other"),
+			still: STILL.includes(m.role),
+		},
+	]),
+);
 const anims: string[] = [];
 const animNo = (a: string) => {
 	let i = anims.indexOf(a);
@@ -285,6 +339,7 @@ const phone = filming(4 / 3, { x0: 0.165, x1: 0.835, y0: 0.88 });
 
 const frames: number[] = [];
 const men: number[] = [];
+const off: number[] = [];
 const errors: string[] = [];
 const from = Math.max(tl.from ?? 0, Number(env.BUGS_T0 ?? 0));
 // (Joined by the next part with the ball in play: its, from there on.)
@@ -381,6 +436,43 @@ const draw = (t: number) => {
 			men.push(w?.x ?? Number.NaN, w?.y ?? Number.NaN, w?.z ?? Number.NaN);
 		}
 	}
+	if (n % OFF_EVERY === 0) {
+		const at = { tl, roster: everybody, now: t, moment: m };
+		const away = (st: any, body: any, kind: number) => {
+			if (st.shown === false) {
+				return;
+			}
+			const sk: any = bonesDrawn(st, body, poseOf(st), undefined);
+			const ends = [
+				sk.pelvis,
+				sk.chest,
+				sk.head,
+				sk.armL.tip,
+				sk.armR.tip,
+				sk.legL.mid,
+				sk.legR.mid,
+				sk.legL.tip,
+				sk.legR.tip,
+			].flatMap((v) => {
+				const w = v ? bodyPoint(st, v) : undefined;
+				return [w?.x ?? Number.NaN, w?.y ?? Number.NaN, w?.z ?? Number.NaN];
+			});
+			const { pid, team, x, y, z, yaw } = st;
+			off.push(n, pid, kind, team, animNo(st.anim), x, y, z, yaw, ...ends);
+		};
+		for (const { st } of benchStates(
+			at as any,
+			new Set((m.players as any[]).map((q) => q.pid)),
+		)) {
+			away(st, bodyFor(st.pid), 0);
+		}
+		for (const st of crewAt(tl, t, crew).states) {
+			const who = crewOf.get(st.pid);
+			if (who && (!who.still || n % STILL_EVERY === 0)) {
+				away(st, who.body, who.kind);
+			}
+		}
+	}
 	n += 1;
 };
 for (let t = from; t < end; t += FRAME) {
@@ -419,6 +511,7 @@ const all = new Float32Array(frames.length + men.length);
 all.set(frames);
 all.set(men, frames.length);
 writeFileSync(`${out}.f32`, Buffer.from(all.buffer));
+writeFileSync(`${out}.off`, Buffer.from(new Float32Array(off).buffer));
 
 let calls: unknown[] = [];
 if (env.BUGS_REFEREE !== "0") {
@@ -458,6 +551,7 @@ writeFileSync(
 	`${out}.json`,
 	JSON.stringify({
 		game: name,
+		off: { cols: OFF, kinds: OFF_KINDS, joints: OFF_JOINTS, every: OFF_EVERY },
 		college,
 		part: k,
 		parts: parts.length,

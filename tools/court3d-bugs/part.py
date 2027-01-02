@@ -80,6 +80,18 @@ class Part:
         fi = R[:, 0].astype(int)
         ci = np.array([col[p] for p in R[:, 1].astype(int).tolist()], int)
         self.info = {p["pid"]: p for p in M["players"]}
+        # Everybody off the floor, a row a man a sample (record.ts OFF).
+        self.off = None
+        if "off" in M and os.path.exists(prefix + ".off"):
+            cols = len(M["off"]["cols"])
+            o = np.fromfile(prefix + ".off", "<f4").reshape(-1, cols + 3 * len(M["off"]["joints"]))
+            self.off = dict(
+                every=M["off"]["every"],
+                j={k: i for i, k in enumerate(M["off"]["joints"])},
+                J=o[:, cols:].reshape(len(o), -1, 3),
+                kind=np.array(M["off"]["kinds"])[o[:, 2].astype(int)],
+                **{k: o[:, i] if k in ("x", "y", "z", "yaw") else o[:, i].astype(int) for i, k in enumerate(M["off"]["cols"]) if k != "kind"},
+            )
         self.team = np.array([self.info[p]["team"] for p in self.pids.tolist()])
         self.head_r = np.array([self.info[p]["headR"] for p in self.pids.tolist()])
         self.on = np.zeros((n, P), bool)

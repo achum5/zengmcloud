@@ -194,7 +194,7 @@ export const thereForIt = (
 			on = runsOn(gather);
 			G = offAt(gather);
 		}
-		if (loose === "comes" || (!loose && latest > run.gather)) {
+		if (loose === "comes" || latest > run.gather) {
 			const most = Math.max(SPRINTS, fastest(gather, G, 1));
 			while (short < 1 && fastest(gather, G, short) > most) {
 				short = Math.min(1, short + LESS);
@@ -282,11 +282,6 @@ const PICKS_FROM = 4;
 // after to do with it what he does next, ms.
 const FETCHES = 19;
 const FETCHED = 700;
-// (One down out of the net, off the floor to him: it bounces up for him, and is no
-// longer in the air for it than one that fell that far is - had on its way down, ms.
-// He has less to do with it then: he takes it out, and the throw waits for him there.)
-const BOUNCES_UP = 800;
-const TAKEN_OUT = 250;
 // OR IT COMES TO HIM. Loose in play, he has it on the tick, and nobody makes up 30 ft in
 // a second: a blocked shot is knocked toward the man who comes up with it, and that is
 // where he really is (see ballTo) - bending to it as he gets there, this long before he
@@ -383,12 +378,7 @@ const waitsFor = (
 	// (Bouncing away past the line, he picked it up as it stopped there: it stops
 	// there all the same, and lies there.)
 	const out = was?.kind === "bounce" && !was.free && past(was.to);
-	const up =
-		was?.kind === "fly" &&
-		!("pid" in was.from) &&
-		was.from.z < 2 * BALL_R &&
-		wentIn(tl.ball[i - 2]);
-	if (s.kind !== "hold" || !tr || (was?.kind !== "rest" && !out && !up)) {
+	if (s.kind !== "hold" || !tr || (was?.kind !== "rest" && !out)) {
 		return 0;
 	}
 	const from = Math.max(
@@ -403,19 +393,15 @@ const waitsFor = (
 	const next = tr.acts.find((a) => a !== bends && a.t0 >= s.t0);
 	const late = Math.min(
 		from + takes - run.gather,
-		(tl.ball[i + 1]?.t0 ?? Infinity) - (up ? TAKEN_OUT : FETCHED) - s.t0,
+		(tl.ball[i + 1]?.t0 ?? Infinity) - FETCHED - s.t0,
 		(tl.cuts.find((c) => c > s.t0) ?? Infinity) - FETCHED - s.t0,
-		(next?.t0 ?? Infinity) - (up ? s.t0 : (bends?.t1 ?? s.t0)),
-		up ? BOUNCES_UP - (was.t1 - was.t0) : Infinity,
+		(next?.t0 ?? Infinity) - (bends?.t1 ?? s.t0),
 	);
 	if (!(late >= STEP_MS)) {
 		return 0;
 	}
 	const ball = tl.ball.slice();
 	ball[i] = { ...s, t0: s.t0 + late };
-	if (up) {
-		ball[i - 1] = { ...was, t1: was.t1 + late };
-	}
 	if (out && was.t1 < s.t0 + late) {
 		ball.splice(i, 0, {
 			kind: "rest",
@@ -426,14 +412,7 @@ const waitsFor = (
 	tl.ball = ball;
 	if (bends) {
 		tr.acts = tr.acts.map((a) =>
-			a === bends
-				? {
-						...a,
-						t0: a.t0 + late,
-						// (Up with it by the time he does the next.)
-						t1: Math.min(a.t1 + late, Math.max(a.t1, next?.t0 ?? Infinity)),
-					}
-				: a,
+			a === bends ? { ...a, t0: a.t0 + late, t1: a.t1 + late } : a,
 		);
 	}
 	return late;
@@ -511,9 +490,7 @@ export const thereToPickUp = (
 				t + late,
 				{ ...run, t0: run.t0 + late, gather },
 				since,
-				// (There as he bends for it - or, too far off for that at a run, by
-				// when he has it.)
-				gives ? Math.max(gather, t - PICK_GATHER) : t + late,
+				gives ? Math.max(gather, t - PICK_GATHER) : gather,
 				gives ? "comes" : "lies",
 			);
 			if (gives && lacks) {

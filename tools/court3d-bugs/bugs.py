@@ -23,6 +23,7 @@ from multiprocessing import Pool
 import numpy as np
 
 import around  # noqa: F401 (more of detect.BUGS)
+import beside  # noqa: F401 (and more)
 import nba
 from detect import BUGS
 from part import Part
@@ -117,7 +118,7 @@ def one(job):
                 )
         flow = nba.flow(F)
         spent["beside the NBA"] = time.time() - t
-    return out, G.played, (G.n / 60), G.M["errors"], spent, D, flow, mins, float(G.on.sum() / 60 / 60), G.refs is not None
+    return out, G.played, (G.n / 60), G.M["errors"], spent, D, flow, mins, float(G.on.sum() / 60 / 60), [k for k, v in (("around", G.refs), ("phone", G.phone_uv), ("beside", G.off)) if v is not None]
 
 
 def look(out, only, jobs):
@@ -131,7 +132,7 @@ def look(out, only, jobs):
     return dict(
         moments=[m for g in got for m in g[0]],
         each={
-            os.path.basename(p): dict(played=g[1], secs=g[2], errors=g[3], base=g[5], flow=g[6], live_min=g[7], men_min=g[8], whole=g[9])
+            os.path.basename(p): dict(played=g[1], secs=g[2], errors=g[3], base=g[5], flow=g[6], live_min=g[7], men_min=g[8], has=g[9])
             for p, g in zip(parts, got)
         },
         spent={k: round(v, 1) for k, v in sorted(spent.items(), key=lambda q: -q[1])},
@@ -151,13 +152,17 @@ def over(R, parts=None):
         flow=together([e["flow"] for e in E]),
         live_min=sum(e["live_min"] for e in E),
         men_min=sum(e["men_min"] for e in E),
-        whole=all(e.get("whole") for e in E),
+        has={k for k in ("around", "phone", "beside") if all(k in e.get("has", ["around"]) for e in E)},
     )
 
 
 def unseen(name, R):
-    """Of the officials or the camera, in recordings from before they were in."""
-    return not R["whole"] and name in BUGS and BUGS[name]["group"] in ("officials", "camera")
+    """What a recording from before it was looked at can't say."""
+    if name not in BUGS:
+        return False
+    g = BUGS[name]["group"]
+    need = "phone" if name.startswith("phone_") else "around" if g in ("officials", "camera") else g
+    return need in ("phone", "around", "beside") and need not in R["has"]
 
 
 def together(L):
@@ -299,7 +304,7 @@ def main():
         "| # | What goes wrong | a game | real games | in view | bad | score |" + (" before > now |" if was else "") + " worst | look first |",
         "|---|---|---|---|---|---|---|" + ("---|" if was else "") + "---|---|",
     ]
-    for k, n in enumerate(order, 1):
+    for k, n in enumerate([n for n in order if not unseen(n, R)], 1):
         r, w = now[n], first.get(n)
         L.append(
             f"| {k} | {r['title']} (`{n}`) | {r['n']:.1f} | {'' if r['real'] is None else round(r['real'], 1)} | {r['seen']:.1f} | {r['bad']} | {r['score']:.0f} |"

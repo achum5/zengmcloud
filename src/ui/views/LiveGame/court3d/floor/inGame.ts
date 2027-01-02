@@ -99,11 +99,13 @@ import {
 	layTaken,
 	netWayOf,
 	offHands,
+	outBy,
 	reachedAt,
 	type Taking,
 	takenAt,
 	takesIt,
 } from "./offTheNet.ts";
+import { throwWaits } from "../waitsToThrow.ts";
 import { hash01 } from "../hash01.ts";
 import {
 	dribbleBeat,
@@ -4657,6 +4659,9 @@ const OUT_BY = 450;
 const TAKES_NEAR = 0.4;
 const TAKES_FLAT = 0.9;
 const LOOKS_MOST = 12;
+// (No time left to go out with it: thrown with it in his hands so much less than he
+// would have it else, ms.)
+const HURRIES = 200;
 
 // Who of theirs, `team`, has the ball as it goes over half court, won at t: as
 // the director has it. Never over it - fouled, or lost, on the way - the last of
@@ -6151,8 +6156,10 @@ export const spliceFloor = (
 			return;
 		}
 		const as = cast.get(tr.pid)?.as ?? tr;
-		const next = tl.ball[way.hold + 1]?.t0 ?? Infinity;
-		if (s.t0 >= Math.min(next, cutAfter(tl, R))) {
+		const cut = cutAfter(tl, R);
+		const nextAt = () => tl.ball[way.hold + 1]?.t0 ?? Infinity;
+		let next = nextAt();
+		if (s.t0 >= Math.min(next, cut)) {
 			return;
 		}
 		const { p, v } = startOf(k, tr);
@@ -6164,19 +6171,49 @@ export const spliceFloor = (
 				.filter((a) => a.t0 < shotA! && a.t1 < s.t0 && !(a.flash || a.quiet))
 				.map((a) => a.t1),
 		);
-		const out = next < Infinity ? runSpotOf(as, next) : undefined;
+		let out = next < Infinity ? runSpotOf(as, next) : undefined;
 		const on = BOARD_COAST * (1 - Math.exp(-(go - R) / 1000 / BOARD_COAST));
 		const off = Math.exp(-(go - R) / 1000 / BOARD_COAST);
-		const got = takesIt(
-			way,
-			tr.pid,
-			s.t0,
-			go,
-			{ x: p.x + v.x * on, y: p.y + v.y * on },
-			{ x: v.x * off, y: v.y * off },
-			Math.min(next, cutAfter(tl, R)),
-			out,
-		);
+		const takesBy = (by: number, to: Pt | undefined) =>
+			takesIt(
+				way,
+				tr.pid,
+				s.t0,
+				go,
+				{ x: p.x + v.x * on, y: p.y + v.y * on },
+				{ x: v.x * off, y: v.y * off },
+				by,
+				to,
+			);
+		let got = takesBy(Math.min(next, cut), out);
+		// (Thrown in before he can be there and out with it: the throw waits for
+		// him, not he put where it is.)
+		if (!got && out) {
+			const had = takesBy(cut, undefined);
+			const waits = had
+				? throwWaits(tl, way.hold + 1, outBy(had, out) + STEP - next)
+				: 0;
+			if (waits > 0) {
+				next = nextAt();
+				out = runSpotOf(as, next);
+				got = takesBy(Math.min(next, cut), out);
+				const pass = passAt(tl.ball, way.hold + 1);
+				if (basket && pass) {
+					basket.thrown = pass.t0;
+					basket.caught = pass.t1;
+				}
+				for (const c of cast.values()) {
+					c.till += waits;
+				}
+			}
+			// (Waited as long as it can, and still not out there by then: thrown from
+			// where he has got to, as soon as he has it.)
+			if (!got) {
+				const last = Math.min(next, cut);
+				const late = takesBy(last + HURRIES, undefined);
+				got = late && { ...late, next: last };
+			}
+		}
 		if (got) {
 			const from = reachedAt(tr, way, s.t0);
 			takes = { ...got, from, at: runSpotOf(as, from), out };

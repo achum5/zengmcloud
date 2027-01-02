@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2588,
+		n: 2589,
 		date: "2027-01-02",
 		text: "Dunkers in 3D games land like real ones. The jump carries them on under the rim and past it, they come down on the move and take the steps NBA players take after a dunk or a layup, and the ball drops out of the net beside them instead of through them.",
+	},
+	{
+		n: 2588,
+		date: "2027-01-02",
+		text: "After a basket in 3D games, the player who takes the ball out of the net no longer jumps across the floor to get there in time. The throw-in waits until he has run over and picked the ball up.",
 	},
 	{
 		n: 2587,

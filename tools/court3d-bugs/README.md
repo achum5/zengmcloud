@@ -62,6 +62,9 @@ tools/court3d-bugs/bugs.py --out /tmp/bugs` (10 s). More of one fault, drawn:
 - `around.py`: the three officials, the broadcast's camera on a computer
   and on a phone (is the ball in the picture, does it lurch), free throws, throw-ins, and whether what is seen is
   what the play-by-play says.
+- `beside.py`: the benches, the coaches, the officials' bodies and those working
+  the game, 20 times a second: snaps, whips round, gone in a frame, on the floor
+  in play, floating, two in one place, players running through them.
 - `sense.py`: decisions, asked of real tracking too: open at the rim and no
   shot, a man nobody guards, running in circles, long heaves with time left.
 - `../court3d-tape/scan/scan.py`: its detectors that real tracking can be asked
