@@ -17,7 +17,13 @@ const HEIGHT = 230;
 const MAX_WIDTH = 400;
 const STROKE_WIDTH = 1;
 const STAR_SIZE = 20;
-const COLORS = ["var(--bs-blue)", "var(--bs-green)"];
+const COLORS = [
+	"var(--bs-blue)",
+	"var(--bs-green)",
+	"var(--bs-orange)",
+	"var(--bs-purple)",
+	"var(--bs-teal)",
+];
 
 const Chart = ({
 	className,
@@ -79,9 +85,9 @@ const Chart = ({
 						dy: 10,
 					}),
 				),
-				...([0, 1] as const).flatMap((i) => {
+				...teams.flatMap((_, i) => {
 					const rows = seasonsToPlot
-						.map((row) => row.teams[i])
+						.map((row) => row.teams[i]!)
 						.filter((t) => t[valueKey] !== undefined);
 
 					return [
@@ -163,6 +169,7 @@ const Chart = ({
 		phase,
 		season,
 		seasonsToPlot,
+		teams,
 		valueKey,
 		xMin,
 		xMax,

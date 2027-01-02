@@ -26,7 +26,10 @@ vi.mock("../wrappedCurrency.ts", () => ({ wrappedCurrency: () => null }));
 vi.mock("../TeamAbbrevLink.tsx", () => ({
 	wrappedTeamAbbrevLink: ({ abbrev }: { abbrev: string }) => abbrev,
 }));
-vi.mock("../../views/Trade/Summary.tsx", () => ({ OvrChange: () => null }));
+vi.mock("../../views/Trade/Summary.tsx", () => ({
+	OvrChange: () => null,
+	getToTids: () => [],
+}));
 vi.mock("../../util/local.ts", () => ({
 	useLocal: () => ({
 		hideTeamRatings: true,
@@ -53,10 +56,11 @@ const sorted = (colIndex: number, order: "asc" | "desc") => {
 		won: 1,
 		lost: 1,
 		payroll: 0,
+		sides: [{ tid: 99 }, { tid, won: 1, lost: 1, payroll: 0 }],
 		summary: {
 			teams: [
-				{ ovrBefore: 50, ovrAfter: 50 + other },
 				{ ovrBefore: 50, ovrAfter: 50 + yours },
+				{ ovrBefore: 50, ovrAfter: 50 + other },
 			],
 		},
 	})) as unknown as OfferType[];

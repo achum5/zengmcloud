@@ -739,12 +739,17 @@ const Roster = ({
 										}
 
 										if (showTradeFor) {
+											const nothing = {
+												pids: [],
+												pidsExcluded: [],
+												dpids: [],
+												dpidsExcluded: [],
+											};
 											toWorker("actions", "tradeFor", {
-												otherDpids: [],
-												otherPids: pids,
-												tid,
-												userDpids: [],
-												userPids: [],
+												teams: [
+													{ ...nothing, tid: userTid },
+													{ ...nothing, tid, pids },
+												],
 											});
 										} else {
 											toWorker("actions", "addToTradingBlock", {

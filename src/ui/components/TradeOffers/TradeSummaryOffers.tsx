@@ -1,3 +1,5 @@
+import clsx from "clsx";
+import { isMultiTeam } from "../../../common/tradeSides.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { useLocal } from "../../util/local.ts";
 import { SummaryTeam } from "../../views/Trade/Summary.tsx";
@@ -5,20 +7,8 @@ import { Offer, type OfferType } from "./Offer.tsx";
 import { OfferTable } from "./OfferTable.tsx";
 import { pickScore, playerScore } from "./scores.ts";
 
-const handleNegotiate = async (offer: {
-	dpids: number[];
-	dpidsUser: number[];
-	pids: number[];
-	pidsUser: number[];
-	tid: number;
-}) => {
-	await toWorker("actions", "tradeFor", {
-		otherDpids: offer.dpids,
-		otherPids: offer.pids,
-		tid: offer.tid,
-		userDpids: offer.dpidsUser,
-		userPids: offer.pidsUser,
-	});
+const handleNegotiate = async ({ teams }: Pick<OfferType, "teams">) => {
+	await toWorker("actions", "tradeFor", { teams });
 };
 
 const getSearchSortValues = (
@@ -33,6 +23,9 @@ const getSearchSortValues = (
 	};
 };
 
+const missingFor = ({ missing }: Pick<OfferType, "missing">, tid: number) =>
+	missing?.filter(({ toTid }) => toTid === tid);
+
 // Offers where both sides of the trade are shown as a trade summary, like on the Saved Trades and Trade Proposals pages
 export const TradeSummaryOffers = <
 	// hash is for saved trades and GMs' offers, where there can be multiple trades with the same team
@@ -46,13 +39,11 @@ export const TradeSummaryOffers = <
 	offers: SummaryOffer[];
 	onRemove?: (offer: SummaryOffer) => void;
 }) => {
-	const { challengeNoRatings, salaryCap, salaryCapType, teamInfoCache } =
-		useLocal([
-			"challengeNoRatings",
-			"salaryCap",
-			"salaryCapType",
-			"teamInfoCache",
-		]);
+	const { challengeNoRatings, salaryCap, salaryCapType } = useLocal([
+		"challengeNoRatings",
+		"salaryCap",
+		"salaryCapType",
+	]);
 
 	if (layout === "table") {
 		return (
@@ -70,32 +61,35 @@ export const TradeSummaryOffers = <
 					},
 				]}
 				getAssetColContents={(offer) => {
+					// (What you get and give up: with more than two teams, all that
+					// the others get.)
+					const [user, ...others] = offer.summary.teams;
+					const [userSide, ...otherSides] = offer.sides;
+					const side = (t: OfferType["summary"]["teams"][number]) => (
+						<SummaryTeam
+							hideFinanceInfo
+							hideTeamOvr
+							missingAssets={missingFor(offer, t.tid)}
+							showInlinePlayerInfo
+							summary={offer.summary}
+							t={t}
+						/>
+					);
 					return [
 						{
-							value: (
-								<SummaryTeam
-									hideFinanceInfo
-									hideTeamOvr
-									missingAssets={offer.missing}
-									showInlinePlayerInfo
-									summary={offer.summary}
-									t={offer.summary.teams[0]}
-								/>
+							value: side(user),
+							...getSearchSortValues(
+								otherSides.flatMap(({ players }) => players),
+								otherSides.flatMap(({ picks }) => picks),
 							),
-							...getSearchSortValues(offer.players, offer.picks),
 						},
 						{
-							value: (
-								<SummaryTeam
-									hideFinanceInfo
-									hideTeamOvr
-									missingAssets={offer.missingUser}
-									showInlinePlayerInfo
-									summary={offer.summary}
-									t={offer.summary.teams[1]}
-								/>
-							),
-							...getSearchSortValues(offer.playersUser, offer.picksUser),
+							value: others.map((t, i) => (
+								<div key={t.tid} className={i > 0 ? "mt-2" : undefined}>
+									{side(t)}
+								</div>
+							)),
+							...getSearchSortValues(userSide.players, userSide.picks),
 						},
 					];
 				}}
@@ -126,18 +120,22 @@ export const TradeSummaryOffers = <
 				}
 				salaryCap={salaryCap}
 				salaryCapType={salaryCapType}
-				teamInfo={teamInfoCache[offer.tid]!}
 				hideTopTeamOvrs
 				first={i === 0}
 				{...offer}
 			>
-				<div className="d-flex gap-5">
-					{offer.summary.teams.map((t, j) => {
+				<div
+					className={clsx("d-flex", {
+						"gap-5": !isMultiTeam(offer.teams),
+						"flex-wrap column-gap-5 row-gap-3": isMultiTeam(offer.teams),
+					})}
+				>
+					{offer.summary.teams.map((t) => {
 						return (
-							<div key={j}>
+							<div key={t.tid}>
 								<SummaryTeam
 									hideFinanceInfo
-									missingAssets={j === 0 ? offer.missing : offer.missingUser}
+									missingAssets={missingFor(offer, t.tid)}
 									showInlinePlayerInfo
 									summary={offer.summary}
 									t={t}

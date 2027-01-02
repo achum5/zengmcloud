@@ -141,8 +141,17 @@ import {
 	STAFF_IN_LINE,
 	lineEnds,
 	lineOrder,
-	lineThrough,
+	lineX,
+	downLine,
+	fileY,
+	handOut,
+	JOIN_PACE,
+	joins,
+	LINE_PACE,
+	lineOff,
 	meetFor,
+	OFF_PACE,
+	standsOf,
 	wayOff,
 } from "./handshake.ts";
 import {
@@ -2786,6 +2795,8 @@ const INTERVIEW_AIM_Z = 4.2;
 // the rest of it; his interview starts this long (ms) before the last of
 // them is off the floor.
 const LINE_ASIDE = 4;
+// Stood waiting in it at ease only if it is for this long at least (ms).
+const LINE_WAITS = 350;
 const LINE_TALK_EARLY = 3000;
 // Crossing the floor, he goes this far (feet) round two in the middle of it.
 const DAP_BY = 3;
@@ -4977,6 +4988,9 @@ class Director {
 	// waiting there for him, and with him, he holds his line - anybody else in the way goes round him (before that,
 	// crossing the floor, he goes round anybody as anybody does).
 	private meeting = new Map<number, [number, number][]>();
+	// In a queue, each man's place in it his own, as near the next man as that is:
+	// from when to when (see handshakeLine).
+	private queued = new Map<number, [number, number]>();
 	private offense: Side = 1;
 	private phase: Phase = "start";
 	private inboundAt: Pt | undefined;
@@ -32212,6 +32226,22 @@ class Director {
 			)
 			.map(([pid]) => pid);
 	}
+	// (On the floor, stood in front of his chair, from t on.)
+	private outOfChair(pid: number, t: number) {
+		const tr = this.track(pid);
+		if (tr) {
+			tr.shown = tr.shown.filter(([ts, on]) => on || ts <= t);
+		}
+		this.pos.set(pid, this.standAt(pid));
+		this.free.set(pid, t);
+		this.show(pid, t, true);
+	}
+	// (What he goes round on the way from there.)
+	private wayOut(pid: number, to: Pt): Pt[] {
+		return benchWay(this.seatOf(pid), to, this.teamOf(pid), this.standAt(pid))
+			.reverse()
+			.slice(1);
+	}
 	private offBench(
 		pid: number,
 		t: number,
@@ -32220,19 +32250,10 @@ class Director {
 		anim: AnimName,
 		effort?: number,
 	): number {
-		const seat = this.standAt(pid);
 		const t0 = Math.max(t, (this.free.get(pid) ?? 0) + RISE_AFTER);
-		const tr = this.track(pid);
-		if (tr) {
-			tr.shown = tr.shown.filter(([ts, on]) => on || ts <= t0);
-		}
-		this.pos.set(pid, seat);
-		this.free.set(pid, t0);
-		this.show(pid, t0, true);
+		this.outOfChair(pid, t0);
 		let at = t0;
-		const out = benchWay(this.seatOf(pid), to, this.teamOf(pid), seat)
-			.reverse()
-			.slice(1);
+		const out = this.wayOut(pid, to);
 		// (All out: straight off his chair for where he comes round the table,
 		// not up to the front of the bench first.)
 		const way = [
@@ -33056,10 +33077,11 @@ class Director {
 	// both teams in a line along the sideline in front of the table - the
 	// five on the floor and every man on the bench, the coaches at the back
 	// (added by the picture: see crew.ts) - walking past each other, and on
-	// off the floor. The winners' top scorer, through it, steps out of the
-	// way and - the line done - over for his interview (see interviewStar).
-	// Returns when the last of them is off (and the interview, from when
-	// to when).
+	// off the floor. All of it each man's own runs, on from wherever he is, as
+	// every walk of his is. The winners' top scorer, through it, steps out of
+	// the way and - the line done - over for his interview (see
+	// interviewStar). Returns when the last of them is off (and the
+	// interview, from when to when).
 	private handshakeLine(
 		winner: Side,
 		t0: number,
@@ -33068,15 +33090,19 @@ class Director {
 		// (None of them wanted for an interview: the trophy is next.)
 		talks = true,
 	): { t1: number; talked?: { t0: number; t1: number } } {
-		const men: LineMan[] = [];
+		type Man = LineMan & { pid: number; on: boolean; via: Pt[] };
+		const men: Man[] = [];
 		const n: [number, number] = [STAFF_IN_LINE, STAFF_IN_LINE];
+		const stands: HandshakeLine["stands"] = [[], []];
 		for (const team of [0, 1] as const) {
 			const floor = this.slots(team);
-			const all: Omit<LineMan, "k">[] = [];
-			floor.forEach((pid, j) => {
-				const set = Math.max(t0 + j * 120, this.free.get(pid) ?? 0);
-				all.push({ pid, team, from: this.posAt(pid, set), set });
-			});
+			const all: Omit<Man, "k" | "via">[] = floor.map((pid, j) => ({
+				pid,
+				team,
+				on: true,
+				from: this.posOf(pid),
+				set: Math.max(t0 + j * 120, this.free.get(pid) ?? 0),
+			}));
 			let b = 0;
 			for (const [pid, side] of this.team) {
 				if (side !== team || floor.includes(pid) || !this.chair.has(pid)) {
@@ -33087,40 +33113,113 @@ class Director {
 				all.push({
 					pid,
 					team,
-					from: on ? this.posAt(pid, t0) : this.standAt(pid),
+					on,
+					from: on ? this.posOf(pid) : this.standAt(pid),
 					set: Math.max(
 						t0 + (on ? 0 : 500) + b * 170 + hash01(pid, t0) * 300,
-						on ? (this.free.get(pid) ?? 0) : 0,
+						(this.free.get(pid) ?? 0) + (on ? 0 : RISE_AFTER),
 					),
 				});
 				b += 1;
 			}
-			lineOrder(team, all).forEach((m, k) => men.push({ ...m, k }));
 			n[team] += all.length;
+			const order = lineOrder(team, all);
+			stands[team] = standsOf(team, order, n[team]);
+			order.forEach((m, k) => {
+				const to = { x: lineX(team, stands[team][k]!), y: fileY(team) };
+				men.push({ ...m, k, via: m.on ? [] : this.wayOut(m.pid, to) });
+			});
 		}
-		const line: HandshakeLine = { t0, meet: meetFor(t0, men), n, men };
+		const line: HandshakeLine = {
+			t0,
+			meet: meetFor(t0, stands, men),
+			n,
+			stands,
+		};
 		let end = lineEnds(line);
 		// The winners' top scorer: through it, a step out onto the floor out
 		// of the way of the rest coming on behind him, and once it is done,
 		// out to the reporter.
-		const star = this.topScorer(this.slots(winner), i);
-		const him = men.find((m) => m.pid === star);
+		const star = talks ? this.topScorer(this.slots(winner), i) : undefined;
 		let talked: { t0: number; t1: number } | undefined;
-		if (talks && star !== undefined && him) {
-			const through = lineThrough(line, him);
-			line.until = { [star]: through.t };
-			this.go(star, through.at, through.t - 40, 1000, "walk");
-			const aside = this.go(
-				star,
-				{
-					x: through.at.x + (benchEnd(him.team) === 0 ? 2 : -2),
-					y: through.at.y + LINE_ASIDE,
-				},
-				through.t,
-				WALK * 0.6,
+		// (At the line's own pace, whatever pace the trip before was at.)
+		const k0 = this.paceK;
+		this.paceK = 1;
+		for (const m of men) {
+			const { to, at, on } = joins(line, m, m.via);
+			const waits = on > at;
+			if (!m.on) {
+				this.outOfChair(m.pid, m.set);
+			}
+			let t = m.set;
+			for (const [j, P] of [...m.via, to].entries()) {
+				const last = j === m.via.length;
+				t = this.go(m.pid, P, t, JOIN_PACE, "walk", undefined, {
+					onto: last ? (waits ? 0 : LINE_PACE) : JOIN_PACE,
+				});
+			}
+			if (on - t > LINE_WAITS) {
+				this.act(m.pid, "easy", t, on, { look: downLine(m.team, to) });
+			}
+			const [through, ...off] = lineOff(line, m);
+			t = this.go(
+				m.pid,
+				through!.at,
+				Math.max(t, on),
+				paceFor(
+					dist(this.posOf(m.pid), through!.at),
+					through!.t - Math.max(t, on),
+					waits ? 0 : LINE_PACE,
+					JOIN_PACE,
+					1,
+					true,
+				),
 				"walk",
+				undefined,
+				{ off: waits ? 0 : LINE_PACE, onto: LINE_PACE },
 			);
-			talked = this.interviewStar(star, Math.max(aside, end - LINE_TALK_EARLY));
+			// (His hand out for each of theirs. In his place from when he gets
+			// to it: nobody in it steps aside for anybody.)
+			const [a0, a1] = handOut(line, m);
+			this.track(m.pid)?.arms.push({
+				t0: a0,
+				t1: a1,
+				kind: "as",
+				anim: "shakeWalk",
+			});
+			this.queued.set(m.pid, [at, off.at(-1)!.t]);
+			this.meeting.set(m.pid, [
+				...(this.meeting.get(m.pid) ?? []),
+				[at, off.at(-1)!.t],
+			]);
+			if (m.pid === star) {
+				const aside = this.go(
+					star,
+					{
+						x: through!.at.x + (benchEnd(m.team) === 0 ? 2 : -2),
+						y: through!.at.y + LINE_ASIDE,
+					},
+					t,
+					WALK * 0.6,
+					"walk",
+				);
+				talked = this.interviewStar(
+					star,
+					Math.max(aside, end - LINE_TALK_EARLY),
+				);
+				continue;
+			}
+			for (const leg of off) {
+				t = this.go(m.pid, leg.at, t, OFF_PACE, "walk", undefined, {
+					onto: OFF_PACE,
+				});
+			}
+			this.show(m.pid, t, false);
+			this.sitIn(m.pid, undefined, t);
+			end = Math.max(end, t);
+		}
+		this.paceK = k0;
+		if (talked) {
 			end = Math.max(end, talked.t1 - (title ? 5000 : 400) + 200);
 		}
 		this.line = line;
@@ -39509,7 +39608,11 @@ class Director {
 			const k = r.shown(t);
 			return k >= 0 && r.tr.shown[k]![1];
 		};
-		const { pile } = this;
+		const { pile, queued } = this;
+		const queuedAt = (pid: number, t: number): boolean => {
+			const q = queued.get(pid);
+			return q !== undefined && t >= q[0] && t <= q[1];
+		};
 		const huddled = (team: Side, x: number, y: number) =>
 			Math.hypot(x - benchX(team), y - HUDDLE_Y) < 4.5;
 		const doing = (r: Reader, t: number): AnimName | undefined => {
@@ -39718,6 +39821,10 @@ class Director {
 								t >= pile.t0 &&
 								t <= pile.t1
 							) {
+								continue;
+							}
+							// (Nor in a queue, both.)
+							if (queuedAt(A.pid, t) && queuedAt(B.pid, t)) {
 								continue;
 							}
 							// (Nor, back in front of the bench, stepping into their

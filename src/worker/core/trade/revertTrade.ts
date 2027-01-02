@@ -3,6 +3,7 @@ import { idb } from "../../db/index.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { g, toUI, updatePlayMenu } from "../../util/index.ts";
 import type { EventBBGM } from "../../../common/types.ts";
+import { giverOf } from "../../../common/tradeSides.ts";
 import { env } from "../../util/env.ts";
 import { player } from "../index.ts";
 import { isServed } from "../sync/draftNight.ts";
@@ -23,10 +24,9 @@ export const planTradeRevert = async (
 	event: TradeEvent,
 ): Promise<
 	| {
-			// What each side sends BACK: the assets it received in `event`, in
+			// What goes back to each team: the pieces it gave up in `event`, in
 			// event.tids order.
-			pids: [number[], number[]];
-			dpids: [number[], number[]];
+			back: { tid: number; pids: number[]; dpids: number[] }[];
 	  }
 	| {
 			error: string;
@@ -36,12 +36,16 @@ export const planTradeRevert = async (
 		return { error: "This trade is too old to have the data needed." };
 	}
 
-	const pids: [number[], number[]] = [[], []];
-	const dpids: [number[], number[]] = [[], []];
+	const back = event.tids.map((tid) => ({
+		tid,
+		pids: [] as number[],
+		dpids: [] as number[],
+	}));
 
-	for (const i of [0, 1] as const) {
-		const tid = event.tids[i];
-		for (const asset of event.teams[i].assets) {
+	for (const [i, { assets }] of event.teams.entries()) {
+		const tid = event.tids[i]!;
+		for (const asset of assets) {
+			const giver = back.find((t) => t.tid === giverOf(event.tids, i, asset))!;
 			if ("pid" in asset) {
 				// Retired and deleted players are not in the cache, and neither can
 				// come back anyway, so one lookup answers both questions.
@@ -51,7 +55,7 @@ export const planTradeRevert = async (
 						error: `${asset.name} is no longer on the team that traded for him.`,
 					};
 				}
-				pids[i].push(asset.pid);
+				giver.pids.push(asset.pid);
 			} else {
 				// A used pick is deleted, so existence is the "not yet drafted" check.
 				const dp = await idb.cache.draftPicks.get(asset.dpid);
@@ -60,12 +64,12 @@ export const planTradeRevert = async (
 						error: "A traded draft pick has since been used or moved.",
 					};
 				}
-				dpids[i].push(asset.dpid);
+				giver.dpids.push(asset.dpid);
 			}
 		}
 	}
 
-	return { pids, dpids };
+	return { back };
 };
 
 // Whether this is somebody who may. In a league with a server of its own that is
@@ -122,28 +126,24 @@ const revertTrade = async (eid: number): Promise<string | undefined> => {
 
 	const duringSeason = g.get("phase") <= PHASE.PLAYOFFS;
 
-	for (const i of [0, 1] as const) {
-		// Side i received these assets, so they go back to the other side - and
-		// the other side is who paid the mood charge for giving them up.
-		const from = event.tids[i];
-		const to = event.tids[i === 0 ? 1 : 0];
-
+	// To each team what it gave up, and off it the mood charge for that.
+	for (const { tid, pids, dpids } of plan.back) {
 		let giverSeason;
-		if (plan.pids[i].length > 0) {
+		if (pids.length > 0) {
 			giverSeason = await idb.cache.teamSeasons.indexGet(
 				"teamSeasonsBySeasonTid",
-				[event.season, to],
+				[event.season, tid],
 			);
 		}
 
-		for (const pid of plan.pids[i]) {
+		for (const pid of pids) {
 			const p = (await idb.cache.players.get(pid))!;
-			p.tid = to;
+			p.tid = tid;
 
 			if (duringSeason) {
-				const teamJerseyNumbers = await getTeammateJerseyNumbers(to, [
+				const teamJerseyNumbers = await getTeammateJerseyNumbers(tid, [
 					pid,
-					...plan.pids[i],
+					...pids,
 				]);
 				player.setJerseyNumber(
 					p,
@@ -168,14 +168,11 @@ const revertTrade = async (eid: number): Promise<string | undefined> => {
 			await idb.cache.teamSeasons.put(giverSeason);
 		}
 
-		for (const dpid of plan.dpids[i]) {
+		for (const dpid of dpids) {
 			const dp = (await idb.cache.draftPicks.get(dpid))!;
-			dp.tid = to;
+			dp.tid = tid;
 			await idb.cache.draftPicks.put(dp);
 		}
-
-		// Unused, but keeps the loop honest about direction.
-		void from;
 	}
 
 	await idb.cache.events.delete(eid);
