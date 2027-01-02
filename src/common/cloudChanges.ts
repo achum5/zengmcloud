@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2588,
+		date: "2027-01-02",
+		text: "After a basket in 3D games, the player who takes the ball out of the net no longer jumps across the floor to get there in time. The throw-in waits until he has run over and picked the ball up.",
+	},
+	{
 		n: 2587,
 		date: "2027-01-02",
 		text: 'On the Trade page, "Make it fit the salary cap" is now a small $ on the right side of the "What would make this deal work?" button. Press the $ and it finds what gets the CPU teams to say yes and fits the salary cap, all in one click, with a third team if it takes one. Between league mates, the $ makes the trade fair and fits it under the cap.',

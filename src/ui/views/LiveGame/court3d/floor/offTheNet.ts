@@ -286,6 +286,15 @@ const SOONER = 500;
 const WITH_IT = 350;
 const OUT_AT = 11;
 
+// (The soonest he throws it, taken like that and going `out` with it.)
+export const outBy = (
+	{ t, spot }: Pick<Taking, "t" | "spot">,
+	out: Pt | undefined,
+): number =>
+	t +
+	WITH_IT +
+	(out ? (Math.hypot(out.x - spot.x, out.y - spot.y) / OUT_AT) * 1000 : 0);
+
 // Where and when `man` has it, at `p` going `v` at `go`, off after it from then.
 export const takesIt = (
 	way: NetWay,
@@ -312,12 +321,7 @@ export const takesIt = (
 		const off = Math.min(how.reach, Math.max(d, how.reach - IN_CLOSE));
 		const k = d > 1e-6 ? off / d : 0;
 		const spot = { x: b.x + (p.x - b.x) * k, y: b.y + (p.y - b.y) * k };
-		if (
-			t >
-			next -
-				WITH_IT -
-				(out ? (Math.hypot(out.x - spot.x, out.y - spot.y) / OUT_AT) * 1000 : 0)
-		) {
+		if (outBy({ t, spot }, out) > next) {
 			continue;
 		}
 		const far = Math.abs(d - off);

@@ -419,6 +419,8 @@ export const KEPT = new Set([
 	"boardOff",
 	// (A title's winners all over each other, from when to when.)
 	"pile",
+	// (Who is in the line to shake hands after a college game, from when to when.)
+	"queued",
 ]);
 // Stretches, from [0] to [1].
 const SPANS = new Set([
