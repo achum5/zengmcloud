@@ -1,4 +1,4 @@
-import { assert, beforeAll, describe, test } from "vitest";
+import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import type { DraftType } from "../../../common/types.ts";
@@ -271,5 +271,137 @@ describe("trading with the user", () => {
 			const withUser = await getOwnPickValue(draftType, g.get("userTid"));
 			assert.isAbove(withUser, 2 * withAi, draftType);
 		}
+	});
+});
+
+// Like most real draft classes: after the lottery, nobody looks better than a bench player. What a pick is worth then is the chance that he becomes somebody
+describe("a draft class where late picks look like nobody", () => {
+	const WORSE = 14;
+	const changeProspects = async (change: number) => {
+		for (const p of await idb.cache.players.indexGetAll(
+			"playersByTid",
+			PLAYER.UNDRAFTED,
+		)) {
+			p.value += change;
+			await idb.cache.players.put(p);
+		}
+	};
+
+	beforeAll(async () => {
+		await changeProspects(-WORSE);
+	});
+	afterAll(async () => {
+		await changeProspects(WORSE);
+	});
+
+	test("an early second rounder is worth much more than a late one", async () => {
+		const values = await getPickValues("noLottery", 2);
+		assertDescending(values, [1, 12, 25]);
+		assert.isAbove(values[1]!, 1.5 * values[28]!);
+	});
+
+	test("no first rounder is worth less than a second rounder", async () => {
+		const first = await getPickValues("noLottery", 1);
+		const second = await getPickValues("noLottery", 2);
+		const lowestFirst = Math.min(...first.slice(1));
+		const highestSecond = Math.max(...second.slice(1));
+		assert.isAtLeast(lowestFirst, highestSecond);
+	});
+});
+
+describe("how many second rounders a team has", () => {
+	const SEASONS = [1, 2, 3, 4];
+
+	// futureDpids[tid] are second rounders, one per season
+	const futureDpids: number[][] = [];
+
+	beforeAll(async () => {
+		g.setWithoutSavingToDB("draftType", "noLottery");
+		for (let tid = 0; tid < NUM_TEAMS; tid++) {
+			const ids: number[] = [];
+			for (const i of SEASONS) {
+				ids.push(
+					await idb.cache.draftPicks.add({
+						tid,
+						originalTid: tid,
+						round: 2,
+						pick: 0,
+						season: g.get("season") + i,
+					}),
+				);
+			}
+			futureDpids[tid] = ids;
+		}
+	});
+	afterAll(async () => {
+		for (const dpid of futureDpids.flat()) {
+			await idb.cache.draftPicks.delete(dpid);
+		}
+	});
+
+	const evaluate = (
+		dpidsAdd: number[],
+		dpidsRemove: number[],
+		neutral = false,
+	) =>
+		new ValueChangeCalculator({ neutral }).evaluate({
+			tid: TID,
+			pidsAdd: [],
+			pidsRemove: [],
+			dpidsAdd,
+			dpidsRemove,
+			tradingPartnerTid: TRADING_PARTNER_TID,
+		});
+
+	const moveTo = async (ids: number[], tid: number) => {
+		for (const dpid of ids) {
+			const dp = (await idb.cache.draftPicks.get(dpid))!;
+			dp.tid = tid;
+			await idb.cache.draftPicks.put(dp);
+		}
+	};
+
+	test("its last one costs more than one of many", async () => {
+		const others = futureDpids[TID]!;
+		const last = dpids[TID]![2]!;
+
+		const costWithOthers = -(await evaluate([], [last]));
+		const fairWithOthers = -(await evaluate([], [last], true));
+		await moveTo(others, TRADING_PARTNER_TID);
+		const costAlone = -(await evaluate([], [last]));
+		const fairAlone = -(await evaluate([], [last], true));
+		await moveTo(others, TID);
+
+		assert.isAbove(costAlone, 2 * costWithOthers);
+
+		// Between two people, a pick is worth what it's worth
+		assert.closeTo(fairAlone, fairWithOthers, 1e-6);
+	});
+
+	test("asked for one after another, each costs more than the one before", async () => {
+		const ids = [dpids[TID]![2]!, ...futureDpids[TID]!];
+		let previous = 0;
+		let previousCost = 0;
+		for (let i = 1; i <= ids.length; i++) {
+			const total = -(await evaluate([], ids.slice(0, i)));
+			const cost = total - previous;
+			assert.isAtLeast(cost, previousCost * 0.99, `${i} picks`);
+			previous = total;
+			previousCost = cost;
+		}
+	});
+
+	test("one more is worth less to a team with plenty", async () => {
+		const more = dpids[TRADING_PARTNER_TID]![2]!;
+		const hoard = [20, 21, 22].flatMap((tid) => futureDpids[tid]!);
+
+		const before = await evaluate([more], []);
+		await moveTo(hoard, TID);
+		const after = await evaluate([more], []);
+		for (const tid of [20, 21, 22]) {
+			await moveTo(futureDpids[tid]!, tid);
+		}
+
+		assert.isBelow(after, 0.75 * before);
 	});
 });
