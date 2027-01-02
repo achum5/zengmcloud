@@ -1,0 +1,34 @@
+import { expect, test } from "vitest";
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
+import { gameBowlKey, gameVenueName } from "./neutralSite.ts";
+import { homeBenchLeft, parseBowl } from "./bowlData.ts";
+import { sectionPlaces } from "./seatSections.ts";
+
+test("Las Cruces and New Mexico State play in Pan Am for 2025–26 only", () => {
+	const sid = BUILT_IN_ABBREVS.indexOf("LCR");
+	const home = { sid, abbrev: "LCR", region: "Las Cruces" };
+	expect(sid).toBeGreaterThanOrEqual(0);
+	for (const region of ["Las Cruces", "New Mexico State"]) {
+		const team = { ...home, region };
+		expect(gameBowlKey(team, 2026, undefined)).toBe("college4");
+		expect(gameVenueName(team, 2026, undefined)?.name).toBe("Pan American Center");
+	}
+	expect(homeBenchLeft("college4")).toBe(true);
+	expect(gameVenueName(home, 2027, undefined)).toBeUndefined();
+	expect(
+		gameVenueName({ ...home, sid: sid + 1 }, 2026, undefined),
+	).toBeUndefined();
+});
+
+test("Pan Am sections and board use the shipped geometry", async () => {
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const { parseBoard } = await import("./gpu/scoreboard.ts");
+	const read = (name: string) =>
+		Uint8Array.from(fs.readFileSync("public/img/arena/" + name)).buffer;
+	const bowl = parseBowl(read("bowl-college4.bin"));
+	expect(bowl.anchors.roof).toBe(71);
+	expect(bowl.seats).toBeGreaterThan(10000);
+	expect(parseBoard(read("board-campusMid.bin")).style).toBe("campusMid");
+	const sections = sectionPlaces("college4");
+	expect(sections?.length).toBeGreaterThan(30);
+});

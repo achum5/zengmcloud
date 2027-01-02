@@ -53,7 +53,10 @@ const TALL = 79;
 // jump at all: pushed up soft as he floats on, 3 to 17 inches off the floor
 // on film, 9 the middle one, and let go 0.6 to 0.8 ft lower than a jumper over
 // 381 tracked ones; at 0.85 ours were up 17, all but as high as a jumper.)
-const TAKES = { layup: 0.9, floater: 0.2, hook: 1.15 } as const;
+const TAKES = { layup: 0.9, floater: 0.2, hook: 0.2 } as const;
+// A floater or a hook off both feet is a jump, though: 0.4 to 0.7 s in the air on
+// film, 0.5 the middle one, against 0.2 to 0.35 off the one.
+const TAKES_TWO = { layup: 0.9, floater: 1, hook: 0.9 } as const;
 const AN_INCH = 0.065;
 const INCHES_MOST = 0.45;
 // Higher with a man there to get it over; and off the one foot, his pace in
@@ -68,10 +71,10 @@ const BY = { layup: 0.6, floater: 0.6, hook: 0.35 } as const;
 // No higher than his legs have in them, nor lower than gets him off the
 // floor at all.
 const LEGS = [1.5, 1.25] as const;
-const LEAST = { layup: 0.5, floater: 0.25, hook: 0.8 } as const;
+const LEAST = { layup: 0.5, floater: 0.25, hook: 0.2 } as const;
 // How far through it he lets it go; before he is met, one in so many - the
 // rest hang there with it till he has gone by; and either side of that.
-const GONE = { layup: 0.42, floater: 0.4, hook: 0.45 } as const;
+const GONE = { layup: 0.42, floater: 0.4, hook: 0.33 } as const;
 const BEFORE = 0.45;
 const SOONER = 0.13;
 const HANGS = 0.15;
@@ -83,7 +86,7 @@ const GONE_IN = [0.27, 0.67] as const;
 // feet down under him longer, turning his shoulder into a hook longer yet.
 // (A layup at 285, a floater at 275 went from the last bounce to gone in 0.9 s, NBA men in 1.1
 // to 1.3, and the ball was whipped up to get there.)
-const LOADS = { layup: 365, floater: 365, hook: 290 } as const;
+const LOADS = { layup: 365, floater: 365, hook: 350 } as const;
 const LOADS_PACE = 85;
 const LOADS_TWO = 45;
 const LOADS_BY = 25;
@@ -103,11 +106,26 @@ const DOWN = 70;
 const along = (x: number, a: number, b: number): number =>
 	Math.min(1, Math.max(0, (x - a) / (b - a)));
 
+// OFF BOTH FEET, or the one. A man on the run pushes a floater, or a hook, up off the
+// foot he comes down on; one who has all but stopped - turned round off a dribble, or
+// stepped into it - brings the other in beside it and jumps (on film: all those at 3
+// ft/s and under as they left the floor, none of those at 4.4 and over). So the slower
+// he comes in, the likelier (between these, feet a second), a draw between them.
+const OFF_BOTH = { floater: [4, 12], hook: [6, 13] } as const;
+export const offBoth = (
+	kind: "floater" | "hook",
+	pace: number,
+	draw: number,
+): boolean => {
+	const [both, one] = OFF_BOTH[kind];
+	return draw >= along(pace, both, one);
+};
+
 export const goesUp = (g: GoesUpIn): GoesUp => {
 	const [a, b, c] = g.draw;
 	const quick = along(g.pace, ...PACE);
 	const needs =
-		TAKES[g.kind] +
+		(g.two ? TAKES_TWO : TAKES)[g.kind] +
 		Math.min(INCHES_MOST, Math.max(-INCHES_MOST, (TALL - g.inches) * AN_INCH)) +
 		OVER_HIM * g.met +
 		(g.two ? 0 : PACE_UP * quick) +
@@ -120,21 +138,21 @@ export const goesUp = (g: GoesUpIn): GoesUp => {
 	const held =
 		g.met *
 		(b < BEFORE ? -SOONER : HANGS) *
-		// (A floater is over him before he is there, not round him.)
-		(g.kind === "floater" && b >= BEFORE ? 0.4 : 1);
+		// (A floater is over him before he is there, not round him; a hook, over him
+		// with the shoulder he has in him between them.)
+		(g.kind !== "layup" && b >= BEFORE ? 0.4 : 1);
 	const gone = Math.min(
 		GONE_IN[1],
 		Math.max(
 			GONE_IN[0],
 			GONE[g.kind] +
 				held +
-				(g.two ? TWO_LATER : 0) +
+				(g.two && g.kind === "layup" ? TWO_LATER : 0) +
 				(g.clutch ? CLUTCH_LATER : 0) +
 				GONE_BY * (2 * c - 1),
 		),
 	);
-	const strides =
-		g.two || g.kind === "hook" ? 0 : along(g.pace, ...STRIDES_PACE);
+	const strides = g.two ? 0 : along(g.pace, ...STRIDES_PACE);
 	const stood = LOADS[g.kind] - (g.two ? -LOADS_TWO : LOADS_PACE * quick);
 	const loads =
 		stood +

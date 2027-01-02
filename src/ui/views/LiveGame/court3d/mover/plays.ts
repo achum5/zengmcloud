@@ -53,7 +53,7 @@ const actAt = (tr: Track | undefined, t: number, is: RegExp) =>
 	tr?.acts.find((a) => a.t0 <= t && a.t1 >= t && is.test(baseOf(a.anim)));
 // UP TO THE RIM WITH IT: laid in, or thrown down - off the floor on his way there,
 // through whoever is in it, with the ball in his hands or up for it off a lob.
-const LAID = /^(layup|fingerRoll|powerLayup|scoop|reverseLayup|floater)$/;
+const LAID = /^(layup|fingerRoll|powerLayup|scoop|reverseLayup|floater|hook)$/;
 export const finishes = (a: Act): boolean =>
 	!a.flash &&
 	!a.quiet &&

@@ -55,6 +55,8 @@ export class ShiftLog {
 	// Per player, what the box score did while he was on the floor: his
 	// team's stats, then the other team's (ON_FLOOR_STATS, twice).
 	private onFloor = new Map<number, number[]>();
+	// (Those of the ones on it now, a side each: looked up once for these ten)
+	private theirs: [number[][], number[][]] | undefined;
 
 	// The floor changed. Everything from here belongs to the new ten.
 	setLineups(zero: readonly number[], one: readonly number[]) {
@@ -70,6 +72,16 @@ export class ShiftLog {
 			this.byLineup.set(key, shift);
 		}
 		this.current = shift;
+		this.theirs = undefined;
+	}
+
+	private boxOf(pid: number) {
+		let box = this.onFloor.get(pid);
+		if (!box) {
+			box = new Array(2 * ON_FLOOR_STATS.length).fill(0);
+			this.onFloor.set(pid, box);
+		}
+		return box;
 	}
 
 	addPossession(t: TeamNum) {
@@ -96,16 +108,17 @@ export class ShiftLog {
 		if (i === undefined || !this.current) {
 			return;
 		}
-		for (const side of [0, 1] as const) {
-			const at = (side === t ? 0 : ON_FLOOR_STATS.length) + i;
-			for (const pid of this.current.lineups[side]) {
-				let box = this.onFloor.get(pid);
-				if (!box) {
-					box = new Array(2 * ON_FLOOR_STATS.length).fill(0);
-					this.onFloor.set(pid, box);
-				}
-				box[at]! += amount;
-			}
+		// (Made at the first stat, a side at a time in this order)
+		const { lineups } = this.current;
+		this.theirs ??= [
+			lineups[0].map((pid) => this.boxOf(pid)),
+			lineups[1].map((pid) => this.boxOf(pid)),
+		];
+		for (const box of this.theirs[t]) {
+			box[i]! += amount;
+		}
+		for (const box of this.theirs[t === 0 ? 1 : 0]) {
+			box[ON_FLOOR_STATS.length + i]! += amount;
 		}
 	}
 

@@ -16,12 +16,12 @@
 #define C_ static const
 #endif
 /* (costs: what the net says counts BW; he keeps it a frame longer; he gives it to one of the four, or fumbles it) */
-C_ float BW=.8f,STAY=.06f,GIVE=-0.69f,SELF=.81f,ALONE=2.20f;
+C_ float BW=.8f,STAY=.06f,GIVE=-0.42f,SELF=.81f,ALONE=2.25f;
 /* (and what a touch so many frames long costs beside that, fitted so that they come out as long as the NBA's: between two passes, and the shooter's) */
-C_ float MID[13]={1.24f,0.57f,0.56f,0.59f,0.58f,0.62f,0.57f,0.57f,0.38f,0.38f,0.19f,0.19f,0.00f},LAST[13]={2.16f,0.89f,0.38f,0.22f,-0.05f,0.50f,0.40f,0.40f,0.38f,0.38f,0.15f,0.15f,0.00f},LAST3[13]={2.30f,1.19f,-0.11f,-0.84f,-0.74f,0.23f,0.77f,0.77f,0.73f,0.73f,1.12f,1.12f,0.00f};
+C_ float MID[13]={1.60f,0.88f,0.76f,0.77f,0.70f,0.70f,0.62f,0.62f,0.32f,0.32f,0.09f,0.09f,0.00f},LAST[13]={1.66f,0.28f,-0.33f,-0.13f,-0.44f,0.20f,0.34f,0.34f,0.07f,0.07f,0.07f,0.07f,0.00f},LAST3[13]={3.07f,1.45f,0.10f,-0.56f,-0.49f,0.35f,1.00f,1.00f,0.89f,0.89f,0.61f,0.61f,0.00f};
 /* (and what a pass costs by how far it goes, every 6 ft, and by how near theirs are to the way of it, every foot, on his half of it (his own man, whom he throws it past) and on the half of the man it is for (somebody who could step in to it: the NBA's leave that one a good deal more), as often as the NBA's men throw them: without it he was given to the man 30 ft off or behind a defender as gladly as to the next one) */
 /* (HELD: so much less for each frame past the twelfth: now and then he keeps it and keeps it) */
-C_ float HELD=0.035f,LATE=1.91f,FAR[9]={-0.33f,1.09f,0.85f,0.00f,0.38f,1.34f,1.75f,1.42f,2.85f},LANE[12]={2.25f,0.07f,-0.40f,-0.22f,0.34f,0.00f,5.38f,4.03f,3.33f,4.26f,2.31f,0.00f};
+C_ float HELD=0.049f,LATE=1.92f,FAR[9]={-1.28f,0.89f,0.13f,0.00f,-0.35f,0.90f,1.21f,2.01f,2.59f},LANE[12]={2.87f,0.31f,-1.22f,0.22f,-0.18f,0.00f,6.11f,2.58f,2.87f,3.52f,2.01f,0.00f};
 static float inAir(int k,float d){ float m=.98f*__builtin_sqrtf(d+.01f)-LATE,e; if(m<0)m=0; e=((float)k-m)/SDK; e=.5f*e*e; return e<4.5f?e+.44f:4.94f+(e-4.5f)*TAIL; }
 static float bE[256][6],bN[256][5],bC[256],bH[257][5]; static short bJ[256][6],bT[256][6],bA[256][6];      /* best till he lets it go at t, of a touch begun at bA; best till he comes to have it at t, from whom, and when that one let go (-1: nobody; -2: he had it before); the sixth: him who throws it in, still out there with it */
 static float far_(float d){ int i; d*=1/6.f; i=(int)d; return i>7?FAR[8]:FAR[i]+(d-i)*(FAR[i+1]-FAR[i]); }

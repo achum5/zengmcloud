@@ -124,6 +124,9 @@ const CRASH = { most: 0.9, fades: 40, lead: -1.5, inReach: 5 };
 const clamp = (x: number, min: number, max: number) =>
 	x < min ? min : x > max ? max : x;
 
+// (A shot is late below five, and the trip after it two on)
+const SMOOTH_FROM = 7; // [seconds]
+
 // The share of a good shot there is `left` seconds from the horn
 export const lateShot = (left: number, three: boolean) =>
 	(three ? THREE_LATE : TWO_LATE)[Math.floor(left)] ?? 1;
@@ -148,6 +151,10 @@ export class Situation {
 	// Points it will outscore the other team by in the rest of a period that
 	// isn't the last
 	private points = new Float64Array(MAX_SECONDS + 1);
+
+	// The better of a two and a three going up then, as log odds of winning (the
+	// same order)
+	private shot = new Float64Array((MAX_SECONDS + 1) * MARGINS);
 
 	constructor(rules: SituationRules) {
 		this.rules = rules;
@@ -182,6 +189,21 @@ export class Situation {
 				this.win[t * MARGINS + i] = Math.min(play, this.chanceFouled(t, lead));
 			}
 		}
+
+		for (let t = 0; t <= MAX_SECONDS; t++) {
+			for (let i = 0; i < MARGINS; i++) {
+				this.shot[t * MARGINS + i] = this.worthOfShot(t, i - MAX_MARGIN);
+			}
+		}
+	}
+
+	private worthOfShot(left: number, lead: number) {
+		const two = this.chanceFrom(left, lead, false);
+		return odds(
+			this.rules.threePointers
+				? Math.max(two, this.chanceFrom(left, lead, true))
+				: two,
+		);
 	}
 
 	private at(table: Float64Array, t: number, lead: number) {
@@ -311,15 +333,13 @@ export class Situation {
 			if (!last) {
 				return SHOT_TIME.other * this.pointsFrom(left);
 			}
-			const two = this.chanceFrom(left, lead, false);
+			// (Smooth but for the last few seconds)
 			return (
 				patience * seconds +
 				SHOT_TIME.last *
-					odds(
-						this.rules.threePointers
-							? Math.max(two, this.chanceFrom(left, lead, true))
-							: two,
-					)
+					(left < SMOOTH_FROM
+						? this.worthOfShot(left, lead)
+						: this.at(this.shot, left, lead))
 			);
 		};
 
@@ -329,10 +349,14 @@ export class Situation {
 		let usual = 0;
 		let total = 0;
 		for (let seconds = soonest; seconds <= latest; seconds++) {
-			const prior =
-				usualAt?.(seconds) ?? Math.exp(-(((seconds - mean) / sd) ** 2) / 2);
-			const weight = prior * Math.exp(worth(seconds) - base);
-			usual += prior;
+			const gain = worth(seconds) - base;
+			const off = (seconds - mean) / sd;
+			const weight = usualAt
+				? usualAt(seconds) * Math.exp(gain)
+				: Math.exp(gain - (off * off) / 2);
+			if (goesOn !== undefined) {
+				usual += usualAt?.(seconds) ?? Math.exp((-off * off) / 2);
+			}
 			total += weight;
 			weights.push(weight);
 		}

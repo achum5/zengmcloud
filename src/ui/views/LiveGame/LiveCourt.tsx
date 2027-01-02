@@ -1008,6 +1008,7 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 
 const LiveCourt = ({
 	barnVenue,
+	panAmVenue,
 	kohlVenue,
 	mackeyVenue,
 	ruppVenue,
@@ -1023,6 +1024,7 @@ const LiveCourt = ({
 	sceneMs,
 }: {
 	barnVenue?: boolean;
+	panAmVenue?: boolean;
 	kohlVenue?: boolean;
 	mackeyVenue?: boolean;
 	ruppVenue?: boolean;
@@ -1851,6 +1853,7 @@ const LiveCourt = ({
 	const floorWide = useWideFloor(floorImageURL);
 	const floorEnd = floorWide ? WIDE_END : RAIL_W;
 	const floorSide = floorWide ? WIDE_SIDE : APRON;
+	const panAm = !!panAmVenue && college && !home?.court && home?.region === "New Mexico State";
 	const kohl = !!kohlVenue && college && !home?.court && home?.region === "Wisconsin";
 	const mackey = !!mackeyVenue && college && !home?.court && home?.region === "Purdue";
 	const rupp = !!ruppVenue && college && !home?.court && home?.region === "Kentucky";
@@ -1859,7 +1862,7 @@ const LiveCourt = ({
 	const inkKey = JSON.stringify(ink);
 	const woodFill = court?.floor || "#c9a165";
 	const floorPattern = court?.floorPattern ?? "hardwood";
-	const paintColor = kohl ? "#c5050c" : mackey ? "#111" : nova ? undefined : gardenVenue && college && !home?.court
+	const paintColor = panAm ? undefined : kohl ? "#c5050c" : mackey ? "#111" : nova ? undefined : gardenVenue && college && !home?.court
 		? "#1d428a"
 		: court?.paint || undefined; // undefined = no painted key
 	const paintTrim = court?.paintTrim || undefined;
@@ -2175,7 +2178,7 @@ const LiveCourt = ({
 	const homeText = mackey && !floorImageURL ? "#cfb991" : court?.apronText || teamColor(home, 1, "#ffffff");
 	const centerTextColor = court?.centerTextColor || homeRail;
 	const benchTextColor = court?.benchTextColor || homeText;
-	const railName = kohl ? "WISCONSIN" : mackey ? mackeyFloor.baseline : rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
+	const railName = panAm ? "NEW MEXICO STATE" : kohl ? "WISCONSIN" : mackey ? mackeyFloor.baseline : rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
 		.toUpperCase()
 		.slice(0, 24);
 	// [the left rail's, the right's]
@@ -2677,6 +2680,7 @@ const LiveCourt = ({
 					: null}
 
 				{/* Painted key (drawn under the lines) */}
+				{panAm && <g fill="#fff" opacity={0.38}>{insideThree(false)}{insideThree(true)}</g>}
 				{kohl && <g fill="#b06b17" opacity={0.2}>{insideThree(false)}{insideThree(true)}</g>}
 				{paintFor(false, "fill")}
 				{paintFor(true, "fill")}
@@ -3032,6 +3036,7 @@ const LiveCourt = ({
 			benchText,
 			benchTextColor,
 			capital,
+			panAm,
 			kohl,
 			mackey,
 			rupp,

@@ -3544,10 +3544,11 @@ const filmedKeys = (
 								}
 							: undefined,
 						rimFrom(tl, tr, act, goes),
+						act.bothFeet === true,
 					) ??
 					// (A floater, a hook: none of a man's own on film he could do it as.)
 					(MADE.has(act.anim)
-						? madeFor(anim, span, pace, who, draw)
+						? madeFor(anim, span, pace, who, draw, act.bothFeet === true)
 						: undefined));
 		}
 	}

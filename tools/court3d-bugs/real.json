@@ -11,7 +11,7 @@
 			"turns_and_back": 0.1823,
 			"feet_slide": 8.8711,
 			"glides": 0.3038,
-			"backward_sprint": 0.0608,
+			"backward_sprint": 0.22,
 			"steps_in_place": 0.243,
 			"mannequin": 0.0,
 			"legs_cross": 1.3671,

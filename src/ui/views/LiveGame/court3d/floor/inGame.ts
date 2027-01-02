@@ -5247,7 +5247,7 @@ export const spliceFloor = (
 						thrower = prev;
 						out = t;
 						had = since;
-						inHands = style === "dribble" ? styleFrom + WIND : since;
+						inHands = styleFrom + (style === "dribble" ? WIND : 0);
 					}
 					prev = h;
 					continue;

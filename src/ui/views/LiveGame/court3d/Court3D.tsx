@@ -1,3 +1,4 @@
+import { atPanAm } from "./panAm.ts";
 import { atKohl } from "./kohl.ts";
 import { schoolSideSid } from "../../../../common/college.ts";
 import { atMackey } from "./mackey.ts";
@@ -855,6 +856,8 @@ const CourtHere = ({
 	const fiservVenue = !site && !practiceGym && !boxScore?.neutralSite &&
 		!boxScore?.arena?.own && home?.abbrev === "MIL" && season === 2026 &&
 		gameBowlKey(home, season, boxScore?.arena) === "milwaukee";
+	const panAmVenue = !site && !practiceGym && !boxScore?.neutralSite &&
+		!boxScore?.arena?.own && atPanAm(home, schoolSideSid(home), season);
 	const kohlVenue = !site && !practiceGym && !boxScore?.neutralSite &&
 		!boxScore?.arena?.own && atKohl(home, schoolSideSid(home), season);
 	const mackeyVenue = !site && !practiceGym && !boxScore?.neutralSite &&
@@ -1371,6 +1374,7 @@ const CourtHere = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		gid,
+		panAmVenue,
 		kohlVenue,
 		mackeyVenue,
 		ruppVenue,
@@ -1924,6 +1928,7 @@ const CourtHere = ({
 					<LiveCourt
 						scene={undefined}
 						teams={[away, floorHome]}
+						panAmVenue={panAmVenue}
 						kohlVenue={kohlVenue}
 						mackeyVenue={mackeyVenue}
 						ruppVenue={ruppVenue}

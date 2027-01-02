@@ -1,3 +1,4 @@
+import { atPanAm } from "./panAm.ts";
 import { kohlBanners, kohlFlags, kohlHockey } from "./kohlBanners.ts";
 import { kohlCrest } from "./kohlMark.ts";
 import { kohlStudents, kohlStripes, seatKohl } from "./kohlStudents.ts";
@@ -1292,6 +1293,8 @@ export const makeCourtLooks = ({
 				hype: building?.hype,
 				...(host ? { sold: true as const } : {}),
 			};
+			const panAmHome = bowlKey === "college4" && !host && !site &&
+				!practiceGym && !h.own && atPanAm(home, h.sid, season);
 			const kohlHome = bowlKey === "college2" && !host && !site &&
 				!practiceGym && !h.own && atKohl(home, h.sid, season);
 			const stripe = kohlHome && !playoffs && h.region === "Wisconsin" &&
@@ -1365,7 +1368,7 @@ export const makeCourtLooks = ({
 				crowd,
 				front: nearRowPeople(bowlData, looks, crowd, seed),
 				round: roundSeat(bowlData, looks, crowd, seed),
-				seatColor: kohlHome ? "#a5141f" : spec.stands.seat,
+				seatColor: panAmHome ? "#7a1a2a" : kohlHome ? "#a5141f" : spec.stands.seat,
 				seatDark: spec.stands.seatDark,
 				seatThird: spec.stands.seatThird,
 				seatUpper: spec.stands.seatUpper,

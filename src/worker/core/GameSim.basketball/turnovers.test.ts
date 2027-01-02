@@ -211,7 +211,7 @@ describe("whole games", () => {
 					assert.fail(`${e.type} with nobody throwing it in`);
 				}
 				if (
-					/^(fga|tov|stl|pf|outOfBounds|timeout|endOfPeriod|period)/.test(
+					/^(fga|tov|stl|pf|outOfBounds|heldBall|timeout|endOfPeriod|period)/.test(
 						e.type,
 					)
 				) {

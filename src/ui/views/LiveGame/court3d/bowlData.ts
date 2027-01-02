@@ -1,3 +1,4 @@
+import { atPanAm } from "./panAm.ts";
 import { atKohl } from "./kohl.ts";
 import { atMackey } from "./mackey.ts";
 import { atRupp } from "./rupp.ts";
@@ -3634,6 +3635,7 @@ export const arenaBowlKey = (
 	school?: { seats: number | undefined; sid?: number; own?: SchoolArena },
 ): string => {
 	if (school) {
+		if (!school.own && atPanAm(home, school.sid, season)) return "college4";
 		if (!school.own && atKohl(home, school.sid, season)) return "college2";
 		if (!school.own && atMackey(home, school.sid, season)) return "college3";
 		if (!school.own && atRupp(home, school.sid, season)) return "college1";

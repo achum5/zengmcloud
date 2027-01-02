@@ -11,6 +11,21 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2640,
+		date: "2027-01-02",
+		text: "Dribblers in 3D games go around their defender shoulder to shoulder, like NBA players, and run straight at him less often. Players away from the ball stand a little stiller, and after a basket the ball is thrown back in a bit sooner.",
+	},
+	{
+		n: 2639,
+		date: "2027-01-02",
+		text: "Simming is about 12% faster, in every league on the realistic sim.",
+	},
+	{
+		n: 2638,
+		date: "2027-01-02",
+		text: "Hook shots, push shots and floaters in 3D games now look like real ones. Players learned them from 12 ordinary NBA hooks and 6 floaters: up off one foot on the run, off both feet after a turn or a stop, and a soft flip with the hand away from the defender.",
+	},
+	{
 		n: 2637,
 		date: "2027-01-02",
 		text: "Every player has a man to guard now, sorted out the way NBA teams do it: big men on big men, the same man most trips, mixed up on fast breaks and after switches. Most blocks and fouls, and many of the steals, come from the man guarding you, a good defender makes his man's shots harder, and 3D games show the same matchups. Scoring and who is good at what haven't changed.",

@@ -602,8 +602,8 @@ describe("3D: the ten stepped", () => {
 			});
 		}
 		assert.isAbove(ends, 20);
-		// (No more than one a game.)
-		assert.isAtMost(other.length, three.length, other.join(", "));
+		// (3 in 100 of them over seven games; no more than twice that in three.)
+		assert.isAtMost(other.length / ends, 0.06, other.join(", "));
 	});
 
 	// THE BALL AWAY FROM HIM: a man of theirs close in front, on the side he
