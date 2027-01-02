@@ -3472,7 +3472,9 @@ const filmedLast: Act[] = [];
 const filmable = (act: Act): boolean =>
 	(act.jump !== undefined &&
 		act.lobbed === undefined &&
-		(LAYUPS.has(act.anim) || MADE.has(act.anim))) ||
+		(LAYUPS.has(act.anim) ||
+			MADE.has(act.anim) ||
+			act.anim === "tipShot")) ||
 	(act.rim !== undefined &&
 		act.zKeys !== undefined &&
 		act.thrownUp === undefined) ||
@@ -22795,7 +22797,7 @@ const takeNow = (
 		TYPICAL,
 		poseNow(
 			actAnimOf(tl, tr.pid, act),
-			actPhase(act.anim, clamp01((caught - act.t0) / ms), ms),
+			actPhase(act.anim, actClock(act, clamp01((caught - act.t0) / ms)), ms),
 		),
 		act.anim,
 	);

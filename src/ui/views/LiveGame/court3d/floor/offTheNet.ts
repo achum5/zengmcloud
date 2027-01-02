@@ -243,9 +243,9 @@ const handsAt = () => {
 			low: { anim: "snatch", reach: low.f, before: 200, after: 350 },
 			floor: {
 				anim: "pickup",
-				reach: releaseAt("pickup", 0.65).f,
-				before: 493,
-				after: 357,
+				reach: releaseAt("pickup", 0.58).f,
+				before: 594,
+				after: 506,
 			},
 			z: [low.u - 0.6, chest.u - 0.9, chest.u + 0.7],
 		};

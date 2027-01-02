@@ -77,6 +77,8 @@ export type Take = {
 	sinks: number;
 	// Bent down to it: up again as it comes up.
 	low: boolean;
+	// Up off the floor with it, his move bends him and brings him back up itself.
+	floor: boolean;
 };
 
 // How long he is bringing it (ms), and more the further that is (by its
@@ -208,6 +210,7 @@ export const takeOf = (p: Loose): Take => {
 		landed: p.landed,
 		sinks: p.peak > 0 ? SINKS * Math.sqrt(p.peak) * (0.7 + 0.6 * b) : 0,
 		low: p.from !== "air",
+		floor: p.from === "floor",
 	};
 };
 
@@ -242,7 +245,7 @@ export const takesAt = (k: Take, t: number): Taking | null => {
 	});
 	// (His move has him bent down to it already: only what keeps him there as
 	// it would have him up.)
-	const bent = k.low ? smooth(since / 260) : 1;
+	const bent = k.floor ? 0 : k.low ? smooth(since / 260) : 1;
 	const down = t - k.landed;
 	const sink =
 		down <= 0 || k.sinks <= 0
