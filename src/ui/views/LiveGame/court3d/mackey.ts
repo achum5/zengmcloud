@@ -20,3 +20,13 @@ export const mackeyLines = {
 	lines: "#111111",
 	lineColors: { key: "#ffffff" },
 };
+
+// The B faces the far sideline on the broadcast right. Mirror the entire
+// mark around midcourt for the other lane. Measurements in mackey.md.
+export const mackeyFloor = {
+	baseline: "BOILERMAKERS",
+	lanes: [
+		{ x: 16, turn: -90 },
+		{ x: 78, turn: 90 },
+	],
+} as const;

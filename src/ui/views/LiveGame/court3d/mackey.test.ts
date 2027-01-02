@@ -1,3 +1,4 @@
+import { mackeyFloor } from "./mackey.ts";
 import { expect, test } from "vitest";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { gameBowlKey, gameVenueName } from "./neutralSite.ts";
@@ -259,4 +260,17 @@ test("Mackey upper aisle entrances have clear approaches in the baked bowl", asy
 			}
 		}
 	}
+});
+
+test("Mackey lane marks face opposite ends beside the free throw lines", () => {
+	const [left, right] = mackeyFloor.lanes;
+	expect(right.turn).toBe(90);
+	expect(left.turn).toBe(-right.turn);
+	expect(left.x + right.x).toBe(94);
+	for (const x of [left.x, 94 - right.x]) {
+		// Four feet deep, clear of both the stripe and restricted arc.
+		expect(x + 2).toBeLessThan(19);
+		expect(x - 2).toBeGreaterThan(5.25 + 4);
+	}
+	expect(mackeyFloor.baseline).toBe("BOILERMAKERS");
 });

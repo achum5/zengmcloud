@@ -10,6 +10,8 @@ REFS = "officials.ts, officialsPlan.ts"
 CAMERA = "tvCamera.ts tvShot, camera.ts operate"
 # The score bug, shares of a wide picture (tvCamera.ts callers).
 BUG_BOX = (0.27, 0.73, 0.88)
+# And of a phone's, 390px wide (record.ts).
+PHONE_BUG_BOX = (0.165, 0.835, 0.88)
 
 
 # ------------------------------------------------------------- the officials
@@ -74,11 +76,10 @@ def _(G):
 # ---------------------------------------------------------------- the camera
 
 
-@bug("ball_out_of_picture", "Camera loses the ball", "On the broadcast's camera (wide screen) the ball is out of the picture for .2 s or more.", 4, CAMERA, "camera")
-def _(G):
-    if G.uv is None:
+def ball_lost(G, uv):
+    if uv is None:
         return
-    u, v = G.uv.T
+    u, v = uv.T
     off = np.maximum(np.maximum(-u, u - 1), np.maximum(-v, v - 1))
     # (From a second before the clock goes to three after it stops.)
     near = np.convolve(G.live, np.ones(240), mode="same") > 0
@@ -86,26 +87,54 @@ def _(G):
         yield q, [], f"{off[q] * 100:.0f}% of the picture outside it for {(b - a) * DT:.1f} s", 1 + 5 * off[q]
 
 
-@bug("ball_under_score", "Ball behind the score bug", "The ball in play behind the score for .25 s or more.", 2, CAMERA + "; courtFrames.ts dodgeFor (its dodge is not in here)", "camera")
-def _(G):
-    if G.uv is None:
+def ball_behind(G, uv, box):
+    if uv is None:
         return
-    u, v = G.uv.T
-    m = G.live & (u > BUG_BOX[0]) & (u < BUG_BOX[1]) & (v > BUG_BOX[2]) & (v < 1)
+    u, v = uv.T
+    m = G.live & (u > box[0]) & (u < box[1]) & (v > box[2]) & (v < 1)
     for a, b, q in spells(m, v, 15, 20):
         yield q, [], f"for {(b - a) * DT:.1f} s", 1
 
 
-@bug("man_cut_off", "Man in the play cut off by the picture's edge", "A man within 14 ft of the ball in live play with his middle outside the picture for .3 s or more.", 3, CAMERA, "camera")
-def _(G):
-    if G.uv is None:
+def men_cut_off(G, man_uv):
+    if man_uv is None:
         return
     for c in range(len(G.pids)):
-        u, v = G.man_uv[:, c].T
+        u, v = man_uv[:, c].T
         off = np.maximum(np.maximum(-u, u - 1), np.maximum(-v, v - 1))
         m = G.live & (np.nan_to_num(off, nan=-1) > 0) & (np.nan_to_num(G.to_ball[:, c], nan=99) < 14)
         for a, b, q in spells(m, np.nan_to_num(off, nan=-1), 18, 20):
             yield q, [c], f"{G.act(c, q)}, {(b - a) * DT:.1f} s", 1
+
+
+@bug("ball_out_of_picture", "Camera loses the ball", "On the broadcast's camera (wide screen) the ball is out of the picture for .2 s or more.", 4, CAMERA, "camera")
+def _(G):
+    yield from ball_lost(G, G.uv)
+
+
+@bug("phone_loses_ball", "Camera loses the ball on a phone", "The same in a phone's picture (4:3).", 4, CAMERA, "camera")
+def _(G):
+    yield from ball_lost(G, G.phone_uv)
+
+
+@bug("ball_under_score", "Ball behind the score bug", "The ball in play behind the score for .25 s or more.", 2, CAMERA + "; courtFrames.ts dodgeFor (its dodge is not in here)", "camera")
+def _(G):
+    yield from ball_behind(G, G.uv, BUG_BOX)
+
+
+@bug("phone_ball_under_score", "Ball behind the score bug on a phone", "The same in a phone's picture (4:3), its score half as big again.", 2, CAMERA + "; courtFrames.ts dodgeFor (its dodge is not in here)", "camera")
+def _(G):
+    yield from ball_behind(G, G.phone_uv, PHONE_BUG_BOX)
+
+
+@bug("man_cut_off", "Man in the play cut off by the picture's edge", "A man within 14 ft of the ball in live play with his middle outside the picture for .3 s or more.", 3, CAMERA, "camera")
+def _(G):
+    yield from men_cut_off(G, G.man_uv)
+
+
+@bug("phone_cuts_man_off", "Man in the play cut off by a phone picture's edge", "The same in a phone's picture (4:3).", 3, CAMERA, "camera")
+def _(G):
+    yield from men_cut_off(G, G.phone_man_uv)
 
 
 @bug("camera_lurches", "Camera lurches", "The ball's place in the picture is thrown about by the camera itself: the picture goes over at more than .7 of its widths a second.", 3, CAMERA, "camera")

@@ -552,7 +552,7 @@ export type EventBBGMWithoutKey = (
 			// event.tids order).
 			aiTrade?: {
 				initiatorTid: number;
-				tiers: [string, string];
+				tiers: string[];
 				dv: number;
 				motivation: string;
 			};
@@ -6154,6 +6154,11 @@ export type TradeTeams = [TradeTeam, TradeTeam, ...TradeTeam[]];
 export type Trade = {
 	rid: 0;
 	teams: TradeTeams;
+	// Teams that were in it and aren't any more: what was ruled out of each, and
+	// if the team itself was (trade/changeTeams.ts).
+	left?: (Pick<TradeTeam, "tid" | "pidsExcluded" | "dpidsExcluded"> & {
+		out?: true;
+	})[];
 };
 
 export type UpdateEvent =

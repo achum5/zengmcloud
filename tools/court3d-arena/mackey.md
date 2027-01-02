@@ -291,3 +291,25 @@ row, including Floor, Home and Vis. All pass sitsUp, which can accept
 a standing view of midcourt. For visual review the additional camera
 looks from (47, 30, 11) to (47, -78, 22) at a 60 ft framing width.
 Keep the existing Blender bake pending stronger dimensional evidence.
+
+### Keady Court lane graphics and baseline correction
+
+[Purdue's February 17, 2026 recap](https://purduesports.com/news/2026/02/17/1-michigans-first-half-run-too-much-to-overcome-for-7-boilermakers)
+dates the [Big Ten Plus Kaufman-Renn highlight still](https://www.bigtenplus.com/en-int/video/trey-kaufman-renn-highlights-vs-michigan-purdue-basketball-02172026/2111762).
+In the 1529 px preview the right lane runs from approximately (440,516)
+to (556,641) across the stripe. The B is on the far side and outlined
+in gold on black. The gold 1 and G read toward the near sideline.
+The artwork spans about four fifths of the 12 ft lane width. Keep
+roughly 9.3 ft across and 4 ft deep. The clearance to the stripe
+appears about a quarter of the mark depth. Model a 1 ft inset with
+centers 16 ft from each baseline, replacing the old 9.5 ft centers.
+
+The [SeatGeek wide image](https://seatgeek.com/blog/mackey-arena-complete-guide-to-events-and-visiting-purdues-iconic-arena)
+shows the opposing orientation and BOILERMAKERS on the left apron.
+The February still shows the start of the right lettering under the
+video overlay. The matching full word on both ends is a reconstruction
+supported by the earlier ESPN venue photo. The SeatGeek image is undated.
+The lettering, path contours and 44 ft width limit are visual estimates.
+Only the dated preview was readable, not continuous playback.
+The floor SVG is rasterized at runtime, independent of the bowl and
+centerhung lightmaps. Keep both v4 bakes and the existing WLA gate.

@@ -1,4 +1,4 @@
-import { blockP, mackeyLines } from "./court3d/mackey.ts";
+import { blockP, mackeyFloor, mackeyLines } from "./court3d/mackey.ts";
 import { RuppFloor } from "./court3d/RuppFloor.tsx";
 import { ruppPaths } from "./court3d/ruppMark.ts";
 import { novaPath, novaEdges } from "./court3d/phillyMark.ts";
@@ -2168,7 +2168,7 @@ const LiveCourt = ({
 	const homeText = mackey && !floorImageURL ? "#cfb991" : court?.apronText || teamColor(home, 1, "#ffffff");
 	const centerTextColor = court?.centerTextColor || homeRail;
 	const benchTextColor = court?.benchTextColor || homeText;
-	const railName = mackey ? "PURDUE" : rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
+	const railName = mackey ? mackeyFloor.baseline : rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
 		.toUpperCase()
 		.slice(0, 24);
 	// [the left rail's, the right's]
@@ -2290,7 +2290,7 @@ const LiveCourt = ({
 			<g
 				transform={`translate(${left ? -RAIL_W / 2 : COURT_W + RAIL_W / 2} 25) rotate(${turn})`}
 			>
-				{written(label, 3.2 * CAPITAL, barnLettering ? 21 : mackey || rupp ? 27.5 : COURT_H - 6, homeText)}
+				{written(label, 3.2 * CAPITAL, barnLettering ? 21 : mackey ? COURT_H - 6 : rupp ? 27.5 : COURT_H - 6, homeText)}
 			</g>
 		);
 	};
@@ -2705,10 +2705,11 @@ const LiveCourt = ({
 					<g fill="#cfb991" fillRule="evenodd">
 						<text x="53.5" y="45" fill="#111" fontFamily="serif" fontWeight="bold"
 							fontSize="1.2" textLength="10" lengthAdjust="spacingAndGlyphs">KEADY COURT</text>
-						{[0, 180].map(angle => (
-							<g key={angle} transform={`rotate(${angle} 47 25) translate(9.5 25) rotate(90)`}>
-								<path d="M-4.5-2H-2Q0-2-1 0Q0 2-2 2H-4.5Z M-3.3-1.2V-.45H-2V-1.2Z M-3.3.4V1.2H-2V.4Z" />
-								<path d="M-.8-.8L0-2H1V2H-.25V-.8Z M4.7-.7H3.5V-1H2.5V1H3.5V.5H3V-.3H4.7V2H1.4V-2H4.7Z" />
+						{mackeyFloor.lanes.map(({ x, turn }) => (
+							<g key={x} transform={`translate(${x} 25) rotate(${turn})`}>
+								<path fill="#111" stroke="#cfb991" strokeWidth={0.16}
+									d="M-4.6-2H-2.6Q-1.3-2-1.3-1Q-1.3-.3-1.9 0Q-1.2.2-1.2 1Q-1.2 2-2.6 2H-4.6Z M-3.4-1.15V-.42H-2.9Q-2.5-.42-2.5-.8T-2.9-1.15Z M-3.4.4V1.15H-2.8Q-2.4 1.15-2.4.78T-2.8.4Z" />
+								<path d="M-1.6-.9L-.65-2H.65V2H-.7V-.9Z M4.65-.65H3.3V-1H2.1V1H3.3V.5H2.7V-.35H4.65V1Q4.65 2 3.55 2H1.85Q.75 2 .75 1V-1Q.75-2 1.85-2H3.55Q4.65-2 4.65-1Z" />
 							</g>
 						))}
 					</g>

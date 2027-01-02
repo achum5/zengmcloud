@@ -11,7 +11,7 @@ import type { BallSeg, CourtPlayer, CourtTimeline } from "../director.ts";
 import { floorSpotOf } from "../evaluate.ts";
 import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
 import type { TapeFrame } from "../floor/floor.ts";
-import type { ShotWindow } from "../floor/inGame.ts";
+import { offHisRun, type ShotWindow } from "../floor/inGame.ts";
 import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
 import { rngOf } from "./rng.ts";
 import { hash01 } from "../hash01.ts";
@@ -408,7 +408,15 @@ const wordsOf = (
 // onto it through his gather. A man going on with it, past his gather, bounces it -
 // see inHand.ts and noCarry.ts.
 //
-// He pulls up onto that foot, he is not nailed to it: from as late in his
+// He is planted, not nailed: his foot is down there, and the rest of him goes on
+// over it as his way has him, leaning, turning, rising into his shot, for as far
+// as a man gets over his own foot (OVER_FOOT ft; PIVOT_REACH for the one who
+// shoots). Only a way that goes on farther than that is held back. (Every holder
+// was stopped dead at the end of his gather and hurried after: past 25 ft/s/s in
+// 1.5% of a holder's moments, NBA men .4 - the engine's own way for him had .4 all
+// along, 1-1-2027.)
+//
+// He pulls up onto that foot: from as late in his
 // gather as stops him there no harder than PULL_UP ft/s/s, or from the catch -
 // so letting it go before he has stopped, he throws it in his stride. And off
 // again he gets going from the pace he is going at, no harder than PUSH_OFF.
@@ -418,11 +426,12 @@ const wordsOf = (
 // four times a game - 2026-12-27.)
 // (Steps counted as noCarry.ts counts them; slower than STOOD_PACE ft/s, he
 // has stopped.)
+const OVER_FOOT = 1.5;
 const EASE_BACK = 5;
 const BACK_MOST = 60;
 const EASE_TOP = 18;
-const PULL_UP = 25;
-const PUSH_OFF = 40;
+const PULL_UP = 20;
+const PUSH_OFF = 22;
 // (The man it starts with, had it this long already (tenths): stopped.)
 const HAD_STOPPED = 5;
 
@@ -475,7 +484,7 @@ const gatheredBy = (
 // were up while his way went on without him, and ran after it at 32 ft/s as he let
 // it go - or stood four seconds short of half court, his team over its eight.)
 // (Still about where he stopped with it, ft.)
-const GOES_ON = 3;
+const GOES_ON = 1;
 const SOON = 2;
 const STANDS = 1;
 const bounceOn = (
@@ -596,6 +605,8 @@ const plantHolds = (
 	words: string[][],
 	shooter: number,
 	shoots: boolean,
+	// (Up for it off his run: in the air from there to his spot.)
+	runsUp: boolean,
 	had: number,
 	inchesFor: (m: number) => number | undefined,
 	// (He has it out of bounds to throw in as it begins: on his way out there
@@ -665,6 +676,9 @@ const plantHolds = (
 			continue;
 		}
 		const shot = shoots && m === shooter && e === n - 1;
+		if (shot && runsUp) {
+			break;
+		}
 		// (Thrown, it leaves his hands when the floor throws it, at tenth r: no
 		// sooner than an NBA pass that far, thrown hard, is in the air before the
 		// catch - see passAir.ts - however long the engine had it in the air.)
@@ -693,6 +707,22 @@ const plantHolds = (
 		if (done === undefined && !shot) {
 			f = e + 1;
 			continue;
+		}
+		if (done !== undefined) {
+			const reach = shot ? PIVOT_REACH : OVER_FOOT;
+			const stays = eng
+				.slice(done, Math.min(r, n))
+				.every(
+					(at) =>
+						Math.hypot(
+							at[2 * m]! - eng[done]![2 * m]!,
+							at[2 * m + 1]! - eng[done]![2 * m + 1]!,
+						) <= reach,
+				);
+			if (stays) {
+				f = e + 1;
+				continue;
+			}
 		}
 		let g = done ?? e;
 		// (Planted at P from g; the shooter at his spot, eased onto it - no
@@ -1376,6 +1406,7 @@ export const learnedFrames = (
 		words,
 		shooter,
 		!win.lose,
+		!win.lose && offHisRun(tl, win) !== undefined,
 		held ?? 0,
 		inchesFor,
 		takesOut !== undefined,

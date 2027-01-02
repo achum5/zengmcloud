@@ -4239,3 +4239,46 @@ in 4.3 minutes. With the setting off, 0.8 minutes before and after, the first 26
 picks the same and prospects who are about even swapped after that. His 2028
 season played over (seed 77): 17 trades to the deadline with 23 firsts in them,
 before 16 with 24, no first traded for a first either way.
+
+## A third team, where no two can make the deal (2027-01-02)
+
+The owner asked for trades of three teams, CPU teams among themselves included
+(`thirdTeam.ts`). The team that would gain the most from a player often can't
+buy him: the rules on salary won't let it send his team enough, or it has nothing
+his team wants.
+
+- **Where it starts.** Every team asked about a player works out what it would
+  pay (`realOfferFrom`), and until now that was thrown away when it was too
+  little for his team or broke the rules (`tried`). Those are the tries here, for
+  the players with no deal that stands once every two-team deal is priced. Some
+  of what the buyer gives goes to a third team, which pays the seller with
+  something of its own.
+- **Nobody judges it differently.** Every one of the three has to pass the test a
+  side of any trade does (`testOfDeal`: the gain, the margin of error, what it can
+  be sure of) and keep to the rules on salary, the seller keeps its share and its
+  ask, each piece is priced without the bid of the team it goes to (`Partner`), and
+  the deal waits its turn in the same queue (`nextDeal`), where each team takes the
+  best it has open. A third team comes in only if it gains by it, and drops out
+  if the two can do without it (`straight`).
+- **How it is looked for.** From nothing but each piece's rough worth it read
+  deals up to a title too high and took 12 to 27 s. Now the try itself is read in
+  full, and only what one swap with each third team would add to it goes by rough
+  reads (`partsNear`, `lotsFrom`), best first (`BestFirst`). The best are read in
+  full, the third team's side first, and one a little short is put right with a
+  piece more or less, up to four times. 200 sides read in full a round find the
+  same deals as 3000 do. A third team there was no deal with isn't looked at again
+  until one of the three has dealt (`Try.looked`).
+- **What a trade says.** Each of the three explains its own side on the Trade
+  Summary (`tradeReasons` takes the sides), naming the team it dealt with for what
+  it is talking about.
+
+How often, on copies of the owner's league: 3 of 24 trades from the 2028 draft to
+the 2029 deadline, one in the summer and two in the season's first month. The same
+year without third teams had 31 trades, but two plays of one year drift apart
+by themselves: two trade days of the season played from the same moment made the
+same two-team trades with and without it, and the day re-signing opens made 10
+trades both ways, 2 of them three-team ones. Of the
+NBA's trades about one in six has three teams or more. A round of trades takes
+about 2 s longer, 7% of a trade day. On draft night (`smartCpuDraftTrades`) no
+third team is looked for: over a whole draft it found nothing, and the draft took 280
+to 330 s instead of 220.
