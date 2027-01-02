@@ -29,11 +29,12 @@ import {
 	type Pose,
 	skeleton,
 } from "../poses.ts";
+import { NET_DEPTH, RING, TOUCH } from "../physics.ts";
 import type { V3 } from "../poses.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 import { readBent, readOver } from "./reader.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=11";
+export const FINISHES_URL = "/img/moves/finishes.bin?v=12";
 // (What a filmed one is: a dunk, a man running another down from behind to
 // block it - the ball "let go" as his hand gets to it - or laid in.)
 export const DUNK = "dunk";
@@ -1176,6 +1177,150 @@ export const madeFor = (
 	);
 };
 
+// UP WITH IT BEFORE HE IS THERE. A man throws it down over the front of the rim: the
+// ball is up over the iron before it gets to it, his arm already straight, and it is his
+// flight that takes it on over. A filmed man swung his up late, two strides farther out
+// from the rim than ours; done as late from here, the ball came up under the ring and
+// through it. So his arms have it up as much sooner as it takes from where this one goes
+// up - none, most of the time - and as straight as gets it over the iron. What he does
+// with them on the way is the filmed man's all the same.
+//
+// Where the ball is so long before he throws it down (ms) with his hand so far off him
+// (reachOf): how far out from the middle of the ring, and how much higher or lower he is
+// then than as it goes, feet.
+export type ToRim = (ms: number, hand: V3) => { out: number; rose: number };
+// (Sooner by so much at the most, a step of it at a time, ms; looked at this often.)
+const SOONER_MOST = 260;
+const SOONER_STEP = 20;
+const LOOK_EACH = 12;
+const SOFTLY = 50;
+// (The ball over the ring's height by this as it goes, and into the iron by no more than
+// this all told, feet.)
+const GOES_OVER = 0.5;
+const BRUSHES = 0.06;
+// (And so much lower there is still no matter, feet: his arm gives that much as it gets to
+// the rim - see ballTrue.ts overIron.)
+const STRAIGHTENS = 0.35;
+// (His arm straighter for it from so long before, and till so long after, ms.)
+const REACHES = [260, 180] as const;
+const armsAt = (
+	film: Film,
+	arms: (u: number) => Pose,
+	w: (u: number) => number,
+): Film => ({
+	...film,
+	keys: film.keys.map(([u, q]): Keys[number] => {
+		const k = w(u);
+		if (k <= 0) {
+			return [u, q];
+		}
+		const to = arms(u);
+		const out = { ...q };
+		for (const f of ARMS) {
+			out[f] = q[f] + (to[f] - q[f]) * k;
+		}
+		return [u, out];
+	}),
+});
+const reachesIt = (film: Film, own: Keys, span: Span, anim: AnimName): Film => {
+	const { release } = span;
+	const rise = span.up / Math.max(1e-6, release - span.off);
+	const fall = span.down / Math.max(1e-6, span.land - release);
+	const arm = keyedAt(own, release);
+	let out = film;
+	for (let k = 0.2; k <= 1.001; k += 0.2) {
+		const { u } = overRim(out, own, span, anim);
+		if (u < OVER_UP - 1e-6) {
+			break;
+		}
+		out = armsAt(
+			film,
+			() => arm,
+			(at) =>
+				k *
+				smooth(
+					1 -
+						(at <= release
+							? ((release - at) * rise) / REACHES[0]
+							: ((at - release) * fall) / REACHES[1]),
+				),
+		);
+	}
+	return out;
+};
+const upBefore = (
+	film: Film,
+	own: Keys,
+	span: Span,
+	anim: AnimName,
+	toRim: ToRim,
+): Film => {
+	const { off, release } = span;
+	const rise = span.up / Math.max(1e-6, release - off);
+	const run = (span.before ?? off * span.ms) / Math.max(1e-6, off);
+	// (So much sooner at `u`: all there is of it in the air, none of it yet as he goes
+	// into it, and there as he throws it down all the same.)
+	const sooner = (by: number, u: number): number => {
+		if (u >= release) {
+			return u;
+		}
+		const ms = u >= off ? (release - u) * rise : span.up + (off - u) * run;
+		// (None of it left from `by` before, come to softly.)
+		const left = (ms - by + Math.hypot(ms - by, SOFTLY)) / 2;
+		const then = (Math.hypot(by, SOFTLY) - by) / 2;
+		const all = Math.max(0, ms - Math.max(0, left - then));
+		const at = ms - all * (1 - smooth((ms - span.up) / Math.max(1, off * run)));
+		return at <= span.up ? release - at / rise : off - (at - span.up) / run;
+	};
+	const led = (by: number): Film =>
+		by === 0
+			? film
+			: armsAt(
+					film,
+					(u) => keyedAt(film.keys, sooner(by, u)),
+					(u) => (u < release ? 1 : 0),
+				);
+	// (How far into the iron and the net it is on its way up, all told.)
+	const through = (f: Film): number => {
+		const over = overRim(f, own, span, anim);
+		const reach = (u: number): V3 => {
+			const h = reachOf(f.keys, u, anim, filmTurnAt(f, u));
+			const w = overAt(over, u);
+			return { f: h.f + over.f * w, s: h.s + over.s * w, u: h.u + over.u * w };
+		};
+		const last = reach(release);
+		let sum = 0;
+		for (let ms = LOOK_EACH; ms < span.up; ms += LOOK_EACH) {
+			const hand = reach(release - ms / rise);
+			const { out, rose } = toRim(ms, hand);
+			const up = GOES_OVER + rose + hand.u - last.u;
+			if (out < RING + TOUCH && up > -NET_DEPTH) {
+				const from = Math.max(0, out - RING);
+				sum += Math.max(
+					0,
+					Math.sqrt(TOUCH * TOUCH - from * from) - up - STRAIGHTENS,
+				);
+			}
+		}
+		return sum;
+	};
+	let best = film;
+	let least = through(film);
+	for (
+		let by = SOONER_STEP;
+		by <= SOONER_MOST && least > BRUSHES;
+		by += SOONER_STEP
+	) {
+		const f = led(by);
+		const into = through(f);
+		if (into < least) {
+			best = f;
+			least = into;
+		}
+	}
+	return best;
+};
+
 // A DUNK OF HIS OWN, OUT OF REAL ONES, the same way: no two men throw one down
 // alike, nor one man twice. Two men, so much of each - one the way he dunks, all
 // his life, the other this time's - and each of them a filmed man who went up
@@ -1226,6 +1371,7 @@ export const dunkFor = (
 	who: number,
 	draw: number,
 	own: Keys,
+	toRim?: ToRim,
 ): Film | undefined => {
 	if (NOT_FILMED.has(anim)) {
 		return undefined;
@@ -1293,7 +1439,9 @@ export const dunkFor = (
 	};
 	const more = (draw * 97) % 1;
 	const share = MADE_OWN[0] + (MADE_OWN[1] - MADE_OWN[0]) * more;
-	const film = madeFrom(a.body, b.body, laidBy(a), laidBy(b), share, span);
+	const made = madeFrom(a.body, b.body, laidBy(a), laidBy(b), share, span);
+	const reaches = reachesIt(made, own, span, anim);
+	const film = toRim ? upBefore(reaches, own, span, anim, toRim) : reaches;
 	film.over = overRim(film, own, span, anim);
 	return film;
 };
