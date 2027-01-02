@@ -89,6 +89,7 @@ export const handOnto = (
 	const D = a1 - a0;
 	return {
 		at: ball,
+		own: true,
 		w: [
 			[(t - HAND_IN - a0) / D, 0],
 			[(t - a0) / D, 1],
@@ -424,7 +425,6 @@ const meets = (
 		look: { x: S.x, y: S.y },
 		jump: [(up - a0) / D, (down - a0) / D, high],
 		oneHand: left ? "L" : "R",
-		reach: true,
 		handTo: { at: ball, t: at },
 		tap: handOnto(ball, at, a0, a1),
 		...(left ? { mirror: true as const } : {}),

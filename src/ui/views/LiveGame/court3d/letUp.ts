@@ -8,14 +8,8 @@ import {
 	rimX,
 	type Side,
 } from "./geometry.ts";
-import {
-	DAP_APART,
-	DAP_MS,
-	DAP_SIDE,
-	type Greeting,
-	stoodTo,
-} from "./mingle.ts";
-import { HUG_APART, HUG_MS, HUG_SIDE } from "./poses.ts";
+import { type Greeting, standsFor, stoodTo } from "./mingle.ts";
+import { bodyOf } from "./poses.ts";
 import { hash01 } from "./hash01.ts";
 
 // THE GAME DECIDED, AND ONLY THE CLOCK LEFT TO RUN. The side with it far
@@ -130,6 +124,9 @@ const GREETS_EARLY = 1400;
 // (Not there for it by then: no nearer than this, feet, this long before.)
 const LAST_STEP = 700;
 const LAST_STEP_FT = 2.6;
+// (Whoever they are: their hands find each other's as they are drawn, their arms
+// bent for it with plenty to spare - see embrace.ts.)
+const anyBody = bodyOf();
 const greetsIn = (
 	men: readonly Stroller[],
 	ways: Pt[][],
@@ -183,14 +180,8 @@ const greetsIn = (
 			}
 			const r = hash01(a.pid * 13 + b.pid, seed + 61);
 			const style = r < 0.3 ? "dapHug" : r < 0.6 ? "dapPat" : "dap";
-			const hug = style === "dapHug";
-			const s = stoodTo(
-				A,
-				B,
-				M,
-				hug ? HUG_APART : DAP_APART,
-				hug ? HUG_SIDE : DAP_SIDE,
-			);
+			const { apart, aside, ms } = standsFor(style, anyBody, anyBody);
+			const s = stoodTo(A, B, M, apart, aside);
 			least = d;
 			best = {
 				pids: [a.pid, b.pid],
@@ -198,9 +189,9 @@ const greetsIn = (
 				u: s.u,
 				off,
 				met,
-				shook: met + (hug ? HUG_MS : DAP_MS),
+				shook: met + ms,
 				style,
-				word: !hug,
+				word: style !== "dapHug",
 			};
 		});
 	});
