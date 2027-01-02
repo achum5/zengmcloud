@@ -2302,17 +2302,19 @@ export const clearAsDrawn = (
 };
 
 // HIS BONES AS THE PICTURE HAS THEM: as he is posed, his arms and legs out of everybody
-// and of himself, none of it thrown.
+// and of himself, none of it thrown. (Kept off himself through the steps already, what is
+// left of it is the last thing. Nobody on the floor of the game, he has not been: an arm
+// on its way round him, from behind his back to folded, is put out of him first, and
+// has its weight as it goes round.)
 export const bonesDrawn = (
 	st: PlayerState,
 	body: Body,
 	q: Pose,
 	held: { sk: Skeleton; ball: V3 } | undefined,
-): Skeleton =>
-	clearAsDrawn(
-		legsKept(armsKept(handsKeptOff(bonesOwn(st, body, q, held), st), st), st),
-		st,
-		body,
-		q,
-		held?.ball,
-	);
+): Skeleton => {
+	const off = handsKeptOff(bonesOwn(st, body, q, held), st);
+	const ball = held?.ball;
+	return st.weight && !st.easedOff
+		? legsKept(armsKept(clearAsDrawn(off, st, body, q, ball), st), st)
+		: clearAsDrawn(legsKept(armsKept(off, st), st), st, body, q, ball);
+};

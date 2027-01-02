@@ -54,7 +54,13 @@ const play = (
 		);
 		return {
 			raw,
-			drawn: bonesDrawn({ ...st, weight: weightAt(tl, 1, t) }, body, q, held),
+			// (On the floor of the game: kept off himself through the steps already.)
+			drawn: bonesDrawn(
+				{ ...st, weight: weightAt(tl, 1, t), easedOff: true },
+				body,
+				q,
+				held,
+			),
 		};
 	});
 };
