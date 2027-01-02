@@ -85,7 +85,7 @@ int EXP(open)(const uint8_t*blob,int maxT){ const int32_t*h=(const int32_t*)blob
   PW=take(L*HD*NF*4); PB=take(L*HD*4); TAU=take(HD*4); TT=take(TM*D*4); GT=take(NSTEP*D*4); ONW=take(D*4); ONB=take(D*4); EO=take(31*D*4); ED=take(31*D*4);
   int mx=3*D>ML?3*D:ML; Scale=room((maxT*A+8)*4); XQ=room((uint32_t)(maxT*A+8)*UP(mx,16)*2); return cur-blob; }
 // what one run is told and gives: all f32, laid by whole.ts
-typedef struct { int M,known; float*x,*ball,*G,*att,*onat,*hason; int*Q; int to,td; float*z,*hn; float*ox,*oh; int mode,lo,hi; } Job;     // mode 1: noise afresh each step (z,hn: a lot for each); lo,hi: thrown in, caught between these two frames (ball.h)
+typedef struct { int M,known; float*x,*ball,*G,*att,*onat,*hason; int*Q; int to,td; float*z,*hn; float*ox,*oh; int mode,lo,hi; float off,goes,clear; } Job;     // mode 1: noise afresh each step (z,hn: a lot for each); lo,hi: thrown in, caught between these two frames (ball.h); off, goes, clear: he dunks it (dunks)
 static const float CC[7]={1,2.5f,4,6,8.5f,12,17},CW[7]={1,1.2f,1.6f,2,2.6f,3.5f,5};
 static const float RC[7]={0,3,6,10,15,22,32},RW[7]={2,2,3,4,5,7,10};
 static void net(const Job*j,const float*z,const float*x,const float*ball,int si,float t,float*op){ int M=j->M,T=M/P,N=T*A; uint32_t mk=top; int TP=UP(T,8);
@@ -140,6 +140,18 @@ static void fuse(const Job*j,const float*z,const float*x,float t,float*o){ int M
 // who has to be where as it ends (the man it is about; or who comes away with the ball): the least more push all along his way that has him there
 static void pinned(const Job*j,float*o,int w,float ax,float ay){ int M=j->M,kn=j->known; uint32_t mk=top; float*x=room(M*A*8); way(j,o,NO,x); for(int c=0;c<2;c++){ float e=(c?ay:ax)-x[((M-1)*A+w)*2+c],q=0; for(int m=kn;m<M;m++){ float r=(w<A/2?Io:Id)[M-1-m][c]; q+=r*r; } e/=q; for(int m=kn;m<M;m++) o[(m*A+w)*NO+c]+=e*(w<A/2?Io:Id)[M-1-m][c]; } top=mk; }
 static void pin(const Job*j,float*o){ const float*G=j->G; int w=-1,v=-1,aft=G[11]+G[12]+G[13]>0; for(int a=0;a<A;a++){ if(j->hason[a]>0) v=a; if(j->att[a*22+2]>0) w=a; } if(!aft&&w>=0) pinned(j,o,w,G[4]*12+23,G[5]*12+25); if(v>=0&&(aft?!(G[12]>0):v!=w)) pinned(j,o,v,j->onat[v*2],j->onat[v*2+1]); }      // (then the man who is told to be on him by then)
+// WHAT NOBODY TOLD THE NET HE DOES THERE: a dunk is not any shot at the rim - he comes in to it from farther out, harder, and with nobody by him, or he would have laid it in. So of all the ways still open to the ten, those are the likelier:
+// by e^off a foot he is the farther from his spot SOON frames before he is on it, and by e^goes GOES frames before; by e^clear a foot each of theirs is the farther from him, up to NEAR ft, by then and after. Each goes the way that is likelier by that times how far apart his ways
+// still are (by the noise left, t): much at first, and as it settles nothing any more - by the least push, the man's own end where it is; and all the others are laid to it.
+#define SOON 5
+#define GOES 3
+#define NEAR 9.f
+static float still(float t){ float d=1-t; return ZS2*t*t/(ZS2*d*d+t*t); }
+static void dunks(const Job*j,float*o,float t){ int M=j->M,kn=j->known,k=M-1-SOON,w=-1,v=-1; if(!(j->off>0)||k<kn) return; for(int a=0;a<A;a++){ if(j->att[a*22+2]>0) w=a; if(j->hason[a]>0) v=a; } if(w<0) return;
+  uint32_t mk=top; float*x=room(M*A*8),s=still(t); way(j,o,NO,x);
+  for(int h=0;h<2;h++){ int k=M-1-(h?GOES:SOON); float u=h?j->goes:j->off; const float*p=x+(k*A+w)*2,*q=x+((M-1)*A+w)*2; float d[2]={p[0]-q[0],p[1]-q[1]},l=__builtin_sqrtf(d[0]*d[0]+d[1]*d[1]+1.f); for(int c=0;c<2;c++){ float ab=0,bb=0,g=s*u*d[c]/l; for(int m=kn;m<M;m++){ float b=Io[M-1-m][c]; ab+=(m<=k?Io[k-m][c]:0)*b; bb+=b*b; } for(int m=kn;m<M;m++) o[(m*A+w)*NO+c]+=g*((m<=k?Io[k-m][c]:0)-ab/bb*Io[M-1-m][c]); } }
+  // (but the man who is told to be on him)
+  for(int a=A/2;a<A;a++) if(a!=v) for(int f=k;f<M;f++){ const float*p=x+(f*A+a)*2,*q=x+(f*A+w)*2; float d[2]={p[0]-q[0],p[1]-q[1]},l=__builtin_sqrtf(d[0]*d[0]+d[1]*d[1]+.1f); if(l<NEAR) for(int c=0;c<2;c++){ float g=s*j->clear*d[c]/l/(SOON+1); for(int m=kn;m<=f;m++) o[(m*A+a)*NO+c]+=g*Id[f-m][c]; } } top=mk; }
 #include "ball.h"
 // who has it, one or none, the way a ball goes round (ball.h), for the net's word on it (o: 2 how much he has it, 3 on his dribble)
 static void round_(const Job*j,float*o){ int M=j->M,kn=j->known,end=-1,ast=-1,s0=-1; const float*G=j->G; uint32_t mk=top; float*x=room(M*A*8),*h=room(M*A*8); int*w=(int*)room(M*4); way(j,o,NO,x); for(int i=0;i<M*A;i++) h[i*2]=o[i*NO+2];
@@ -147,6 +159,6 @@ static void round_(const Job*j,float*o){ int M=j->M,kn=j->known,end=-1,ast=-1,s0
   for(int m=kn;m<M;m++) for(int a=0;a<A;a++){ float*q=o+(m*A+a)*NO; float b=w[m]==a?1.f:-1.f; q[3]=b>0&&q[3]>0?1.f:-1.f; q[2]=b; } top=mk; }
 // (who has the ball is settled by the second pass: from then on the men are laid round the ball as it goes)
 int EXP(play)(const Job*j){ int M=j->M,kn=j->known,n=M*A*2; uint32_t mk=top; float*z=room(n*4),*h=room(n*4),*x=room(n*4),*o=room(n/2*NO*4); cpy(z,j->z,n*4); cpy(h,j->hn,n*4); zero(z,kn*A*8); cpy(h,j->ball,kn*A*8); what(M-kn);
-  for(int s=0;s<NSTEP;s++){ float t=TS[s],e=TS[s+1]; way(j,z,2,x); net(j,z,x,h,s,t,o); fuse(j,z,x,t,o); int all=j->mode==1&&s>=2; if(all) for(int i=kn*A;i<M*A;i++) for(int c=0;c<2;c++) o[i*NO+2+c]=h[i*2+c]; if(j->mode==1){ pin(j,o); round_(j,o); } for(int i=kn*A;i<M*A;i++) for(int c=0;c<2;c++){ float p=o[i*NO+c],q=o[i*NO+2+c]; if(j->mode==1&&e>0){ z[i*2+c]=(1-e)*p+e*j->z[(s+1)*n+i*2+c]; h[i*2+c]=s>=1?q:(1-e)*q+e*j->hn[(s+1)*n+i*2+c]; } else { float a=(e-t)/t; z[i*2+c]+=a*(z[i*2+c]-p); h[i*2+c]+=a*(h[i*2+c]-q); } } }
+  for(int s=0;s<NSTEP;s++){ float t=TS[s],e=TS[s+1]; way(j,z,2,x); net(j,z,x,h,s,t,o); fuse(j,z,x,t,o); int all=j->mode==1&&s>=2; if(all) for(int i=kn*A;i<M*A;i++) for(int c=0;c<2;c++) o[i*NO+2+c]=h[i*2+c]; if(j->mode==1){ pin(j,o); dunks(j,o,t); round_(j,o); } for(int i=kn*A;i<M*A;i++) for(int c=0;c<2;c++){ float p=o[i*NO+c],q=o[i*NO+2+c]; if(j->mode==1&&e>0){ z[i*2+c]=(1-e)*p+e*j->z[(s+1)*n+i*2+c]; h[i*2+c]=s>=1?q:(1-e)*q+e*j->hn[(s+1)*n+i*2+c]; } else { float a=(e-t)/t; z[i*2+c]+=a*(z[i*2+c]-p); h[i*2+c]+=a*(h[i*2+c]-q); } } }
   way(j,z,2,j->ox); cpy(j->oh,h,n*4); top=mk; return 0; }
 void EXP(once)(const Job*j,int s,float*o){ int n=j->M*A*2; uint32_t mk=top; float*x=room(n*4); way(j,j->z,2,x); net(j,j->z,x,j->hn,s,TS[s],o); top=mk; }

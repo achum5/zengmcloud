@@ -1292,6 +1292,7 @@ export const learnedFrames = (
 		ast: ast >= 0 && men[ast]!.off ? ast : -1,
 		...(win.lose ? {} : { made: win.made }),
 		...(win.said === "stepBack" ? { stepsBack: true as const } : {}),
+		...(shot?.rim ? { dunks: true as const } : {}),
 		kind: win.kind,
 		t: n / 10,
 		// (And the trip's, from the last of the ten over half court.)
