@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2625,
+		n: 2626,
 		date: "2027-01-02",
 		text: "Players in 3D games finish through contact like NBA players. A man who is bumped or fouled on his way up leans back off the defender, gets the ball round him with a leg out for balance and comes down off balance, learned from real NBA finishes. Fouls on layups land as he takes off now. Before, about half of them came after the ball had already left his hand.",
+	},
+	{
+		n: 2625,
+		date: "2027-01-02",
+		text: "Low fives and high fives in 3D games land palm on palm now, whatever the two players' sizes. Before, several times a game their hands went past each other, up to three quarters of a foot apart, most often between free throws.",
 	},
 	{
 		n: 2624,
