@@ -126,7 +126,13 @@ import {
 	turnAt,
 	turnsOf,
 } from "./physics.ts";
-import { floorRollAt } from "./floorRoll.ts";
+import {
+	floorRollAt,
+	hopsAlong,
+	hopsDown,
+	hopsUp,
+	liesAfter,
+} from "./floorRoll.ts";
 import {
 	plainHypot,
 	pow,
@@ -1411,8 +1417,36 @@ type MoveNote = {
 	rawPace: AnimName | undefined;
 	keptPace: AnimName | undefined;
 	heldPace: AnimName | undefined;
+	// (What `forgotten` was as they were worked out - see notedOf.)
+	since: number;
 };
 const moveNotes = new WeakMap<Move, MoveNote>();
+// HOW HE GOES ON IT goes by where he is and where the others are - up on the man
+// with the ball or not, the runs either side of his - and so it is good only till
+// any of them is put somewhere else (see forgetSteps). Kept past that, whether a
+// man was running or down in his stance hung on how long ago the note was let go
+// to make room: on all that device had staged before it, that is, and on whether
+// one builder staged the piece or two.
+const freshNote = (note: MoveNote): MoveNote => {
+	if (note.since !== forgotten) {
+		note.since = forgotten;
+		note.groundSpeed = undefined;
+		note.backward = undefined;
+		note.sideways = undefined;
+		note.givingGround = undefined;
+		note.offStance = undefined;
+		note.slowBack = undefined;
+		note.upOnBall = undefined;
+		note.rawPace = undefined;
+		note.keptPace = undefined;
+		note.heldPace = undefined;
+	}
+	return note;
+};
+const notedOf = (mv: Move): MoveNote | undefined => {
+	const note = moveNotes.get(mv);
+	return note && freshNote(note);
+};
 const lastNoted: WeakRef<Move>[] = [];
 let notedAt = 0;
 const forgetMove = (mv: Move): void => {
@@ -1444,12 +1478,13 @@ const noteOf = (mv: Move): MoveNote => {
 			rawPace: undefined,
 			keptPace: undefined,
 			heldPace: undefined,
+			since: forgotten,
 		};
 		lastNoted[notedAt] = note.move;
 		notedAt = (notedAt + 1) % MOVE_KEEP;
 		moveNotes.set(mv, note);
 	}
-	return note;
+	return freshNote(note);
 };
 // (Worked out once a run - again only if the runs either side of it, or its
 // times, are not what they were.) The runs either side are only pointed at,
@@ -1892,7 +1927,7 @@ const gaitFor = (v: number): AnimName =>
 // (The middle third of it: a step aside eased back as he sets off is not
 // the pace he goes at.)
 const groundSpeed = (tr: Track, run: Run): number => {
-	let v = moveNotes.get(run.mv)?.groundSpeed;
+	let v = notedOf(run.mv)?.groundSpeed;
 	if (v === undefined) {
 		v = 0;
 		const { s0, s1 } = run;
@@ -2065,7 +2100,7 @@ const runAnim = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 // asked halfway along it, once a run. (The new possession sim's men: see
 // stepWayAt.)
 const backward = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let b = moveNotes.get(run.mv)?.backward;
+	let b = notedOf(run.mv)?.backward;
 	if (b === undefined) {
 		const dx = run.mv.to.x - run.mv.from.x;
 		const dy = run.mv.to.y - run.mv.from.y;
@@ -3883,7 +3918,12 @@ const ballNear = (tl: CourtTimeline, t: number): Pt => {
 				y: seg.from.y + seg.free.uy * along,
 			};
 		}
-		const u = clamp01((t - seg.t0) / (seg.t1 - seg.t0));
+		const u = hopsAlong(
+			hopsDown(seg, seg.from.z).downs,
+			seg.t1 - seg.t0,
+			liesAfter(tl.ball[ballIndexAt(tl, t) + 1]),
+			t - seg.t0,
+		);
 		return {
 			x: seg.from.x + (seg.to.x - seg.from.x) * u,
 			y: seg.from.y + (seg.to.y - seg.from.y) * u,
@@ -8283,7 +8323,7 @@ const guardHands = (tl: CourtTimeline, man: number, t: number): number => {
 // faces halfway along it, so his feet never switch from one to the other
 // mid-stride.
 const sideways = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let s = moveNotes.get(run.mv)?.sideways;
+	let s = notedOf(run.mv)?.sideways;
 	if (s === undefined) {
 		const dx = run.mv.to.x - run.mv.from.x;
 		const dy = run.mv.to.y - run.mv.from.y;
@@ -8302,7 +8342,7 @@ const sideways = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 // Whether a run takes him the way his back faces, by how he faces halfway
 // along it: once a run.
 const givingGround = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let g = moveNotes.get(run.mv)?.givingGround;
+	let g = notedOf(run.mv)?.givingGround;
 	if (g === undefined) {
 		const yaw = yawAt(tl, tr, (run.s0 + run.s1) / 2);
 		g =
@@ -8513,7 +8553,7 @@ const backWalks = (
 // stretch shorter than STANCE_LEAST: he goes on up into something else, a
 // run, a quicker backpedal. Longer, he has stood up and walks backward.)
 const offStance = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let off = moveNotes.get(run.mv)?.offStance;
+	let off = notedOf(run.mv)?.offStance;
 	if (off === undefined) {
 		off = false;
 		let k = runBefore(tr, run.mv.t0);
@@ -8552,7 +8592,7 @@ const offStance = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 	return off;
 };
 const slowBack = (tr: Track, run: Run, depth = 0): boolean => {
-	let slow = moveNotes.get(run.mv)?.slowBack;
+	let slow = notedOf(run.mv)?.slowBack;
 	if (slow === undefined) {
 		const v = pacedOver(tr, (run.s0 + run.s1) / 2, BACK_PACE_DT);
 		if (v <= BACK_WALK_FTPS - GAIT_BAND || v > BACK_WALK_FTPS + GAIT_BAND) {
@@ -8963,7 +9003,7 @@ const lenIn = (len: number, most: number, a: AnimName, b: AnimName) =>
 // along a run, once a run.)
 const ON_BALL_FT = 8;
 const upOnBall = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	let on = moveNotes.get(run.mv)?.upOnBall;
+	let on = notedOf(run.mv)?.upOnBall;
 	if (on === undefined) {
 		on = false;
 		const t = (run.s0 + run.s1) / 2;
@@ -9026,7 +9066,7 @@ const heldPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	if (!own) {
 		return paceAnim(tl, tr, run);
 	}
-	let got = moveNotes.get(run.mv)?.heldPace;
+	let got = notedOf(run.mv)?.heldPace;
 	if (got !== undefined) {
 		return got;
 	}
@@ -9103,7 +9143,7 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	if (!own) {
 		return paceAnim(tl, tr, run);
 	}
-	let got = moveNotes.get(run.mv)?.keptPace;
+	let got = notedOf(run.mv)?.keptPace;
 	if (got === undefined) {
 		got = heldPaceOf(tl, tr, run, own);
 		noteOf(run.mv).keptPace = got;
@@ -9127,7 +9167,7 @@ const heldPaceOf = (
 	}
 	const raw = (j: number) => {
 		const mv = runMove(tr, j);
-		let p = moveNotes.get(mv)?.rawPace;
+		let p = notedOf(mv)?.rawPace;
 		if (p === undefined) {
 			p = paceAnim(tl, tr, mv === run.mv ? run : runOf(tr, j));
 			noteOf(mv).rawPace = p;
@@ -33060,9 +33100,6 @@ const onDribble = (
 		: at;
 };
 
-// A bounce with no time left for its hops has this much of them still (s).
-export const LEAST_HOPS = 0.05;
-
 const ballOn = (
 	tl: CourtTimeline,
 	i: number,
@@ -33242,52 +33279,19 @@ const ballOn = (
 				: prev?.kind === "fly" && prev.t1 === seg.t0 && "pid" in prev.to
 					? resolve(prev.to, prev.t1)
 					: seg.from;
-		const u = clamp01((t - seg.t0) / (seg.t1 - seg.t0));
-		const drop = Math.max(0, from.z - BALL_R);
-		// Each fall and hop takes the time gravity gives it - squeezed only
-		// if the bounce has less (then it rolls the rest of the way).
-		// (Off the floor already, it goes straight up into its first hop.)
-		const fall = (h: number) => Math.sqrt((2 * Math.max(0.01, h)) / GRAVITY);
-		const span = Math.max(0.001, ((seg.t1 - seg.t0) / 1000) * 0.85);
-		// With less time than its hops take, it hops lower - it never falls
-		// faster than it would (only, with no time for even the drop, is that
-		// hurried, and it hardly hops).
-		const dropT = drop > 0.005 ? fall(drop) : 0;
-		let hopsT = 0;
-		for (let i = 0; i < seg.hops; i++) {
-			hopsT += 2 * fall(seg.h0 * pow(0.42, i));
-		}
-		const room = span - dropT;
-		const low =
-			dropT + hopsT <= span || hopsT <= 0
-				? 1
-				: (Math.max(LEAST_HOPS, room) / hopsT) ** 2;
-		const h0 = seg.h0 * low;
-		const hops = drop > 0.005 ? [dropT] : [];
-		const first = hops.length;
-		for (let i = 0; i < seg.hops; i++) {
-			hops.push(2 * fall(h0 * pow(0.42, i)));
-		}
-		const real = hops.reduce((s, h) => s + h, 0);
-		let w = (u * (seg.t1 - seg.t0) * Math.max(1, real / span)) / 1000;
-		let z = 0;
-		for (let i = 0; i < hops.length; i++) {
-			if (w <= hops[i]!) {
-				const v = w / hops[i]!;
-				z =
-					i < first
-						? drop * (1 - v * v)
-						: 4 * h0 * pow(0.42, i - first) * v * (1 - v);
-				break;
-			}
-			w -= hops[i]!;
-		}
-		const roll = 1 - pow(1 - Math.min(1, u / 0.85), 1.5);
+		// (Each fall and hop takes the time gravity gives it: see floorRoll.ts hopsDown.)
+		const ms = Math.max(0, Math.min(t, seg.t1) - seg.t0);
+		const roll = hopsAlong(
+			hopsDown(seg, from.z).downs,
+			seg.t1 - seg.t0,
+			liesAfter(tl.ball[i + 1]),
+			ms,
+		);
 		const along = Math.hypot(seg.to.x - from.x, seg.to.y - from.y) * roll;
 		return {
 			x: from.x + (seg.to.x - from.x) * roll,
 			y: from.y + (seg.to.y - from.y) * roll,
-			z: BALL_R + z,
+			z: BALL_R + hopsUp(seg, from.z, ms),
 			roll: (along / BALL_R) * (Math.sign(seg.to.x - from.x) || 1),
 		};
 	}

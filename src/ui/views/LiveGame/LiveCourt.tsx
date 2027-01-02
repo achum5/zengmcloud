@@ -2835,6 +2835,10 @@ const LiveCourt = ({
 									opacity: 0.97,
 								}))}
 					/>
+				) : panAm && !floorTrophy && !floorImageURL ? (
+					<g transform="translate(47 25)" stroke="#fff" strokeWidth={0.45} paintOrder="stroke">
+						{written("NM STATE", 4, 19, homeColor)}
+					</g>
 				) : kohl && !floorTrophy && !floorImageURL ? (
 					<g transform="translate(47 25)" fill="#c5050c">
 						<path d={motionW} transform="translate(-.65 .7)" fill="#111" stroke="#111" strokeWidth={0.6} />

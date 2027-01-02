@@ -1,3 +1,5 @@
+import { houseSections } from "./seatMap.ts";
+import { realRows } from "./seatRows.ts";
 import { expect, test } from "vitest";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { gameBowlKey, gameVenueName } from "./neutralSite.ts";
@@ -31,4 +33,11 @@ test("Pan Am sections and board use the shipped geometry", async () => {
 	expect(parseBoard(read("board-campusMid.bin")).style).toBe("campusMid");
 	const sections = sectionPlaces("college4");
 	expect(sections?.length).toBeGreaterThan(30);
+	const groups = houseSections(bowl, sections, realRows("college4"), "college4");
+	for (const [name, first, last] of [["102", "1", "22"], ["104", "9", "29"], ["109", "1", "22"], ["123", "1", "24"], ["208", "1", "15"]] as const) {
+		const rows = groups.find(group => group.name === name)!.rows;
+		expect(rows[0]?.name).toBe(first);
+		expect(rows.at(-1)?.name).toBe(last);
+		expect(rows.every(row => row.seats.length > 0)).toBe(true);
+	}
 });

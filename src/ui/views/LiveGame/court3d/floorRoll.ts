@@ -230,3 +230,130 @@ export const floorRoll = (
 	}
 	return r;
 };
+
+// LOOSE ON THE FLOOR, SOMEBODY AFTER IT or nobody left in it: from where it is let down
+// to where it is got hold of or comes to lie, in the time there is for it. Down, up again
+// so many times, each hop lower than the last, then along the floor. Over the floor it
+// goes as above, a little slower each time it touches it: where the director and the
+// picture have it at any moment, one and the same. (Off at a sprint and all but stopped
+// by the end, as it was worked out for the one, and bounced along as it was drawn in the
+// other, it was up to four feet behind where everybody had it: the whistle went a third
+// of a second before it was over the line.)
+export type Hopping = { t0: number; t1: number; hops: number; h0: number };
+// (Hopping for no less than this, seconds, with however little time for it.)
+const LEAST_HOPS = 0.05;
+// (Hopping and dropping for this much of its time at most, the rest along the floor.)
+const HOPS_OF = 0.85;
+// (Each hop this much as high as the one before.)
+const HOP_KEEP = 0.42;
+const fallS = (h: number): number =>
+	Math.sqrt((2 * Math.max(0.01, h)) / GRAVITY);
+// When it is down each time, ms into it - the first of them at once, if it is on the floor
+// already as it starts from `z` up - and how high its first hop really is: lower, with too
+// little time for it. It never falls faster than it would: only, with no time for even
+// the drop, is that hurried.
+export const hopsDown = (
+	{ t0, t1, hops, h0 }: Hopping,
+	z: number,
+): { downs: number[]; h0: number } => {
+	const drop = Math.max(0, z - BALL_R);
+	const dropT = drop > 0.005 ? fallS(drop) : 0;
+	const span = Math.max(0.001, ((t1 - t0) / 1000) * HOPS_OF);
+	let high = h0;
+	let hopsT = 0;
+	for (let k = 0; k < hops; k++) {
+		hopsT += 2 * fallS(high);
+		high *= HOP_KEEP;
+	}
+	const low =
+		dropT + hopsT <= span || hopsT <= 0
+			? 1
+			: (Math.max(LEAST_HOPS, span - dropT) / hopsT) ** 2;
+	high = h0 * low;
+	const downs = [dropT];
+	for (let k = 0; k < hops; k++) {
+		downs.push(downs[k]! + 2 * fallS(high));
+		high *= HOP_KEEP;
+	}
+	const quick = Math.max(1, downs.at(-1)! / span);
+	return { downs: downs.map((s) => (s * 1000) / quick), h0: h0 * low };
+};
+// How high off the floor the bottom of it is, `ms` into it, let down from `z` up.
+export const hopsUp = (seg: Hopping, z: number, ms: number): number => {
+	const { downs, h0 } = hopsDown(seg, z);
+	if (ms < downs[0]!) {
+		const u = ms / downs[0]!;
+		return Math.max(0, z - BALL_R) * (1 - u * u);
+	}
+	let high = h0;
+	for (let k = 1; k < downs.length; k++) {
+		if (ms < downs[k]!) {
+			const u = (ms - downs[k - 1]!) / (downs[k]! - downs[k - 1]!);
+			return 4 * high * u * (1 - u);
+		}
+		high *= HOP_KEEP;
+	}
+	return 0;
+};
+type Leg = { t: number; far: number; pace: number };
+const legsOver = (
+	downs: readonly number[],
+	span: number,
+	lies: boolean,
+): { legs: Leg[]; all: number } => {
+	const legs: Leg[] = [{ t: 0, far: 0, pace: 1 }];
+	for (const t of downs) {
+		const was = legs.at(-1)!;
+		legs.push({
+			t,
+			far: was.far + was.pace * (t - was.t),
+			pace: was.pace * (legs.length === 1 ? SKID_KEEP : ROLL_KEEP),
+		});
+	}
+	const { t, far, pace } = legs.at(-1)!;
+	return { legs, all: far + pace * (span - t) * (lies ? 0.5 : 1) };
+};
+// HOW MUCH OF ITS WAY over the floor it has gone `ms` into the `span` it has for it, down
+// at each of `downs`. `lies`: it comes to lie where it gets to, rolling to a stop.
+export const hopsAlong = (
+	downs: readonly number[],
+	span: number,
+	lies: boolean,
+	ms: number,
+): number => {
+	const { legs, all } = legsOver(downs, span, lies);
+	const at = Math.max(0, Math.min(span, ms));
+	const k = legs.findLastIndex(({ t }) => t <= at);
+	const { t, far, pace } = legs[k]!;
+	const s = at - t;
+	const slows =
+		lies && k === legs.length - 1 ? (s * s) / (2 * Math.max(1, span - t)) : 0;
+	return all > 0 ? Math.min(1, (far + pace * (s - slows)) / all) : 1;
+};
+// And when it has gone so much of it.
+export const hopsWhen = (
+	downs: readonly number[],
+	span: number,
+	lies: boolean,
+	share: number,
+): number => {
+	const { legs, all } = legsOver(downs, span, lies);
+	const goes = Math.max(0, Math.min(1, share)) * all;
+	const k = legs.findLastIndex(({ far }) => far <= goes);
+	const { t, far, pace } = legs[k]!;
+	const s = (goes - far) / pace;
+	const T = span - t;
+	return Math.min(
+		span,
+		t +
+			(lies && k === legs.length - 1
+				? T * (1 - Math.sqrt(Math.max(0, 1 - (2 * s) / Math.max(1, T))))
+				: s),
+	);
+};
+// (Lying there once it is over, the ball's next piece: on the floor, not up in
+// somebody's hands.)
+const LIES = 1.5;
+export const liesAfter = (
+	next: { kind: string; at?: { z: number } } | undefined,
+): boolean => next?.kind === "rest" && next.at!.z <= LIES;

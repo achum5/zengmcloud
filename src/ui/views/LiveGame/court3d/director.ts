@@ -386,6 +386,10 @@ import {
 	floorRoll,
 	type FloorRoll,
 	floorRollSpan,
+	hopsAlong,
+	hopsDown,
+	hopsWhen,
+	liesAfter,
 	OUT_CAP,
 	roomOnFloor,
 } from "./floorRoll.ts";
@@ -4630,6 +4634,8 @@ const KICK_LEG = 1.1;
 const KICK_UP = 0.45;
 const KICK_SKIPS = 11;
 const KICK_SEEN = 160;
+// (And over the line.)
+const OUT_SEEN = 150;
 // (And his foot still out there this long after, ms.)
 const KICK_STAYS = 300;
 // SWATTED ON ITS WAY DOWN (see tended): this long after it is let go (ms), and so
@@ -25204,8 +25210,8 @@ class Director {
 			Math.max(0, at.z - BALL_R),
 		);
 		this.bounce(t, t + span, at, out, 2, h0);
-		// When it crosses the line (see the roll of a bounce in evaluate.ts):
-		// the clock stops there, rolling on as it may.
+		// When it crosses the line (see floorRoll.ts): the clock stops there,
+		// rolling on as it may.
 		const far = dist(at, out);
 		const frac =
 			far > 0.01
@@ -25214,7 +25220,8 @@ class Director {
 						Math.max(0, (dist(at, this.outPoint(at, way)) - 1.6) / far),
 					)
 				: 1;
-		return t + 0.85 * (1 - pow(1 - frac, 2 / 3)) * span;
+		const { downs } = hopsDown({ t0: t, t1: t + span, hops: 2, h0 }, at.z);
+		return t + hopsWhen(downs, span, true, frac);
 	}
 
 	// Where a loose ball going from `p` along `u` comes to rest: on over the
@@ -27551,6 +27558,9 @@ class Director {
 				const again = kicked
 					? undefined
 					: outReview(this.goingInto(i, e), nextTeam);
+				if (!kicked) {
+					t += OUT_SEEN;
+				}
 				this.effect("whistle", kicked ? t + KICK_SEEN : t, {
 					call: kicked ? "violation" : "out",
 					at: { x: this.ballAt.x, y: this.ballAt.y },
@@ -31009,7 +31019,7 @@ class Director {
 					{ x: -back.x, y: -back.y },
 				);
 				const out = this.ballAt;
-				this.effect("whistle", tOut + 150, {
+				this.effect("whistle", tOut + OUT_SEEN, {
 					call: "out",
 					at: out,
 					team: other(team),
@@ -31078,7 +31088,7 @@ class Director {
 				{ x: -back.x, y: -back.y },
 			);
 			const out = this.ballAt;
-			this.effect("whistle", tOut + 150, {
+			this.effect("whistle", tOut + OUT_SEEN, {
 				call: "out",
 				at: out,
 				team: other(team),
@@ -31311,7 +31321,7 @@ class Director {
 			});
 			const tOut = this.knockOut(tS + 90, knee, unitVec(S, this.nearestOut(S)));
 			const out = this.ballAt;
-			this.effect("whistle", tOut + 150, {
+			this.effect("whistle", tOut + OUT_SEEN, {
 				call: "out",
 				at: out,
 				team: other(team),
@@ -41070,8 +41080,12 @@ class Director {
 				from = (tr && floorSpotOf(tr, seg.t0)) ?? seg.from;
 				handedFrom.set(k, from);
 			}
-			const u = Math.min(1, Math.max(0, (t - seg.t0) / (seg.t1 - seg.t0)));
-			const roll = 1 - pow(1 - Math.min(1, u / 0.85), 1.5);
+			const roll = hopsAlong(
+				hopsDown(seg, seg.from.z).downs,
+				seg.t1 - seg.t0,
+				liesAfter(this.ball[k + 1]),
+				t - seg.t0,
+			);
 			return {
 				x: from.x + (seg.to.x - from.x) * roll,
 				y: from.y + (seg.to.y - from.y) * roll,

@@ -10,12 +10,12 @@ import { GRAVITY } from "./bounce.ts";
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
 import { runSpotOf } from "./evaluate.ts";
 import { FLOOR_ON, FLOOR_UP } from "./fight.ts";
+import { hopsDown, hopsWhen } from "./floorRoll.ts";
 import { BALL_R, COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
 import { SAMPLE_MS } from "./physics.ts";
 import { bodyOf, standingReach } from "./poses.ts";
 import { ballTo } from "./poster.ts";
 import type { RatingKey } from "./ratings.ts";
-import { pow } from "./sameMath.ts";
 
 // WHO SENDS IT OUT. A miss goes out of bounds off somebody, and the game says off which
 // side: but who of them, where and when is a matter of where they all are, and that is
@@ -65,6 +65,9 @@ const TURNS = [24, 16] as const;
 const FUMBLES = 0.9;
 // (And each foot up or down from where he has his hands for it.)
 const REACHES = 0.4;
+
+// Lying no later than this after it is over the line (ms).
+const LIES_MOST = 4000;
 
 const len = (x: number, y: number): number => Math.sqrt(x * x + y * y);
 const inside = (p: Pt, by: number): boolean =>
@@ -146,8 +149,15 @@ const toLine = (a: Pt, b: Pt): number => {
 	}
 	return Math.max(0, w);
 };
-// (How much of a bounce's time has gone by then: see evaluate.ts.)
-const timeTo = (w: number): number => 0.85 * (1 - pow(1 - w, 2 / 3));
+// (When a bounce is over it, on its way to lie past it: see floorRoll.ts.)
+const overAt = (b: Bounce): number =>
+	b.t0 +
+	hopsWhen(
+		hopsDown(b, b.from.z).downs,
+		b.t1 - b.t0,
+		true,
+		toLine(b.from, b.to),
+	);
 
 type Touch = { c: Chance; way: Way; at: Pt3; t: number; out: Bounce };
 
@@ -208,8 +218,7 @@ const touchOf = (
 	}
 	const before = tl.ball[i - 1]!;
 	const meant = before.kind === "fly" ? before.by : undefined;
-	const w0 = toLine(out.from, out.to);
-	const gone = out.t0 + timeTo(w0) * (out.t1 - out.t0);
+	const gone = overAt(out);
 	const began = tl.ball[k]!.t0;
 	const side: Pt = {
 		x: way.at(way.t0).p.x > COURT_W / 2 ? COURT_W - 5.25 : 5.25,
@@ -342,15 +351,26 @@ const lay = (
 				),
 		);
 	}
-	const w0 = timeTo(toLine(out.from, out.to));
-	const w1 = timeTo(toLine(at, out.to));
-	const gone = out.t0 + w0 * (out.t1 - out.t0);
+	const gone = overAt(out);
 	const next = tl.ball[i + 1];
 	const after = tl.ball[i + 2]?.t0 ?? Infinity;
-	const till = Math.max(
-		gone,
-		Math.min(t + (gone - t) / Math.max(0.05, w1), after - 1),
-	);
+	const sent: Bounce = {
+		...out,
+		t0: t,
+		t1: gone,
+		from: at,
+		h0: Math.max(0.8, Math.min(3, at.z * 0.35)),
+	};
+	// (As long on its way as has it over the line when it was to be.)
+	let late = Math.max(gone, Math.min(gone + LIES_MOST, after - 1));
+	while (late - sent.t1 > 1) {
+		const mid = (late + sent.t1) / 2;
+		if (overAt({ ...sent, t1: mid }) < gone) {
+			sent.t1 = mid;
+		} else {
+			late = mid;
+		}
+	}
 	const by = c.tr.pid;
 	const pieces: BallSeg[] =
 		t <= way.land
@@ -361,16 +381,10 @@ const lay = (
 					),
 					{ kind: "fly", t0: way.land, t1: t, from: way.F, to: at, by },
 				];
-	pieces.push({
-		...out,
-		t0: t,
-		t1: till,
-		from: at,
-		h0: Math.max(0.8, Math.min(3, at.z * 0.35)),
-	});
+	pieces.push(sent);
 	const on = next?.kind === "rest" && Math.abs(next.t0 - out.t1) < 1;
 	if (on) {
-		pieces.push({ ...next, t0: till });
+		pieces.push({ ...next, t0: sent.t1 });
 	}
 	const had = i - k + (on ? 1 : 0);
 	tl.ball = [

@@ -2,7 +2,7 @@
 
 Resume here for visual verification. The built-in Las Cruces and New Mexico State
 aliases share LCR. Preserve custom courts and the game's existing center mark
-loader. The capture fixture has no artwork pack and shows LCR.
+loader. Without a logo pack, the real school now uses a simplified NM STATE text fallback. The fictional alias keeps LCR.
 
 * [July ticket photo](https://nmstatesports.com/news/2025/7/15/mens-basketball-2025-26-season-tickets-now-on-sale.aspx)
   and [October oblique](https://nmstatesports.com/news/2025/10/3/mens-basketball-nm-state-announces-nonconference-schedule.aspx)
@@ -27,3 +27,22 @@ The generated head and worker scripts were missing. Verify the real center
 art pack, banner faces, end signage, bench orientation, student blocks and
 individual row counts against dated footage before claiming visual parity.
 [UTEP highlights](https://www.youtube.com/watch?v=etJ1a72i8MM) are a lead only.
+
+## Ticket rows and remaining checks
+
+The [university basketball manifest](https://arenanetwork.net/wp-content/uploads/2013/08/LasCruces-PanAmericanCenter-SeatingManifestBBallFloor.pdf)
+is an older plan (2007 drawing, 12,564 places). Its numbering agrees with
+the 2025 plan at the four cardinal sections. Treat row ranges as historical
+estimates. Facing the court, seat 1 is on the left. For 102 and 116 the
+drawing shows 112 front seats and 196 fixed, or 8 and 14 rows of 14.
+For 109 the divided front has 80 seats, followed by 196. For 123 it has
+64 followed by 208. Corner 104 starts at 9 and the infill reaches 29.
+The picker maps those labels onto existing geometry for the shared college4
+template. It does not add physical seats or change capacity. Unclear sections
+retain automatic numbering. The 2025 chart omits the south pullouts, so
+the older south configuration is particularly uncertain.
+
+The ticket photo supports the NM STATE lettering. Full logo art still
+requires a supplied team image. Neither chart establishes the current
+student allocation. Video search located the February 21, 2026 highlights
+but did not expose playable frames to verify banners or courtside placement.
