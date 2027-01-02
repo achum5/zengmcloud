@@ -1973,7 +1973,7 @@ describe("a man moving by himself", () => {
 	// all the while, not first as the last of him is that one's.)
 	test("he goes up out of moving by himself, not lifted in a frame", () => {
 		// (Rated, each has steps of his own to push off.)
-		const { events, players } = fakeGame("a", 48);
+		const { events, players } = fakeGame("a", 96);
 		const ratings = { hgt: 50, spd: 60, jmp: 60, stre: 50, diq: 50, oiq: 50 };
 		const tl = playedCourt({
 			events,
