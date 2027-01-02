@@ -56,9 +56,11 @@ const DOWN_LEAST = 90;
 // more for each foot of it).
 const STEP_MOST = 2.3;
 const STEP_TIME: [number, number] = [340, 220];
-// Worth so many feet of step: a tenth of a second off when they ought to meet,
-// to be stood in front of him for it, and each ft/s they come together at.
+// Worth so many feet of step: a tenth of a second off when they ought to meet (going
+// in, by far the surer: nobody on film is met as he comes down), to be stood in front
+// of him for it, and each ft/s they come together at.
 const LATE_COST = 0.35;
+const LATE_GOING = 0.8;
 const FRONT_WORTH = 0.5;
 const HARD_WORTH = 0.06;
 // Going at least this fast, he has a front to be stood in (ft/s); in front of
@@ -256,7 +258,7 @@ const meetOf = (f: Foul, from: number): Meet | undefined => {
 		const weigh = (m: Meet, more: number) => {
 			const cost =
 				m.far +
-				(Math.abs(due - t) / 100) * LATE_COST -
+				(Math.abs(due - t) / 100) * (going ? LATE_GOING : LATE_COST) -
 				m.close * HARD_WORTH +
 				more;
 			if (m.far <= STEP_MOST && m.close >= CLOSE_LEAST && cost < least) {
