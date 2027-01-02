@@ -9,13 +9,13 @@ import {
 } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import { bodyOf, skeleton } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // ALL OF HIM OVER HIS FEET (see tipAt in evaluate.ts, overFeet in
 // poses.ts), and contact that shows (joltAt).
 describe("over his feet", () => {
 	const body = bodyOf();
-	const tl = compile("a", 40).tl;
+	const tl = compileStepped("a", 40).tl;
 	const men = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 	// Where his hips are against the middle of his feet, the way he faces
 	// (feet forward), and his feet.
@@ -77,8 +77,9 @@ describe("over his feet", () => {
 		assert.isBelow(stopLean / stops, -0.1);
 	}, 240_000);
 
-	// (His ankle this near the floor, ft: that foot down, or just coming.)
-	const DOWN = 0.3;
+	// (His ankle this near the floor, ft: that foot down, or just coming. Stood
+	// on it his ankle is .34 up, as real NBA feet are.)
+	const DOWN = 0.36;
 	// However he leans, his feet are where they would have been.
 	test("his feet stay where they were, however he leans", () => {
 		let n = 0;

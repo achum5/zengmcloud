@@ -27,9 +27,9 @@ test(
 	"the rendered layup carries speed through the descent",
 	{ timeout: 60_000 },
 	async () => {
-		const { compile } = await import("./testGame.ts");
+		const { compileStepped } = await import("./testGame.ts");
 		const { evalPlayer } = await import("./evaluate.ts");
-		const { tl } = compile("b", 30);
+		const { tl } = compileStepped("b", 30);
 		const finishes = [...tl.tracks.values()]
 			.flatMap((tr) =>
 				tr.acts
@@ -57,10 +57,10 @@ test(
 	"a dunk he does not hang on flies in, is slowed by the hit on the rim, and eases off on the floor",
 	{ timeout: 60_000 },
 	async () => {
-		const { compile, whenOf } = await import("./testGame.ts");
+		const { compileStepped, whenOf } = await import("./testGame.ts");
 		const { evalPlayer } = await import("./evaluate.ts");
 		// (A game where nobody stands in his way under the rim.)
-		const { tl } = compile("fall24", 10);
+		const { tl } = compileStepped("fall24", 10);
 		const [finish] = [...tl.tracks.values()].flatMap((tr) =>
 			tr.acts
 				.filter((a) => a.rim?.grip.length === 0)
@@ -99,11 +99,11 @@ test(
 	"spacing keeps a blocked dunk on course past a nearby player",
 	{ timeout: 60_000 },
 	async () => {
-		const { compile, whenOf } = await import("./testGame.ts");
+		const { compileStepped, whenOf } = await import("./testGame.ts");
 		const { evalPlayer, floorSpotOf } = await import("./evaluate.ts");
 		const { BODY_MIN } = await import("./solid.ts");
 		for (const seed of ["fall140", "fall69"]) {
-			const { tl } = compile(seed, 10);
+			const { tl } = compileStepped(seed, 10);
 			const tracks = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 			const [finish] = tracks.flatMap((tr) =>
 				tr.acts.filter((a) => a.rim?.grip.length === 0).map((a) => ({ tr, a })),

@@ -1,7 +1,7 @@
 import { assert, test } from "vitest";
 import { handWorld, shownAt, type PlayerState } from "./evaluate.ts";
 import { benchMoodAt, benchStates } from "./scene.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 import { bodyOf, type AnimName } from "./poses.ts";
 import { BENCH_SAT, BENCH_WATCHING } from "./benchLife.ts";
 
@@ -12,7 +12,7 @@ import { BENCH_SAT, BENCH_WATCHING } from "./benchLife.ts";
 // thing to the next between two frames.
 
 const benchAt = (
-	tl: ReturnType<typeof compile>["tl"],
+	tl: ReturnType<typeof compileStepped>["tl"],
 	roster: { pid: number; team: 0 | 1 }[],
 	t: number,
 ) => {
@@ -49,7 +49,7 @@ const REACTS: ReadonlySet<AnimName> = new Set([
 ]);
 
 test("each man on the bench sits his own way, and keeps to it a while", () => {
-	const { tl, players } = compile("bench life", 160);
+	const { tl, players } = compileStepped("bench life", 160);
 	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
 	const ways = new Map<AnimName, number>();
 	const last = new Map<number, AnimName>();
@@ -90,7 +90,7 @@ test("his team's big play gets some of the bench up and the rest clapping; their
 	let men = 0;
 	let others = 0;
 	for (const seed of ["bench life", "bench big"]) {
-		const { tl, players } = compile(seed, 160);
+		const { tl, players } = compileStepped(seed, 160);
 		const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
 		for (const f of tl.fx) {
 			if (f.kind !== "roar" || f.team === undefined) {
@@ -142,7 +142,7 @@ test("his team's big play gets some of the bench up and the rest clapping; their
 // Hands and head from frame to frame: shifting in his seat, up out of it,
 // clapping, turned to talk - never a jump.
 test("the bench never pops from one thing to the next", () => {
-	const { tl, players } = compile("bench life", 160);
+	const { tl, players } = compileStepped("bench life", 160);
 	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
 	const body = bodyOf();
 	const FRAME = 1000 / 30;

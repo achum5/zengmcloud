@@ -4,7 +4,7 @@ import { crewAt } from "./crew.ts";
 import { crewFor } from "./crewWho.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { huddleCoach } from "./geometry.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // A break, the way the NBA has it: the five on the floor sat on chairs set
 // out in front of their bench, the coach down on a knee in front of them -
@@ -12,7 +12,7 @@ import { compile } from "./testGame.ts";
 
 describe("the huddle at a break", () => {
 	test("the five sit on their chairs, the coach down in front of them", () => {
-		const { tl } = compile("huddle", 140);
+		const { tl } = compileStepped("huddle", 140);
 		const huddles = tl.huddles ?? [];
 		assert.isAtLeast(huddles.length, 4);
 		const crew = crewFor(1, undefined, undefined);

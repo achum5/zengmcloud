@@ -28,7 +28,7 @@ import { ballInPlay, intoRim, playShot, upTheNet } from "./physics.ts";
 import { fastAtIn } from "./pictureSpeed.ts";
 import { type Body, bodyOf } from "./poses.ts";
 import { momentAt } from "./scene.ts";
-import { compile, gidOf } from "./testGame.ts";
+import { compileStepped, gidOf } from "./testGame.ts";
 
 // NOTHING MOVES THE BALL BUT WHAT TOUCHES IT (see ballTrue.ts): out of everybody's
 // hands it goes straight over the floor and falls, till the floor, the iron, the
@@ -174,7 +174,7 @@ describe("the ball goes as a ball goes", () => {
 	// (Every time nobody has it: a pass, a shot, a miss, a loose ball.)
 	let free: { t0: number; t1: number }[];
 	beforeAll(() => {
-		({ tl } = compile("a"));
+		({ tl } = compileStepped("a"));
 		free = tl.ball
 			.map(({ kind, t0 }, i) => ({ kind, t0, t1: tl.ball[i + 1]?.t0 ?? t0 }))
 			.filter(
@@ -381,7 +381,7 @@ describe("the ball goes as a ball goes", () => {
 // (A clip out of a game comes in on somebody having it, an official since for ever
 // before that: two ends of a piece of the ball's at one time, no number apart.)
 test("in an official's hands till a clip's first man has it", () => {
-	const { tl } = compile("a", 8);
+	const { tl } = compileStepped("a", 8);
 	const k = tl.ball.findIndex((b, i) => i > 5 && b.kind === "hold");
 	const clip: CourtTimeline = {
 		...tl,
@@ -402,7 +402,7 @@ test("in an official's hands till a clip's first man has it", () => {
 test("thrown straight off his dribble, it goes from where it is", () => {
 	let thrown = 0;
 	let jumped = 0;
-	const { tl } = compile("straight off", 60);
+	const { tl } = compileStepped("straight off", 60);
 	for (const [i, s] of tl.ball.entries()) {
 		const had = tl.ball[i - 1];
 		const was = tl.ball[i - 2];
@@ -438,7 +438,7 @@ test("thrown straight off his dribble, it goes from where it is", () => {
 // (A free throw missed with another to come: the official under the basket has it after
 // a bounce, right below the rim it came off. Straight to him from there is through it.)
 test("off the rim to somebody under it, round the iron and not through it", () => {
-	const { tl } = compile("a", 8);
+	const { tl } = compileStepped("a", 8);
 	let missed = 0;
 	for (let n = 0; n < 40; n++) {
 		const play = playShot(

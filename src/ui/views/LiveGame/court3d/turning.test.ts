@@ -2,14 +2,14 @@ import { assert, describe, test } from "vitest";
 import { evalBall, evalPlayer } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import { bodyOf } from "./poses.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 describe("turning", () => {
 	// Stood off the ball with nothing coming to him, a man follows it round
 	// at an easy pace - not whipped round on the spot every time it moves.
 	// (Only with a pass on its way to him does he come round quick.)
 	test("a man stood waiting off the ball turns at an easy pace", () => {
-		const { tl } = compile("turns", 40);
+		const { tl } = compileStepped("turns", 40);
 		const pids = [...tl.tracks.keys()];
 		const STEP = 16;
 		let prev = new Map<number, ReturnType<typeof evalPlayer>>();
@@ -53,7 +53,7 @@ describe("turning", () => {
 	// (Before: facing more than 100 degrees from the ball 18% of the time.)
 	test("off the ball, his eyes are on the ball, his head turned smoothly", () => {
 		const body = bodyOf();
-		const { tl } = compile("a", 60);
+		const { tl } = compileStepped("a", 60);
 		const STEP = 16;
 		let frames = 0;
 		let away = 0;
@@ -92,7 +92,7 @@ describe("turning", () => {
 	// With the ball, about to pass it, he looked wherever he faced - not at
 	// the man he was about to pass to.
 	test("with the ball, his eyes come round to the man he passes to before it goes", () => {
-		const { tl } = compile("a", 140);
+		const { tl } = compileStepped("a", 140);
 		let passes = 0;
 		let onHim = 0;
 		let whipped = 0;

@@ -1,11 +1,11 @@
 import { assert, describe, test } from "vitest";
-import { compile } from "../testGame.ts";
+import { compileStepped } from "../testGame.ts";
 import { HOME, crowdOf, possAt } from "./crowd.ts";
 import { MUSIC_KINDS } from "./tunes.ts";
 import { musicAt } from "./music.ts";
 
 describe("game sound: the building's music", () => {
-	const { tl } = compile("sound", 140);
+	const { tl } = compileStepped("sound", 140);
 	const samples: { t: number; m: ReturnType<typeof musicAt> }[] = [];
 	for (let t = 0; t < tl.end; t += 250) {
 		samples.push({ t, m: musicAt(tl, t) });

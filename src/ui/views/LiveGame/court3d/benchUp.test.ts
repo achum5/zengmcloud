@@ -11,7 +11,7 @@ import {
 import { BENCH_SEATS, seatSpot, type Pt, type Side } from "./geometry.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { benchMoodAt, benchStates } from "./scene.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // UP OUT OF HIS CHAIR, A MAN IS CLEAR OF IT (Alex 2026-12-23: at the end of a
 // game the bench stood inside of its chairs, their legs through the seats) -
@@ -51,7 +51,7 @@ const legsIn = (st: PlayerState, seat: Pt): number => {
 };
 
 test("up out of his chair, a man's legs are clear of it, and he never jumps", () => {
-	const { tl, players } = compile("bench up", 90);
+	const { tl, players } = compileStepped("bench up", 90);
 	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
 	const none = new Set<number>();
 	const spans: [number, number][] = [];

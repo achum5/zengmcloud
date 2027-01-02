@@ -20,8 +20,7 @@ import {
 import type { Staged } from "../parts.ts";
 import { bodyOf, poseAt, skeleton, TOE_JOINT } from "../poses.ts";
 import { momentAt } from "../scene.ts";
-import { compile, fakeGame, gidOf } from "../testGame.ts";
-import { compileCourt } from "../director.ts";
+import { compile, playedGame, gidOf, playedCourt } from "../testGame.ts";
 import { filterPlayerHighlights } from "../../../../util/filterPlayerHighlights.ts";
 import {
 	armsRound,
@@ -1429,8 +1428,8 @@ describe("a man moving by himself", () => {
 	});
 
 	test("made over the next moments, no finish of his further on is looked at yet", () => {
-		const { tl } = compile("rim", 24);
-		const from = tl.end * 0.3;
+		const { tl } = compile("rim", 44);
+		const from = 60_000;
 		const looked = new Set<number>();
 		let far = 0;
 		setNet(stood({ handles: true, passes: true, leaps: true, finishes: true }));
@@ -1935,8 +1934,8 @@ describe("a man moving by himself", () => {
 
 	// (A highlight begins on a cut, and a reel goes from one to the next.)
 	test("cut to, he is himself from there on: nothing of where he was before it", () => {
-		const { events, players } = fakeGame("hl1", 120);
-		const tl = compileCourt({
+		const { events, players } = playedGame("hl1", 120);
+		const tl = playedCourt({
 			events: filterPlayerHighlights(events, 1),
 			players,
 			gid: 1,
@@ -2034,9 +2033,9 @@ describe("a man moving by himself", () => {
 	// all the while, not first as the last of him is that one's.)
 	test("he goes up out of moving by himself, not lifted in a frame", () => {
 		// (Rated, each has steps of his own to push off.)
-		const { events, players } = fakeGame("a", 48);
+		const { events, players } = playedGame("a", 96);
 		const ratings = { hgt: 50, spd: 60, jmp: 60, stre: 50, diq: 50, oiq: 50 };
-		const tl = compileCourt({
+		const tl = playedCourt({
 			events,
 			players: players.map((p) => ({ ...p, ratings })),
 			gid: gidOf("a"),
@@ -2253,7 +2252,7 @@ describe("a man moving by himself", () => {
 								{ ...tr },
 							]),
 						),
-						seams: [{ at: t + since, since: t + since }],
+						seams: [...(tl.seams ?? []), { at: t + since, since: t + since }],
 					};
 				}
 				const on = pids.filter((pid) => shownAt(tl, pid, t));

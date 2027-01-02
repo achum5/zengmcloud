@@ -49,6 +49,7 @@ import {
 } from "../board.ts";
 import { byFilm } from "../film/load.ts";
 import { offGlass, ontoWay } from "../offGlass.ts";
+import { EMBRACES } from "../embrace.ts";
 import { foughtAs } from "../fight.ts";
 import { handUp } from "../upForIt.ts";
 import {
@@ -1929,6 +1930,10 @@ const THEIRS_OVER = 1.2;
 // on, had a man running past moved 1.3 ft in a twentieth of a second.)
 const CHASE_ASIDE = 8;
 const CHASE_UP = 700;
+// (Into another man's arms once he is this near where he is to have hold of him,
+// feet - or this much of it is gone, a share.)
+const EMBRACE_NEAR = 0.8;
+const EMBRACE_LATE = 0.45;
 // (The shooter moved off his own way after it: this much of that made up a
 // second.)
 const OWN_BACK = 4;
@@ -5439,6 +5444,8 @@ export const spliceFloor = (
 		// The steps (from the shot) he has to be there by: the ball picked
 		// up, caught, thrown.
 		meets: number[];
+		// What he does in another man's arms or by the hand, from the shot on.
+		embraces: Act[];
 		// (Those of them he throws it in at, and how many steps behind his way
 		// he is for not being out there: see OUT_THERE.)
 		throwsIn: [number, number][];
@@ -7335,6 +7342,17 @@ export const spliceFloor = (
 						}
 					}
 				}
+				// (And what he does with another man - see EMBRACES: there for it as
+				// it starts, as he is for a pass.)
+				const embraces = tr.acts.filter(
+					(a) =>
+						EMBRACES.has(a.anim) &&
+						a.t0 > R &&
+						a.t0 < Math.min(cutNext, latest + CUT_AHEAD),
+				);
+				for (const a of embraces) {
+					meets.push(Math.round((a.t0 - R) / STEP));
+				}
 				meets.sort((a, b) => a - b);
 				const f2 = floorOf(k, R - 200);
 				const o2 = offOf(tr, R - 200);
@@ -7446,6 +7464,7 @@ export const spliceFloor = (
 					path,
 					len,
 					meets,
+					embraces,
 					throwsIn,
 					late: 0,
 					carries,
@@ -7475,6 +7494,7 @@ export const spliceFloor = (
 				dx: 0,
 				dy: 0,
 				w: 0,
+				held: false,
 			}));
 			// (Where each of the five is to be as the one of them who brings it
 			// comes to 38 ft from the rim with it, by where they all are and how
@@ -7870,6 +7890,8 @@ export const spliceFloor = (
 					}
 				}
 			};
+			const inArms = (c: Chaser, t: number): boolean =>
+				c.embraces.some((a) => a.t0 <= t && a.t1 > t);
 			// (Which of the spots on ahead he goes across to.)
 			const acrossTo = (
 				c: Chaser,
@@ -7982,6 +8004,9 @@ export const spliceFloor = (
 				const u = acrossTo(c, j, meet, easy);
 				const q = c.path[u]!;
 				const T = (u - j) * dt;
+				// (Where he has his part to do next, and stands till then: the spot of
+				// it, not one on the way.)
+				const his = meet !== undefined && c.len[meet]! - c.len[u]! < CUT_TIE;
 				if (
 					u === c.cut ||
 					T * 1000 >= CUT_FROM ||
@@ -8011,7 +8036,7 @@ export const spliceFloor = (
 					// (For his part in it there: on time, what getting up to it
 					// and pulling up at the end of it take made up between.)
 					let there = D / T;
-					for (let n = 0; u === meet && D > ON_IT[0] && n < 3; n++) {
+					for (let n = 0; his && D > ON_IT[0] && n < 3; n++) {
 						const up = Math.hypot(c.v.x, c.v.y);
 						const lost =
 							Math.max(0, (there - up) / (CUT_KV * there)) +
@@ -8027,7 +8052,7 @@ export const spliceFloor = (
 						fast > 1e-9
 							? Math.min(
 									1,
-									(u === meet ? c.body.run : easy) / fast,
+									(his ? c.body.run : easy) / fast,
 									Math.sqrt(pace * pace + 2 * CHASE_ACC * ONTO_BRAKE * D) /
 										fast,
 								)
@@ -8035,7 +8060,7 @@ export const spliceFloor = (
 					const vdx = ((q.x - c.p.x) / Math.max(1e-9, D)) * fast * k;
 					const vdy = ((q.y - c.p.y) / Math.max(1e-9, D)) * fast * k;
 					a = { x: CUT_KV * (vdx - c.v.x), y: CUT_KV * (vdy - c.v.y) };
-					if (u !== meet) {
+					if (!his) {
 						across = Math.hypot(vdx, vdy);
 						// (Nothing of his to do there: eased in to it.)
 						const wx = (q.x - c.p.x) / Math.max(1e-9, D);
@@ -8367,7 +8392,11 @@ export const spliceFloor = (
 				}
 				let a = { x: kp * ex + kd * evx, y: kp * ey + kd * evy };
 				across = undefined;
-				if (c.movedBy(t) === 0) {
+				if (inArms(c, t)) {
+					// (Where the two of them stand, till they are done: not off to
+					// what he does after it.)
+					c.cut = undefined;
+				} else if (c.movedBy(t) === 0) {
 					a = cutsAcross(c, t, j, first, a);
 				}
 				a = reacts(c, t, a);
@@ -8391,6 +8420,7 @@ export const spliceFloor = (
 			// both going after theirs, half each. One on his already, or the
 			// shooter still up, holds his ground.)
 			const offEachOther = (t: number): void => {
+				const dead = live.deadAt(t);
 				for (const P of drawn) {
 					const { pid, c } = P;
 					const r = c.done ? c.spotAt(t) : c.p;
@@ -8407,19 +8437,26 @@ export const spliceFloor = (
 						(pid === board?.r && goneFor(t) && t <= c.glass && !c.behind)
 							? 0
 							: 1;
+					P.held = inArms(c, t);
 				}
 				for (let i = 0; i < drawn.length; i++) {
 					for (let j = i + 1; j < drawn.length; j++) {
 						const P = drawn[i]!;
 						const Q = drawn[j]!;
-						if (P.w + Q.w === 0) {
+						// (In another man's arms: the rest make way for the two of them.)
+						const pw = P.held && !Q.held ? 0 : P.w;
+						const qw = Q.held && !P.held ? 0 : Q.w;
+						if (pw + qw === 0) {
 							continue;
 						}
 						// (Two of theirs, by when it has left the hand: as far off
 						// each other as NBA men - their ways to the glass are that
 						// already - and over there in their own time, see THEIRS_OVER.)
 						const wanted = Math.hypot(P.dx - Q.dx, P.dy - Q.dy);
-						const theirs = P.c.tr.team !== win.team && Q.c.tr.team !== win.team;
+						// (As long as there is anything to guard: the play dead, they
+						// may stand as near each other as they like.)
+						const theirs =
+							!dead && P.c.tr.team !== win.team && Q.c.tr.team !== win.team;
 						const onWays =
 							theirs &&
 							t <= (glassTill ?? -Infinity) &&
@@ -8450,13 +8487,13 @@ export const spliceFloor = (
 						const push = Math.min(
 							CHASE_ASIDE * dt,
 							Math.max(most - d, (room - d) * Math.min(1, dt / THEIRS_OVER)) /
-								(P.w + Q.w),
+								(pw + qw),
 						);
-						for (const [M, sg] of [
-							[P, 1],
-							[Q, -1],
+						for (const [M, sg, w] of [
+							[P, 1, pw],
+							[Q, -1, qw],
 						] as const) {
-							if (!M.w) {
+							if (!w) {
 								continue;
 							}
 							const mx = (sg * push * ux) / n;
@@ -8552,6 +8589,49 @@ export const spliceFloor = (
 				for (const [, c] of all) {
 					if (!c.done) {
 						c.at.push(c.p);
+					}
+				}
+			}
+		}
+	});
+	// INTO EACH OTHER'S ARMS once the two of them are there, not where the
+	// director had them there by: the one there first waits for the other, and
+	// what is left of it is theirs.
+	apart(() => {
+		const men = [...chasers.values()];
+		for (const [i, c] of men.entries()) {
+			for (const a of c.embraces) {
+				const o = men
+					.slice(i + 1)
+					.find((m) =>
+						m.embraces.some((b) => b.t0 === a.t0 && b.anim === a.anim),
+					);
+				if (!o) {
+					continue;
+				}
+				// (As they are to stand to each other, wherever that is.)
+				const near = (t: number): boolean => {
+					const k = (t - R) / STEP;
+					const d = c.spotAt(t);
+					const e = o.spotAt(t);
+					// (Eased back onto the director's way by then: there.)
+					const p = k < c.at.length ? whereAt(c, k) : d;
+					const q = k < o.at.length ? whereAt(o, k) : e;
+					return (
+						Math.hypot(p.x - q.x - d.x + e.x, p.y - q.y - d.y + e.y) <=
+						EMBRACE_NEAR
+					);
+				};
+				const last = a.t0 + (a.t1 - a.t0) * EMBRACE_LATE;
+				let t = a.t0;
+				while (t < last && !near(t)) {
+					t += STEP;
+				}
+				if (t > a.t0) {
+					for (const { tr } of [c, o]) {
+						tr.acts = tr.acts.map((b) =>
+							b.t0 === a.t0 && b.anim === a.anim ? { ...b, t0: t } : b,
+						);
 					}
 				}
 			}
@@ -9441,8 +9521,8 @@ export const spliceFloor = (
 						act.anim = "dunk";
 						// (Both of them down there with it, so both on the rim.)
 						if (act.rim) {
-							const { at, grip } = act.rim;
-							act.rim = { at, grip };
+							const { at, grip, how } = act.rim;
+							act.rim = { at, grip, ...(how ? { how } : {}) };
 						}
 					}
 					// (Up as high as that one of his has to be: his hands over the rim in

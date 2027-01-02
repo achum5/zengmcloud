@@ -4,7 +4,7 @@ import { ANIMS, type AnimName } from "../poses.ts";
 import { type TakeName, TAKES } from "../moves/falls.ts";
 import { benchIn } from "./bench.ts";
 import { clapsOf, contactCues, downsOf, intoSeatsHard } from "./contact.ts";
-import { compile } from "../testGame.ts";
+import { compileStepped } from "../testGame.ts";
 
 describe("game sound: hands, bodies, the floor", () => {
 	test("every way of clapping is heard, as his palms meet", () => {
@@ -82,7 +82,7 @@ describe("game sound: hands, bodies, the floor", () => {
 });
 
 describe("game sound: the benches", () => {
-	const { tl, players } = compile("sound", 140);
+	const { tl, players } = compileStepped("sound", 140);
 	const roster = players.map(({ pid, team }) => ({ pid, team }));
 	const heard = (step: number) => {
 		const out = [];

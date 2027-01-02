@@ -18,12 +18,12 @@ import {
 import { lapseAt, lapseCrew } from "./lapse.ts";
 import { courtShow, onCursor, stepPlay } from "./playback.ts";
 import { makePlayClock, nextCut, runsOnTo } from "./show.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 // WHAT A REEL LEAVES OUT, RUN THROUGH (see between.ts, lapse.ts).
 
 const FRAME = 1000 / 60;
-const { tl, events } = compile("between", 120);
+const { tl, events } = compileStepped("between", 120);
 const n = events.length;
 const plans: Record<Through, KeySegment[]> = {
 	reel: planKeyPlays(

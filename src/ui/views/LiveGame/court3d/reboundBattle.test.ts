@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { evalPlayer } from "./evaluate.ts";
 import { COURT_H, rimX } from "./geometry.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 describe("3D rebound battles", () => {
 	test(
@@ -14,7 +14,7 @@ describe("3D rebound battles", () => {
 			let inFront = 0;
 			let touching = 0;
 			for (const seed of ["r1", "r2", "r3", "r4", "r5"]) {
-				const { tl } = compile(seed, 160);
+				const { tl } = compileStepped(seed, 160);
 				const tracks = [...tl.tracks.values()];
 				for (const tr of tracks) {
 					for (const a of tr.acts) {

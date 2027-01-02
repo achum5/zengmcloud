@@ -4,7 +4,7 @@ import { COURT_W } from "./geometry.ts";
 import { replayed, replayOf } from "./playback.ts";
 import { bodyOf } from "./poses.ts";
 import { momentAt, replayAim, replayRig, shooterLook } from "./scene.ts";
-import { compile } from "./testGame.ts";
+import { compileStepped } from "./testGame.ts";
 
 const body = bodyOf();
 
@@ -18,7 +18,7 @@ describe("3D replays", () => {
 		let dunks = 0;
 		const rigs = new Set();
 		for (const seed of ["b", "d"]) {
-			const { tl, players } = compile(seed, 150);
+			const { tl, players } = compileStepped(seed, 150);
 			for (const [w, h] of [
 				[1280, 720],
 				[800, 600],
@@ -78,7 +78,7 @@ describe("3D replays", () => {
 	test("a three shown again is of the shooter first, then of the rim", () => {
 		let looks = 0;
 		for (const seed of ["b", "d", "e"]) {
-			const { tl, players } = compile(seed, 150);
+			const { tl, players } = compileStepped(seed, 150);
 			for (const f of tl.fx) {
 				if (f.kind !== "swish") {
 					continue;

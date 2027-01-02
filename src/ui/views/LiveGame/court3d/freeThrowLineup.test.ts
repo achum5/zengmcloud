@@ -1,7 +1,6 @@
 import { assert, test } from "vitest";
-import { compileCourt } from "./director.ts";
 import { ftDefenseSpot, ftOffenseSpot } from "./geometry.ts";
-import { fakeGame } from "./testGame.ts";
+import { playedGame, playedCourt } from "./testGame.ts";
 
 // THE FREE THROW LINEUP NEVER RUNS OUT OF SPOTS.
 //
@@ -26,7 +25,7 @@ test("there is a spot for every man, however many are on the floor", () => {
 });
 
 test("a free throw by a man the court has on the bench doesn't crash", () => {
-	const { events, players } = fakeGame("ft-bench", 30);
+	const { events, players } = playedGame("ft-bench", 30);
 	// Player 8 is on the home bench in the fake game; send him to the line
 	// without a substitution bringing him on.
 	const at = events.findIndex((e) => e.type === "jumpBall") + 1;
@@ -39,5 +38,5 @@ test("a free throw by a man the court has on the bench doesn't crash", () => {
 		{ type: "missFt", t: 0, pid: 8, clock },
 		{ type: "drb", t: 1, pid: 12, clock: clock - 1 },
 	);
-	assert.doesNotThrow(() => compileCourt({ events, players, gid: 1 }));
+	assert.doesNotThrow(() => playedCourt({ events, players, gid: 1 }));
 });

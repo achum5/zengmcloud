@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { floorSpotOf } from "../evaluate.ts";
-import { compile } from "../testGame.ts";
+import { compileStepped } from "../testGame.ts";
 import { ballIn, cuesOf, firstCueAt, squeaksIn, stepsIn } from "./cues.ts";
 import { crowdOf, HOME, levelAt } from "./crowd.ts";
 import { CROWD_SPAN } from "./engine.ts";
@@ -8,7 +8,7 @@ import { crowdLevelAt } from "./score.ts";
 import { musicAt, riffsOf } from "./music.ts";
 
 describe("game sound: what is heard, and when", () => {
-	const { tl } = compile("sound", 140);
+	const { tl } = compileStepped("sound", 140);
 	const ball = ballIn(tl, 0, Infinity);
 	const cues = [...cuesOf(tl), ...ball].sort((a, b) => a.t - b.t);
 

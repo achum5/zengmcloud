@@ -1,4 +1,4 @@
-import type { PicCanvas } from "../court3d/canvases.ts";
+import { pen2d, type PicCanvas } from "../court3d/canvases.ts";
 import type { OwnKit } from "../court3d/ownKit.ts";
 import { blockText } from "./blockLetters.ts";
 import { parseColor } from "./color.ts";
@@ -69,7 +69,7 @@ const ON_SHEET = {
 // HIS LETTERING, laid out flat (see ON_SHEET).
 const letters: OwnKit["letters"] = (fit, number, name, { w, h }, canvas) => {
 	const cv = canvas(w, h);
-	const g = cv.getContext("2d") as CanvasRenderingContext2D | null;
+	const g = pen2d(cv) as CanvasRenderingContext2D | null;
 	if (!g) {
 		return undefined;
 	}

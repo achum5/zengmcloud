@@ -2,9 +2,9 @@ import { assert, describe, test } from "vitest";
 import { buildClocks, gameClockAt } from "./clock.ts";
 import { floorSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
-import { compileCourt } from "./director.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
 import { simRealGame } from "../../../../worker/core/GameSim.basketball/realGameForTests.ts";
+import { playedCourt } from "./testGame.ts";
 
 // The man with the ball back in his own backcourt, the clock running, stood
 // (slower than this, feet a second) this long (ms) at the most. NBA, 21
@@ -19,7 +19,7 @@ describe("3D director", () => {
 		for (const seed of [11, 22]) {
 			const real = await simRealGame(seed);
 			const events = withShotsAt(real.events);
-			const tl = compileCourt({
+			const tl = playedCourt({
 				events,
 				players: real.players,
 				gid: seed,

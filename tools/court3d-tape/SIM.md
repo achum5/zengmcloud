@@ -181,9 +181,9 @@ over a stride, not in a frame.
 
 **Switched on** (2026-11-10, cloud change 253): every game is staged
 stepped (stageCourt.ts; `court3dStep` = "0" in a device's local storage
-turns it off there), and every test game with it (testGame.ts compile;
-COURT3D_STEP=0 turns it off; compileLaid is the director's alone, for the
-tests of what it decides itself). The suite with it on: clean but for the
+turns it off there), and every test game with it (testGame.ts compile,
+playedCourt: staged as devices stage it, the learned plays too; compileLaid
+is the director's alone, for the tests of what it decides itself). The suite with it on: clean but for the
 one test that fails on master now and then. Three test limits were eased
 for it, each measured over several games, laid and stepped: the ball by a
 man in the air (at most 2 a game: 0-2 laid, 2-3 stepped), eyes on the man
