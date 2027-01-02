@@ -59,8 +59,8 @@ tools/court3d-bugs/bugs.py --out /tmp/bugs` (10 s). More of one fault, drawn:
 - `detect.py`: moments that could not happen, or would not, on every joint and
   the ball 60 times a second: jumps, the ball, sense, bodies, contact, whistles,
   rules, the clock.
-- `around.py`: the three officials, the broadcast's camera (is the ball in the
-  picture, does it lurch), free throws, throw-ins, and whether what is seen is
+- `around.py`: the three officials, the broadcast's camera on a computer
+  and on a phone (is the ball in the picture, does it lurch), free throws, throw-ins, and whether what is seen is
   what the play-by-play says.
 - `sense.py`: decisions, asked of real tracking too: open at the rim and no
   shot, a man nobody guards, running in circles, long heaves with time left.
@@ -68,7 +68,8 @@ tools/court3d-bugs/bugs.py --out /tmp/bugs` (10 s). More of one fault, drawn:
   too; only what ours do more often than the NBA counts.
 - `nba.py`: every possession by how it began (after a make, a defensive board, a
   steal, a throw-in): seconds to half court and to the shot, speeds, spacing, how
-  close the defense is, passes. Averages over everything hide what is off.
+  close the defense is, passes, how long a man keeps the ball, how hard he pushes
+  off with it. Averages over everything hide what is off.
 
 Real ones to hold against: `nba.json` (21 SportVU games; `nba.py --real DIR`
 makes it anew when a measure changes) and `real.json` (33 minutes of men read

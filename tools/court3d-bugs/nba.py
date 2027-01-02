@@ -137,6 +137,21 @@ MEN = (
 )
 
 
+def pushes(G):
+    """How hard each man speeds up, slows or turns (ft/s/s), 10 times a second."""
+    xy, seg = G["xy"], G["seg"]
+    A = np.full(xy.shape[:2], np.nan)
+    if len(xy) < 9:
+        return A
+    q = xy.copy()
+    q[1:-1] = (xy[2:] + xy[1:-1] + xy[:-2]) / 3
+    v = np.zeros_like(q)
+    v[1:-1] = (q[2:] - q[:-2]) / (2 * scan.DT)
+    A[4:-4] = np.linalg.norm(v[5:-3] - v[3:-5], axis=-1) / (2 * scan.DT)
+    A[4:-4][seg[8:] != seg[:-8]] = np.nan
+    return A
+
+
 def flow(G):
     """Numbers of every possession: {measure: {split: [values]}}."""
     out = defaultdict(lambda: defaultdict(list))
@@ -147,6 +162,7 @@ def flow(G):
 
     DT = scan.DT
     sp = G["spd"]
+    push = pushes(G)
     for p in possessions(G):
         how, a, e = p["how"], p["a"], p["shot"] if p["shot"] is not None else p["b"]
         if e - a < 5:
@@ -215,10 +231,24 @@ def flow(G):
                 put("defenders in the lane", S, lane[:, d].sum(1).mean())
                 put("share of men standing (under 1.5 ft/s)", S, np.nanmean(V[front] < 1.5))
                 put("share of men running (over 12 ft/s)", S, np.nanmean(V[front] > 12))
-        # Touches in the front court.
-        for s, x, y in p["holds"]:
-            if y < e and bx[x] < 42:
-                put("seconds a man keeps the ball, front court", "all", (y - x) * DT)
+        # Touches in the front court: how long, and how hard he pushes off or
+        # stops with it (.3 s smoothed; a man at a steady run or stood is 0).
+        last = len(p["holds"]) - 1
+        for k, (s, x, y) in enumerate(p["holds"]):
+            if not (y <= e + 1 and bx[x] < 42 and bx[y - 1] < 42 and G["live"][x:y].all()):
+                continue
+            shoots = p["shot"] is not None and k == last and s == p["by"]
+            if shoots or (0 < k < last and p["holds"][k - 1][0] != s != p["holds"][k + 1][0]):
+                word = "the shooter's last" if shoots else "between two passes"
+                T = (y - x) * DT
+                put("seconds a man keeps the ball, front court", word, T)
+                put("touches under a second (share)", word, T < 1)
+                put("touches over four seconds (share)", word, T > 4)
+            A = push[x:y, s]
+            A = A[np.isfinite(A)]
+            if len(A) > 4:
+                put("man with the ball pushing over 17 ft/s/s (share of his touch)", "all", (A > 17).mean())
+                put("man with the ball pushing over 25 ft/s/s (share of his touch)", "all", (A > 25).mean())
         for x, y in zip(p["holds"], p["holds"][1:]):
             if x[0] != y[0] and bx[x[2] - 1] < 42 and y[1] < e:
                 T = (y[1] - x[2] + 1) * DT

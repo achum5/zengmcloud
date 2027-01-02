@@ -94,6 +94,9 @@ const HEAD = [
 	"u",
 	"v",
 	"wide",
+	// (The same on a phone.)
+	"phoneU",
+	"phoneV",
 	// (The three officials.)
 	"r0x",
 	"r0y",
@@ -119,6 +122,8 @@ const MAN = [
 	"u",
 	"v",
 	"tall",
+	"phoneU",
+	"phoneV",
 	// (How far learned movement has him off where the game sends him.)
 	"offX",
 	"offY",
@@ -227,34 +232,56 @@ const animNo = (a: string) => {
 
 // The broadcast's own camera, as courtFrames.ts has it at real speed: what it
 // asks for, and its operator's way there. (Not its dodge round the score bug.)
-const ASPECT = 16 / 9;
-const BUG = { x0: 0.27, x1: 0.73, y0: 0.88 };
+// On a computer's picture, 16:9, and on a phone's, 4:3, where the score bug is
+// half as big again (see ScoreBug.tsx MIN_SIZE: 390px wide).
 const TV = SPOT_STANDS.tv;
-const op = {} as Operator;
-let half: number | undefined;
-let over: TvOver | undefined;
-const filmed = (m: any, t: number, straight: boolean) => {
-	const play = tvPlayAt(
-		m,
-		tl,
-		undefined,
-		undefined,
-		straight ? undefined : over,
-	);
-	over = play.over;
-	const aim = tvShot(play, TV, 1, 1, ASPECT, BUG, straight ? undefined : half);
-	half = aim.half;
-	operate(
+const filming = (
+	aspect: number,
+	bug: { x0: number; x1: number; y0: number },
+) => {
+	const op = {} as Operator;
+	let half: number | undefined;
+	let over: TvOver | undefined;
+	return {
 		op,
-		aim,
-		undefined,
-		FRAME / 1000,
-		straight,
-		straight ? 0 : op.camW * CAM_HOLD,
-		FOLLOW_RATES.tv,
-	);
-	return standCamera(TV, op, 1, ASPECT * 100, 100);
+		at: (m: any, t: number, straight: boolean) => {
+			const play = tvPlayAt(
+				m,
+				tl,
+				undefined,
+				undefined,
+				straight ? undefined : over,
+			);
+			over = play.over;
+			const aim = tvShot(
+				play,
+				TV,
+				1,
+				1,
+				aspect,
+				bug,
+				straight ? undefined : half,
+			);
+			half = aim.half;
+			operate(
+				op,
+				aim,
+				undefined,
+				FRAME / 1000,
+				straight,
+				straight ? 0 : op.camW * CAM_HOLD,
+				FOLLOW_RATES.tv,
+			);
+			const cam = standCamera(TV, op, 1, aspect * 100, 100);
+			return (p: any) => {
+				const q = project(cam, p);
+				return [q.x / cam.viewW, q.y / cam.viewH] as const;
+			};
+		},
+	};
 };
+const wideScreen = filming(16 / 9, { x0: 0.27, x1: 0.73, y0: 0.88 });
+const phone = filming(4 / 3, { x0: 0.165, x1: 0.835, y0: 0.88 });
 
 const frames: number[] = [];
 const men: number[] = [];
@@ -280,11 +307,8 @@ const draw = (t: number) => {
 		}
 		return;
 	}
-	const cam = filmed(m, t, cut);
-	const on = (p: any) => {
-		const q = project(cam, p);
-		return [q.x / cam.viewW, q.y / cam.viewH] as const;
-	};
+	const on = wideScreen.at(m, t, cut);
+	const onPhone = phone.at(m, t, cut);
 	cut = false;
 	while (piece + 1 < tl.ball.length && tl.ball[piece + 1].t0 <= t) {
 		piece += 1;
@@ -303,7 +327,8 @@ const draw = (t: number) => {
 		piece,
 		rimX(0),
 		...on(B),
-		op.camW,
+		wideScreen.op.camW,
+		...onPhone(B),
 		...officialsAt(tl, t).flatMap((p) => [p.x, p.y]),
 	);
 	for (const st of m.players as any[]) {
@@ -327,6 +352,7 @@ const draw = (t: number) => {
 			st.feet ? (st.feet[1].down ? 1 : 0) : -1,
 			...on({ x: st.x, y: st.y, z: 3.2 }),
 			on({ x: st.x, y: st.y, z: 0 })[1] - on({ x: st.x, y: st.y, z: 6.5 })[1],
+			...onPhone({ x: st.x, y: st.y, z: 3.2 }),
 			st.moved?.off.x ?? 0,
 			st.moved?.off.y ?? 0,
 		);
