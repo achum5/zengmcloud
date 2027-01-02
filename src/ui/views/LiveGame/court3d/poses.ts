@@ -47,7 +47,14 @@ import {
 } from "./bounce.ts";
 import { armMoved } from "./contact.ts";
 import { HUNG_APART, HUNG_FLARE, hungWrist } from "./hungHold.ts";
-import { pow, sameEverywhere, sameLog, samePow } from "./sameMath.ts";
+import {
+	far2,
+	far3,
+	pow,
+	sameEverywhere,
+	sameLog,
+	samePow,
+} from "./sameMath.ts";
 import {
 	BACKS,
 	CLEAN,
@@ -18110,7 +18117,7 @@ const kneeSwing = (l: Limb, ns: number, nf: number) => {
 	// and square to it round the line (q) - how far each takes it to his
 	// left.
 	const k = v3(l.end.f - l.root.f, l.end.s - l.root.s, l.end.u - l.root.u);
-	const kl = Math.hypot(k.f, k.s, k.u) || 1e-6;
+	const kl = far3(k.f, k.s, k.u) || 1e-6;
 	const m = v3(l.mid.f - l.root.f, l.mid.s - l.root.s, l.mid.u - l.root.u);
 	const along = (m.f * k.f + m.s * k.s + m.u * k.u) / (kl * kl);
 	const p = v3(m.f - k.f * along, m.s - k.s * along, m.u - k.u * along);
@@ -18166,7 +18173,7 @@ const kneesApart = (
 	for (let i = 0; i < 2; i++) {
 		const { p, q, a, b: c } = i === 0 ? r : l;
 		const way = i === 0 ? -1 : 1;
-		const reach = Math.hypot(a, c);
+		const reach = far2(a, c);
 		const to = way * by * (Math.abs(c) / both);
 		// (Round to where it is that much further to his side: `a` along p,
 		// `c` along q, turned so far.)
@@ -18292,7 +18299,7 @@ const reachFeet = (
 		// (How much further off than his leg reaches it is, rolled up so far.)
 		const past = (E: V3): number => {
 			const T = untip(E);
-			return Math.hypot(T.f - R.f, T.s - R.s, T.u - R.u) - rollTo;
+			return far3(T.f - R.f, T.s - R.s, T.u - R.u) - rollTo;
 		};
 		const E0 = at(deg0);
 		let d0 = past(E0);
@@ -18413,7 +18420,7 @@ const reachFeet = (
 	): number => {
 		const l = legs[i]!;
 		const df = E.f - l.root.f;
-		const h = Math.hypot(df, E.s - l.root.s);
+		const h = far2(df, E.s - l.root.s);
 		// (Out in front of him, his knee still bent - see KNEE_LAND - eased
 		// in over the first few inches out in front: not one he is leaving, his
 		// leg going out straight behind it.)
@@ -18440,7 +18447,7 @@ const reachFeet = (
 			over >= SINK_TOP
 				? cap
 				: need - ((over + SINK_TOP) * (over + SINK_TOP)) / (4 * SINK_TOP);
-		const short = Math.hypot(h, Math.max(0, top - cap)) - r;
+		const short = far2(h, Math.max(0, top - cap)) - r;
 		return short <= 0 ? sunk : sunk * (1 - ease(short / SINK_FADE));
 	};
 	// (All his legs need of him, each so much of it (`share`): the most of
@@ -18568,7 +18575,7 @@ const reachFeet = (
 				o.s + (E.s - o.s) / w,
 				o.u + (E.u - o.u) / w,
 			);
-			const pd = Math.hypot(P.f - R.f, P.s - R.s, P.u - R.u);
+			const pd = far3(P.f - R.f, P.s - R.s, P.u - R.u);
 			const most = softReach(pd, b.thigh + b.shin);
 			if (most < pd) {
 				const k = most / pd;
@@ -18582,7 +18589,7 @@ const reachFeet = (
 		let dx = E.f - R.f;
 		let ds = E.s - R.s;
 		let du = E.u - R.u;
-		let d = Math.hypot(dx, ds, du);
+		let d = far3(dx, ds, du);
 		const film = p.film ?? 0;
 		let to = REACH_MOST;
 		let soft = REACH_SOFT + (REACH_SOFT_FILM - REACH_SOFT) * film;
@@ -18642,7 +18649,7 @@ const reachFeet = (
 		if (w < 1) {
 			const own = acrossLimb(l.root, l.end, l.mid);
 			if (own) {
-				const an = Math.hypot(px, ps, pu);
+				const an = far3(px, ps, pu);
 				px = own.f * (1 - w) + (px / an) * w;
 				ps = own.s * (1 - w) + (ps / an) * w;
 				pu = own.u * (1 - w) + (pu / an) * w;
@@ -18652,7 +18659,7 @@ const reachFeet = (
 		px -= k * ux;
 		ps -= k * us;
 		pu -= k * uu;
-		const pn = Math.hypot(px, ps, pu) || 1;
+		const pn = far3(px, ps, pu) || 1;
 		px /= pn;
 		ps /= pn;
 		pu /= pn;
@@ -18667,7 +18674,7 @@ const reachFeet = (
 			let af = lf - along * ux;
 			let as = ls - along * us;
 			let au = -along * uu;
-			const an = Math.hypot(af, as, au) || 1;
+			const an = far3(af, as, au) || 1;
 			af /= an;
 			as /= an;
 			au /= an;
@@ -18734,8 +18741,8 @@ const reachFeet = (
 			const vf = t.f - E.f;
 			const vs = t.s - E.s;
 			const vu = t.u - E.u;
-			const len = Math.hypot(vf, vs, vu);
-			const h = Math.hypot(vf, vs);
+			const len = far3(vf, vs, vu);
+			const h = far2(vf, vs);
 			const nu = Math.max(-len, floor - E.u);
 			const k = h > 1e-6 ? Math.sqrt(Math.max(0, len * len - nu * nu)) / h : 0;
 			l.tip = v3(E.f + vf * k, E.s + vs * k, E.u + nu);
@@ -18766,7 +18773,7 @@ const acrossLimb = (root: V3, end: V3, mid: V3): V3 | undefined => {
 	const af = end.f - root.f;
 	const as = end.s - root.s;
 	const au = end.u - root.u;
-	const al = Math.hypot(af, as, au);
+	const al = far3(af, as, au);
 	if (al < 1e-6) {
 		return undefined;
 	}
@@ -18777,7 +18784,7 @@ const acrossLimb = (root: V3, end: V3, mid: V3): V3 | undefined => {
 	const pf = mf - k * af;
 	const ps = ms - k * as;
 	const pu = mu - k * au;
-	const pl = Math.hypot(pf, ps, pu);
+	const pl = far3(pf, ps, pu);
 	return pl < 1e-4 ? undefined : v3(pf / pl, ps / pl, pu / pl);
 };
 // Two of a limb mixed, w of the way from a to b: as mixArm, each bone its
@@ -18818,7 +18825,7 @@ const mixLimb = (
 // forward of both.
 const trunkFrame = (sk: Skeleton) => {
 	const n = (v: V3) => {
-		const l = Math.hypot(v.f, v.s, v.u) || 1;
+		const l = far3(v.f, v.s, v.u) || 1;
 		return v3(v.f / l, v.s / l, v.u / l);
 	};
 	const up = n(
@@ -19008,13 +19015,13 @@ const handWhere = (arm: Limb, at: Limb, w: number): Limb => {
 	}
 	const { root, mid, end } = arm;
 	const long =
-		(Math.hypot(mid.f - root.f, mid.s - root.s, mid.u - root.u) +
-			Math.hypot(end.f - mid.f, end.s - mid.s, end.u - mid.u)) *
+		(far3(mid.f - root.f, mid.s - root.s, mid.u - root.u) +
+			far3(end.f - mid.f, end.s - mid.s, end.u - mid.u)) *
 		0.999;
 	const f = end.f + (at.end.f - end.f) * w - root.f;
 	const s = end.s + (at.end.s - end.s) * w - root.s;
 	const u = end.u + (at.end.u - end.u) * w - root.u;
-	const k = Math.min(1, long / Math.max(1e-6, Math.hypot(f, s, u)));
+	const k = Math.min(1, long / Math.max(1e-6, far3(f, s, u)));
 	const to = armMoved(
 		arm,
 		v3(root.f + f * k - end.f, root.s + s * k - end.s, root.u + u * k - end.u),
@@ -19027,11 +19034,11 @@ const handWhere = (arm: Limb, at: Limb, w: number): Limb => {
 		to.tip.s - to.end.s,
 		to.tip.u - to.end.u,
 	];
-	const size = Math.hypot(tf, ts, tu);
+	const size = far3(tf, ts, tu);
 	const hf = tf + (at.tip.f - at.end.f - tf) * w;
 	const hs = ts + (at.tip.s - at.end.s - ts) * w;
 	const hu = tu + (at.tip.u - at.end.u - tu) * w;
-	const n = size / Math.max(1e-6, Math.hypot(hf, hs, hu));
+	const n = size / Math.max(1e-6, far3(hf, hs, hu));
 	return {
 		...to,
 		tip: v3(to.end.f + hf * n, to.end.s + hs * n, to.end.u + hu * n),
@@ -19072,7 +19079,7 @@ const skeletonLeg = (
 		const want = f1 + (f0 - f1) * w;
 		const d = Math.min(
 			(thigh + shin) * 0.9999,
-			Math.max(Math.hypot(f1, u), Math.abs(want) / REACH),
+			Math.max(far2(f1, u), Math.abs(want) / REACH),
 		);
 		const f = Math.sign(want) * Math.min(Math.abs(want), d * REACH);
 		const knee = Math.acos(
@@ -19367,7 +19374,7 @@ const footLies = (
 	if (low >= leaves) {
 		return;
 	}
-	const foot = Math.hypot(dF, dS, dU);
+	const foot = far3(dF, dS, dU);
 	if (foot < 1e-6) {
 		return;
 	}
@@ -19379,8 +19386,8 @@ const footLies = (
 	const nF = wF - dF * wd;
 	const nS = wS - dS * wd;
 	const nU = wU - dU * wd;
-	const n = Math.hypot(nF, nS, nU);
-	const flat = Math.hypot(dF, dS);
+	const n = far3(nF, nS, nU);
+	const flat = far2(dF, dS);
 	const side =
 		n < 1e-6 || flat < 1e-6 ? 0 : Math.abs(nS * dF - nF * dS) / (n * flat);
 	const right =
@@ -19412,7 +19419,7 @@ const footLies = (
 	const pitch = Math.asin(Math.max(-1, Math.min(1, -dU / foot))) - rest;
 	// (No further over than his ankle opens.)
 	const shin = Math.acos(
-		Math.max(-1, Math.min(1, -wd * (foot / Math.hypot(wF, wS, wU)))),
+		Math.max(-1, Math.min(1, -wd * (foot / far3(wF, wS, wU)))),
 	);
 	// (As far over as a foot planned so is, its toes on the floor.)
 	const stood = heelUp(b, "pitch", heel - Math.max(0, clear));
@@ -19432,7 +19439,7 @@ const footLies = (
 	const y =
 		e.u - floor - BALL * L * Math.sin(a) - (b.ankleH - ball) * Math.cos(a);
 	const lie =
-		Math.asin(Math.max(-1, Math.min(1, y / Math.hypot(on, ball)))) -
+		Math.asin(Math.max(-1, Math.min(1, y / far2(on, ball)))) -
 		Math.atan2(ball, on);
 	LIES.toes = Math.max(
 		(stood - toesLift(stood)) * RAD * bent,
@@ -19461,7 +19468,7 @@ const footLaid = (
 	const dF = tip.f - e.f;
 	const dS = tip.s - e.s;
 	const dU = tip.u - e.u;
-	const foot = Math.hypot(dF, dS, dU);
+	const foot = far3(dF, dS, dU);
 	const f = dF / foot;
 	const s = dS / foot;
 	const u = dU / foot;
@@ -19469,11 +19476,11 @@ const footLaid = (
 	const wS = l.mid.s - e.s;
 	const wU = l.mid.u - e.u;
 	const wd = wF * f + wS * s + wU * u;
-	const w = (1 - Math.sqrt(Math.max(0, 1 - u * u))) / Math.hypot(wF, wS, wU);
+	const w = (1 - Math.sqrt(Math.max(0, 1 - u * u))) / far3(wF, wS, wU);
 	let nF = -f * u + (wF - f * wd) * w;
 	let nS = -s * u + (wS - s * wd) * w;
 	let nU = 1 - u * u + (wU - u * wd) * w;
-	const n = Math.hypot(nF, nS, nU) || 1;
+	const n = far3(nF, nS, nU) || 1;
 	nF /= n;
 	nS /= n;
 	nU /= n;
@@ -19518,13 +19525,13 @@ const offSole = (b: Body, l: Limb, floor: number): Limb => {
 	const dF = tip.f - e.f;
 	const dS = tip.s - e.s;
 	const dU = tip.u - e.u;
-	const foot = Math.hypot(dF, dS, dU);
+	const foot = far3(dF, dS, dU);
 	const wF = l.mid.f - e.f;
 	const wS = l.mid.s - e.s;
 	const wU = l.mid.u - e.u;
-	const shin = Math.hypot(wF, wS, wU);
+	const shin = far3(wF, wS, wU);
 	const wd = (wF * dF + wS * dS + wU * dU) / (foot * foot);
-	const n = Math.hypot(wF - dF * wd, wS - dS * wd, wU - dU * wd);
+	const n = far3(wF - dF * wd, wS - dS * wd, wU - dU * wd);
 	const right =
 		n < 1e-6 ? 0 : smoothIn(((wU - dU * wd) / n + FOOT_OVER) / FOOT_OVER);
 	if (right <= 0) {
@@ -19532,10 +19539,10 @@ const offSole = (b: Body, l: Limb, floor: number): Limb => {
 	}
 	// (The way it goes along the floor - or, straight up on end, the way the
 	// front of his shin does.)
-	const up = 1 - Math.hypot(dF, dS) / foot;
+	const up = 1 - far2(dF, dS) / foot;
 	const gF = dF / foot + (wF / shin) * up;
 	const gS = dS / foot + (wS / shin) * up;
-	const g = Math.hypot(gF, gS);
+	const g = far2(gF, gS);
 	if (g < 1e-6) {
 		return l;
 	}
@@ -19578,8 +19585,8 @@ const ankleWithin = (
 	const hF = tip.f - e.f;
 	const hS = tip.s - e.s;
 	const hU = tip.u - e.u;
-	const foot = Math.hypot(hF, hS, hU);
-	const shin = Math.hypot(e.f - m.f, e.s - m.s, e.u - m.u);
+	const foot = far3(hF, hS, hU);
+	const shin = far3(e.f - m.f, e.s - m.s, e.u - m.u);
 	const dF = (e.f - m.f) / shin;
 	const dS = (e.s - m.s) / shin;
 	const dU = (e.u - m.u) / shin;
@@ -19594,12 +19601,12 @@ const ankleWithin = (
 	const tF = m.f - l.root.f;
 	const tS = m.s - l.root.s;
 	const tU = m.u - l.root.u;
-	const thigh = Math.hypot(tF, tS, tU);
+	const thigh = far3(tF, tS, tU);
 	const td = (tF * dF + tS * dS + tU * dU) / thigh;
 	const kF = tF / thigh - dF * td;
 	const kS = tS / thigh - dS * td;
 	const kU = tU / thigh - dU * td;
-	const straight = 1 - smoothIn(Math.hypot(kF, kS, kU) / KNEE_BENT);
+	const straight = 1 - smoothIn(far3(kF, kS, kU) / KNEE_BENT);
 	const q = (SHIN_FRONT + SHIN_STRAIGHT * straight) / foot;
 	let nF = kF + (hF - dF * hd) * q;
 	let nS = kS + (hS - dS * hd) * q;
@@ -19611,7 +19618,7 @@ const ankleWithin = (
 	) {
 		return l;
 	}
-	const nl = Math.hypot(nF, nS, nU);
+	const nl = far3(nF, nS, nU);
 	if (nl < 1e-6) {
 		return l;
 	}
@@ -19626,7 +19633,7 @@ const ankleWithin = (
 		const pS = hS / foot - (dS * hd) / foot;
 		const pU = hU / foot - (dU * hd) / foot;
 		const w = Math.max(0, TOES_BY - (pF * nF + pS * nS + pU * nU));
-		const pl = Math.hypot(pF + nF * w, pS + nS * w, pU + nU * w) || 1;
+		const pl = far3(pF + nF * w, pS + nS * w, pU + nU * w) || 1;
 		const out = (Math.cos(opens) * foot) / pl;
 		const along = Math.sin(opens) * foot;
 		return {
@@ -19661,7 +19668,7 @@ const ankleWithin = (
 		const wF = tip.f - t.f;
 		const wS = tip.s - t.s;
 		const wU = tip.u - t.u;
-		const back = Math.min(1, up / (Math.hypot(wF, wS, wU) * HEEL_OVER));
+		const back = Math.min(1, up / (far3(wF, wS, wU) * HEEL_OVER));
 		const end = v3(e.f + wF * back, e.s + wS * back, e.u + up);
 		return {
 			root: l.root,
@@ -19730,7 +19737,7 @@ const kneeFor = (l: Limb, end: V3, thigh: number, shin: number): V3 => {
 	const kF = end.f - r.f;
 	const kS = end.s - r.s;
 	const kU = end.u - r.u;
-	const d = Math.max(1e-6, Math.hypot(kF, kS, kU));
+	const d = Math.max(1e-6, far3(kF, kS, kU));
 	const along = (thigh * thigh - shin * shin + d * d) / (2 * d);
 	const out = Math.sqrt(Math.max(0, thigh * thigh - along * along));
 	const mF = l.mid.f - r.f;
@@ -19740,7 +19747,7 @@ const kneeFor = (l: Limb, end: V3, thigh: number, shin: number): V3 => {
 	const pF = mF - kF * on;
 	const pS = mS - kS * on;
 	const pU = mU - kU * on;
-	const p = Math.max(1e-6, Math.hypot(pF, pS, pU));
+	const p = Math.max(1e-6, far3(pF, pS, pU));
 	return v3(
 		r.f + (kF * along) / d + (pF * out) / p,
 		r.s + (kS * along) / d + (pS * out) / p,
@@ -19759,8 +19766,8 @@ const wristWithin = (l: Limb): Limb => {
 	const hF = tip.f - l.end.f;
 	const hS = tip.s - l.end.s;
 	const hU = tip.u - l.end.u;
-	const a = Math.hypot(aF, aS, aU);
-	const h = Math.hypot(hF, hS, hU);
+	const a = far3(aF, aS, aU);
+	const h = far3(hF, hS, hU);
 	const c = (aF * hF + aS * hS + aU * hU) / (a * h || 1);
 	const most = Math.cos(JOINT_MOST.wrist * RAD);
 	if (c >= most) {
@@ -19770,7 +19777,7 @@ const wristWithin = (l: Limb): Limb => {
 	const pF = hF / h - (aF / a) * c;
 	const pS = hS / h - (aS / a) * c;
 	const pU = hU / h - (aU / a) * c;
-	const p = Math.hypot(pF, pS, pU);
+	const p = far3(pF, pS, pU);
 	if (p < 1e-6) {
 		return l;
 	}
@@ -19816,7 +19823,7 @@ export const wristTo = (way: V3, fore: V3): boolean => {
 	let pf = way.f - fore.f * c;
 	let ps = way.s - fore.s * c;
 	let pu = way.u - fore.u * c;
-	const p = Math.hypot(pf, ps, pu);
+	const p = far3(pf, ps, pu);
 	if (p < 1e-4) {
 		way.f = fore.f;
 		way.s = fore.s;
@@ -19844,11 +19851,11 @@ export const wristGives = (l: Limb): Limb => {
 	WAY.f = tip.f - end.f;
 	WAY.s = tip.s - end.s;
 	WAY.u = tip.u - end.u;
-	const h = Math.hypot(WAY.f, WAY.s, WAY.u);
+	const h = far3(WAY.f, WAY.s, WAY.u);
 	FORE.f = end.f - mid.f;
 	FORE.s = end.s - mid.s;
 	FORE.u = end.u - mid.u;
-	const a = Math.hypot(FORE.f, FORE.s, FORE.u);
+	const a = far3(FORE.f, FORE.s, FORE.u);
 	if (h < 1e-6 || a < 1e-6) {
 		return l;
 	}
@@ -19900,7 +19907,7 @@ const onFloorSat = (b: Body, l: Limb, floor: number): Limb => {
 	const oF = kF - dF * was;
 	const oS = kS - dS * was;
 	const oU = kU - dU * was;
-	const o = Math.hypot(oF, oS, oU);
+	const o = far3(oF, oS, oU);
 	if (o < 1e-6) {
 		return l;
 	}
@@ -20129,7 +20136,7 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		const axF = l.root.f - l.end.f;
 		const axS = l.root.s - l.end.s;
 		const axU = l.root.u - l.end.u;
-		const n = Math.hypot(axF, axS, axU);
+		const n = far3(axF, axS, axU);
 		if (n > 1e-6) {
 			const kF = axF / n;
 			const kS = axS / n;
@@ -20352,7 +20359,7 @@ const overFeet = (b: Body, q: Pose, sk0: Skeleton): Skeleton => {
 export const isLaid = (q: Pose) => q.layF !== 0 || q.layS !== 0 || q.layU !== 0;
 // (A point of his turned over with him, about `o`: in place.)
 export const laidInto = (q: Pose, o: V3, p: V3): V3 => {
-	const by = Math.hypot(q.layF, q.layS, q.layU);
+	const by = far3(q.layF, q.layS, q.layU);
 	const c = Math.cos(by * RAD);
 	const sn = Math.sin(by * RAD);
 	const kf = q.layF / by;
@@ -20425,7 +20432,7 @@ const laidOver = (b: Body, q: Pose, sk: Skeleton): Skeleton => {
 	for (const l of [out.armR, out.armL]) {
 		rests(l.root, RESTS_ON.shoulder);
 	}
-	low *= smoothIn(Math.hypot(q.layF, q.layS, q.layU) / LAID_FROM);
+	low *= smoothIn(far3(q.layF, q.layS, q.layU) / LAID_FROM);
 	for (const p of [out.pelvis, out.chest, out.head]) {
 		p.u -= low;
 	}
@@ -20487,17 +20494,13 @@ const limbTippedOver = (t: Float64Array, m: Limb): Limb => {
 // (toward where `knee` is) - and, too far to reach, straight out to it. (Or
 // a limb with its end `up` so far from where it was: see offFloor.)
 const reachDown = (m: Limb, root: V3, knee: V3, up = 0): Limb => {
-	const a = Math.hypot(
-		m.mid.f - m.root.f,
-		m.mid.s - m.root.s,
-		m.mid.u - m.root.u,
-	);
-	const c = Math.hypot(m.end.f - m.mid.f, m.end.s - m.mid.s, m.end.u - m.mid.u);
+	const a = far3(m.mid.f - m.root.f, m.mid.s - m.root.s, m.mid.u - m.root.u);
+	const c = far3(m.end.f - m.mid.f, m.end.s - m.mid.s, m.end.u - m.mid.u);
 	const e = up === 0 ? m.end : v3(m.end.f, m.end.s, m.end.u + up);
 	let dx = e.f - root.f;
 	let dy = e.s - root.s;
 	let dz = e.u - root.u;
-	const d0 = Math.hypot(dx, dy, dz) || 1e-6;
+	const d0 = far3(dx, dy, dz) || 1e-6;
 	dx /= d0;
 	dy /= d0;
 	dz /= d0;
@@ -20510,7 +20513,7 @@ const reachDown = (m: Limb, root: V3, knee: V3, up = 0): Limb => {
 	kx -= along * dx;
 	ky -= along * dy;
 	kz -= along * dz;
-	const kn = Math.hypot(kx, ky, kz);
+	const kn = far3(kx, ky, kz);
 	if (kn > 1e-6) {
 		kx /= kn;
 		ky /= kn;
@@ -20596,7 +20599,7 @@ const armRisen = (
 	const { root, mid } = arm;
 	const f = (chest.f - pelvis.f) / b.torso;
 	const u = (chest.u - pelvis.u) / b.torso;
-	const l = Math.hypot(mid.f - root.f, mid.s - root.s, mid.u - root.u) || 1;
+	const l = far3(mid.f - root.f, mid.s - root.s, mid.u - root.u) || 1;
 	const down = -((mid.f - root.f) * f + (mid.u - root.u) * u) / l;
 	const by = girdle * shoulderRise(down) * b.H;
 	const on = (p: V3): V3 => v3(p.f + f * by, p.s, p.u + u * by);
@@ -20724,7 +20727,7 @@ const armAim = (
 		const U = (target.u - root.u) / c;
 		const D = Math.max(
 			Math.abs(L1 - L2) + 0.01,
-			film ? Math.hypot(F, U) : armReachSoft(Math.hypot(F, U), L1 + L2),
+			film ? far2(F, U) : armReachSoft(far2(F, U), L1 + L2),
 		);
 		el = Math.acos(
 			Math.min(1, Math.max(-1, (D * D - L1 * L1 - L2 * L2) / (2 * L1 * L2))),
@@ -20791,7 +20794,7 @@ export type FilmedArms = Pick<
 type ArmSaid = { sh: number; el: number; ab: number; elbow: number };
 const wayOf = (a: V3, b: V3): V3 => {
 	const [f, s, u] = [b.f - a.f, b.s - a.s, b.u - a.u];
-	const l = Math.hypot(f, s, u) || 1;
+	const l = far3(f, s, u) || 1;
 	return v3(f / l, s / l, u / l);
 };
 const armSaid = (q: FilmedArms, side: 1 | -1): ArmSaid =>
@@ -20817,7 +20820,7 @@ const armTold = (
 	const b = bodyOf(78);
 	const root = shoulderOf(b, WAYS_CHEST, side);
 	const on = (p: V3, w: V3, l: number): V3 => {
-		const k = l / (Math.hypot(w.f, w.s, w.u) || 1);
+		const k = l / (far3(w.f, w.s, w.u) || 1);
 		return v3(p.f + w.f * k, p.s + w.s * k, p.u + w.u * k);
 	};
 	// (Its bones at their own length: raised, all of it is a little longer - see
@@ -20834,15 +20837,11 @@ const armTold = (
 	const ab = out >= RAISED_OUT ? out : (out - RAISED_OUT * k) / (1 - k);
 	// (And his elbow round the line from his shoulder to his hand.)
 	const plain = buildArm(b, WAYS_CHEST, sh, el, aim.ab, 1, 0, side);
-	const far = (q: V3) => Math.hypot(q.f - mid.f, q.s - mid.s, q.u - mid.u);
+	const far = (q: V3) => far3(q.f - mid.f, q.s - mid.s, q.u - mid.u);
 	const l = wayOf(root, end);
 	const x = v3(mid.f - root.f, mid.s - root.s, mid.u - root.u);
 	const along = x.f * l.f + x.s * l.s + x.u * l.u;
-	const round = Math.hypot(
-		x.f - along * l.f,
-		x.s - along * l.s,
-		x.u - along * l.u,
-	);
+	const round = far3(x.f - along * l.f, x.s - along * l.s, x.u - along * l.u);
 	let elbow = 0;
 	if (round > 0.01) {
 		const deg =
@@ -20917,7 +20916,7 @@ const flared = (arm: Limb, deg: number, side: 1 | -1): Limb => {
 	}
 	const a = arm.root;
 	const ax = v3(arm.end.f - a.f, arm.end.s - a.s, arm.end.u - a.u);
-	const l = Math.hypot(ax.f, ax.s, ax.u) || 1;
+	const l = far3(ax.f, ax.s, ax.u) || 1;
 	const k = v3(ax.f / l, ax.s / l, ax.u / l);
 	const v = v3(arm.mid.f - a.f, arm.mid.s - a.s, arm.mid.u - a.u);
 	const kv = k.f * v.f + k.s * v.s + k.u * v.u;
@@ -21045,7 +21044,7 @@ const foldedArm = (
 	// (His spine, and forward square to it.)
 	const sf = chest.f - pelvis.f;
 	const su = chest.u - pelvis.u;
-	const sl = Math.hypot(sf, su) || 1;
+	const sl = far2(sf, su) || 1;
 	const upF = sf / sl;
 	const upU = su / sl;
 	const over = side < 0;
@@ -21065,7 +21064,7 @@ const foldedArm = (
 	let tf = end.f - root.f;
 	let ts = end.s - root.s;
 	let tu = end.u - root.u;
-	let dl = Math.hypot(tf, ts, tu) || 1;
+	let dl = far3(tf, ts, tu) || 1;
 	const D = Math.min(L1 + L2 - 1e-3, Math.max(Math.abs(L1 - L2) + 1e-3, dl));
 	if (D !== dl) {
 		end = v3(
@@ -21088,7 +21087,7 @@ const foldedArm = (
 	let of = pole.f - kf * pk;
 	let os = pole.s - ks * pk;
 	let ou = pole.u - ku * pk;
-	const ol = Math.hypot(of, os, ou) || 1;
+	const ol = far3(of, os, ou) || 1;
 	of /= ol;
 	os /= ol;
 	ou /= ol;
@@ -21100,7 +21099,7 @@ const foldedArm = (
 	// His hand round the other arm (his right) or in under it (his left).
 	const w = over ? FOLD.hand : FOLD.tuck;
 	const hd = way(-w.back, -side * w.out, w.up);
-	const hl = Math.hypot(hd.f, hd.s, hd.u) || 1;
+	const hl = far3(hd.f, hd.s, hd.u) || 1;
 	const reach = b.handR * 2.2;
 	return {
 		root,
@@ -21152,14 +21151,14 @@ const elbowRound = (l: Limb, side: number) => {
 	const kf = l.end.f - l.root.f;
 	const ks = l.end.s - l.root.s;
 	const ku = l.end.u - l.root.u;
-	const d = Math.hypot(kf, ks, ku) || 1;
+	const d = far3(kf, ks, ku) || 1;
 	const { from, cross } = elbowFrame(v3(kf / d, ks / d, ku / d), side);
 	const pf = l.mid.f - l.root.f;
 	const ps = l.mid.s - l.root.s;
 	const pu = l.mid.u - l.root.u;
 	const y = cross.f * pf + cross.s * ps + cross.u * pu;
 	const x = from.f * pf + from.s * ps + from.u * pu;
-	return { at: Math.atan2(y, x), bend: Math.hypot(x, y) };
+	return { at: Math.atan2(y, x), bend: far2(x, y) };
 };
 // (As near each other as this, his elbow goes over by the shortest way.)
 const ELBOWS_NEAR = Math.PI / 2;
@@ -21186,7 +21185,7 @@ export const mixArm = (
 	const m = (p: V3, o: V3) =>
 		v3(p.f + (o.f - p.f) * w, p.s + (o.s - p.s) * w, p.u + (o.u - p.u) * w);
 	const sub = (p: V3, o: V3) => v3(p.f - o.f, p.s - o.s, p.u - o.u);
-	const len = (v: V3) => Math.hypot(v.f, v.s, v.u);
+	const len = (v: V3) => far3(v.f, v.s, v.u);
 	const root = m(a.root, b.root);
 	const L1 =
 		len(sub(a.mid, a.root)) +
@@ -21212,7 +21211,7 @@ export const mixArm = (
 					0,
 					Math.min(1, -(pa.f * go.f + pa.s * go.s + pa.u * go.u) / gg),
 				);
-	const past = Math.hypot(pa.f + go.f * by, pa.s + go.s * by, pa.u + go.u * by);
+	const past = far3(pa.f + go.f * by, pa.s + go.s * by, pa.u + go.u * by);
 	if (infront) {
 		const out = 2 * w * (1 - w);
 		const to = (L1 + L2) * out;
@@ -21281,7 +21280,7 @@ export const mixArm = (
 		from.s * c + cross.s * s,
 		from.u * c + cross.u * s,
 	);
-	const ol = Math.hypot(out.f, out.s, out.u) || 1;
+	const ol = far3(out.f, out.s, out.u) || 1;
 	const mid = v3(
 		root.f + k.f * x + (out.f / ol) * h,
 		root.s + k.s * x + (out.s / ol) * h,
@@ -21342,7 +21341,7 @@ const shapedArm = (
 		// (Out off the top of his thigh as far as his trousers are.)
 		const tf = leg.mid.f - leg.root.f;
 		const tu = leg.mid.u - leg.root.u;
-		const tl = Math.hypot(tf, tu) || 1;
+		const tl = far2(tf, tu) || 1;
 		const up = (b.over ?? 0) * (tf < 0 ? -1 : 1);
 		const at = v3(
 			leg.mid.f + ON_KNEE.f - (tu / tl) * up,
@@ -21419,7 +21418,7 @@ const handAt = (
 	side: 1 | -1,
 ): Limb => {
 	const arm = flared(armTo(b, chest, wrist, 0, side), flare, side);
-	const l = Math.hypot(fingers.f, fingers.s, fingers.u) || 1;
+	const l = far3(fingers.f, fingers.s, fingers.u) || 1;
 	const reach = b.handR * 2.2;
 	return {
 		...arm,
@@ -21714,7 +21713,7 @@ const armOn = (b: Body, arm: Limb, on: HandOn): Limb => {
 	const L1 = b.upper;
 	const L2 = b.fore;
 	const to = v3(on.at.f - root.f, on.at.s - root.s, on.at.u - root.u);
-	const d0 = Math.hypot(to.f, to.s, to.u) || 1e-6;
+	const d0 = far3(to.f, to.s, to.u) || 1e-6;
 	const d = Math.min(
 		(L1 + L2) * ON_REACH,
 		Math.max(d0, Math.abs(L1 - L2) + 0.05),
@@ -21725,7 +21724,7 @@ const armOn = (b: Body, arm: Limb, on: HandOn): Limb => {
 	const e = on.elbow;
 	const along = e.f * k.f + e.s * k.s + e.u * k.u;
 	const p = v3(e.f - k.f * along, e.s - k.s * along, e.u - k.u * along);
-	const pl = Math.hypot(p.f, p.s, p.u) || 1;
+	const pl = far3(p.f, p.s, p.u) || 1;
 	const end = v3(root.f + k.f * d, root.s + k.s * d, root.u + k.u * d);
 	const hand = b.handR * 2.2;
 	return {
@@ -21757,12 +21756,12 @@ const laidWith = (l: Limb, on: HandOn): V3 => {
 	const aF = l.end.f - l.mid.f;
 	const aS = l.end.s - l.mid.s;
 	const aU = l.end.u - l.mid.u;
-	const a = Math.hypot(aF, aS, aU) || 1;
+	const a = far3(aF, aS, aU) || 1;
 	const k = (aF * n.f + aS * n.s + aU * n.u) / a;
 	const tF = aF / a - n.f * k;
 	const tS = aS / a - n.s * k;
 	const tU = aU / a - n.u * k;
-	const t = Math.hypot(tF, tS, tU);
+	const t = far3(tF, tS, tU);
 	if (t < 1e-3) {
 		return f;
 	}
@@ -21784,8 +21783,8 @@ const laidWith = (l: Limb, on: HandOn): V3 => {
 		(far +
 			(most - far) * smoothIn((t - FLAT_FROM) / (FLAT_ENOUGH - FLAT_FROM))) *
 		RAD;
-	const c = (Math.cos(to) * Math.hypot(x, y)) / t;
-	const s = Math.sin(to) * Math.hypot(x, y);
+	const c = (Math.cos(to) * far2(x, y)) / t;
+	const s = Math.sin(to) * far2(x, y);
 	return v3(tF * c + oF * s, tS * c + oS * s, tU * c + oU * s);
 };
 const armHeldOn = (b: Body, arm: Limb, on0: HandOn, side: 1 | -1): Limb => {
@@ -21803,16 +21802,12 @@ const armHeldOn = (b: Body, arm: Limb, on0: HandOn, side: 1 | -1): Limb => {
 		arm.tip.s - arm.end.s,
 		arm.tip.u - arm.end.u,
 	);
-	const n = Math.hypot(was.f, was.s, was.u) || 1;
+	const n = far3(was.f, was.s, was.u) || 1;
 	const f = (was.f / n) * (1 - lay) + on.fingers.f * lay;
 	const s = (was.s / n) * (1 - lay) + on.fingers.s * lay;
 	const u = (was.u / n) * (1 - lay) + on.fingers.u * lay;
-	const m = Math.hypot(f, s, u) || 1;
-	const long = Math.hypot(
-		l.tip.f - l.end.f,
-		l.tip.s - l.end.s,
-		l.tip.u - l.end.u,
-	);
+	const m = far3(f, s, u) || 1;
+	const long = far3(l.tip.f - l.end.f, l.tip.s - l.end.s, l.tip.u - l.end.u);
 	return {
 		...l,
 		tip: v3(
@@ -22557,7 +22552,7 @@ export const underPalm = (arm: Limb, round = 0): V3 => {
 	const df = tip.f - arm.end.f;
 	const ds = tip.s - arm.end.s;
 	const du = tip.u - arm.end.u;
-	const l = Math.hypot(df, ds, du);
+	const l = far3(df, ds, du);
 	let wf = 0;
 	let ws = 0;
 	let wu = -1;
@@ -22565,7 +22560,7 @@ export const underPalm = (arm: Limb, round = 0): V3 => {
 		wf = ROUND_PALM.f * round;
 		ws = ROUND_PALM.s * round * (arm.root.s < 0 ? 1 : -1);
 		wu += (ROUND_PALM.u + 1) * round;
-		const n = Math.hypot(wf, ws, wu);
+		const n = far3(wf, ws, wu);
 		wf /= n;
 		ws /= n;
 		wu /= n;
@@ -22639,8 +22634,8 @@ export const blockContact = (body: Body, arm: Limb): V3 => {
 	const f = tip.f - end.f;
 	const s = tip.s - end.s;
 	const u = tip.u - end.u;
-	const length = Math.hypot(f, s, u);
-	const across = Math.hypot(s, u);
+	const length = far3(f, s, u);
+	const across = far2(s, u);
 	const out = BALL_RADIUS + handBy(body) * PALM_THICK;
 	if (length < 1e-6 || across < 1e-6) {
 		return v3(end.f + out, end.s, end.u);
@@ -22986,7 +22981,7 @@ const offBall = (arm: Limb, to: V3, ball: V3, far: number): Limb => {
 	const f = tip.f - ball.f;
 	const s = tip.s - ball.s;
 	const u = tip.u - ball.u;
-	const d = Math.hypot(f, s, u);
+	const d = far3(f, s, u);
 	if (d >= far || d < 1e-3) {
 		return put;
 	}
@@ -23005,11 +23000,11 @@ const guideHand = (b: Body, ball: V3, { root, end: at }: Limb): V3 => {
 	const s = Math.max(0.3, at.s - ball.s);
 	const u = Math.max(-0.45, Math.min(-0.05, at.u - ball.u));
 	const far =
-		Math.hypot(BALL_RADIUS + handBy(b) * PALM_THICK, handBy(b) * GUIDES_AT) /
-		Math.hypot(f, s, u);
+		far2(BALL_RADIUS + handBy(b) * PALM_THICK, handBy(b) * GUIDES_AT) /
+		far3(f, s, u);
 	const to = v3(ball.f + f * far, ball.s + s * far, ball.u + u * far);
 	const most =
-		Math.hypot(at.f - root.f, at.s - root.s, at.u - root.u) + GUIDE_REACHES;
+		far3(at.f - root.f, at.s - root.s, at.u - root.u) + GUIDE_REACHES;
 	const [xf, xs, xu] = [to.f - root.f, to.s - root.s, to.u - root.u];
 	const over = xf * xf + xs * xs + xu * xu - most * most;
 	if (over <= 0) {
@@ -23025,9 +23020,9 @@ const guideHand = (b: Body, ball: V3, { root, end: at }: Limb): V3 => {
 const guideFingers = (b: Body, ball: V3, arm: Limb, w: number): Limb => {
 	const { end } = arm;
 	const tip = arm.tip ?? end;
-	const long = Math.hypot(tip.f - end.f, tip.s - end.s, tip.u - end.u);
+	const long = far3(tip.f - end.f, tip.s - end.s, tip.u - end.u);
 	const x = v3(ball.f - end.f, ball.s - end.s, ball.u - end.u);
-	const far = Math.hypot(x.f, x.s, x.u);
+	const far = far3(x.f, x.s, x.u);
 	if (w <= 0 || long < 1e-3 || far < 1e-3) {
 		return arm;
 	}
@@ -23036,7 +23031,7 @@ const guideFingers = (b: Body, ball: V3, arm: Limb, w: number): Limb => {
 	// (Square to the way to it: out to his side, and up.)
 	const on = (0.8 * x.s + 0.6 * x.u) / (far * far);
 	const n = v3(-x.f * on, 0.8 - x.s * on, 0.6 - x.u * on);
-	const l = Math.hypot(n.f, n.s, n.u) || 1;
+	const l = far3(n.f, n.s, n.u) || 1;
 	const k = (long * cos) / far;
 	const m = (long * sin) / l;
 	return {
@@ -23120,7 +23115,7 @@ export const holdBall = (
 	if (grip === "rip") {
 		const ball = v3(Math.max(r.end.f + 0.3, sk.chest.f + R + 0.22), 0, r.end.u);
 		const far = side(ball, 1);
-		const off = Math.hypot(l.end.f - far.f, l.end.s - far.s, l.end.u - far.u);
+		const off = far3(l.end.f - far.f, l.end.s - far.s, l.end.u - far.u);
 		const x = Math.min(1, Math.max(0, (0.9 - off) / 0.6));
 		const w = x * x * (3 - 2 * x);
 		return {
@@ -23148,7 +23143,7 @@ export const holdBall = (
 		);
 		const df = mid.f - sk.pelvis.f;
 		const ds = mid.s - sk.pelvis.s;
-		const d = Math.hypot(df, ds);
+		const d = far2(df, ds);
 		const k = d < HIP_CLEAR ? HIP_CLEAR / Math.max(d, 1e-3) : 1;
 		const ball = v3(
 			sk.pelvis.f + Math.max(df * k, HIP_OUT),
@@ -23208,8 +23203,7 @@ export const holdBall = (
 			? 1
 			: take * take * (3 - 2 * take);
 	const tip = r.tip ?? r.end;
-	const len =
-		Math.hypot(tip.f - r.end.f, tip.s - r.end.s, tip.u - r.end.u) || 1;
+	const len = far3(tip.f - r.end.f, tip.s - r.end.s, tip.u - r.end.u) || 1;
 	const d = {
 		f: (tip.f - r.end.f) / len,
 		s: (tip.s - r.end.s) / len,
@@ -23232,7 +23226,7 @@ export const holdBall = (
 		const nf = e.f - on * d.f;
 		const ns = e.s - on * d.s;
 		const nu = e.u - on * d.u;
-		const n = Math.hypot(nf, ns, nu) || 1;
+		const n = far3(nf, ns, nu) || 1;
 		const along = handBy(b) * PALM_AT;
 		const out = (R + handBy(b) * PALM_THICK) / n;
 		one = v3(
@@ -23241,7 +23235,7 @@ export const holdBall = (
 			r.end.u + d.u * along + nu * out,
 		);
 	} else if (grip === "shot" || grip === "push") {
-		const n = Math.hypot(d.u, d.f) || 1;
+		const n = far2(d.u, d.f) || 1;
 		const gone = grip === "shot" && !palmed ? offFingers(q) : 0;
 		const along = handBy(b) * (PALM_AT + (PADS_AT - PALM_AT) * gone);
 		const over = (OFF_TIPS + (OFF_PADS - OFF_TIPS) * q.girdle) * gone;
@@ -24255,10 +24249,10 @@ const handHigh = (
 		// (Round his hips from where it is to behind them, not through him.)
 		const g = at.f - sk.pelvis.f;
 		const o = side * (at.s - sk.pelvis.s);
-		const far = Math.hypot(g, o);
+		const far = far2(g, o);
 		const a = Math.atan2(o, g);
 		const way = a + (Math.atan2(ROUND_AT.s, ROUND_AT.f) - a) * round * w;
-		const out = far + (Math.hypot(ROUND_AT.f, ROUND_AT.s) - far) * round * w;
+		const out = far + (far2(ROUND_AT.f, ROUND_AT.s) - far) * round * w;
 		at.f = sk.pelvis.f + Math.cos(way) * out;
 		at.s = sk.pelvis.s + side * Math.sin(way) * out;
 		at.u = u + (sk.pelvis.u + ROUND_AT.u - u) * round * w;
