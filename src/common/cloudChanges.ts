@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2626,
+		n: 2627,
 		date: "2027-01-02",
 		text: "Fouls and turnovers now come as often as in the NBA. A game has about 5 fewer turnovers and 5 fewer free throws between the two teams, and far fewer and-ones. There are also loose-ball fouls on rebounds, goaltending, kicked balls and held balls with a jump ball, and 3D games show each of them. Scoring and who is good at what haven't changed.",
+	},
+	{
+		n: 2626,
+		date: "2027-01-02",
+		text: "Players in 3D games finish through contact like NBA players. A man who is bumped or fouled on his way up leans back off the defender, gets the ball round him with a leg out for balance and comes down off balance, learned from real NBA finishes. Fouls on layups land as he takes off now. Before, about half of them came after the ball had already left his hand.",
 	},
 	{
 		n: 2625,
