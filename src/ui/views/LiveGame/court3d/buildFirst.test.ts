@@ -6,6 +6,8 @@ import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 describe("3D: room to build beside the picture", () => {
 	let kept: Map<string, string>;
 	const page = async () => {
+		// (One gone takes what it had running with it.)
+		vi.useFakeTimers({ now: Date.now() });
 		vi.resetModules();
 		const { tellHere } = await import("./here.ts");
 		tellHere({ coarse: true, dpr: 3, build: "test" });

@@ -53,6 +53,7 @@ import {
 	startersOf,
 } from "./courtInput.ts";
 import { toWorker } from "../../../util/toWorker.ts";
+import { clearsThrough } from "../../../../common/clearUp.ts";
 import { Caption, Overlays } from "./Overlays.tsx";
 import {
 	bugTeamOf,
@@ -2225,6 +2226,10 @@ const useBuiltFirst = (
 			};
 		}
 		setSt({ gid, at: 0 });
+		// (What the page and its league did before this let go of first: see
+		// common/clearUp.ts.)
+		const clearing = clearsThrough();
+		void toWorker("main", "clearUp", undefined);
 		// (The line idle meanwhile, but for this.)
 		buildingAhead(p.boxScore, buildingComing);
 		const theCourtUp = courtUp(gid);
@@ -2391,6 +2396,7 @@ const useBuiltFirst = (
 			theCourtsNow.current = undefined;
 			goesOn.current = undefined;
 			ac.abort();
+			clearing.stop();
 			up();
 			unwatch();
 		};

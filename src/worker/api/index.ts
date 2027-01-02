@@ -1,5 +1,6 @@
 import { recapRowOf } from "../core/game/gameStories.ts";
 import { topPlaysOf } from "../views/dailyScheduleHub.ts";
+import { clearUpNow } from "../util/clearUp.ts";
 import { prospectReport } from "../util/prospectReport.ts";
 import { standingsThrough } from "../util/standingsThrough.ts";
 import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
@@ -6051,6 +6052,11 @@ const liveWatchAlive = async (gid?: number) => {
 	noteLiveWatchAlive(gid);
 };
 
+// Before a phone begins on a 3D game: see util/clearUp.ts.
+const clearUp = async () => {
+	void clearUpNow();
+};
+
 // A game being watched live, as its live game page would start it: what the
 // 3D court stages it from the same to the bit (see courtInput.ts).
 const liveFeedOf = async ({
@@ -9955,6 +9961,7 @@ const api = {
 		fitTradeCap,
 		onLiveSimOver,
 		liveWatchAlive,
+		clearUp,
 		liveFollowPreview,
 		updateLiveBroadcast,
 		endLiveBroadcast,

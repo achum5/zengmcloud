@@ -67,6 +67,8 @@ let lastAny = -Infinity;
 // (All of them told, for the log: see Court3D's start.)
 let fullsAll = 0;
 export const fullsSeen = () => fullsAll;
+// (... and in the last `ms`, no more than EASED_SPAN_MS.)
+export const fullsLately = (ms: number) => countIn(performance.now(), ms);
 let lastFull = -Infinity;
 let short = false;
 let shortSince = 0;
