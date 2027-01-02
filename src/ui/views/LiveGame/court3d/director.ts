@@ -3992,7 +3992,7 @@ const ON_FLOOR = new Set<AnimName>([
 const FLOOR_FEET = 2;
 // What a man does standing where he is - set in a screen or a post-up,
 // celebrating, having words - and stops doing once he moves.
-const IN_PLACE = new Set<AnimName>([
+export const IN_PLACE = new Set<AnimName>([
 	"screen",
 	"postUp",
 	"protest",

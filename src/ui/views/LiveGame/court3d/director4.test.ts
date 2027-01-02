@@ -16,6 +16,7 @@ import {
 	poseOf,
 } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
+import type { Move } from "./director.ts";
 import { runMs } from "./motion.ts";
 import { compile, compileLaid } from "./testGame.ts";
 import { bodyFor, cutBetween, sampleTimes } from "./directorTesting.ts";
@@ -57,8 +58,30 @@ describe("3D director", () => {
 		let drifts = 0;
 		let followed = 0;
 		for (const tr of tracks) {
+			// (One drift is a few runs, one on from the other: pushing off into it
+			// and pulling up out of it - see momentum.ts.)
+			const runs: Move[] = [];
 			for (const m of tr.moves) {
-				if (m.anim !== "drift") {
+				const last = runs.at(-1);
+				if (
+					last?.anim === "drift" &&
+					m.anim === "drift" &&
+					m.t0 - last.t1 < 1 &&
+					(m.to.x - m.from.x) * (last.to.x - last.from.x) +
+						(m.to.y - m.from.y) * (last.to.y - last.from.y) >
+						0
+				) {
+					runs[runs.length - 1] = { ...last, t1: m.t1, to: m.to };
+				} else {
+					runs.push(m);
+				}
+			}
+			for (const m of runs) {
+				// (Nor is the last inch of pulling up one of its own.)
+				if (
+					m.anim !== "drift" ||
+					Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y) < 0.25
+				) {
 					continue;
 				}
 				drifts += 1;
@@ -81,7 +104,7 @@ describe("3D director", () => {
 				} else if (depthOf(m.to) < 19 && Math.abs(m.to.y - 25) < 8) {
 					// (Only back to where he has to be - to set a screen, to
 					// catch it - having stepped out a moment.)
-					const before = tr.moves[tr.moves.indexOf(m) - 1];
+					const before = runs[runs.indexOf(m) - 1];
 					assert.strictEqual(before?.anim, "drift", `into the lane at ${m.t0}`);
 					assert.deepEqual(before?.from, m.to);
 				}
@@ -176,7 +199,15 @@ describe("3D director", () => {
 						const d = Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y);
 						// (He is moved on a step of 50 ms at a time: off on the one the
 						// act ends in.)
-						if (d > 1.5 && m.t1 > a.t0 + 50 && m.t0 < a.t1 - 50) {
+						const t0 = Math.max(m.t0, a.t0 + 50);
+						const t1 = Math.min(m.t1, a.t1 - 50);
+						if (d <= 1.5 || t0 >= t1) {
+							continue;
+						}
+						// (The last few inches of pulling up into it are no slide.)
+						const from = evalPlayer(tl, tr.pid, t0);
+						const to = evalPlayer(tl, tr.pid, t1);
+						if (Math.hypot(to.x - from.x, to.y - from.y) > 0.5) {
 							assert.fail(
 								`${seed}: ${tr.pid} ${a.anim} ${a.t0}-${a.t1} runs ${m.t0}-${m.t1}`,
 							);

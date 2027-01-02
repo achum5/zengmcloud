@@ -20,7 +20,13 @@
 // much as it takes where he is not: found by asking for the way those prices
 // make, putting each one up by how much harder than GRIP it still is there and
 // down by how much less, and asking again.
-import type { BallSeg, CourtTimeline, Move, Track } from "./director.ts";
+import {
+	type BallSeg,
+	type CourtTimeline,
+	IN_PLACE,
+	type Move,
+	type Track,
+} from "./director.ts";
 import { asideTo, floorSpotTo, forgetTurns } from "./evaluate.ts";
 import { cutAt, type Joins, type Sample, STEP_MS, toMoves } from "./stepper.ts";
 
@@ -39,7 +45,8 @@ const PUT = 10;
 const SAME = 0.02;
 const ROUNDS = 400;
 // How much more it takes to have him off his spot as the ball leaves his hands
-// or comes to them, this long (ms) either side of it.
+// or comes to them, this long (ms) either side of it - and as long as he stands
+// there set, in a screen say: he has pulled up by then.
 const TOUCH = 25;
 const TOUCH_MS = 75;
 // (Where he is held to be: as he goes on into the next part of the game, or
@@ -186,6 +193,7 @@ const keeps = (
 			spans.push([t0, t1]);
 		}
 	}
+	const set = tr.acts.filter((a) => IN_PLACE.has(a.anim));
 	const laid: [Sample[], number, number][] = [];
 	for (const [t0, t1] of spans) {
 		const lo = Math.ceil(t0 / STEP_MS) * STEP_MS;
@@ -248,7 +256,10 @@ const keeps = (
 				const w = new Float64Array(n).fill(1);
 				for (let i = 0; i < n; i++) {
 					const t = lo + (i0 + i) * STEP_MS;
-					if (touches.some((q) => Math.abs(q - t) < TOUCH_MS)) {
+					if (
+						touches.some((q) => Math.abs(q - t) < TOUCH_MS) ||
+						set.some((a) => a.t0 <= t && t <= a.t1)
+					) {
 						w[i] = TOUCH;
 					}
 					if (
@@ -293,10 +304,27 @@ const keeps = (
 			}
 		}
 	}
-	// (From the last back: each is laid in the runs he had.)
+	// (From the last back: each is laid in the runs he had - and where he had
+	// none, setting off on his next before its time or pulling up from his last
+	// after it, he goes the way he does in that one, sliding with his man, say.)
 	const old = tr.moves;
-	const animAt = (t: number): Move | undefined =>
-		old.find((m) => m.t0 <= t && t < m.t1);
+	const animAt = (t: number): Move | undefined => {
+		let near: Move | undefined;
+		let best = ROOM;
+		for (const m of old) {
+			if (m.t0 <= t && t < m.t1) {
+				return m;
+			}
+			const off = t < m.t0 ? m.t0 - t : t - m.t1;
+			if (off < best) {
+				best = off;
+				near = m;
+			}
+		}
+		return near && (near.face !== undefined || !GAITS.has(near.anim))
+			? near
+			: undefined;
+	};
 	for (const [samples, t0, t1] of laid.reverse()) {
 		tr.moves = [
 			...cutAt(tr, t0, false),
@@ -306,6 +334,14 @@ const keeps = (
 		forgetTurns([tr]);
 	}
 };
+// (Just going there: how is a matter of how fast.)
+const GAITS = new Set<Move["anim"]>([
+	"walk",
+	"jog",
+	"run",
+	"sprint",
+	"dribble",
+]);
 // (Laid down as he goes it, curves and all: no run off it by more, feet.)
 const CURVED = 0.03;
 
