@@ -1,5 +1,6 @@
 import type { TeamNum } from "../../../common/types";
 import { PlayByPlayLoggerBase } from "../GameSim/PlayByPlayLoggerBase.ts";
+import type { Spot, TurnoverKind } from "./turnovers.ts";
 
 export type BlockType =
 	| "blkAtRim"
@@ -16,7 +17,8 @@ export type FgMissType =
 	| "missMidRange"
 	| "missTp"
 	| "missTipIn";
-export type FgMakeNormalType = // fgAtRim/AndOne, ft,fgPutBack/AndOne excluded because they are handled separately
+export type FgMakeNormalType =
+	// fgAtRim/AndOne, ft,fgPutBack/AndOne excluded because they are handled separately
 	| "fgLowPost"
 	| "fgLowPostAndOne"
 	| "fgMidRange"
@@ -29,9 +31,7 @@ export type FgMakeNormalType = // fgAtRim/AndOne, ft,fgPutBack/AndOne excluded b
 type FgMakeWithoutAstType = "fgPutBack" | "fgPutBackAndOne";
 type FgMakeWithDefenderType = "fgAtRimAndOne" | "fgAtRim";
 export type FgMakeType =
-	| FgMakeNormalType
-	| FgMakeWithoutAstType
-	| FgMakeWithDefenderType;
+	FgMakeNormalType | FgMakeWithoutAstType | FgMakeWithDefenderType;
 type PlayByPlayEventInputScore =
 	| {
 			type: FgMakeWithDefenderType;
@@ -65,6 +65,14 @@ type PlayByPlayEventInputScore =
 			pid: number;
 			clock: number;
 	  };
+
+// How it was lost, where he had it and who his pass was meant for, as far as the
+// engine says (see turnovers.ts)
+type HowLost = {
+	kind?: TurnoverKind;
+	spot?: Spot;
+	pidTo?: number;
+};
 
 type PlayByPlayEventInputNoScore =
 	| {
@@ -137,14 +145,14 @@ type PlayByPlayEventInputNoScore =
 			clock: number;
 			period: number;
 	  }
-	| {
+	| ({
 			type: "stl";
 			t: TeamNum;
 			pid: number;
 			pidTov: number;
 			outOfBounds: boolean;
 			clock: number;
-	  }
+	  } & HowLost)
 	| {
 			type: "sub";
 			t: TeamNum;
@@ -152,13 +160,13 @@ type PlayByPlayEventInputNoScore =
 			pidsOff: number[];
 			clock: number;
 	  }
-	| {
+	| ({
 			type: "tov";
 			t: TeamNum;
 			pid: number;
 			outOfBounds: boolean;
 			clock: number;
-	  }
+	  } & HowLost)
 	| {
 			type: "elamActive";
 			target: number;
@@ -209,8 +217,7 @@ type PlayByPlayEventInputNoScore =
 	  };
 
 type PlayByPlayEventInput =
-	| PlayByPlayEventInputScore
-	| PlayByPlayEventInputNoScore;
+	PlayByPlayEventInputScore | PlayByPlayEventInputNoScore;
 
 // Only add period to scoring events, since they are used for scoringSummary
 type PlayByPlayEventScore = PlayByPlayEventInputScore & { period: number };
@@ -221,10 +228,11 @@ type PlayByPlayEventScore = PlayByPlayEventInputScore & { period: number };
 // it from who had the ball - and guessed wrong whenever the sim gave a fresh
 // clock the court didn't know about (an offensive rebound, a foul, a timeout),
 // running the one on screen down to 0 with play going on.
+// thrownIn: who threw the ball in and who got it, on the first thing that happens
+// on a trip that began with a throw-in.
 export type PlayByPlayEventOutput = (
-	| PlayByPlayEventScore
-	| PlayByPlayEventInputNoScore
-) & { shotClock?: number };
+	PlayByPlayEventScore | PlayByPlayEventInputNoScore
+) & { shotClock?: number; thrownIn?: [thrower: number, catcher: number] };
 
 const scoringTypes: Set<PlayByPlayEventInput["type"]> = new Set([
 	"fgAtRim",
@@ -248,6 +256,8 @@ class BasketballPlayByPlayLogger extends PlayByPlayLoggerBase<PlayByPlayEventOut
 	private period = 1;
 	// Reads the sim's shot clock. Set by the game sim.
 	shotClockSource: (() => number) | undefined;
+	// The throw-in the next line is to carry
+	thrownIn: [number, number] | undefined;
 	constructor(active: boolean) {
 		super(active);
 	}
@@ -265,16 +275,21 @@ class BasketballPlayByPlayLogger extends PlayByPlayLoggerBase<PlayByPlayEventOut
 			this.shotClockSource && "clock" in event
 				? Math.max(0, Math.round(this.shotClockSource() * 10) / 10)
 				: undefined;
-		const withShotClock = shotClock === undefined ? {} : { shotClock };
+		const added: Pick<PlayByPlayEventOutput, "shotClock" | "thrownIn"> =
+			shotClock === undefined ? {} : { shotClock };
+		if (this.thrownIn) {
+			added.thrownIn = this.thrownIn;
+			this.thrownIn = undefined;
+		}
 
 		if (isScoringPlay(event)) {
 			this.playByPlay.push({
 				...event,
-				...withShotClock,
+				...added,
 				period: this.period,
 			});
 		} else {
-			this.playByPlay.push({ ...event, ...withShotClock });
+			this.playByPlay.push({ ...event, ...added });
 		}
 	}
 }

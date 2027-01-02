@@ -24,7 +24,12 @@ export type TurnoverKind =
 	| "charge"
 	| "fiveSeconds"
 	| "travel"
-	| "shotClock";
+	| "shotClock"
+	// (None of the sets' own: see howLost.ts)
+	| "stepOut"
+	| "backcourt"
+	| "threeSeconds"
+	| "doubleDribble";
 
 export type PlayAction =
 	| {
