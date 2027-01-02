@@ -1,5 +1,6 @@
 // bits.mjs A.wasm B.wasm : the same plays through two builds of whole.c, bit for bit
-import fs from "fs";
+/* global WebAssembly, console, performance, process */
+import fs from "node:fs";
 const J = JSON.parse(fs.readFileSync("/tmp/par.json")).slice(
 	0,
 	+(process.argv[4] ?? 6),
@@ -29,9 +30,9 @@ const run = (file) => {
 			h = f(j.hn),
 			ox = e.room(n * 4),
 			oh = e.room(n * 4),
-			job = e.room(64);
+			job = e.room(72);
 		new Int32Array(e.memory.buffer).set(
-			[j.M, j.known, ...ps, j.to, j.td, z, h, ox, oh, 1],
+			[j.M, j.known, ...ps, j.to, j.td, z, h, ox, oh, 1, ...(j.in ?? [-1, -1])],
 			job / 4,
 		);
 		const t = performance.now();
@@ -46,7 +47,11 @@ const run = (file) => {
 const [a, ta] = run(process.argv[2]),
 	[b, tb] = run(process.argv[3]);
 let d = 0;
-for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++;
+for (let i = 0; i < a.length; i++) {
+	if (a[i] !== b[i]) {
+		d++;
+	}
+}
 console.log(
 	a.length,
 	"numbers,",

@@ -1,7 +1,14 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf } from "../poses.ts";
 import { hash01 } from "../hash01.ts";
-import { CAUGHT, FAKED, THROWN } from "./handsFilm.ts";
+import {
+	CAUGHT,
+	FAKED,
+	LINE_SET,
+	LINE_SWAYS,
+	LINE_TIMES,
+	THROWN,
+} from "./handsFilm.ts";
 
 // THE BALL INTO HIS HANDS, AND OUT OF THEM: when a man who moves by himself catches a
 // pass or throws one, and where his hands have it then - where real men's do (see
@@ -11,9 +18,10 @@ import { CAUGHT, FAKED, THROWN } from "./handsFilm.ts";
 
 // (Or he takes in a ball nobody threw him, off the rim or loose in the air: up for it,
 // both his hands where it is then. Or he goes to the rim with it. Or only makes as if to
-// shoot: up with it in both hands, and down again.)
+// shoot: up with it in both hands, and down again. Or, at the line, has it down in them
+// before he goes up with it.)
 export type Play = {
-	kind: "catch" | "throw" | "board" | "finish" | "fake";
+	kind: "catch" | "throw" | "board" | "finish" | "fake" | "set";
 	t: number;
 	// What the game's own man does there, if anything, and whom the ball goes to or
 	// comes from, and when it is there.
@@ -37,6 +45,10 @@ export type Plays = ReadonlyMap<number, readonly Play[]>;
 const HIS_OWN = /^pass(Behind|(Bounce)?Wrap)$/;
 const isHeld = (s: BallSeg | undefined, pid: number): boolean =>
 	s?.kind === "hold" && s.pid === pid && s.style === "hold" && !s.dead;
+const heldAt = (tl: CourtTimeline, pid: number, t: number): boolean =>
+	isHeld(tl.ball[tl.ball.findLastIndex((s) => s.t0 <= t)], pid);
+// (So long before it goes, ms.)
+const SET_BEFORE = 1000;
 const actAt = (tr: Track | undefined, t: number, is: RegExp) =>
 	tr?.acts.find((a) => a.t0 <= t && a.t1 >= t && is.test(baseOf(a.anim)));
 // UP TO THE RIM WITH IT: laid in, or thrown down - off the floor on his way there,
@@ -51,13 +63,108 @@ export const finishes = (a: Act): boolean =>
 // UP FOR A JUMP SHOT: how he gets into it, off the floor, back down on it and on out of it
 // is his own, as all of it is going to the rim. His arms, and the ball in them, are his
 // shot's - each man's his own (see jumpers.ts): see evaluate.ts shootsSo.
+// (At the line he shoots it off the floor, and the ball is his from well before: see
+// linesOf.)
 const JUMPER = /^(shoot|setShot|fade|fadeOne)$/;
 export const shoots = (a: Act): boolean =>
-	a.jump !== undefined &&
+	(a.jump !== undefined || isFreeThrow(a)) &&
 	!a.flash &&
 	!a.quiet &&
 	!a.knock &&
 	JUMPER.test(a.anim);
+export const isFreeThrow = (a: Act): boolean =>
+	a.anim === "setShot" && a.jump === undefined;
+// HIS TIME AT THE LINE: the ball dead and everybody else stood about, he is at it - from
+// as it is on its way in to him, through his bounces and his shot, till he lets his arms
+// down after it (`till`). All of that is his own.
+export type Line = { act: Act; after?: Act; from: number; till: number };
+const LINE_BEFORE = 700;
+const lines = new WeakMap<Track, { n: number; all: readonly Line[] }>();
+export const linesOf = (tl: CourtTimeline, tr: Track): readonly Line[] => {
+	const had = lines.get(tr);
+	if (had?.n === tr.acts.length) {
+		return had.all;
+	}
+	const all: Line[] = [];
+	for (const [i, act] of tr.acts.entries()) {
+		if (!isFreeThrow(act) || !shoots(act)) {
+			continue;
+		}
+		const next = tr.acts[i + 1];
+		const after =
+			next?.anim === "follow" && next.t0 - act.t1 < 1 ? next : undefined;
+		// (From when he has had it.)
+		let k = tl.ball.findLastIndex((s) => s.t0 <= act.t0);
+		while (k > 0 && isHis(tl.ball[k - 1], tr.pid)) {
+			k--;
+		}
+		const s = tl.ball[k];
+		if (isHis(s, tr.pid)) {
+			all.push({
+				act,
+				...(after ? { after } : {}),
+				from: s!.t0 - LINE_BEFORE,
+				till: after?.t1 ?? act.t1,
+			});
+		}
+	}
+	lines.set(tr, { n: tr.acts.length, all });
+	return all;
+};
+// How far toward the hoop his hips are at t of where he is staged at the line, feet: back
+// over his feet as he stands there with it, and over his toes as it goes (see LINE_SWAYS).
+const SWAY_IN = 700;
+const SWAY_OUT = [900, 600] as const;
+export const swayAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	goes: (act: Act) => number,
+): number => {
+	for (const { act, from } of linesOf(tl, tr)) {
+		if (t < from || t > act.t1 + 3000) {
+			continue;
+		}
+		const ms = t - goes(act);
+		const o = linesMan(act) * LINE_TIMES.length;
+		const last = LINE_TIMES.length - 1;
+		let k = 0;
+		while (k < last - 1 && ms > LINE_TIMES[k + 1]!) {
+			k++;
+		}
+		// (Evenly through them, as he goes: not stopping at each.)
+		const at = (i: number) => LINE_SWAYS[o + i]!;
+		const pace = (i: number) =>
+			i <= 0 || i >= last
+				? 0
+				: (at(i + 1) - at(i - 1)) / (LINE_TIMES[i + 1]! - LINE_TIMES[i - 1]!);
+		const long = LINE_TIMES[k + 1]! - LINE_TIMES[k]!;
+		const u = Math.max(0, Math.min(1, (ms - LINE_TIMES[k]!) / long));
+		const on =
+			at(k) +
+			(at(k + 1) - at(k)) * smooth(u) +
+			long * u * (1 - u) * (pace(k) * (1 - u) - pace(k + 1) * u);
+		const w =
+			smooth((t - from) / SWAY_IN) *
+			(1 - smooth((ms - SWAY_OUT[0]) / SWAY_OUT[1]));
+		return (on / 100) * w;
+	}
+	return 0;
+};
+const smooth = (x: number): number => {
+	const u = Math.max(0, Math.min(1, x));
+	return u * u * (3 - 2 * u);
+};
+// (Which of the NBA men his free throw is: see LINE_SET.)
+const linesMan = (act: Act): number =>
+	+(FORM.exec(act.form ?? "")?.[0] ?? 0) % (LINE_SET.length / 2);
+export const lineOf = (
+	tl: CourtTimeline,
+	tr: Track,
+	act: Act,
+): Line | undefined => linesOf(tl, tr).find((l) => l.act === act);
+const isHis = (s: BallSeg | undefined, pid: number): boolean =>
+	s?.kind === "hold" && s.pid === pid;
 const offLob = (a: Act): boolean =>
 	a.lobbed !== undefined || a.thrownUp === true;
 // TIPPED BACK UP: up for a ball off the rim, and it is gone off his hand again within
@@ -155,6 +262,10 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 		if (rim && "pid" in s.from) {
 			const { pid } = s.from;
 			const act = goesUp(pid, k - 1);
+			const set = s.t0 - SET_BEFORE;
+			if (act && isFreeThrow(act) && heldAt(tl, pid, set)) {
+				add(pid, { kind: "set", t: set, act, other: pid, there: set });
+			}
 			if (act) {
 				add(pid, {
 					kind: "finish",
@@ -336,7 +447,7 @@ type Asked = {
 	goes?: readonly [number, number];
 };
 type Gets = {
-	spot: (tr: Track, t: number) => { x: number; y: number };
+	spot: (tl: CourtTimeline, tr: Track, t: number) => { x: number; y: number };
 	yaw: (tl: CourtTimeline, tr: Track, t: number) => number;
 };
 const askedOf = (
@@ -346,9 +457,9 @@ const askedOf = (
 	{ kind, t, act, other, there, low, to }: Play,
 ): Asked => {
 	const film = kind === "throw" ? THROWN : CAUGHT;
-	const me = game.spot(tr, t);
+	const me = game.spot(tl, tr, t);
 	const man = tl.tracks.get(other);
-	const at = man ? game.spot(man, there) : (to ?? me);
+	const at = man ? game.spot(tl, man, there) : (to ?? me);
 	const face = -game.yaw(tl, tr, t);
 	const cos = Math.cos(face);
 	const sin = Math.sin(face);
@@ -356,7 +467,7 @@ const askedOf = (
 	const x = at.x - me.x;
 	const y = me.y - at.y;
 	const way = (Math.atan2(y * cos - x * sin, x * cos + y * sin) * 18) / Math.PI;
-	const [a, b] = [game.spot(tr, t - 100), game.spot(tr, t + 100)];
+	const [a, b] = [game.spot(tl, tr, t - 100), game.spot(tl, tr, t + 100)];
 	const pace = Math.hypot(b.x - a.x, b.y - a.y) * 5;
 	const any = hash01(tr.pid * 17 + 5, Math.round(t / 7));
 	const over = kind === "throw" && act !== undefined && OVER.test(act.anim);
@@ -453,6 +564,28 @@ export const placesOf = (
 	}
 	return out;
 };
+// At the line, his hands where the man whose free throw he has had them (see LINE_SET).
+const FORM = /\d+$/;
+export const setAt = (
+	game: Gets,
+	tl: CourtTimeline,
+	tr: Track,
+	{ t, act }: Play,
+): Place => {
+	const { x, y } = game.spot(tl, tr, t);
+	const face = -game.yaw(tl, tr, t);
+	const o = (+(FORM.exec(act!.form ?? "")?.[0] ?? 0) * 2) % LINE_SET.length;
+	const f = LINE_SET[o]! / 10;
+	return {
+		x,
+		y,
+		dx: f * Math.cos(face),
+		dy: f * Math.sin(face),
+		z: LINE_SET[o + 1]! / 10,
+		left: false,
+		both: true,
+	};
+};
 // Up with it as if to shoot, his hands where one of those men had them, on either side.
 const FAKED_ROW = 3;
 export const fakedAt = (
@@ -461,7 +594,7 @@ export const fakedAt = (
 	tr: Track,
 	{ t }: Play,
 ): Place => {
-	const { x, y } = game.spot(tr, t);
+	const { x, y } = game.spot(tl, tr, t);
 	const face = -game.yaw(tl, tr, t);
 	const any = (k: number) => hash01(tr.pid * 17 + k, Math.round(t / 7));
 	const o = Math.floor((any(5) * FAKED.length) / FAKED_ROW) * FAKED_ROW;

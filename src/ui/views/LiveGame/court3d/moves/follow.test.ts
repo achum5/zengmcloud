@@ -66,6 +66,30 @@ describe("his arms after his shot", () => {
 		);
 	});
 
+	test("at the line both hands stay up there till it gets there, and come down no faster than arms do", () => {
+		for (const filmed of [true, false]) {
+			for (const [own, draw] of [
+				[0, 0.1],
+				[0.5, 0.5],
+				[1, 0.9],
+			] as const) {
+				const f = followFor(
+					shot({ own, draw, filmed, line: true, landed: 250 }),
+				);
+				for (const t of [200, 400, 550]) {
+					const at = followAt(f, t)!;
+					assert.closeTo(at.holds, 1, 1e-9);
+					assert.closeTo(at.other, 1, 1e-9);
+				}
+				for (const [from, till] of [f.shoots, f.guides]) {
+					assert.isAtLeast(till - from, 330);
+				}
+				// (One and then the other.)
+				assert.isAtLeast(Math.abs(f.shoots[0] - f.guides[0]), 100);
+			}
+		}
+	});
+
 	test("down for a reason: off at a run, on to something else, the ball his", () => {
 		for (const why of ["runs", "busy", "ball"] as const) {
 			assert.closeTo(followFor(shot({ [why]: 650 })).shoots[0], 650, 1e-9);

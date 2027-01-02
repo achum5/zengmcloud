@@ -434,6 +434,7 @@ import {
 	shootsAt,
 } from "./mover/men.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
+import { isFreeThrow, lineOf, shoots, swayAt } from "./mover/plays.ts";
 import { isUpAgainst } from "./mover/upAgainst.ts";
 import {
 	type Film,
@@ -6893,13 +6894,37 @@ const shotRound = { by: 0, w: 0 };
 const roundToShot = (tl: CourtTimeline, tr: Track, t: number) => {
 	shotRound.by = 0;
 	shotRound.w = 0;
+	let i = lastT0(tr.acts, t + SHOT_ROUND_IN);
+	// (At the line he takes up his stance for it as he is given the ball, and bounces it
+	// stood so: NBA men are as far round 1.5 s before they let it go as when they do.)
 	for (
-		let i = lastT0(tr.acts, t + SHOT_ROUND_IN);
-		i >= 0 && tr.acts[i]!.t0 > t - SHOT_ROUND_LONG;
-		i--
+		let k = Math.max(0, i);
+		k < tr.acts.length && tr.acts[k]!.t0 < t + LINE_LONG;
+		k++
 	) {
+		if (isFreeThrow(tr.acts[k]!)) {
+			i = k;
+			break;
+		}
+	}
+	for (; i >= 0 && tr.acts[i]!.t0 > t - SHOT_ROUND_LONG; i--) {
 		const act = tr.acts[i]!;
-		if (!SHOT_ACTS.has(act.anim) || t > act.t1 + SHOT_ROUND_OUT) {
+		if (!SHOT_ACTS.has(act.anim)) {
+			continue;
+		}
+		const from =
+			(isFreeThrow(act) ? lineOf(tl, tr, act)?.from : undefined) ??
+			act.t0 - SHOT_ROUND_IN;
+		if (t <= from) {
+			continue;
+		}
+		// (At the line his feet stay where they are till he has seen it there.)
+		const next = tr.acts[i + 1];
+		const till =
+			isFreeThrow(act) && next?.anim === "follow" && next.t0 - act.t1 < 1
+				? next.t1
+				: act.t1;
+		if (t > till + SHOT_ROUND_OUT) {
 			continue;
 		}
 		const anim = actAnimOf(tl, tr.pid, act);
@@ -6907,8 +6932,8 @@ const roundToShot = (tl: CourtTimeline, tr: Track, t: number) => {
 			continue;
 		}
 		const w =
-			smooth01((t - act.t0 + SHOT_ROUND_IN) / SHOT_ROUND_IN) *
-			smooth01((act.t1 + SHOT_ROUND_OUT - t) / SHOT_ROUND_OUT);
+			smooth01((t - from) / SHOT_ROUND_IN) *
+			smooth01((till + SHOT_ROUND_OUT - t) / SHOT_ROUND_OUT);
 		const u = clamp01((t - act.t0) / (act.t1 - act.t0));
 		shotRound.by -=
 			((shotTurn(anim, actClock(act, u)) * Math.PI) / 180) *
@@ -6919,7 +6944,9 @@ const roundToShot = (tl: CourtTimeline, tr: Track, t: number) => {
 	return shotRound;
 };
 // (Longer than any of them lasts, and the way out of it.)
-const SHOT_ROUND_LONG = 2000;
+const SHOT_ROUND_LONG = 3200;
+// (Nobody is at the line with it longer than this before he goes into it.)
+const LINE_LONG = 9000;
 const SHOT_ACTS = new Set<AnimName>(["shoot", "fade", "setShot"]);
 const yawEasedKept = (
 	tl: CourtTimeline,
@@ -14832,6 +14859,85 @@ const nearestMan = (
 	}
 	return near;
 };
+// (The way he has meant to face over the moments before: a man takes some time to come
+// round to it, his own way.)
+const meantYaw = (tl: CourtTimeline, tr: Track, t: number): number => {
+	let x = 0;
+	let y = 0;
+	for (const back of TURNS_IN) {
+		const at = Math.floor((t - back) / TURN_STEP) * TURN_STEP;
+		const yaw = targetOnBeat(tl, tr, at);
+		x += Math.cos(yaw);
+		y += Math.sin(yaw);
+	}
+	const meant = Math.atan2(y, x);
+	// (Up for a jump shot, as he stands to the hoop for it, and round to that
+	// by the time he goes into it.)
+	const { w } = roundToShot(tl, tr, t);
+	if (w <= 0) {
+		return meant;
+	}
+	const off = yawTold(tl, tr, t) - meant;
+	return meant + Math.atan2(Math.sin(off), Math.cos(off)) * w;
+};
+// SQUARE BY THE TIME HE LEAVES THE FLOOR. Nobody spins half way round in the time it takes
+// to go up: a shooter who has far to come starts round that much the sooner, on his last
+// steps into it, no quicker than a man turns. So far from it he may be still, `left` ms
+// before he is off the floor (radians).
+const SQUARES_PACE = (240 * Math.PI) / 180;
+// (Slowing into the last of it, ms.)
+const SQUARES_SLOWS = 160;
+// (His hips come round this long after he means them to.)
+const SQUARES_BEHIND = 180;
+const roundBy = (leaves: number): number => {
+	const left = leaves - SQUARES_BEHIND;
+	return left <= 0
+		? 0
+		: (SQUARES_PACE / 1000) *
+				(left < SQUARES_SLOWS
+					? (left * left) / (2 * SQUARES_SLOWS)
+					: left - SQUARES_SLOWS / 2);
+};
+// (Half way round and no more: nobody has longer than this to come.)
+const SQUARES_LONG =
+	SQUARES_BEHIND + Math.PI / (SQUARES_PACE / 1000) + SQUARES_SLOWS / 2;
+const offFloorAt = (a: Act): number => airOf(a)?.[0] ?? a.t0;
+const shotNext = (tr: Track, t: number): Act | undefined => {
+	for (let i = lastT0(tr.acts, t + SQUARES_LONG); i >= 0; i--) {
+		const a = tr.acts[i]!;
+		if (a.t1 < t) {
+			return undefined;
+		}
+		if (shoots(a) && !isFreeThrow(a) && offFloorAt(a) - t < SQUARES_LONG) {
+			return offFloorAt(a) > t ? a : undefined;
+		}
+	}
+	return undefined;
+};
+// The way he faces as he leaves the floor for it, and which way round he comes to it
+// (1 or -1, or 0 if he is never far from it): the way that is shorter as he starts, and
+// the same one all the way, though he runs on round the curl meanwhile.
+const shotYaws = new WeakMap<Act, { to: number; side: number }>();
+const shotYaw = (tl: CourtTimeline, tr: Track, a: Act) => {
+	let kept = shotYaws.get(a);
+	if (kept === undefined) {
+		const leaves = offFloorAt(a);
+		const to = meantYaw(tl, tr, leaves);
+		kept = { to, side: 0 };
+		const first = Math.ceil((leaves - SQUARES_LONG) / TURN_STEP) * TURN_STEP;
+		for (let t = first; t < leaves && kept.side === 0; t += TURN_STEP) {
+			const d = wrapAngle(meantYaw(tl, tr, t) - to);
+			if (Math.abs(d) > roundBy(leaves - t)) {
+				kept.side = Math.sign(d);
+			}
+		}
+		shotYaws.set(a, kept);
+	}
+	return kept;
+};
+// (When he lets it go.)
+const shotGoes = (act: Act): number =>
+	act.t0 + jumperTimingOf(act.form!).release * (act.t1 - act.t0);
 const nearestTo = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -14841,29 +14947,32 @@ const nearestTo = (
 	return near && spotAt(near, t);
 };
 const GAME: Game = {
-	spot: (tr, t) => spotAt(tr, t),
+	// (At the line, his weight back over his feet and then up onto his toes with it.)
+	spot: (tl, tr, t) => {
+		const at = spotAt(tr, t);
+		const on = swayAt(tl, tr, t, shotGoes);
+		return on === 0
+			? at
+			: { x: at.x + on * Math.sign(rimXAt(tl, tr.team, t) - at.x), y: at.y };
+	},
 	// (The way he has meant to face over the moments before: a man takes some
 	// time to come round to it, his own way.)
 	yaw: (tl, tr, t) => {
-		let x = 0;
-		let y = 0;
-		for (const back of TURNS_IN) {
-			const at = Math.floor((t - back) / TURN_STEP) * TURN_STEP;
-			const yaw = targetOnBeat(tl, tr, at);
-			x += Math.cos(yaw);
-			y += Math.sin(yaw);
+		const own = meantYaw(tl, tr, t);
+		const act = shotNext(tr, t);
+		if (!act) {
+			return own;
 		}
-		const meant = Math.atan2(y, x);
-		// (Up for a jump shot, as he stands to the hoop for it, and round to that
-		// by the time he goes into it.)
-		const { w } = roundToShot(tl, tr, t);
-		if (w <= 0) {
-			return meant;
+		const { to, side } = shotYaw(tl, tr, act);
+		let d = wrapAngle(own - to) * side;
+		if (d < -Math.PI / 2) {
+			d += 2 * Math.PI;
 		}
-		const off = yawTold(tl, tr, t) - meant;
-		return meant + Math.atan2(Math.sin(off), Math.cos(off)) * w;
+		const most = roundBy(offFloorAt(act) - t);
+		return d > most ? to + side * most : own;
 	},
-	turns: (tl, tr, t) => roundToShot(tl, tr, t).w > 0,
+	turns: (tl, tr, t) =>
+		roundToShot(tl, tr, t).w > 0 || shotNext(tr, t) !== undefined,
 	ball: (tl, t) => ballSpot(tl, t),
 	off: (tl) => {
 		let on = offSpans.get(tl);
@@ -22455,12 +22564,11 @@ const followOf = (
 		) {
 			return undefined;
 		}
-		// (Or gone up as the filmed men do, his arms down again as theirs - or a free
-		// throw, held there till it is at the rim: see LINE_HELD in poses.ts.)
+		// (Or gone up as the filmed men do, his arms down again as theirs.)
 		if (
-			actAnimOf(tl, tr.pid, act).startsWith("jumper_line") ||
-			filmDoes(tl, tr, act) ||
-			filmedKeys(tl, tr, act, actAnimOf(tl, tr.pid, act))
+			!isFreeThrow(act) &&
+			(filmDoes(tl, tr, act) ||
+				filmedKeys(tl, tr, act, actAnimOf(tl, tr.pid, act)))
 		) {
 			return undefined;
 		}
@@ -22497,7 +22605,7 @@ const shotHeld = (
 	t: number,
 ): Following | undefined => {
 	const f = touchesIt(tl, tr.pid, t) ? followingAt(tl, tr, t) : undefined;
-	return f && f.holds > 0 ? f : undefined;
+	return f && Math.max(f.holds, f.other) > 0 ? f : undefined;
 };
 const FLICKED = new Set<AnimName>([
 	"passBehind",
@@ -22527,7 +22635,17 @@ const followNow = (
 	const at = clamp01((release - act.t0) / ms);
 	const anim = actAnimOf(tl, tr.pid, act);
 	const filmed = isJumperAnim(anim);
-	const through = filmed ? 0.97 - at : Math.min(0.09, 1 - at);
+	// (At the line, up there as he is held till it gets there: see LINE_HELD in poses.ts.)
+	const next = tr.acts[tr.acts.indexOf(act) + 1];
+	const held =
+		isFreeThrow(act) && next?.anim === "follow" && next.t0 - act.t1 < 1
+			? next
+			: undefined;
+	const through = held
+		? (held.t0 + (held.t1 - held.t0) * 0.3 - release) / ms
+		: filmed
+			? 0.97 - at
+			: Math.min(0.09, 1 - at);
 	const last = release + FOLLOWS_FOR;
 	let runs = Infinity;
 	for (let t = landed + 60; t < last; t += 80) {
@@ -22555,9 +22673,12 @@ const followNow = (
 		own: hash01(tr.pid, 41.3),
 		both: hash01(tr.pid, 57.9),
 		draw: hash01(tr.pid + 0.5, release / 1000),
-		arms: poseNow(anim, at + through),
+		arms: held
+			? poseNow(actAnimOf(tl, tr.pid, held), 0.3)
+			: poseNow(anim, at + through),
 		through: through * ms,
 		filmed,
+		...(held ? { line: true } : {}),
 	});
 };
 // (On to something else of his after it has gone, at `t`; and the ball on its
@@ -28181,12 +28302,16 @@ export const movedOnto = (
 	}
 	// (His shot just gone: his shooting arm up after it still, the rest of
 	// him on his way - see moves/follow.ts.)
-	if (st.follows && st.follows.holds > (st.arm?.w ?? 0)) {
+	if (
+		st.follows &&
+		Math.max(st.follows.holds, st.follows.other) > (st.arm?.w ?? 0)
+	) {
+		const other = Math.max(st.shoots ?? 0, st.follows.other);
 		moved.arm = {
 			hand: st.follows.left ? "L" : "R",
 			w: Math.max(st.follows.holds, st.shoots ?? 0),
 			up: true,
-			...(st.shoots ? { both: true, other: st.shoots } : {}),
+			...(other > 0 ? { both: true, other } : {}),
 		};
 	} else if (st.shoots) {
 		moved.arm = { hand: "R", w: st.shoots, both: true };
@@ -29466,11 +29591,19 @@ export const holdOf = (
 	}
 	const { sk, ball } = own;
 	const his = st.withBall!.hands ?? by;
+	// (Not the hand that has still to come to it, up off his dribble: see underOne.)
+	const under = st.moved?.under;
+	const rides = (arm: Limb, hand: Hand): Limb =>
+		armRidden(
+			arm,
+			his,
+			onBallShare(arm, ball) * (under && under.hand !== hand ? 1 - under.w : 1),
+		);
 	return {
 		sk: {
 			...sk,
-			armR: armRidden(sk.armR, his, onBallShare(sk.armR, ball)),
-			armL: armRidden(sk.armL, his, onBallShare(sk.armL, ball)),
+			armR: rides(sk.armR, "R"),
+			armL: rides(sk.armL, "L"),
 		},
 		ball: v3(ball.f + by.f, ball.s + by.s, ball.u + by.u),
 	};

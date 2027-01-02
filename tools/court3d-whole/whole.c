@@ -36,6 +36,9 @@ static int H[8],D,HD,DH,ML,L; static Mat mats[8*6+8]; static const float *PW,*PB
 static const uint8_t*cur; static const void* take(uint32_t n){ const void*p=cur; cur+=UP(n,16); return p; }
 static void takem(Mat*m,int k,int n){ m->k=k; m->n=n; m->w=take((uint32_t)k*n); m->s=take(n*4); m->b=take(n*4); }
 static int MAXT;
+#ifndef BLOCK
+#define BLOCK 32
+#endif
 // rows of x (k wide, f32) -> rows of y (n wide)
 static void lin(const Mat*m,const float*x,int rows,int kx,float*y){ int k=m->k,n=m->n; int16_t*q=XQ;
   for(int r=0;r<rows;r++){ const float*a=x+r*kx; V mx=sp(0); for(int i=0;i<k;i+=4) mx=wasm_f32x4_max(mx,wasm_f32x4_abs(ld(a+i))); mx=wasm_f32x4_max(mx,wasm_i32x4_shuffle(mx,mx,2,3,0,1)); mx=wasm_f32x4_max(mx,wasm_i32x4_shuffle(mx,mx,1,0,3,2)); float t=wasm_f32x4_extract_lane(mx,0); float s=t>0?8191.f/t:0.f; Scale[r]=t>0?t/8191.f:0.f;
@@ -50,13 +53,14 @@ static void lin(const Mat*m,const float*x,int rows,int kx,float*y){ int k=m->k,n
     for(int c=0;c<n;c+=4){ const int8_t*p=m->w+(uint32_t)(c&~15)*k+(c&15)*2; int64_t x0=0,x1=0,x2=0,x3=0; for(int i=0;i<k;i+=2,p+=32){ int64_t u=W[i],v=W[i+1]; x0+=p[0]*u+p[1]*v; x1+=p[2]*u+p[3]*v; x2+=p[4]*u+p[5]*v; x3+=p[6]*u+p[7]*v; }
       int64_t X[4]={x0,x1,x2,x3}; for(int j=0;j<4;j++){ int32_t lo=(int32_t)X[j],hi=(int32_t)((X[j]-lo)>>32); float S=m->s[c+j],B=m->b[c+j]; y[r*n+c+j]=(float)lo*S*Scale[r]+B; if(two) y[(r+1)*n+c+j]=(float)hi*S*Scale[r+1]+B; } } } }
 #else
-  for(int c=0;c<n;c+=16){ const int8_t*w=m->w+(uint32_t)c*k; V s0=ld(m->s+c),s1=ld(m->s+c+4),s2=ld(m->s+c+8),s3=ld(m->s+c+12),b0=ld(m->b+c),b1=ld(m->b+c+4),b2=ld(m->b+c+8),b3=ld(m->b+c+12); int r=0;
-    for(;r+2<=rows;r+=2){ const int32_t*a=(const int32_t*)(q+r*k),*b=(const int32_t*)(q+(r+1)*k); const int8_t*p=w; V x0=sp(0),x1=x0,x2=x0,x3=x0,y0=x0,y1=x0,y2=x0,y3=x0;
+  // (some rows at a time, all the columns of them: what they are made of stays near)
+  for(int r0=0,r1;r0<rows;r0=r1){ r1=r0+BLOCK<rows?r0+BLOCK:rows; for(int c=0;c<n;c+=16){ const int8_t*w=m->w+(uint32_t)c*k; V s0=ld(m->s+c),s1=ld(m->s+c+4),s2=ld(m->s+c+8),s3=ld(m->s+c+12),b0=ld(m->b+c),b1=ld(m->b+c+4),b2=ld(m->b+c+8),b3=ld(m->b+c+12); int r=r0;
+    for(;r+2<=r1;r+=2){ const int32_t*a=(const int32_t*)(q+r*k),*b=(const int32_t*)(q+(r+1)*k); const int8_t*p=w; V x0=sp(0),x1=x0,x2=x0,x3=x0,y0=x0,y1=x0,y2=x0,y3=x0;
       for(int i=0;i<k/2;i++,p+=32){ V u=wasm_v128_load32_splat(a+i),v=wasm_v128_load32_splat(b+i),e; e=wasm_i16x8_load8x8(p); x0=wasm_i32x4_add(x0,wasm_i32x4_dot_i16x8(e,u)); y0=wasm_i32x4_add(y0,wasm_i32x4_dot_i16x8(e,v)); e=wasm_i16x8_load8x8(p+8); x1=wasm_i32x4_add(x1,wasm_i32x4_dot_i16x8(e,u)); y1=wasm_i32x4_add(y1,wasm_i32x4_dot_i16x8(e,v)); e=wasm_i16x8_load8x8(p+16); x2=wasm_i32x4_add(x2,wasm_i32x4_dot_i16x8(e,u)); y2=wasm_i32x4_add(y2,wasm_i32x4_dot_i16x8(e,v)); e=wasm_i16x8_load8x8(p+24); x3=wasm_i32x4_add(x3,wasm_i32x4_dot_i16x8(e,u)); y3=wasm_i32x4_add(y3,wasm_i32x4_dot_i16x8(e,v)); }
       V z=sp(Scale[r]); float*o=y+r*n+c;
 #define OUT(j,X,S,B) st(o+j,mad(mul(wasm_f32x4_convert_i32x4(X),S),z,B));
       OUT(0,x0,s0,b0) OUT(4,x1,s1,b1) OUT(8,x2,s2,b2) OUT(12,x3,s3,b3) z=sp(Scale[r+1]); o+=n; OUT(0,y0,s0,b0) OUT(4,y1,s1,b1) OUT(8,y2,s2,b2) OUT(12,y3,s3,b3) }
-    for(;r<rows;r++){ const int32_t*a=(const int32_t*)(q+r*k); const int8_t*p=w; V x0=sp(0),x1=x0,x2=x0,x3=x0; for(int i=0;i<k/2;i++,p+=32){ V u=wasm_v128_load32_splat(a+i); x0=wasm_i32x4_add(x0,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p),u)); x1=wasm_i32x4_add(x1,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p+8),u)); x2=wasm_i32x4_add(x2,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p+16),u)); x3=wasm_i32x4_add(x3,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p+24),u)); } V z=sp(Scale[r]); float*o=y+r*n+c; OUT(0,x0,s0,b0) OUT(4,x1,s1,b1) OUT(8,x2,s2,b2) OUT(12,x3,s3,b3) } } }
+    for(;r<r1;r++){ const int32_t*a=(const int32_t*)(q+r*k); const int8_t*p=w; V x0=sp(0),x1=x0,x2=x0,x3=x0; for(int i=0;i<k/2;i++,p+=32){ V u=wasm_v128_load32_splat(a+i); x0=wasm_i32x4_add(x0,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p),u)); x1=wasm_i32x4_add(x1,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p+8),u)); x2=wasm_i32x4_add(x2,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p+16),u)); x3=wasm_i32x4_add(x3,wasm_i32x4_dot_i16x8(wasm_i16x8_load8x8(p+24),u)); } V z=sp(Scale[r]); float*o=y+r*n+c; OUT(0,x0,s0,b0) OUT(4,x1,s1,b1) OUT(8,x2,s2,b2) OUT(12,x3,s3,b3) } } } }
 #endif
 // C (M x N) = a (M x K, la) * b (K x N, lb); N a multiple of 8
 #ifdef PLAIN
@@ -81,7 +85,7 @@ int EXP(open)(const uint8_t*blob,int maxT){ const int32_t*h=(const int32_t*)blob
   PW=take(L*HD*NF*4); PB=take(L*HD*4); TAU=take(HD*4); TT=take(TM*D*4); GT=take(NSTEP*D*4); ONW=take(D*4); ONB=take(D*4); EO=take(31*D*4); ED=take(31*D*4);
   int mx=3*D>ML?3*D:ML; Scale=room((maxT*A+8)*4); XQ=room((uint32_t)(maxT*A+8)*UP(mx,16)*2); return cur-blob; }
 // what one run is told and gives: all f32, laid by whole.ts
-typedef struct { int M,known; float*x,*ball,*G,*att,*onat,*hason; int*Q; int to,td; float*z,*hn; float*ox,*oh; int mode; } Job;     // mode 1: noise afresh each step (z,hn: a lot for each)
+typedef struct { int M,known; float*x,*ball,*G,*att,*onat,*hason; int*Q; int to,td; float*z,*hn; float*ox,*oh; int mode,lo,hi; } Job;     // mode 1: noise afresh each step (z,hn: a lot for each); lo,hi: thrown in, caught between these two frames (ball.h)
 static const float CC[7]={1,2.5f,4,6,8.5f,12,17},CW[7]={1,1.2f,1.6f,2,2.6f,3.5f,5};
 static const float RC[7]={0,3,6,10,15,22,32},RW[7]={2,2,3,4,5,7,10};
 static void net(const Job*j,const float*z,const float*x,const float*ball,int si,float t,float*op){ int M=j->M,T=M/P,N=T*A; uint32_t mk=top; int TP=UP(T,8);
@@ -99,14 +103,15 @@ static void net(const Job*j,const float*z,const float*x,const float*ball,int si,
     for(int i=0;i<A;i++){ float*o=F+(k*A+i)*NF*12; V C=sp(cl); for(int b=0;b<12;b+=4){ V dx=sub(sp(cx[i]),ld(cx+b)),dy=sub(sp(cy[i]),ld(cy+b)),d=wasm_f32x4_sqrt(add(mad(dx,dx,mul(dy,dy)),sp(1e-6f))); for(int r=0;r<7;r++){ V u=wasm_f32x4_div(sub(d,sp(RC[r])),sp(RW[r])); st(o+r*12+b,mul(vexp(wasm_f32x4_neg(mul(u,u))),C)); } st(o+9*12+b,C); st(o+10*12+b,mul(wasm_f32x4_div(dx,sp(20)),C)); st(o+11*12+b,mul(wasm_f32x4_div(dy,sp(20)),C)); }
       for(int q=0;q<A;q++){ o[7*12+q]=j->Q[i]==q; o[8*12+q]=j->att[i*22]==j->att[q*22]; } } }
   int mx=3*D>ML?3*D:ML; float*u=room(N*D*4),*w=room((uint32_t)N*mx*4),*y=room(N*D*4),*zz=room(N*D*4); float*Qs=room(TP*DH*4),*Kt=room(DH*TP*4),*Vs=room(TP*DH*4),*S=room(TP*TP*4),*Z=room(TP*DH*4); float iq=1.f/__builtin_sqrtf(DH);
-  for(int l=0;l<L;l++){ const Mat*W=mats+3+l*7; lin(W+6,c,1,D,Ga);
+  // (the last time round nobody asks any more of those known already: they are only looked at)
+  int k0=0; for(int l=0;l<L;l++){ if(l==L-1) k0=j->known/P; const int n0=k0*A,n1=N-n0; const Mat*W=mats+3+l*7; lin(W+6,c,1,D,Ga);
     normmod(h,N,Ga,Ga+D,u); lin(W,u,N,D,w); for(int a=0;a<A;a++) for(int q=0;q<HD;q++){ for(int k=0;k<T;k++){ const float*r=w+(k*A+a)*3*D+q*DH; for(int e=0;e<DH;e+=4) st(Qs+k*DH+e,mul(ld(r+e),sp(iq))); for(int e=0;e<DH;e++) Kt[e*TP+k]=r[D+e]; cpy(Vs+k*DH,r+2*D,DH*4); } for(int e=0;e<DH;e++) for(int k=T;k<TP;k++) Kt[e*TP+k]=0;
-        mm(T,TP,DH,Qs,DH,Kt,TP,S,TP); for(int k=0;k<T;k++){ float*s=S+k*TP; float al=TAU[q]; for(int r=0;r<T;r++) s[r]-=al*(r>k?r-k:k-r); softmax(s,T); } mm(T,DH,T,S,TP,Vs,DH,Z,DH); for(int k=0;k<T;k++) cpy(zz+(k*A+a)*D+q*DH,Z+k*DH,DH*4); }
-    lin(W+1,zz,N,D,y); addg(h,Ga+2*D,y,N);
-    normmod(h,N,Ga+3*D,Ga+4*D,u); lin(W+2,u,N,D,w); for(int k=0;k<T;k++) for(int q=0;q<HD;q++){ const float*r=w+k*A*3*D+q*DH; float kt[64*12],s[A*16],qs[A*64]; for(int a=0;a<A;a++){ for(int e=0;e<DH;e++) kt[e*16+a]=r[a*3*D+D+e]; } 
+        mm(T-k0,TP,DH,Qs+k0*DH,DH,Kt,TP,S+k0*TP,TP); for(int k=k0;k<T;k++){ float*s=S+k*TP; float al=TAU[q]; for(int r=0;r<T;r++) s[r]-=al*(r>k?r-k:k-r); softmax(s,T); } mm(T-k0,DH,T,S+k0*TP,TP,Vs,DH,Z+k0*DH,DH); for(int k=k0;k<T;k++) cpy(zz+(k*A+a)*D+q*DH,Z+k*DH,DH*4); }
+    lin(W+1,zz+n0*D,n1,D,y); addg(h+n0*D,Ga+2*D,y,n1);
+    normmod(h+n0*D,n1,Ga+3*D,Ga+4*D,u); lin(W+2,u,n1,D,w); for(int k=k0;k<T;k++) for(int q=0;q<HD;q++){ const float*r=w+(k-k0)*A*3*D+q*DH; float kt[64*12],s[A*16],qs[A*64]; for(int a=0;a<A;a++){ for(int e=0;e<DH;e++) kt[e*16+a]=r[a*3*D+D+e]; } 
         for(int a=0;a<A;a++) for(int e=0;e<DH;e+=4) st(qs+a*DH+e,mul(ld(r+a*3*D+e),sp(iq))); for(int e=0;e<DH;e++) for(int a=A;a<16;a++) kt[e*16+a]=0; mm(A,16,DH,qs,DH,kt,16,s,16); const float*pq=PW+(l*HD+q)*NF; V p0=sp(PB[l*HD+q]); for(int i=0;i<A;i++){ const float*o=F+(k*A+i)*NF*12; V a=add(p0,ld(s+i*16)),b=add(p0,ld(s+i*16+4)),d=add(p0,ld(s+i*16+8)); for(int e=0;e<NF;e++){ V m=sp(pq[e]); a=mad(m,ld(o+e*12),a); b=mad(m,ld(o+e*12+4),b); d=mad(m,ld(o+e*12+8),d); } st(s+i*16,a); st(s+i*16+4,b); st(s+i*16+8,d); softmax(s+i*16,A); } mm(A,DH,A,s,16,r+2*D,3*D,zz+k*A*D+q*DH,D); }
-    lin(W+3,zz,N,D,y); addg(h,Ga+5*D,y,N);
-    normmod(h,N,Ga+6*D,Ga+7*D,u); lin(W+4,u,N,D,w); act(w,(uint32_t)N*ML); lin(W+5,w,N,ML,y); addg(h,Ga+8*D,y,N); }
+    lin(W+3,zz+n0*D,n1,D,y); addg(h+n0*D,Ga+5*D,y,n1);
+    normmod(h+n0*D,n1,Ga+6*D,Ga+7*D,u); lin(W+4,u,n1,D,w); act(w,(uint32_t)n1*ML); lin(W+5,w,n1,ML,y); addg(h+n0*D,Ga+8*D,y,n1); }
   // (the last norm has a size and a shift of its own)
   for(int e=0;e<D;e++) u[N*D-D+e]=0; { float*sc=room(D*4); for(int e=0;e<D;e++) sc[e]=ONW[e]-1; normmod(h,N,sc,ONB,u); } float*o16=w; lin(mats+3+L*7,u,N,D,o16); for(int k=0;k<T;k++) for(int a=0;a<A;a++) for(int p=0;p<P;p++) cpy(op+((k*P+p)*A+a)*NO,o16+(k*A+a)*16+p*NO,NO*4); top=mk; }
 // The plainest men there are (prior.py): one of the five with the ball goes on as he goes, his pace wearing off, drifting to where his kind stand; the one who guards him is drawn to between him and the rim, and goes with him. z: the pushes on them, each come and gone in a while
@@ -138,7 +143,7 @@ static void pin(const Job*j,float*o){ const float*G=j->G; int w=-1,v=-1,aft=G[11
 #include "ball.h"
 // who has it, one or none, the way a ball goes round (ball.h), for the net's word on it (o: 2 how much he has it, 3 on his dribble)
 static void round_(const Job*j,float*o){ int M=j->M,kn=j->known,end=-1,ast=-1,s0=-1; const float*G=j->G; uint32_t mk=top; float*x=room(M*A*8),*h=room(M*A*8); int*w=(int*)room(M*4); way(j,o,NO,x); for(int i=0;i<M*A;i++) h[i*2]=o[i*NO+2];
-  for(int a=0;a<A/2;a++){ if(kn>0&&j->ball[((kn-1)*A+a)*2]>0) s0=a; if(G[0]+G[1]+G[2]+G[3]>0){ if(j->att[a*22+2]>0) end=a; if(j->att[a*22+3]>0) ast=a; } } if(end<0) ast=-1; balls(M,h,x,kn,s0,end,ast,w);
+  for(int a=0;a<A/2;a++){ if(kn>0&&j->ball[((kn-1)*A+a)*2]>0) s0=a; if(G[0]+G[1]+G[2]+G[3]>0){ if(j->att[a*22+2]>0) end=a; if(j->att[a*22+3]>0) ast=a; } } if(end<0) ast=-1; balls(M,h,x,kn,s0,end,ast,j->lo,j->hi,w);
   for(int m=kn;m<M;m++) for(int a=0;a<A;a++){ float*q=o+(m*A+a)*NO; float b=w[m]==a?1.f:-1.f; q[3]=b>0&&q[3]>0?1.f:-1.f; q[2]=b; } top=mk; }
 // (who has the ball is settled by the second pass: from then on the men are laid round the ball as it goes)
 int EXP(play)(const Job*j){ int M=j->M,kn=j->known,n=M*A*2; uint32_t mk=top; float*z=room(n*4),*h=room(n*4),*x=room(n*4),*o=room(n/2*NO*4); cpy(z,j->z,n*4); cpy(h,j->hn,n*4); zero(z,kn*A*8); cpy(h,j->ball,kn*A*8); what(M-kn);
