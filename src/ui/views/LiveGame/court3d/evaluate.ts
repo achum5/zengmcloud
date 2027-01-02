@@ -661,6 +661,10 @@ export type PlayerState = {
 	// (Just down out of a jump: how far his legs give to it, feet - see
 	// givesDown.)
 	gives?: number;
+	// (The same in any other game than one that goes by film: how high his hips
+	// are, going on down as they came and up out of it again, and how much of that
+	// is so - see landsOn.)
+	lands?: readonly [number, number];
 	// (Pushing up off the floor into a jump: how high his hips are over where
 	// they are stood up straight, a typical man's feet, how much of that is so,
 	// and how far gone off his feet he is by then - see pushesUp.)
@@ -13066,6 +13070,82 @@ const pushesUp = (
 	}
 	return undefined;
 };
+// AND DOWN OUT OF IT, INTO HIS LEGS. He comes down on knees as bent as the jump has
+// them, his hips going down at 7 to 10 feet a second - and as his feet touched, what
+// he did next had him: stood, an inch or two higher, in a frame. He hit the floor and
+// stopped dead, or popped up off it. So his hips go on from as low as they were, as
+// fast as they were going down, slower and slower into his legs - GIVES_BY in all
+// coming down as fast as from a jump as long as GIVES_AIR, GIVES_ON of that at the
+// least, however bent they are already - and come up out of it into whatever he does
+// by then.
+const GIVES_ON = 0.6;
+// (None takes longer than this to stop, ms.)
+const GIVES_LONGEST = 200;
+type Landed = { at: number; v: number };
+const landings = new WeakMap<Act, Landed>();
+const landedOf = (
+	tl: CourtTimeline,
+	pid: number,
+	a: Act,
+	down: number,
+): Landed => {
+	let l = landings.get(a);
+	if (!l) {
+		const was = (t: number) =>
+			pushing(
+				tl,
+				pid,
+				t,
+				hipsCarried(tl, pid, t, evalPlain(tl, pid, t, false)),
+			);
+		const at = was(down - 1);
+		const before = was(down - 1 - CARRY_SPAN);
+		const low = hipsOf(at);
+		const v = before.shown
+			? (at.z + low - before.z - hipsOf(before)) / CARRY_SPAN
+			: 0;
+		// (No faster than a man falls.)
+		l = { at: low, v: Math.max(-CARRY_MOST, Math.min(0, v)) };
+		landings.set(a, l);
+	}
+	return l;
+};
+const landsOn = (
+	tl: CourtTimeline,
+	pid: number,
+	tr: Track,
+	t: number,
+): readonly [number, number] | undefined => {
+	const ai = lastT0(tr.acts, t);
+	for (let k = ai; k >= Math.max(0, ai - 3); k--) {
+		const a = tr.acts[k]!;
+		const up = a.flash || a.quiet ? undefined : airOf(a);
+		if (!up || t <= up[0]) {
+			continue;
+		}
+		if (t < up[1]) {
+			return undefined;
+		}
+		const s = t - up[1];
+		if (s >= GIVES_LONGEST + GIVES_UP) {
+			continue;
+		}
+		const { at, v } = landedOf(tl, pid, a, up[1]);
+		if (-v < SPRING_LEAST / 1000) {
+			continue;
+		}
+		const long = Math.min(1.2, -v / (GIVES_V * GIVES_AIR));
+		const by = GIVES_BY * long * Math.sqrt(long);
+		const deep = Math.max(by + at, by * GIVES_ON);
+		const over = (2 * deep) / -v;
+		if (s < over + GIVES_UP) {
+			return s < over
+				? [at + v * s + (v * v * s * s) / (4 * deep), 1]
+				: [at - deep, 1 - smooth01((s - over) / GIVES_UP)];
+		}
+	}
+	return undefined;
+};
 const GRAVITY_MS = 32.2 / 1e6;
 const upOver = (a: Act, t: number): boolean => {
 	const up = a.jump || a.zKeys ? airOf(a) : undefined;
@@ -13526,6 +13606,8 @@ const pushing = (
 		// is the last of the way into it, off the floor by then.)
 		const games = !st.moved || st.moved.w < 1;
 		const springs = games ? pushesUp(tl, tr, t) : undefined;
+		const lands =
+			games && st.feet && !filmFor(tl) ? landsOn(tl, pid, tr, t) : undefined;
 		const leap =
 			games && (springs || st.z > 0)
 				? legsOff(tl, tr, t, !!st.keys)
@@ -13534,8 +13616,8 @@ const pushing = (
 		const drifts = driftsAt(tl, tr, t);
 		const bumped = bumpsHim(tl, tr, t);
 		on =
-			springs || leap || drifts || bumped
-				? { ...selfHit(st, bumped), springs, leap, drifts, bumped }
+			springs || lands || leap || drifts || bumped
+				? { ...selfHit(st, bumped), springs, lands, leap, drifts, bumped }
 				: st;
 		if (leap && st.feet && (leap[0][3] < 1 || leap[1][3] < 1)) {
 			on.feet = st.feet.map((f, i) =>
@@ -13558,7 +13640,7 @@ const pushing = (
 const pushedTo = (
 	q: Posed,
 	st: PlayerState,
-	[to, w]: readonly [number, number, number],
+	[to, w]: readonly [number, number, number?],
 ): number => {
 	const had = q.carried ?? 0;
 	return had + (to - hipsRest(q, st.ride) - had) * w;
@@ -28736,7 +28818,8 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const q6 = st.drifts ? drifting(q5, st, st.drifts) : q5;
 	const q7 = st.bumped ? givesToHit(q6, st, st.bumped) : q6;
 	const q4 = st.leap ? leaping(q7, st.leap) : q7;
-	const q = st.springs ? { ...q4, carried: pushedTo(q4, st, st.springs) } : q4;
+	const q8 = st.lands ? { ...q4, carried: pushedTo(q4, st, st.lands) } : q4;
+	const q = st.springs ? { ...q8, carried: pushedTo(q8, st, st.springs) } : q8;
 	if (!st.feet) {
 		return headKept(
 			st.hipsAt !== undefined

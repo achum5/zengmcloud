@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2618,
+		n: 2619,
 		date: "2027-01-02",
 		text: "Referees, coaches, dancers and bench players in 3D games move smoothly now. A referee catches the ball, holds it and passes it on without his arms jumping to another spot, and coaches turn and walk back to their spot instead of sliding or spinning round.",
+	},
+	{
+		n: 2618,
+		date: "2027-01-02",
+		text: "Players in 3D games land on their legs now. Coming down from a contest, a rebound or a shot, they bend into the landing and come back up out of it. Before, they stopped dead at the floor or popped back up off it.",
 	},
 	{
 		n: 2617,
