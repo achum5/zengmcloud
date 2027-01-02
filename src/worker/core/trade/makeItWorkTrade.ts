@@ -13,7 +13,12 @@ import type { TradeTeams } from "../../../common/types.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { ownReadValuer } from "../smartCpu/humanTrades.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
-import { evenDeal, evenFooting, rosterLimitIssue } from "./fairDeal.ts";
+import {
+	dealEvenness,
+	evenDeal,
+	evenFooting,
+	rosterLimitIssue,
+} from "./fairDeal.ts";
 import changeTeams, { couldComeIn } from "./changeTeams.ts";
 import fitCap from "./fitCap.ts";
 import get from "./get.ts";
@@ -216,10 +221,10 @@ const makeItWorkTrade = async (): Promise<Help> => {
 };
 
 /**
- * Make the trade on the Trade page fit the salary cap (fitCap.ts).
+ * Make the trade on the Trade page work, the salary cap too (fitCap.ts).
  *
- * @param put The pieces this put in it before, and that are still in it, and the
- * teams it brought into it. They aren't what the user asked for, so it is worked
+ * @param put The pieces this and makeItWorkTrade put in it before, and that are
+ * still in it, and the teams brought into it. They aren't what the user asked for, so it is worked
  * out again without them: one that has been ruled out since takes what came with
  * it along.
  */
@@ -280,7 +285,7 @@ export const fitCapTrade = async (put: {
 		return {
 			changed: false,
 			message:
-				"Nothing would make this fit the salary cap, even with another team in it.",
+				"Nothing would make this work under the salary cap, even with another team in it.",
 		};
 	}
 	const kept = await keep(teams, teams0);
@@ -291,16 +296,22 @@ export const fitCapTrade = async (put: {
 			: ""
 	}.`;
 	const cpuTeams = teams.slice(1).filter(({ tid }) => !byPerson(tid));
+	if (cpuTeams.length > 0) {
+		return {
+			...kept,
+			message: cpuSays(
+				cpuTeams.map(({ tid }) => tid),
+				`${fits} How does it sound?`,
+				teams,
+			),
+		};
+	}
+	const all = isMultiTeam(teams) ? "every team" : "both teams";
 	return {
 		...kept,
-		message:
-			cpuTeams.length > 0
-				? cpuSays(
-						cpuTeams.map(({ tid }) => tid),
-						`${fits} How does it sound?`,
-						teams,
-					)
-				: fits,
+		message: (await dealEvenness(teams)).even
+			? `This would be fair for ${all}, and it fits the salary cap.`
+			: `This fits the salary cap, but it isn't even for ${all}.`,
 	};
 };
 

@@ -43,8 +43,8 @@ const asTradeTeams = (teams: TradeTeam[]): TradeTeams => {
 
 type Pieces = Record<"pids" | "dpids", number[]>;
 const NOTHING: Pieces = { pids: [], dpids: [] };
-type PutIn = { help: Pieces; fit: Pieces; teams: number[] };
-const NOTHING_PUT: PutIn = { help: NOTHING, fit: NOTHING, teams: [] };
+type PutIn = Pieces & { tids: number[] };
+const NOTHING_PUT: PutIn = { ...NOTHING, tids: [] };
 
 // What is in the second of them and not in the first
 const newPieces = (before: TradeTeams, after: TradeTeams): Pieces => {
@@ -146,7 +146,7 @@ const Trade = (props: View<"trade">) => {
 	const [asked, setAsked] = useState<TradeTeams | undefined>();
 	const lastAsk = useRef(0);
 
-	// What the buttons put in this trade, not the user: taken out again, it is ruled out, so the next click doesn't bring it back. And what of it was to fit the salary cap, which the next click for that works out again, and the teams that brought in.
+	// What the help with a trade put in it, not the user, and the teams it brought in: a piece taken out again is ruled out, so the next click doesn't bring it back. What's left of it is worked out again where it has to fit the salary cap too.
 	const putIn = useRef<PutIn>(NOTHING_PUT);
 
 	// The trade as it stands, the user's team first
@@ -244,19 +244,17 @@ const Trade = (props: View<"trade">) => {
 			if (included) {
 				return {
 					[piece]: without(t[piece]),
-					...(putIn.current.help[piece].includes(id) && !excluded
+					...(putIn.current[piece].includes(id) && !excluded
 						? { [pieceExcluded]: [...t[pieceExcluded], id] }
 						: undefined),
 				};
 			}
 
 			// The user's own choice now
-			for (const by of ["help", "fit"] as const) {
-				putIn.current[by] = {
-					...putIn.current[by],
-					[piece]: without(putIn.current[by][piece]),
-				};
-			}
+			putIn.current = {
+				...putIn.current,
+				[piece]: without(putIn.current[piece]),
+			};
 			return { [piece]: [...t[piece], id] };
 		});
 	};
@@ -317,7 +315,7 @@ const Trade = (props: View<"trade">) => {
 			[tradeTeams, teams].every((x) => x.some((t) => t.tid === tid));
 		putIn.current = {
 			...putIn.current,
-			teams: putIn.current.teams.filter(still),
+			tids: putIn.current.tids.filter(still),
 		};
 		await toWorker("main", "changeTradeTeams", {
 			teams: asTradeTeams(teams),
@@ -325,18 +323,18 @@ const Trade = (props: View<"trade">) => {
 		});
 	};
 
-	// A team that was brought in to fit the salary cap goes with what it was to get for it
+	// A team that was brought in for the user goes with what it was to get for it
 	const withoutTeam = (side: number): TradeTeam[] => {
 		const { tid } = tradeTeams[side]!;
-		const { fit, teams } = putIn.current;
+		const put = putIn.current;
 		return tradeTeams
 			.filter((t) => t.tid !== tid)
 			.map((t) => {
 				const stays = (piece: "pids" | "dpids") =>
 					t[piece].filter(
 						(id) =>
-							!teams.includes(tid) ||
-							!fit[piece].includes(id) ||
+							!put.tids.includes(tid) ||
+							!put[piece].includes(id) ||
 							destinationOf(tradeTeams, t, piece, id) !== tid,
 					);
 				return { ...t, pids: stays("pids"), dpids: stays("dpids") };
@@ -360,10 +358,7 @@ const Trade = (props: View<"trade">) => {
 			result =
 				type === "asking"
 					? await toWorker("main", "tradeCounterOffer", undefined)
-					: await toWorker("main", "fitTradeCap", {
-							...putIn.current.fit,
-							tids: putIn.current.teams,
-						});
+					: await toWorker("main", "fitTradeCap", putIn.current);
 		} catch (error) {
 			setState((prevState) => ({ ...prevState, [type]: false }));
 			showNotification({
@@ -376,14 +371,9 @@ const Trade = (props: View<"trade">) => {
 		const { message, teams } = result;
 
 		if (teams) {
-			const added = newPieces(before, teams);
 			putIn.current = {
-				help: plus(putIn.current.help, added),
-				fit:
-					type === "fitting"
-						? plus(putIn.current.fit, added)
-						: putIn.current.fit,
-				teams: [...putIn.current.teams, ...newTeams(before, teams)],
+				...plus(putIn.current, newPieces(before, teams)),
+				tids: [...putIn.current.tids, ...newTeams(before, teams)],
 			};
 		}
 
@@ -574,7 +564,7 @@ const Trade = (props: View<"trade">) => {
 						const changeTeam = (tid: number) =>
 							handleChangeTeams(
 								replaceTeam(tradeTeams, side, tid),
-								putIn.current.teams.includes(t.tid) ? [t.tid] : [],
+								putIn.current.tids.includes(t.tid) ? [t.tid] : [],
 							);
 						return (
 							<div key={side} className={i > 0 ? "mt-3" : undefined}>
@@ -751,7 +741,6 @@ const Trade = (props: View<"trade">) => {
 											numAssets={numAssets}
 											onlyPeople={people.length === others.length}
 											otherName={multiTeam ? "Other teams" : others[0]!.name}
-											overCap={summary.overCap}
 											userName={user!.name}
 										/>
 									</div>

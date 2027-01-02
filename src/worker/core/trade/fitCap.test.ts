@@ -346,10 +346,36 @@ describe("a trade made to fit the salary cap", () => {
 		});
 	});
 
-	test("between two people, it stays as even as it was", async () => {
+	test("one the cap allows and the CPU team turns down is made to work too", async () => {
+		const rand = await buildLeague(4);
+		let worked = 0;
+		for (const tid of range(1, NUM_TEAMS)) {
+			const ours = await pidsOf(USER_TID);
+			const theirs = await pidsOf(tid);
+			const teams: TradeTeams = [
+				side(USER_TID, [ours[3 + Math.floor(rand() * 3)]!]),
+				side(tid, [theirs[Math.floor(rand() * 3)]!]),
+			];
+			if ((await trade.summary(teams)).warning || (await cpuTeamsTake(teams))) {
+				continue;
+			}
+			await idb.cache.trade.put({ rid: 0, teams: structuredClone(teams) });
+			const { teams: now } = await trade.fitCapTrade(NOTHING);
+			if (now) {
+				worked += 1;
+				assert.includeMembers(now[1].pids, teams[1].pids);
+				assert.isUndefined((await trade.summary(now)).warning);
+				assert.isTrue(await cpuTeamsTake(now));
+			}
+		}
+		assert.isAbove(worked, 0);
+	});
+
+	test("between two people, it is fair for both, or else as even as it was", async () => {
 		const rand = await buildLeague(3);
 		g.setWithoutSavingToDB("userTids", range(NUM_TEAMS));
 		let fit = 0;
+		let even = 0;
 		for (const teams of await overCap(rand, 2, 6)) {
 			await idb.cache.trade.put({ rid: 0, teams: structuredClone(teams) });
 			const before = await dealEvenness(teams);
@@ -357,6 +383,7 @@ describe("a trade made to fit the salary cap", () => {
 			if (now) {
 				fit += 1;
 				const after = await dealEvenness(now);
+				even += after.even ? 1 : 0;
 				assert.isTrue(
 					after.even ||
 						Math.abs(after.leans[0]!) <= Math.abs(before.leans[0]!) + 0.05,
@@ -365,5 +392,6 @@ describe("a trade made to fit the salary cap", () => {
 			}
 		}
 		assert.isAbove(fit, 2);
+		assert.isAbove(even, fit / 2);
 	});
 });
