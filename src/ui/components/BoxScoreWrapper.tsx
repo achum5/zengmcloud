@@ -139,6 +139,8 @@ const TeamNameAndScore = ({
 	t: any;
 }) => {
 	const LOGO_SIZE = 24;
+	const numTimeouts: number | undefined =
+		t.startingTimeouts ?? STARTING_NUM_TIMEOUTS;
 
 	return (
 		<div className="d-flex">
@@ -201,16 +203,22 @@ const TeamNameAndScore = ({
 						) : null}
 					</div>
 				</TeamNameLink>
-				{t.timeouts !== undefined && STARTING_NUM_TIMEOUTS !== undefined ? (
+				{t.timeouts !== undefined && numTimeouts !== undefined ? (
 					<div
-						className="d-flex gap-1 pt-1"
+						className="d-flex pt-1"
 						title={`${t.timeouts} ${helpers.plural("timeout", t.timeouts)} remaining`}
-						style={{ marginLeft: LOGO_SIZE + 4 }}
+						style={{
+							marginLeft: LOGO_SIZE + 4,
+							// (Under the name, and no wider: a phone has just its abbreviation.)
+							width: 0,
+							minWidth: `calc(100% - ${LOGO_SIZE + 4}px)`,
+							gap: numTimeouts > 4 ? 3 : 4,
+						}}
 					>
-						{range(STARTING_NUM_TIMEOUTS).map((i) => (
+						{range(numTimeouts).map((i) => (
 							<div
 								key={i}
-								style={{ width: 12, height: 3 }}
+								style={{ flex: "0 1 12px", height: 3 }}
 								className={i < t.timeouts ? "bg-warning" : "bg-tertiary"}
 							/>
 						))}

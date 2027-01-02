@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2591,
+		n: 2593,
 		date: "2027-01-02",
 		text: "Players in 3D games have momentum now. They slow down before they turn back and build up speed from a standstill, as hard as NBA players do and no harder, where they used to change speed in an instant now and then. Nobody is moved over a few feet in the middle of a run anymore either.",
+	},
+	{
+		n: 2592,
+		date: "2027-01-02",
+		text: "Substitutions and timeouts now go like the NBA's. Players get real turns on the floor, about seven minutes at a time, instead of somebody changing at nearly every whistle, and the starters open both halves together. Each team has seven timeouts: coaches call one to stop a run, and there are TV timeouts too. College teams have four, with TV timeouts on top. How good everybody is hasn't changed.",
+	},
+	{
+		n: 2591,
+		date: "2027-01-02",
+		text: "Key Plays in 3D fast forward from one play to the next far more smoothly on phones. The picture used to freeze on the way, for up to three seconds at worst, while the bench was worked out in full detail for every substitution it passed. And where the next play starts is made ready sooner.",
 	},
 	{
 		n: 2590,

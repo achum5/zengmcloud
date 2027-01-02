@@ -33,6 +33,13 @@ beforeAll(async () => {
 	lines = events;
 	tl = compileCourt({ events, players, gid: 1 });
 }, 120_000);
+// (Another, for what there is little of in one.)
+let more: Promise<{ tl: CourtTimeline; lines: any[] }> | undefined;
+const another = () =>
+	(more ??= simRealGame(23).then(({ events, players }) => ({
+		tl: compileCourt({ events, players, gid: 1 }),
+		lines: events,
+	})));
 
 describe("3D court, a real game", () => {
 	test("at real speed nobody jumps from one spot to another, or runs backward at a run", () => {
@@ -205,11 +212,15 @@ describe("3D court, a real game", () => {
 	// His own side's miss put straight back up: about a second in his hands
 	// (NBA 1.1 at the median), or tipped, hardly in them at all - and up with
 	// it from in close.
-	test("an own board put straight back up goes up at once, from in close", () => {
+	test("an own board put straight back up goes up at once, from in close", async () => {
 		const waits: number[] = [];
 		const tips: number[] = [];
 		const from: number[] = [];
-		for (const [k, b] of tl.beats.entries()) {
+		// (Two games of them: there may be one tip in a game.)
+		const both = [{ tl, lines }, await another()];
+		for (const [{ tl, lines }, k, b] of both.flatMap((game) =>
+			[...game.tl.beats.entries()].map(([k, b]) => [game, k, b] as const),
+		)) {
 			const e = lines[b.i];
 			if (e?.type !== "fgaPutBack") {
 				continue;
@@ -261,8 +272,7 @@ describe("3D court, a real game", () => {
 	test("a spot-up shooter waits on the pass turned to the rim", async () => {
 		const turns: number[] = [];
 		// (Two games of them: a man or two caught turned round is a lot of one.)
-		const more = await simRealGame(23);
-		for (const game of [tl, compileCourt({ ...more, gid: 1 })]) {
+		for (const game of [tl, (await another()).tl]) {
 			for (let k = 1; k < game.ball.length; k++) {
 				const s = game.ball[k]!;
 				if (
