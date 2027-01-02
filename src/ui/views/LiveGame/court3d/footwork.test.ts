@@ -986,7 +986,7 @@ const headFlicks = () => {
 	}
 	return { frames, leaning, bracing, flicked };
 };
-let game: ReturnType<typeof compile>["tl"] | undefined;
+let game: ReturnType<typeof compileStepped>["tl"] | undefined;
 
 // Shuffling straight across at 8 ft a second or more, unblended, over the
 // first fifteen minutes: how long, how many pushes he took meanwhile, and
