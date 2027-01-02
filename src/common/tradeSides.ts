@@ -73,6 +73,33 @@ export const tradeSides = (teams: Teams): TradeSide[] =>
 		return { tid: t.tid, gives: { pids: t.pids, dpids: t.dpids }, gets };
 	});
 
+// The same trade with a piece of `from`'s going to `to`: one more in it, or one
+// already in it sent there instead.
+export const withPiece = <T extends readonly TradeTeamLike[]>(
+	teams: T,
+	from: number,
+	to: number,
+	piece: Piece,
+	id: number,
+): T =>
+	teams.map((t) =>
+		t.tid !== from
+			? t
+			: {
+					...t,
+					[piece]: t[piece].includes(id) ? t[piece] : [...t[piece], id],
+					...(isMultiTeam(teams)
+						? {
+								to: {
+									pids: { ...t.to?.pids },
+									dpids: { ...t.to?.dpids },
+									[piece]: { ...t.to?.[piece], [id]: to },
+								},
+							}
+						: undefined),
+				},
+	) as unknown as T;
+
 // The teams each team sends a piece to or gets one from.
 export const tradedWith = (teams: Teams): Map<number, Set<number>> => {
 	const out = new Map(teams.map(({ tid }) => [tid, new Set<number>()]));
