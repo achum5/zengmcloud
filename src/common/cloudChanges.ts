@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2611,
+		n: 2612,
 		date: "2027-01-02",
 		text: "Turnovers now say what happened, about as often as in the NBA: a pass picked off or thrown away, the ball poked loose, a travel, a charge, an illegal screen, a step out of bounds, over and back, three seconds or the shot clock. 3D games show that same play, near the spot where it happened, and throw-ins go to the players an NBA team would use. Charges and illegal screens also count as fouls on the player. How often each player turns it over hasn't changed.",
+	},
+	{
+		n: 2611,
+		date: "2027-01-02",
+		text: "Players in 3D games push up off the floor for a rebound, a shot or a contest the way real ones do, rolling up onto their toes. About nine times a game, one used to be lifted 2 to 5 inches in a single frame as he left the floor.",
 	},
 	{
 		n: 2610,
