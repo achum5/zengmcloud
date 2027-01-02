@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2574,
+		n: 2575,
 		date: "2027-01-02",
 		text: "Players in 3D games now play the whole floor the way they learned to from real NBA games, not just the half court: the rebound, the fast break and the run back, steals, blocked shots and throw-ins all run on from one another. Players also no longer jolt as a play begins.",
+	},
+	{
+		n: 2574,
+		date: "2027-01-02",
+		text: "Free throws in 3D games look like real ones now. The shooter bends his knees, leans in, rises up onto his toes and keeps his hands up to watch the ball, all in one flowing movement learned from real NBA players at the line. Jump shooters also turn to the rim sooner when they have the time.",
 	},
 	{
 		n: 2573,

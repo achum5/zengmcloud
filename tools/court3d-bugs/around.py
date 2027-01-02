@@ -287,3 +287,63 @@ def _(G):
         late = b[0]["at"] - s["rim"]
         if late < -0.15 or late > 1.2:
             yield G.f(s["rim"]), [], f"{abs(late):.1f} s {'before' if late < 0 else 'after'}", 1 + abs(late)
+
+
+# ------------------------------------------------- seen by others, and rare
+
+
+def way_off(G, c, f, a="hipL", b="hipR"):
+    """Degrees his hips are turned off the rim the ball is going to."""
+    v = G.J[f, c, G.j[a], :2] - G.J[f, c, G.j[b], :2]
+    hoop = HOOPS[int(G.ball[min(f + 27, G.n - 1), 0] > 47)]
+    r = hoop - G.xy[f, c]
+    d = np.degrees(np.arctan2(v[0], -v[1]) - np.arctan2(r[1], r[0]))
+    return abs(float((d + 180) % 360 - 180))
+
+
+@bug("shoots_turned", "Shoots with his body turned away", "A jump shot from 9 ft or more with his hips 60 degrees or more off the rim .2 s before he lets it go.", 2, "where he turns to the rim on a pull-up: director.ts squareUp, jumpShot.ts", "shots")
+def _(G):
+    for s in G.shots:
+        c = G.col.get(s["pid"])
+        if s["ft"] or c is None or not G.here(s["t"]):
+            continue
+        f = G.f(s["t"]) - 12
+        if f < 0 or not np.isfinite(G.xy[f, c]).all():
+            continue
+        hoop = HOOPS[int(G.ball[min(f + 27, G.n - 1), 0] > 47)]
+        far = float(np.linalg.norm(G.xy[f, c] - hoop))
+        d = way_off(G, c, f)
+        if far > 9 and d > 60:
+            yield f, [c], f"{d:.0f} degrees off from {far:.0f} ft, {G.act(c, f)}", d / 60
+
+
+@bug("putback_waits", "Stands under the rim before he puts it back", "From his offensive board to letting go of the putback 1.9 s or more, with no pass between.", 3, "putbacks in director.ts: when he goes back up", "sense")
+def _(G):
+    last = None
+    for b in G.beats:
+        if b["type"] == "orb":
+            last = b
+        elif b["type"] == "fgaPutBack" and last is not None and last.get("pid") == b.get("pid"):
+            s = [s for s in G.shots if s["pid"] == b.get("pid") and last["at"] < s["t"] < last["at"] + 6]
+            c = G.col.get(b.get("pid"))
+            if s and c is not None and G.here(last["at"]) and s[0]["t"] - last["at"] > 1.9:
+                yield G.f(s[0]["t"]), [c], f"{s[0]['t'] - last['at']:.1f} s after the board", (s[0]["t"] - last["at"]) / 1.9
+            last = None
+        elif not b["type"].startswith("fga"):
+            last = None
+
+
+@bug("offense_backpedals", "Man on offense jogs backward", "His side has the ball, and he goes 9 ft/s or more with his hips 130 degrees or more off his way for .8 s (a roller or a man up the floor does it for a few steps).", 1, "facing.ts: which way a man without the ball faces as he moves", "bodies")
+def _(G):
+    h = G.holder
+    for c in range(len(G.pids)):
+        mine = (h >= 0) & (G.team[np.clip(h, 0, None)] == G.team[c]) & (h != c)
+        v = np.zeros((G.n, 2))
+        v[6:-6] = (G.xy[12:, c] - G.xy[:-12, c]) / (12 * DT)
+        pace = np.nan_to_num(np.linalg.norm(v, axis=1))
+        L = G.J[:, c, G.j["hipL"], :2] - G.J[:, c, G.j["hipR"], :2]
+        face = np.stack([-L[:, 1], L[:, 0]], 1)
+        cs = np.nan_to_num((face * v).sum(1) / (np.linalg.norm(face, axis=1) * pace + 1e-9))
+        m = mine & G.live & G.on[:, c] & (pace > 9) & (pace < 40) & (cs < -0.64)
+        for a, b, q in spells(m, pace, 48, 10):
+            yield q, [c], f"{pace[q]:.0f} ft/s for {(b - a) * DT:.1f} s, {G.act(c, q)}", pace[q] / 9

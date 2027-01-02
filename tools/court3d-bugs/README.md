@@ -16,7 +16,9 @@ folder (or `--fresh`).
 
 It writes to `--out`:
 
-- `list.md`: the ranked list, then the flow of the game beside the NBA's
+- `list.md`: the ranked list, the worst moments (where many things go wrong in
+  one second: one cause often sets off ten checks), then the flow of the game
+  beside the NBA's
 - `moments.tsv`: every moment of every fault (part, ms, game clock, men)
 - `pics/FAULT.png`: the five worst of the top of the list, as stick figures
 - `bugs.json`, `games/`, `rec/` (the recordings, 12 MB a stretch)

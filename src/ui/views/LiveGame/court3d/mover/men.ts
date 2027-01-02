@@ -52,6 +52,8 @@ import {
 	placesOf,
 	type Play,
 	type Plays,
+	linesOf,
+	setAt,
 	playsOf,
 	shoots,
 } from "./plays.ts";
@@ -71,7 +73,7 @@ import { isUpAgainst, type Like, likeWhom, meetingOf } from "./upAgainst.ts";
 
 // What is asked of the game about a man (see evaluate.ts).
 export type Game = {
-	spot: (tr: Track, t: number) => { x: number; y: number };
+	spot: (tl: CourtTimeline, tr: Track, t: number) => { x: number; y: number };
 	yaw: (tl: CourtTimeline, tr: Track, t: number) => number;
 	ball: (tl: CourtTimeline, t: number) => { x: number; y: number } | undefined;
 	// (The ball dead, run through quick, or a break: when, in order.)
@@ -246,7 +248,7 @@ const onBallIn = (
 			const me = on && tl.tracks.get(on.guard);
 			const man = on && tl.tracks.get(on.man);
 			was.push(
-				me && man && fronts(game, game.spot(me, q), game.spot(man, q))
+				me && man && fronts(game, game.spot(tl, me, q), game.spot(tl, man, q))
 					? me.pid
 					: -1,
 			);
@@ -489,12 +491,13 @@ const shotIn = (tl: CourtTimeline, tr: Track, a: Act): number | undefined => {
 };
 const ballReach = (
 	game: Game,
+	tl: CourtTimeline,
 	tr: Track,
 	a: Act,
 	{ at, t }: NonNullable<Act["handTo"]>,
 	by: number,
 ): Told => {
-	const me = game.spot(tr, t);
+	const me = game.spot(tl, tr, t);
 	const dx = at.x - me.x;
 	const dy = at.y - me.y;
 	const k = Math.min(
@@ -540,7 +543,7 @@ const swipeAt = (
 	by: number,
 ): Told => {
 	const t = a.t0 + SWIPE_AT * (a.t1 - a.t0);
-	const me = game.spot(tr, t);
+	const me = game.spot(tl, tr, t);
 	const at = game.ball(tl, t) ?? a.look!;
 	const far = Math.hypot(at.x - me.x, at.y - me.y);
 	const k = Math.min(1, SWIPE_OUT / by / Math.max(1e-3, far));
@@ -563,7 +566,7 @@ const reachOf = (
 	by: number,
 ): Told | undefined => {
 	if (a.handTo) {
-		return ballReach(game, tr, a, a.handTo, by);
+		return ballReach(game, tl, tr, a, a.handTo, by);
 	}
 	if (swipes(a)) {
 		return swipeAt(game, tl, tr, a, by);
@@ -591,8 +594,8 @@ const reachOf = (
 				? Math.min(a.t0 + WRIST_IN, (a.t0 + a.t1) / 2)
 				: goes + after;
 	}
-	const me = game.spot(tr, t);
-	const [b, c] = [game.spot(tr, t - 60), game.spot(tr, t + 60)];
+	const me = game.spot(tl, tr, t);
+	const [b, c] = [game.spot(tl, tr, t - 60), game.spot(tl, tr, t + 60)];
 	let dx = ball.x - me.x;
 	let dy = ball.y - me.y;
 	const far = Math.sqrt(dx * dx + dy * dy);
@@ -704,7 +707,9 @@ export const shootsAt = (
 			continue;
 		}
 		const { t0 } = p.act!;
-		const down = game.air!(p.act!)![1];
+		// (Off the floor, till he is down; at the line, till it is gone, his hands left up
+		// there after it: see moves/follow.ts.)
+		const down = game.air!(p.act!)?.[1] ?? p.act!.t1;
 		const [from, to] = SHOT_LEAVES;
 		if (t > t0 && t < down + to) {
 			return Math.min(
@@ -735,7 +740,7 @@ const boardAt = (
 ): Place => {
 	const by = LEG / game.leg(tl, tr.pid);
 	const at = game.inHand!(tl, tr.pid, t + 1);
-	const { x, y } = game.spot(tr, t);
+	const { x, y } = game.spot(tl, tr, t);
 	const z = at.z * by;
 	const up = Math.max(0, Math.min(1, (z - ARMS_UP[0]) / ARMS_UP[1]));
 	// (Only off his feet for it as the game has him go up.)
@@ -768,7 +773,7 @@ const finishAt = (
 	tr: Track,
 	{ t, act, kind, up }: Play,
 ): Place => {
-	const { x, y } = game.spot(tr, t);
+	const { x, y } = game.spot(tl, tr, t);
 	const seen = kind === "board" ? t + 1 : t - 1;
 	const him = game.him(tl, tr.pid, seen);
 	if (!him) {
@@ -845,8 +850,8 @@ const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
 		places.set(p, is);
 		return is;
 	}
-	if (p.kind === "fake") {
-		is = fakedAt(game, tl, tr, p);
+	if (p.kind === "fake" || p.kind === "set") {
+		is = (p.kind === "set" ? setAt : fakedAt)(game, tl, tr, p);
 		places.set(p, is);
 		return is;
 	}
@@ -881,7 +886,7 @@ const withinOf = (
 	}
 	const by = LEG / game.leg(tl, tr.pid);
 	const at = game.inHand!(tl, tr.pid, own);
-	const him = game.spot(tr, own);
+	const him = game.spot(tl, tr, own);
 	return {
 		dx: (at.x - him.x) * by,
 		dy: (him.y - at.y) * by,
@@ -1149,10 +1154,25 @@ const busyIn = (
 		plays !== undefined &&
 		onlyHolds(a) &&
 		isHis(tl.ball[tl.ball.findLastIndex((b) => b.t0 <= a.t0 + 1)], tr.pid);
+	// (At the line he is himself, dead ball or not: see plays.ts.)
+	const line = plays && net!.finishes ? linesOf(tl, tr) : [];
+	const putOff = (a: number, b: number) => {
+		let from = a;
+		for (const l of line) {
+			if (l.from < b && l.till > from) {
+				put(from, l.from);
+				from = l.till;
+			}
+		}
+		if (from < b) {
+			put(from, b);
+		}
+	};
 	for (const a of tr.acts) {
 		if (
 			!a.flash &&
 			!a.quiet &&
+			!line.some((l) => l.after === a) &&
 			!reachesIn(a) &&
 			!(net?.meets && isUpAgainst(a)) &&
 			!plays?.some((p) => p.act === a) &&
@@ -1167,7 +1187,7 @@ const busyIn = (
 		}
 	}
 	for (const [a, b] of game.off(tl)) {
-		put(a, b);
+		putOff(a, b);
 	}
 	put(-Infinity, tr.shown[0]?.[0] ?? Infinity);
 	for (const [k, [a, on]] of tr.shown.entries()) {
@@ -1186,7 +1206,7 @@ const busyIn = (
 		}
 		if (withBall && s.kind === "hold" && s.pid === tr.pid) {
 			if (s.dead) {
-				put(s.t0, end);
+				putOff(s.t0, end);
 			}
 			if (!isHis(tl.ball[k - 1], tr.pid) && !caught.has(s.t0)) {
 				put(s.t0 - CATCH_BEFORE, s.t0 + CAUGHT);
@@ -1524,8 +1544,8 @@ const SLOW = 2.5;
 const TOLDS = TOLD[0].length;
 const toldAt = (game: Game, c: Chain, end: 0 | 1): readonly number[] => {
 	const t = c.st.t0 + (end ? c.st.most - PAST : 0) * FRAME_MS;
-	const { x, y } = game.spot(c.tr, t);
-	const s = game.spot(c.tr, t + (PAST - 1) * FRAME_MS);
+	const { x, y } = game.spot(c.tl, c.tr, t);
+	const s = game.spot(c.tl, c.tr, t + (PAST - 1) * FRAME_MS);
 	return (Math.hypot(s.x - x, s.y - y) < SLOW ? TOLD_SLOW : TOLD)[end];
 };
 // (HIS FEET GO BY HIS STEPS, though: at a run he takes one in less time than there is
@@ -1683,10 +1703,10 @@ const toppedAt = (
 	if (!b) {
 		return undefined;
 	}
-	const { x, y } = game.spot(tr, t);
-	const from = game.spot(tr, t - PACE_MS);
+	const { x, y } = game.spot(tl, tr, t);
+	const from = game.spot(tl, tr, t - PACE_MS);
 	const [fx, fy] = [from.x, from.y];
-	const to = game.spot(tr, t + PACE_MS);
+	const to = game.spot(tl, tr, t + PACE_MS);
 	const pace = (500 / PACE_MS) * by;
 	const { dx, dy } = topAt(
 		b,
@@ -1712,7 +1732,7 @@ const markNext = (game: Game, c: Chain): void => {
 		m.z = p.z;
 		m.hand = p.hand;
 	} else if (m.behind) {
-		const { x, y } = game.spot(c.tr, m.t);
+		const { x, y } = game.spot(c.tl, c.tr, m.t);
 		const yaw = game.yaw(c.tl, c.tr, m.t);
 		const back = BEHIND * (LEG / c.by);
 		m.x = x - Math.cos(yaw) * back;
@@ -1893,12 +1913,12 @@ const begun = (
 		c.tr.acts
 			.filter((a) => isUpAgainst(a) && a.t1 >= t0 && a.t0 <= t1)
 			.flatMap((a) => {
-				const m = meetingOf(c.tl, c.tr, a, game.spot);
+				const m = meetingOf(c.tl, c.tr, a, (tr, at) => game.spot(c.tl, tr, at));
 				if (!m) {
 					return [];
 				}
 				const at = (t: number) => {
-					const s = game.spot(m.who, t);
+					const s = game.spot(c.tl, m.who, t);
 					return [X(s.x), Y(s.y)] as const;
 				};
 				if (!likes.has(a)) {
@@ -1909,7 +1929,7 @@ const begun = (
 			});
 	const says: Says = {
 		spot: (t) => {
-			const s = game.spot(c.tr, t);
+			const s = game.spot(c.tl, c.tr, t);
 			return [X(s.x), Y(s.y)];
 		},
 		facing: (t) => -game.yaw(c.tl, c.tr, t),
@@ -2019,8 +2039,8 @@ const begun = (
 		...(game.nearest && {
 			touches: (t: number) => {
 				const o = game.nearest!(c.tl, c.tr, t);
-				const at = o && game.spot(o, t);
-				const me = game.spot(c.tr, t);
+				const at = o && game.spot(c.tl, o, t);
+				const me = game.spot(c.tl, c.tr, t);
 				const off = at ? Math.hypot(at.x - me.x, at.y - me.y) : Infinity;
 				const u = (TOUCH_FROM - off) / (TOUCH_FROM - TOUCH_ALL);
 				const much = eased(u);
@@ -2030,7 +2050,7 @@ const begun = (
 						much,
 						own: ownAt(game, c.tl, o, t),
 						spot: (q: number) => {
-							const s = game.spot(o, q);
+							const s = game.spot(c.tl, o, q);
 							return [X(s.x), Y(s.y)] as const;
 						},
 					}
