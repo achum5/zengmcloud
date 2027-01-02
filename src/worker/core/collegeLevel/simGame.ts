@@ -88,7 +88,7 @@ export type PlayedCollegeGame = {
 // threePointTendencyFactor on top, sim.ts) gives the D1 mix: about 40% of
 // shots, shooters take most of theirs from three, bigs few, and nobody only
 // threes. Whether a three goes in still uses his own rating.
-export const COLLEGE_THREE_TENDENCY_SHIFT = 0.245;
+export const COLLEGE_THREE_TENDENCY_SHIFT = 0.25;
 
 // The NCAA shot clock (the pro one is 24).
 export const COLLEGE_SHOT_CLOCK = 30;
@@ -102,7 +102,7 @@ export const COLLEGE_TUNING: CollegeSimTuning = {
 	// ratings are far below pros'). League-wide 72%, as D1.
 	ftFloor: [0.65, 0.3],
 	// Free throws 15.6 -> 20.2 a team game (D1 20.5) without too many fouls.
-	shootingFoulFactor: 1.79,
+	shootingFoulFactor: 1.84,
 	// Pro composites run 0.2 higher than college ones at the median, so at
 	// the pro sim's powers the top man took far too many: rebounds p90 7.7
 	// and p10 1.3 a game (D1 6.3, 1.9), assists p90 4.8 (D1 3.5). Blocks
@@ -110,10 +110,11 @@ export const COLLEGE_TUNING: CollegeSimTuning = {
 	// above his teammates than a pro star above his (non-pros were made 4
 	// worse, 12-08), and took 20+ shots a game (scoring p99 23, max 32; D1
 	// 20, 26).
-	pickShift: { passing: 0.36, rebounding: 0.18, blocking: -0.04, usage: 0.03 },
-	// Starters 31 min at the 90th percentile, nobody past 35 (D1 32, 71 men
-	// past 35).
-	fatigueScale: 0.8,
+	pickShift: { passing: 0.4, rebounding: 0.26, blocking: -0.04, usage: 0.055 },
+	// The starters' five 137 of the 200 minutes, 32 the 90th percentile (D1 32).
+	playsTheBest: 0.38,
+	// ... and as tired as D1's shooting has them.
+	fatigueScale: 1.3,
 	// The same inside the arc, where they sit 0.15-0.25 below the pros': shots
 	// from the places pros take them (of D1's twos about 3 in 5 are layups and
 	// dunks), and two-pointers at D1's 52%. Jumpers from in between need it most:
