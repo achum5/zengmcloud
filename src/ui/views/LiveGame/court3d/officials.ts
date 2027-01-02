@@ -71,7 +71,7 @@ import {
 	shiftAt,
 	shooterSpot,
 	strongOf,
-	TOSSER,
+	tosserAt,
 } from "./officialsPlan.ts";
 import { quickPass } from "./passHands.ts";
 import { ANIMS, type AnimName, bodyOf } from "./poses.ts";
@@ -312,10 +312,8 @@ const LINE_SET = 700;
 const LINE_NEAR = 8;
 
 const TOSS_WATCH = 13;
-// (Out of the way at the foot of the circle while they come out to it.)
-const TOSS_WAIT = { x: COURT_W / 2, y: COURT_H / 2 + 8.5 };
-// (At it by the time the ball, sent out to him, is in his hands: ms.)
-const TOSS_THERE = 550;
+// (Stood out there with it so long, at the least, before he throws it up: ms.)
+const TOSS_READY = 700;
 // Backed out after the toss, his eyes on it, for so long (ms), before he
 // goes where he is to be.
 const TOSS_OUT = { x: COURT_W / 2, y: COURT_H / 2 + 5 };
@@ -616,7 +614,8 @@ const BY_MOST = 13;
 const BY = new Float64Array(BY_MOST * 2 * (SEES + 1));
 const BY_MORE = new Float64Array(BY_MOST);
 // (`left`: how far he has to go, he stops there. `likes`: the room he likes left
-// as well as the room he must. `least`: as far off the near side as he may be.)
+// as well as the room he must. `least`: as far off the near side as he may be.
+// `set`: where he is to stand whoever is by it - no more room than that leaves.)
 const seesComing = (
 	tl: CourtTimeline,
 	k: number,
@@ -630,6 +629,7 @@ const seesComing = (
 	likes: boolean,
 	least: number,
 	round?: Pt,
+	set?: Pt,
 ) => {
 	GIVE.x = vx;
 	GIVE.y = vy;
@@ -637,7 +637,8 @@ const seesComing = (
 	const ux = vel[r * 2]!;
 	const uy = vel[r * 2 + 1]!;
 	const pace = Math.hypot(vx, vy);
-	const far = Math.max(left, BY_FAR);
+	// (Going to a spot of his own, he pulls up at it: nobody past it matters.)
+	const far = set ? left : Math.max(left, BY_FAR);
 	const each = 2 * (SEES + 1);
 	const reach = GIVE_ROOM + Math.min(far, pace * secs) + GIVE_PACE * secs;
 	const now = menAt(tl, k);
@@ -657,7 +658,12 @@ const seesComing = (
 			BY[o + 2 * j] = from ? from[i]! : BY[o + 2 * j - 2]!;
 			BY[o + 2 * j + 1] = from ? from[i + 1]! : BY[o + 2 * j - 1]!;
 		}
-		BY_MORE[men++] = goingDown(trackOf(tl, i / 2), k * STEP) ? DOWN_ROOM : 0;
+		const by = set
+			? Math.hypot(BY[o + 2 * SEES]! - set.x, BY[o + 2 * SEES + 1]! - set.y)
+			: KEPT;
+		BY_MORE[men++] = goingDown(trackOf(tl, i / 2), k * STEP)
+			? DOWN_ROOM
+			: Math.min(0, by - KEPT);
 	}
 	// (The other two, as they were going.)
 	for (const q of REFS) {
@@ -744,6 +750,117 @@ const seesComing = (
 	for (const [c, s] of BY_WAYS) {
 		for (const q of BY_PACES) {
 			tries((dx * c - dy * s) * go * q, (dy * c + dx * s) * go * q);
+		}
+	}
+};
+// ROUND WHOEVER IS STOOD ON HIS WAY, not up to him and no further: seesComing
+// gives way a step at a time, and every step round a man stood square in front
+// of him is further off his way than none. So his next place to make for is the
+// first corner of the shortest way there clear of all of them: each has so many
+// corners, all round him, as far off as an official keeps from anybody.
+const IN_WAY = 1.9;
+const STOOD_STILL = 0.5;
+const CORNERS = Array.from({ length: 8 }, (_, k) => {
+	const a = (k * Math.PI) / 4;
+	return [Math.cos(a) * KEPT, Math.sin(a) * KEPT] as const;
+});
+// (Of those this near the straight way there, no more than so many.)
+const IN_WAY_NEAR = 7;
+const IN_WAY_MOST = 6;
+const STOOD = new Float64Array(IN_WAY_MOST * 2);
+// (The room each of them is to be left: less for one he is up against already,
+// or is to end up by.)
+const LEAVES = new Float64Array(IN_WAY_MOST);
+// (Clear of the first `n` of STOOD, going straight from a to b.)
+const clearWay = (n: number, a: Pt, b: Pt): boolean => {
+	for (let i = 0; i < n; i += 2) {
+		nearest = Infinity;
+		nears(
+			a.x - STOOD[i]!,
+			a.y - STOOD[i + 1]!,
+			b.x - STOOD[i]!,
+			b.y - STOOD[i + 1]!,
+		);
+		if (nearest < LEAVES[i / 2]!) {
+			return false;
+		}
+	}
+	return true;
+};
+// (And how far it is that way, the whole of it.)
+let allWay = 0;
+const pastMen = (tl: CourtTimeline, k: number, p: Pt, to: Pt): Pt => {
+	const long = dist(p, to);
+	allWay = long;
+	if (long < THERE) {
+		return to;
+	}
+	const now = menAt(tl, k);
+	const then = menAt(tl, k + SEES);
+	let n = 0;
+	for (let i = 0; i < now.length && n < STOOD.length; i += 2) {
+		const x = now[i]!;
+		const y = now[i + 1]!;
+		if (
+			Math.abs(x - then[i]!) < STOOD_STILL &&
+			Math.abs(y - then[i + 1]!) < STOOD_STILL
+		) {
+			nearest = Infinity;
+			nears(p.x - x, p.y - y, to.x - x, to.y - y);
+			if (nearest < IN_WAY_NEAR) {
+				LEAVES[n / 2] = Math.min(
+					IN_WAY,
+					Math.hypot(p.x - x, p.y - y) - 0.01,
+					Math.hypot(to.x - x, to.y - y) - 0.01,
+				);
+				STOOD[n++] = x;
+				STOOD[n++] = y;
+			}
+		}
+	}
+	if (clearWay(n, p, to)) {
+		return to;
+	}
+	// (`way`: how far to there, by the nearest found yet; `first`: the corner
+	// that goes by.)
+	const spots: { at: Pt; way: number; first: Pt; done: boolean }[] = [];
+	for (let i = 0; i < n; i += 2) {
+		for (const [x, y] of CORNERS) {
+			const at = { x: STOOD[i]! + x, y: STOOD[i + 1]! + y };
+			if (clearWay(n, at, at)) {
+				spots.push({
+					at,
+					way: clearWay(n, p, at) ? dist(p, at) : Infinity,
+					first: at,
+					done: false,
+				});
+			}
+		}
+	}
+	for (;;) {
+		let from: (typeof spots)[number] | undefined;
+		let least = Infinity;
+		for (const q of spots) {
+			const way = q.way + dist(q.at, to);
+			if (!q.done && way < least) {
+				least = way;
+				from = q;
+			}
+		}
+		if (!from) {
+			return to;
+		}
+		if (clearWay(n, from.at, to)) {
+			allWay = least;
+			return from.first;
+		}
+		from.done = true;
+		for (const q of spots) {
+			const way = from.way + dist(from.at, q.at);
+			if (!q.done && way < q.way && clearWay(n, from.at, q.at)) {
+				q.way = way;
+				q.first = from.first;
+			}
 		}
 	}
 };
@@ -885,20 +1002,22 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 	}
 	if (type === "jumpBall") {
 		const toss = nextFx(tl, beat!.preStart, "toss");
-		if (toss && t < toss.t + (r === TOSSER ? TOSS_STAYS_MS : 150)) {
-			// Out to the circle once they are there and the ball is coming out
-			// to him. (The game's opening tip: out there with it from the
-			// first.) The other two by a sideline each, one up toward either
-			// end.
-			if (r === TOSSER) {
+		const tosser = r === tosserAt(tl, t);
+		if (toss && t < toss.t + (tosser ? TOSS_STAYS_MS : 150)) {
+			// Straight out to the middle of it, there before they have closed
+			// in round him, in good time to throw it up - or to be given the
+			// ball, if one of them brings it out. (The game's opening tip: out
+			// there with it from the first.) The other two by a sideline each,
+			// one up toward either end.
+			if (tosser) {
 				const sent =
 					beat === tl.beats[0] ? undefined : tossBallSent(tl, beat!.preStart);
 				return {
-					at: sent === undefined || t >= sent - 1500 ? TOSS : TOSS_WAIT,
+					at: TOSS,
 					face: { x: TOSS.x, y: 0 },
 					set: true,
-					// (There for it, from wherever the last play left him.)
-					...(sent === undefined ? {} : { by: sent + TOSS_THERE }),
+					walk: true,
+					by: sent ?? toss.t - TOSS_WIND - TOSS_READY,
 				};
 			}
 			const ahead = r === s.lead ? 1 : -1;
@@ -912,7 +1031,7 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 		// The ball up, the man who threw it straight back out from between
 		// them - out of the way of their arms going up - before he goes on to
 		// his place.
-		if (toss && r === TOSSER && t < toss.t + TOSS_BACK_MS) {
+		if (toss && tosser && t < toss.t + TOSS_BACK_MS) {
 			return {
 				at: tossedOut(tl, toss.t),
 				face: { x: COURT_W / 2, y: COURT_H / 2 },
@@ -972,6 +1091,8 @@ const STEP = 250;
 const GAIN = 1.8;
 const RUN = 19;
 const ACCEL = [7, 16] as const;
+// (As hard as he pulls up, turning off a way this fast across his own: ft/s.)
+const SWINGS = 5;
 // With play stopped he walks - no slower than this, nor quicker than it
 // takes to be there by the time play is on again (as long as he has less so
 // much, s), up to DEAD_RUN.
@@ -1072,16 +1193,14 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 		const goal = goalOf(tl, plan, r, t);
 		const move = moveAt(plan.moves[r], t + STEP);
 		const p = cut ? goal.at : { x: was[i]!, y: was[i + 1]! };
-		const next = goal.round ? wayRound(p, goal.at, goal.round) : goal.at;
+		const over = goal.round ? wayRound(p, goal.at, goal.round) : goal.at;
+		const next = cut ? over : pastMen(tl, t / STEP - 1, p, over);
+		const way = cut ? dist(p, over) : allWay;
 		const dx = next.x - p.x;
 		const dy = next.y - p.y;
 		const gap = Math.hypot(dx, dy);
 		const left =
-			dist(p, goal.at) < (goal.loose ?? 0)
-				? 0
-				: next === goal.at
-					? gap
-					: gap + dist(next, goal.at);
+			dist(p, goal.at) < (goal.loose ?? 0) ? 0 : way + dist(over, goal.at);
 		let vx = 0;
 		let vy = 0;
 		if (!cut) {
@@ -1110,9 +1229,14 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 			let ax = (left > 0 ? (dx / gap) * go : 0) - vel[v]!;
 			let ay = (left > 0 ? (dy / gap) * go : 0) - vel[v + 1]!;
 			const a = Math.hypot(ax, ay);
-			// (Pulling up as hard as it takes.)
+			// (Pulling up as hard as it takes - and out of the way he was going
+			// across where he means to go: turned to it, not swung round it.)
+			const across =
+				left > 0 ? Math.abs(vel[v]! * dy - vel[v + 1]! * dx) / gap : 0;
 			const cap =
-				(go < Math.hypot(vel[v]!, vel[v + 1]!) ? ACCEL[1] : accel) * dt;
+				(go < Math.hypot(vel[v]!, vel[v + 1]!)
+					? ACCEL[1]
+					: accel + (ACCEL[1] - accel) * smooth01(across / SWINGS)) * dt;
 			if (a > cap) {
 				ax *= cap / a;
 				ay *= cap / a;
@@ -1135,6 +1259,7 @@ const refStep = (tl: CourtTimeline, track: RefPath, run: RefRun) => {
 					!goal.set || left > SET_NEAR,
 					Math.min(-0.9, goal.at.y, p.y),
 					goal.round,
+					goal.set ? goal.at : undefined,
 				);
 				vx = GIVE.x;
 				vy = GIVE.y;
@@ -1803,6 +1928,7 @@ export const refStates = (
 	const type = beat?.type;
 	const toss =
 		type === "jumpBall" ? nextFx(tl, beat!.preStart, "toss") : undefined;
+	const tosser = toss && tosserAt(tl, t);
 	const d = plan.dead[lastIndex(plan.dead, t, (x) => x.t0)];
 	const dead = d !== undefined && t < d.t1;
 	const who = walkersOf(tl, refs, t);
@@ -1877,7 +2003,7 @@ export const refStates = (
 		for (const near of hisToHave(tl, plan, r, t)) {
 			has(near);
 		}
-		if (toss && r === TOSSER && t < toss.t - TOSS_WIND + TOSS_ARM + EASE) {
+		if (toss && r === tosser && t < toss.t - TOSS_WIND + TOSS_ARM + EASE) {
 			const into = t - toss.t + TOSS_WIND;
 			if (into < 0) {
 				has(atCenter);
