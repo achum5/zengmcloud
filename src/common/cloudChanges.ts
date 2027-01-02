@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2623,
+		date: "2027-01-02",
+		text: "Dunkers in 3D games bring the ball up in front of the rim and throw it down over the top, the way NBA players do. Before, about six times a game the ball came up through the hoop from underneath before it was slammed.",
+	},
+	{
 		n: 2622,
 		date: "2027-01-02",
 		text: "After a college game in 3D, everybody goes through the whole handshake line again. Now and then a player walked slowly across the floor instead and only joined at the end of it, past nearly all of the other team.",

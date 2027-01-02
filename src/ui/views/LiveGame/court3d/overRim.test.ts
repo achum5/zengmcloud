@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { ballDrawn } from "./ballTrue.ts";
 import type { CourtTimeline } from "./director.ts";
@@ -20,7 +18,10 @@ import { compile } from "./testGame.ts";
 
 // A dunk goes over the rim: with the filmed men and the learned one, as every
 // device has them, nobody brings the ball up through the ring from under it.
-const shipped = (name: string) => {
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+const shipped = async (name: string): Promise<Uint8Array> => {
+	const { readFileSync } = await importNode("node:fs");
+	const { gunzipSync } = await importNode("node:zlib");
 	const file = readFileSync(`public/img/moves/${name}`);
 	return new Uint8Array(file[0] === 0x1f ? gunzipSync(file) : file);
 };
@@ -49,9 +50,9 @@ const dunksOf = (tl: CourtTimeline): { pid: number; t: number }[] =>
 	);
 
 describe("3D: a dunk goes over the rim", () => {
-	beforeAll(() => {
-		setFinishes(unpackFinishes(shipped("finishes.bin")));
-		setNet(readNet(shipped("mover.bin")));
+	beforeAll(async () => {
+		setFinishes(unpackFinishes(await shipped("finishes.bin")));
+		setNet(readNet(await shipped("mover.bin")));
 	});
 	afterAll(() => {
 		setFinishes([]);
