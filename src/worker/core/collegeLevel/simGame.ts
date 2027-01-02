@@ -110,7 +110,7 @@ export const COLLEGE_TUNING: CollegeSimTuning = {
 	// above his teammates than a pro star above his (non-pros were made 4
 	// worse, 12-08), and took 20+ shots a game (scoring p99 23, max 32; D1
 	// 20, 26).
-	pickShift: { passing: 0.4, rebounding: 0.26, blocking: -0.04, usage: 0.055 },
+	pickShift: { passing: 0.4, rebounding: 0.3, blocking: -0.04, usage: 0.055 },
 	// The starters' five 137 of the 200 minutes, 32 the 90th percentile (D1 32).
 	playsTheBest: 0.38,
 	// ... and as tired as D1's shooting has them.

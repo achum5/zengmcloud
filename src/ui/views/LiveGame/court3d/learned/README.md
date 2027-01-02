@@ -650,6 +650,12 @@ pass, who guards him, who gets the board, the shot clock, how they came by the b
 each man's position and ratings, and the last second of all ten. The shooter ends on his
 spot by the least more push all along his way (`pin` in `whole.c`).
 
+**A dunk.** It was never told which shots at the rim are dunks, and a man who dunks it
+comes in farther out, harder, and with nobody by him. Nothing is taught for that: of the
+ways it still has open at each pass, those are made the likelier, by so much a foot, and
+the more the less is settled yet (`dunks` in `whole.c`, `DUNKS` in `whole.ts`). The rest
+is laid to it: his mates, the pass, the help.
+
 **Two men about to meet step round each other.** The passes lay a man only about as
 near as the noise of the last lets them see, so as many men went past each other as in
 the NBA, but those who should miss by a step went straight through, three times too

@@ -379,17 +379,17 @@ export const buildClocks = (
 		marks.push({ t: at, clock: e.clock - lead, period });
 		if (shot !== undefined) {
 			// The sim's own shot clock (games simmed since it started logging
-			// it). If it reads higher than the last line's, run down by the game
+			// it). If it reads anything but the last line's, run down by the game
 			// clock between them, the clock was reset in between - an offensive
-			// rebound, a foul, a timeout, a new possession - and that happened
-			// on the earlier line, so it restarts there, not here.
+			// rebound (to 14, up or down), a foul, a new possession - and that
+			// happened on the earlier line, so it restarts there, not here.
 			// (A new possession already gets its fresh clock when the ball is
 			// inbounded - see tl.poss below - so it isn't restarted twice. One
 			// that starts on this line, a steal, leaves the last one's to be.)
 			if (
 				anchor !== undefined &&
 				anchor.period === period &&
-				shot > anchor.shot - (anchor.clock - e.clock) + 0.5 &&
+				Math.abs(shot - (anchor.shot - (anchor.clock - e.clock))) > 0.5 &&
 				!possStarts.some(
 					(t) => t > (anchor?.t ?? Infinity) && t < b.actionStart,
 				)
