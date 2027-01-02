@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { boardBall, BOARD_JUMP_MS, BOARD_UP_MS } from "./board.ts";
+import { boardBall } from "./board.ts";
 import { compileCourt } from "./director.ts";
 import {
 	ACROSS_MOST,
@@ -183,7 +183,9 @@ describe("3D game: misses fought for", () => {
 					tr.acts.some(
 						(a) =>
 							(a.anim === "rebound" || a.anim === "board") &&
-							Math.abs(a.t0 + BOARD_UP_MS - t) < BOARD_JUMP_MS / 4,
+							a.jump !== undefined &&
+							a.t0 + a.jump[0] * (a.t1 - a.t0) < t &&
+							a.t0 + a.jump[1] * (a.t1 - a.t0) > t,
 					),
 				),
 				`nobody up for it at ${Math.round(t)}`,
