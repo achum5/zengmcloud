@@ -853,22 +853,30 @@ export const playWhole = (
 			thrown.b = Math.max(thrown.a, thrown.b - (caught.a - by));
 			caught.a = by;
 		}
-		// (Between two men, the ball is in the air a while: as long as it takes to
-		// get there, out of the first one's time with it - but for the two tenths
-		// anybody has it in his hands as he passes it on.)
-		for (let k = 1; k < spans.length; k++) {
-			const p = spans[k - 1]!;
-			const q = spans[k]!;
+		const leastAir = (p: (typeof spans)[number], q: (typeof spans)[number]) => {
 			const a = frames[p.b]!.xy;
 			const b = frames[q.a]!.xy;
 			const ft = Math.hypot(
 				a[2 * od[p.m]!]! - b[2 * od[q.m]!]!,
 				a[2 * od[p.m]! + 1]! - b[2 * od[q.m]! + 1]!,
 			);
-			const least = Math.max(
-				2,
-				Math.round(passAirMs("straight", ft, 0.5) / 100),
-			);
+			return Math.max(2, Math.round(passAirMs("straight", ft, 0.5) / 100));
+		};
+		// (Each of them gets it soon enough to have it those two tenths and throw it
+		// on in time for the next: so late, he had it one.)
+		let latest = spans.at(-1)!.b;
+		for (let k = spans.length - 1; k > (start.takesOut ? 2 : 1); k--) {
+			const p = spans[k - 1]!;
+			latest -= leastAir(p, spans[k]!) + HELD;
+			p.a = Math.min(p.a, Math.max(spans[k - 2]!.b, latest));
+		}
+		// (Between two men, the ball is in the air a while: as long as it takes to
+		// get there, out of the first one's time with it - but for the two tenths
+		// anybody has it in his hands as he passes it on.)
+		for (let k = 1; k < spans.length; k++) {
+			const p = spans[k - 1]!;
+			const q = spans[k]!;
+			const least = leastAir(p, q);
 			// (Whose it is the net says each fifth of a second: he had it a little
 			// before the first of his and after the last, as far as the pass
 			// leaves it. Cut off at them, one man in ten had it two tenths.)
