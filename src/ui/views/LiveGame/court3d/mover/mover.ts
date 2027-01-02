@@ -26,6 +26,7 @@ import {
 	UPPER_ARM,
 } from "./carriage.ts";
 import { ARMS_TOLD } from "./arms.ts";
+import { behindLine, type FromBehind, STILL_ON } from "./behindLine.ts";
 import { FRAMES, NC, NC_ARMS, NC_LOW, NC_MEETS, type Net, NX } from "./net.ts";
 
 // A MAN WHO MOVES BY HIMSELF. The game decides where he goes and when; his body
@@ -194,6 +195,8 @@ export type Says = {
 	// feet are to fall then (right, left: down or not), and how much he is to go by that
 	// (0 to 1) - on his way into it less and less his own. Else: his own, none.
 	steps?: (t: number) => Steps | undefined;
+	// EVERY THREE OF HIS he leaves the floor for from `t0` on, before `t1`.
+	threes?: (t0: number, t1: number) => readonly FromBehind[];
 	// How much he has to keep to his very place then, somebody else being as near
 	// as that to him (0 to 1).
 	near?: (t: number) => number;
@@ -1347,6 +1350,11 @@ const finish = (net: Net): void => {
 			(t) => pace(t) < STOOD && says.stands!(ms(t)),
 			st.pivot ?? -1,
 		);
+	}
+	// (The foot he turns on, and is still on as he goes up, as well.)
+	for (const three of says.threes?.(ms(PAST), ms(n + STILL_ON)) ?? []) {
+		const up = (three.up - ms(0)) / FRAME_MS;
+		behindLine(X, DOWN, n, PAST, last, up, three.short);
 	}
 	if (net.passes) {
 		const most = halfUp(LEAP_MOST);

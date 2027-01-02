@@ -2436,6 +2436,18 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "kohlName":
+			return {
+				key: "kohlName",
+				paint(ctx, w, h) {
+					ctx.fillStyle = "#101010";
+					ctx.fillRect(0, 0, w, h);
+					ctx.fillStyle = "#ed1826";
+					ctx.textAlign = "center";
+					ctx.font = `900 ${h * 0.86}px sans-serif`;
+					ctx.fillText("KOHL CENTER", w / 2, h * 0.81, w * 0.86);
+				},
+			};
 		case "mackeyName": {
 			const { region, name } = j.teams.home ?? {};
 			return {

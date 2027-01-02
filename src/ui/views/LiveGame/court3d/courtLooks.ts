@@ -1211,7 +1211,9 @@ export const makeCourtLooks = ({
 			const own = buildingBoard(bowlKey) ? of.arena?.named?.board : undefined;
 			const mackeyHome = !host && !site && !practiceGym && !own && !h.own &&
 				bowlKey === "college3" && atMackey(h, h.sid, season);
-			const board = mackeyHome ? "mackey" : buildingBoard(bowlKey) ?? spec.board;
+			const kohl = !host && !site && !practiceGym && !own && !h.own &&
+				bowlKey === "college2" && h.region === "Wisconsin" && atKohl(h, h.sid, season);
+			const board = kohl ? "kohl" : mackeyHome ? "mackey" : buildingBoard(bowlKey) ?? spec.board;
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
 				boardFetch(board, own);
@@ -1219,8 +1221,6 @@ export const makeCourtLooks = ({
 			}
 			const rupp = !host && !site && !practiceGym && !own && !h.own &&
 				bowlKey === "college1" && h.region === "Kentucky" && atRupp(h, h.sid, season);
-			const kohl = !host && !site && !practiceGym && !own && !h.own &&
-				bowlKey === "college2" && h.region === "Wisconsin" && atKohl(h, h.sid, season);
 			const mackey = mackeyHome && h.region === "Purdue";
 			const nova = !host && !site && !practiceGym && !own && !of.arena?.own &&
 				of.arena?.phillyHome && bowlKey === "philadelphia" && season === 2027 &&

@@ -30,6 +30,12 @@ test("Kohl reserved banks and board use the shipped geometry", async () => {
 		Uint8Array.from(fs.readFileSync("public/img/arena/" + name)).buffer;
 	const bowl = parseBowl(read("bowl-college2.bin"));
 	expect(parseBoard(read("board-campus.bin")).style).toBe("campus");
+	const board = parseBoard(read("board-kohl.bin"));
+	expect(board.style).toBe("kohl");
+	expect(board.regions.kohlName).toBeDefined();
+	expect(board.regions.mainLong!.ft).toEqual(board.regions.mainEnd!.ft);
+	expect((board.regions.barLong!.ft[0] + 0.24) * 4).toBeCloseTo(48 * 35 * Math.sin(Math.PI / 48), 1);
+	expect(read("board-kohl-light.png").byteLength).toBeGreaterThan(0);
 	const groups = houseSections(bowl, sectionPlaces("college2"), realRows("college2"));
 	const mask = kohlStudents(bowl);
 	expect(bowl.seats).toBe(17678);

@@ -49,3 +49,23 @@ are not individually identified as closed seats by UW.
 The often quoted 9 × 14 ft video dimensions refer to the former 2004
 installation. Do not apply them to the replacement center hang without
 a current drawing or calibrated views.
+
+## Center hang, replacing the campus approximation for Wisconsin
+
+[UW's 2025–26 record book](https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/uwbadgers.com/documents/2025/11/2/2025-26_MBB_record_book.pdf?timestamp=20251116115809#page=225)
+describes the 2017 circular LED installation as almost 35 ft wide and
+22 ft tall. Use 35 ft nominal diameter and 22 ft overall body height.
+[January 19, 2026 oblique](https://uwbadgers.com/news/2026/1/19/mens-basketball-five-things-to-know-uw-at-penn-state)
+and [October 7, 2025 sideline](https://uwbadgers.com/news/2025/10/7/mens-basketball-wisconsin-mens-basketball-reveals-tip-times-tv-info-for-2025-26-season)
+show the round header and score strip over tapered, separate video faces.
+The [December seat view](https://aviewfrommyseat.com/medium/anonymous-20251223083118-59.jpg)
+shows the red venue lettering on black and the narrow corner panels.
+
+Model estimates from those views put about two thirds of the body in the
+video stage (14 ft), 5 ft in the score ring and 3 ft in the name header.
+The screen stage tapers from 28 to 26 ft across flats. Preserve the old
+39.2 ft clearance pending rigging data. The 48 chords carry four repeated
+feeds centered on the court axes. In-game team graphics replace ads and
+live arena video. Suspension, flags and exact panel seams remain unresolved.
+
+    STYLE=kohl EXPORT="$PWD/public/img/arena/board-kohl.bin" BAKE_SAMPLES=64 blender -b --factory-startup --python tools/court3d-arena/scoreboard.py -- /tmp/kboard

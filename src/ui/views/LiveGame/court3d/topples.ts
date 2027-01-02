@@ -66,7 +66,7 @@ const GIVES = 0.8;
 // and as much either way by how he was stood): on his feet, or coming down.
 type Hold = readonly [number, number, number];
 const ON_HIS_FEET: Hold = [11, 6, 8.3];
-const COMING_DOWN: Hold = [6.9, 4.7, 7.5];
+const COMING_DOWN: Hold = [7.5, 5.1, 8.1];
 // (Of that, one at full stretch for a ball, looking straight up at it, has this
 // much. And gone up at the man himself, off both feet, he sees it coming.)
 const STRETCHED = 0.8;
