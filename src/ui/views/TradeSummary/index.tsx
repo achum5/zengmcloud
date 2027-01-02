@@ -1,3 +1,5 @@
+import clsx from "clsx";
+import { isMultiTeam } from "../../../common/tradeSides.ts";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import type { View } from "../../../common/types.ts";
 import { helpers } from "../../util/helpers.ts";
@@ -28,6 +30,7 @@ const TradeSummary = ({
 	useTitleBar({
 		title: "Trade Summary",
 	});
+	const multiTeam = isMultiTeam(teams);
 	return (
 		<>
 			{date !== undefined ? (
@@ -71,11 +74,17 @@ const TradeSummary = ({
 				</button>
 			) : null}
 			<div className="d-lg-flex">
-				<div className="d-sm-flex mb-3 mb-lg-0 me-lg-5">
+				<div
+					className={clsx("d-sm-flex mb-3 mb-lg-0 me-lg-5", {
+						"flex-wrap align-content-start row-gap-3": multiTeam,
+					})}
+				>
 					{teams.map((t, i) => (
 						<div
 							key={t.tid}
-							className={i === 0 ? "mb-sm-0 me-sm-5 mb-3" : undefined}
+							className={
+								i < teams.length - 1 ? "mb-sm-0 me-sm-5 mb-3" : undefined
+							}
 						>
 							<h2>
 								<a
@@ -105,7 +114,10 @@ const TradeSummary = ({
 						</div>
 					))}
 				</div>
-				<div className="flex-grow-1">
+				<div
+					className="flex-grow-1"
+					style={multiTeam ? { flexBasis: 400, flexShrink: 0 } : undefined}
+				>
 					<Charts
 						phase={phase}
 						season={season}

@@ -7,6 +7,7 @@ import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
 import { ownReadValuer, smartGuardOffer } from "../smartCpu/humanTrades.ts";
 import { evenDeal, rosterLimitIssue } from "./fairDeal.ts";
+import { isMultiTeam } from "../../../common/tradeSides.ts";
 import type { TradeTeams } from "../../../common/types.ts";
 
 const sameDeal = (a: TradeTeams, b: TradeTeams) =>
@@ -65,6 +66,13 @@ const makeItFair = async (teams0: TradeTeams) => {
 const makeItWorkTrade = async () => {
 	const tr = await get();
 	const teams0 = tr.teams;
+	if (isMultiTeam(teams0)) {
+		// (The page doesn't ask.)
+		return {
+			changed: false,
+			message: "That only works for a trade between two teams.",
+		};
+	}
 	if (g.get("userTids").includes(teams0[1].tid)) {
 		return makeItFair(teams0);
 	}

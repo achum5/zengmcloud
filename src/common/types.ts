@@ -150,10 +150,7 @@ export type View<Name extends ViewsKeys> = Exclude<
 >;
 
 export type AchievementWhen =
-	| "afterAwards"
-	| "afterFired"
-	| "afterPlayoffs"
-	| "afterRegularSeason";
+	"afterAwards" | "afterFired" | "afterPlayoffs" | "afterRegularSeason";
 
 export type Achievement = {
 	slug: string;
@@ -358,7 +355,7 @@ export type DraftType =
 
 // Key is team ID receiving this asset
 // Why store name and extra draft pick info? For performance a bit, but mostly in case old players are deleted in a league, the trade event will still show something reasonable
-type TradeEventAsset =
+export type TradeEventAsset = (
 	| {
 			pid: number;
 			name: string;
@@ -371,15 +368,22 @@ type TradeEventAsset =
 			season: DraftPickSeason;
 			round: number;
 			originalTid: number;
-	  };
+	  }
+) & {
+	// The team that gave it up, in a trade of three teams or more. Left out with
+	// two: it can only be the other one (common/tradeSides.ts giverOf).
+	fromTid?: number;
+};
 
+type TradeEventTeam = {
+	assets: TradeEventAsset[];
+};
+
+// What each team got, in event.tids order.
 export type TradeEventTeams = [
-	{
-		assets: TradeEventAsset[];
-	},
-	{
-		assets: TradeEventAsset[];
-	},
+	TradeEventTeam,
+	TradeEventTeam,
+	...TradeEventTeam[],
 ];
 
 export type DiscriminateUnion<T, K extends keyof T, V extends T[K]> =
@@ -531,7 +535,8 @@ export type EventBBGMWithoutKey = (
 			text?: string; // Only legacy will have text
 			pids: number[];
 			dpids: number[];
-			tids: [number, number];
+			// Every team in it: two, or more.
+			tids: [number, number, ...number[]];
 			season: number;
 
 			// These three will only be undefined in legacy events
@@ -552,7 +557,7 @@ export type EventBBGMWithoutKey = (
 			// Why each team made it, as a smart CPU team read the deal when it did
 			// (smartCpu/tradeReasons.ts), in event.tids order. None for a team a
 			// person runs, or one that didn't judge the deal so.
-			reasons?: [TradeReasons | undefined, TradeReasons | undefined];
+			reasons?: (TradeReasons | undefined)[];
 	  }
 	| {
 			type: "freeAgent" | "reSigned";
@@ -2169,8 +2174,7 @@ export type GameAttributesLeagueWithHistory = Omit<
 };
 
 export type GameAttributes =
-	| GameAttributesNonLeague
-	| GameAttributesLeagueWithHistory;
+	GameAttributesNonLeague | GameAttributesLeagueWithHistory;
 
 export type GameAttributeKey = keyof GameAttributesLeague;
 
@@ -3638,10 +3642,7 @@ export type PlayerSalaryRow = {
 
 // Rating keys from all sports, like RATINGS
 export type PlayerRatingKey =
-	| RatingKeyBaseball
-	| RatingKeyBasketball
-	| RatingKeyFootball
-	| RatingKeyHockey;
+	RatingKeyBaseball | RatingKeyBasketball | RatingKeyFootball | RatingKeyHockey;
 
 type PlayerRatingsPlus = Record<PlayerRatingKey, number> & {
 	abbrev: string;
@@ -4978,12 +4979,7 @@ export type CourtStyle = {
 	floorLines?: "picture";
 	floor?: string; // hardwood tone (hex)
 	floorPattern?:
-		| "hardwood"
-		| "parquet"
-		| "herringbone"
-		| "diagonal"
-		| "chevron"
-		| "solid";
+		"hardwood" | "parquet" | "herringbone" | "diagonal" | "chevron" | "solid";
 	lines?: string; // court line color (hex)
 	// Lines a color of their own (hex) - see courtInks.ts.
 	lineColors?: Partial<Record<CourtLineName, string>>;
@@ -5319,10 +5315,7 @@ export type NationalBroadcast = {
 // THE NBA CALENDAR'S SPECIAL NIGHTS for national TV: opening night, Christmas,
 // MLK Day and Rivals Week (the Tuesday to Saturday after MLK Day).
 export type NationalSlate =
-	| "openingNight"
-	| "christmas"
-	| "mlkDay"
-	| "rivalsWeek";
+	"openingNight" | "christmas" | "mlkDay" | "rivalsWeek";
 // A game's national network as its preview shows it: the name, and the
 // logos ready to show (if it has them).
 export type NationalTag = { network: string; logo?: string; logoDark?: string };
@@ -6067,32 +6060,39 @@ export type TradePickValues = {
 	[key: string]: number[] | undefined;
 	default: number[];
 };
+export type TradeSummaryPick = {
+	dpid: number;
+	season: DraftPickSeason;
+	round: number;
+	pick: number;
+	desc: string;
+};
+export type TradeSummaryPlayer = PlayerFiltered<{
+	attrs: ["pid", "name", "contract", "draft"];
+	season: number;
+	showRookies: true;
+	showNoStats: true;
+}>;
 type TradeSummaryTeam = {
 	name: string;
-	// Realistic front offices' contract rules: where the trade leaves its
-	// payroll (Under the cap, Over the apron, ...).
 	ovrAfter: number;
 	ovrBefore: number;
 	payrollAfterTrade: number;
 	payrollBeforeTrade: number;
-	picks: {
-		dpid: number;
-		season: DraftPickSeason;
-		round: number;
-		pick: number;
-		desc: string;
-	}[];
+	// What it gives up, and the salaries of its players among it.
+	picks: TradeSummaryPick[];
 	total: number;
-	trade: PlayerFiltered<{
-		attrs: ["pid", "name", "contract", "draft"];
-		season: number;
-		showRookies: true;
-		showNoStats: true;
-	}>[];
+	trade: TradeSummaryPlayer[];
+	// What it gets, and from whom.
+	gets: {
+		picks: (TradeSummaryPick & { fromTid: number })[];
+		total: number;
+		trade: (TradeSummaryPlayer & { fromTid: number })[];
+	};
 };
 
 export type TradeSummary = {
-	teams: [TradeSummaryTeam, TradeSummaryTeam];
+	teams: [TradeSummaryTeam, TradeSummaryTeam, ...TradeSummaryTeam[]];
 	warning?: string;
 	warningAmount?: number;
 };
@@ -6103,15 +6103,32 @@ export type TradeTeam = {
 	pids: number[];
 	pidsExcluded: number[];
 	tid: number;
+	// In a trade of three teams or more, the team (tid) each of its pieces goes
+	// to, by pid and dpid. One that isn't here goes to the first of the others,
+	// as everything does with two (common/tradeSides.ts destinationOf).
+	to?: TradeDestinations;
 	warning?: string | null;
 	warningAmount?: number;
 };
 
-// `hash`: the trade (hashSavedTrade), the team of whoever offers it first.
-// `accepted`: just now, there for whoever made it to be told.
-export type TradeOffer = { hash: string; at: number; accepted?: true };
+export type TradeDestinations = {
+	pids: Record<number, number>;
+	dpids: Record<number, number>;
+};
 
-export type TradeTeams = [TradeTeam, TradeTeam];
+// `hash`: the trade (hashSavedTrade), the team of whoever offers it first.
+// `agreed`: the GMs of other teams in it who have said yes since, where it
+// takes more than one.
+// `accepted`: just now, there for whoever made it to be told.
+export type TradeOffer = {
+	hash: string;
+	at: number;
+	agreed?: number[];
+	accepted?: true;
+};
+
+// The teams in a trade: the user's first (or the one that started it).
+export type TradeTeams = [TradeTeam, TradeTeam, ...TradeTeam[]];
 
 export type Trade = {
 	rid: 0;
@@ -6495,8 +6512,7 @@ export type RealDraftRatings = (typeof REAL_DRAFT_RATINGS)[number];
 
 // Either one mode, or a weighted mixture of several
 export type RealDraftRatingsSetting =
-	| RealDraftRatings
-	| Record<RealDraftRatings, number>;
+	RealDraftRatings | Record<RealDraftRatings, number>;
 
 export type GetLeagueOptionsReal = {
 	type: "real";

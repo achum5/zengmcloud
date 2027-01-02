@@ -2256,9 +2256,7 @@ const evalOnWorker = async (code: string) => {
 // The college level's export (export_stats/college): its seasons, players
 // and games, as the pros'.
 type ExportStatsArg =
-	| number
-	| "all"
-	| { season: number | "all"; level: "pro" | "college" };
+	number | "all" | { season: number | "all"; level: "pro" | "college" };
 const exportStatsArg = (arg: ExportStatsArg) =>
 	typeof arg === "object"
 		? { season: arg.season, college: arg.level === "college" }
@@ -2847,8 +2845,7 @@ const getPlayerFaces = async (
 		}
 
 		let value:
-			| { colors: [string, string, string]; jersey?: string }
-			| undefined;
+			{ colors: [string, string, string]; jersey?: string } | undefined;
 		if (tid >= 0) {
 			const index = idb.league
 				.transaction("teamSeasons")
@@ -4091,14 +4088,15 @@ const getTradeMood = async ({
 	breakdown,
 	pids,
 	tid,
-	toTid,
+	toTids,
 }: {
 	breakdown?: boolean;
 	pids: number[];
 	tid: number;
-	toTid?: number;
+	// Who each of them would go to
+	toTids?: number[];
 }) => {
-	return await getTradeMoodCore({ breakdown, pidsAway: pids, tid, toTid });
+	return await getTradeMoodCore({ breakdown, pidsAway: pids, tid, toTids });
 };
 
 // The trading block as it is on the page, every time it changes: what going
@@ -9016,8 +9014,7 @@ const getEarlierNews = ({
 // collegeLevel/scouting.ts.)
 const getRecapFeed = async (
 	ask:
-		| number
-		| { gid: number; whole?: boolean; year?: boolean; scout?: boolean },
+		number | { gid: number; whole?: boolean; year?: boolean; scout?: boolean },
 ) => {
 	const {
 		gid,

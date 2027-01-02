@@ -253,10 +253,7 @@ export type LinkPreviewTradeCard = {
 	date?: string;
 	// The page's "WS" (or WAR, AV, PS).
 	stat: string;
-	teams: [
-		LinkPreviewBrand & View<"tradeSummary">["teams"][number],
-		LinkPreviewBrand & View<"tradeSummary">["teams"][number],
-	];
+	teams: (LinkPreviewBrand & View<"tradeSummary">["teams"][number])[];
 };
 
 // A FRANCHISE AT A GLANCE: its all-time record and titles, its best men.

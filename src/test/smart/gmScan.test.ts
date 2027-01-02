@@ -329,8 +329,7 @@ test.skipIf(!env.SMART_LEAGUE || !env.SMART_PRICES)(
 					if (s.warning) {
 						continue;
 					}
-					// (The summary's teams are the other way round.)
-					const gain = s.teams[1].ovrAfter - s.teams[1].ovrBefore;
+					const gain = s.teams[0].ovrAfter - s.teams[0].ovrBefore;
 					if (gain < 1) {
 						continue;
 					}
@@ -377,7 +376,7 @@ test.skipIf(!env.SMART_LEAGUE || !env.SMART_PRICES)(
 						cpu: abbrev.get(C)!,
 						contender: (titleNow.get(C) ?? 0) >= 0.01,
 						gain,
-						cpuLoss: s.teams[0].ovrBefore - s.teams[0].ovrAfter,
+						cpuLoss: s.teams[1].ovrBefore - s.teams[1].ovrAfter,
 						gm,
 						market,
 						rival,

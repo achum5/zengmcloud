@@ -123,6 +123,36 @@ describe("handshake line after a college game", () => {
 		assert.deepEqual(crewAt(tl, end, staff).states, []);
 	});
 
+	test("walked into, along and off on his own feet: nobody skips a step", () => {
+		// (Each was put in the line from where the play had meant to leave him,
+		// up to 50 ft from where he was, and held walking on the spot at the
+		// edge of the floor on his way out.)
+		const { tl, players } = ending(COLLEGE_GID_MIN + 7);
+		const line = tl.line!;
+		const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
+		const was = new Map<number, { x: number; y: number }>();
+		const last = new Map<number, number>();
+		const STEP = 50;
+		for (let t = line.t0 - 1000; t < lineEnds(line) + 4000; t += STEP) {
+			const { players: on } = momentAt(tl, t, roster, () => bodyOf());
+			for (const p of on) {
+				const q = was.get(p.pid);
+				if (q) {
+					const pace = Math.hypot(p.x - q.x, p.y - q.y) / (STEP / 1000);
+					assert.isBelow(pace, 20, `${p.pid} ${t - line.t0}`);
+				}
+				was.set(p.pid, { x: p.x, y: p.y });
+				last.set(p.pid, p.x);
+			}
+		}
+		for (const { pid } of roster) {
+			if (pid !== tl.interview?.pid) {
+				const x = last.get(pid)!;
+				assert.isTrue(x < -9 || x > COURT_W + 9, `${pid} ${x}`);
+			}
+		}
+	});
+
 	test("the camera has the line in the middle of the picture", () => {
 		// (Alex 12-08: it stayed on the ball and the man stood aside for his
 		// interview, the line cut off at the edge of the picture.)

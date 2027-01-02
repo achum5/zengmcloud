@@ -12,6 +12,7 @@ import {
 	type GlancePictureWhat,
 } from "../../../common/glancePictures.ts";
 import { nightWaitsFor } from "../../../common/leagueClock.ts";
+import { giverOf } from "../../../common/tradeSides.ts";
 import { dayWindows, SIM_TIME_PHASES } from "../../../common/simWindows.ts";
 import { roomNow } from "../../../common/roomClock.ts";
 import type {
@@ -208,13 +209,7 @@ export type GlanceMove = {
 	// traded (away in one), lost (a player who last played for it, signed
 	// by another).
 	type:
-		| "drafted"
-		| "signed"
-		| "reSigned"
-		| "released"
-		| "got"
-		| "traded"
-		| "lost";
+		"drafted" | "signed" | "reSigned" | "released" | "got" | "traded" | "lost";
 	pid: number;
 	name: string;
 	// The other team in it: who he was traded to or from, who signed him
@@ -690,11 +685,10 @@ const glanceMoves = async (tids: Set<number>) => {
 				continue;
 			}
 			// (Each side's assets are what it got.)
-			for (const i of [0, 1] as const) {
-				const own = event.tids[i];
-				const other = event.tids[i === 0 ? 1 : 0];
-				for (const asset of event.teams[i].assets) {
+			for (const [i, own] of event.tids.entries()) {
+				for (const asset of event.teams[i]!.assets) {
 					if ("pid" in asset) {
+						const other = giverOf(event.tids, i, asset);
 						const base = { pid: asset.pid, name: asset.name, ...at };
 						add(own, { type: "got", other, ...base });
 						add(other, { type: "traded", other: own, ...base });
@@ -826,8 +820,7 @@ const glanceDraft = async (phase: number): Promise<Glance["draft"]> => {
 		throw error;
 	}
 	const lottery = projection.draftLotteryResult as
-		| DraftLotteryResult<boolean>
-		| undefined;
+		DraftLotteryResult<boolean> | undefined;
 	const lotteryRows = lottery?.result ?? [];
 	const { numPlayInTeams } = await getNumPlayoffTeams(currentSeason);
 	const { probs } = getDraftLotteryProbs(
@@ -1469,8 +1462,7 @@ export const scheduleGlance = (why: "mine" | "level" = "mine") => {
 		glancePending === "mine" ? GLANCE_QUIET_MS : GLANCE_LEVEL_MS,
 	);
 	const nodeTimeout = glanceTimer as unknown as
-		| { unref?: () => void }
-		| undefined;
+		{ unref?: () => void } | undefined;
 	if (typeof nodeTimeout?.unref === "function") {
 		nodeTimeout.unref();
 	}

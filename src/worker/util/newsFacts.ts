@@ -2,6 +2,7 @@ import g from "./g.ts";
 import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
 import helpers from "./helpers.ts";
 import { idb } from "../db/index.ts";
+import { giverOf } from "../../common/tradeSides.ts";
 import type { EventBBGM } from "../../common/types.ts";
 import type {
 	NewsDeal,
@@ -52,26 +53,27 @@ export const dealOf = async (
 	if (!teams) {
 		return undefined;
 	}
-	const side = async (i: 0 | 1): Promise<NewsDealSide> => {
+	const sides: NewsDealSide[] = [];
+	for (const [i, tid] of e.tids.entries()) {
 		const players: NewsDealSide["players"] = [];
 		let picks = 0;
-		for (const asset of teams[i].assets) {
+		for (const asset of teams[i]!.assets) {
 			if ("pid" in asset) {
 				const p = await personOf(asset.pid, e.season, scale);
-				players.push(
-					p ?? { pid: asset.pid, name: asset.name, value: 0, fame: 0 },
-				);
+				players.push({
+					...(p ?? { pid: asset.pid, name: asset.name, value: 0, fame: 0 }),
+					fromTid: giverOf(e.tids, i, asset),
+				});
 			} else {
 				picks += 1;
 			}
 		}
-		const tid = e.tids[i];
-		return { tid, team: await clubNameOf(tid, e.season), players, picks };
-	};
+		sides.push({ tid, team: await clubNameOf(tid, e.season), players, picks });
+	}
 	return {
 		eid: e.eid,
 		...(e.date ? { date: e.date } : {}),
-		sides: [await side(0), await side(1)],
+		sides,
 	};
 };
 
