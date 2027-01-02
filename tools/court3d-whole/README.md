@@ -12,7 +12,11 @@ game runs it, `learned/whole.ts`. Here is what its file is made from:
   bit as the other (`bits.mjs`).
 - `ball.h` (`balls.py` fits it): who has the ball, one man or nobody, as the likeliest
   way it goes round for a ball that goes as the NBA's go, out of what the network says
-  of each man at each moment. The same in the game and in the teaching.
+  of each man at each moment. The same in the game and in the teaching. What a touch
+  costs by how long it is comes from `touches.py fit`: so that whole plays come out with
+  the NBA's touches (a man who lets it go at the same odds at every moment never catches
+  and throws at once as they do). After any change of the network: fitted again.
+  `touches.py nba TAG`: the touches and passes of laid plays beside the NBA's.
 - `wm.py`: the network, what it is told, what it is taught by at first (a play blurred
   by some noise, and out of it the play again).
 - `prior.py`: the plainest men there are, whose random ways are that noise.
