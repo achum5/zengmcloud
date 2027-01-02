@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import {
 	bounceOdds,
+	overAirFor,
+	overRoom,
 	overOdds,
 	offAt,
 	passSide,
@@ -68,5 +70,23 @@ describe("the way a pass goes", () => {
 		// (Off it by all of that as he lets it go, none as it is caught.)
 		expect(offAt(SIDE_OUT, 1, 16)).toBe(SIDE_OUT);
 		expect(offAt(SIDE_OUT, 16, 16)).toBe(0);
+	});
+
+	test("goes as far over a man near its way as NBA passes do", () => {
+		// 1.5 ft over the hand of one right under it, just under that of one
+		// 4-5 ft off, nothing to get over farther out.
+		expect(overRoom(0, 0.5)).toBeCloseTo(1.5, 5);
+		expect(overRoom(4.5, 0.5)).toBeCloseTo(-0.4, 5);
+		expect(overRoom(7, 0.5)).toBe(-Infinity);
+		for (let off = 0; off < 6; off += 0.5) {
+			for (let u = 0.1; u < 1; u += 0.1) {
+				expect(overRoom(off, u)).toBeGreaterThanOrEqual(overRoom(off, u - 0.1));
+			}
+		}
+		// Halfway to him, from hands 7.5 ft up, over a man who reaches 8.7: most
+		// of a second in the air, as NBA passes over a man are.
+		const air = overAirFor(8.7 + overRoom(1, 0.5) - 7.5, 0.5);
+		expect(air).toBeGreaterThan(750);
+		expect(air).toBeLessThan(950);
 	});
 });
