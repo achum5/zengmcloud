@@ -45,7 +45,7 @@ const processTrade = async (
 	// trade history can be audited against intent.
 	aiTrade?: {
 		initiatorTid: number;
-		tiers: [string, string];
+		tiers: string[];
 		dv: number;
 		motivation: string;
 	},

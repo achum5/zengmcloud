@@ -5,7 +5,7 @@ import type {
 	GameAttributesLeague,
 	TradeEventAsset,
 } from "../../../common/types.ts";
-import { gaveIn, mainGiver } from "../../../common/tradeSides.ts";
+import { gaveIn, giverOf, mainGiver } from "../../../common/tradeSides.ts";
 import { newLedger, statementOf } from "./statement.ts";
 import { storyOf, type Earlier, type Side } from "./story.ts";
 import { voiceOf } from "./voices.ts";
@@ -68,7 +68,7 @@ export const statementsOf = (
 		}
 		const said: (string | undefined)[] = event.tids.map(() => undefined);
 		const pids = event.pids;
-		const talked = rumors.some(
+		const talks = rumors.findLast(
 			(e) =>
 				(e.rumor?.tier ?? 0) >= 2 &&
 				e.season >= event.season - 1 &&
@@ -76,7 +76,11 @@ export const statementsOf = (
 				event.tids.includes(e.rumor.buyer) &&
 				event.tids.includes(e.rumor.seller ?? -1) &&
 				!!e.pids?.some((pid) => pids.includes(pid)),
-		);
+		)?.rumor;
+		const nameOf = (tid: number | undefined) => {
+			const name = tid === undefined ? tid : teamName(tid, event.season);
+			return name && `the ${name}`;
+		};
 		const news: typeof moves = [];
 		for (const [i, tid] of event.tids.entries()) {
 			const reasons = event.reasons[i];
@@ -96,10 +100,17 @@ export const statementsOf = (
 				);
 			};
 			const gave = gaveIn(event, tid);
-			// Who it traded with: with more than one, the one it is talking about.
-			const them = teamName(
-				gave.find(({ asset }) => "pid" in asset)?.toTid ?? mainGiver(event, i),
-				event.season,
+			// Who it traded with: with more than one, the one its best player went to.
+			const best = [...reasons.gives].sort(
+				(a, b) => a.leagueRank - b.leagueRank,
+			)[0];
+			const them =
+				gave.find(({ asset }) => "pid" in asset && asset.pid === best?.pid)
+					?.toTid ?? mainGiver(event, i);
+			const haulBy = new Set(
+				event.teams[i]!.assets.filter(
+					(asset) => "dpid" in asset && asset.round === 1,
+				).map((asset) => giverOf(event.tids, i, asset)),
 			);
 			const side: Side = {
 				reasons,
@@ -108,10 +119,17 @@ export const statementsOf = (
 				season: event.season,
 				phase: event.phase,
 				gender,
-				them: them && `the ${them}`,
+				them: nameOf(them),
+				haulBy: haulBy.size === 1 ? nameOf([...haulBy][0]) : undefined,
 				moved: earlier("gave"),
 				added: earlier("got"),
-				talked,
+				talked: nameOf(
+					talks?.buyer === tid
+						? talks.seller
+						: talks?.seller === tid
+							? talks.buyer
+							: undefined,
+				),
 			};
 			const story = storyOf(side);
 			said[i] =

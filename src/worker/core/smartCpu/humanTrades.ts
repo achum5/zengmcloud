@@ -172,7 +172,9 @@ export const whyTookOffer = (
 			return undefined;
 		}
 		return (
-			await tradeReasons(view, cpuTid, humanTid, o, i, { only: cpuTid })
+			await tradeReasons(view, [
+				{ tid: cpuTid, partner: humanTid, give: o, get: i },
+			])
 		)[0];
 	});
 

@@ -332,6 +332,57 @@ describe("a season of them", () => {
 	const say = (events: readonly EventBBGM[]) =>
 		statementsOf(events, { gender: "male", teamName: () => "Cavaliers" });
 
+	// A player to team 1, which sent one to team 2, which paid team 0 in firsts.
+	test("with three teams, each talks about the one it dealt with", () => {
+		const names = ["Hawks", "Celtics", "Nets"];
+		const star = asset(1, "Bo Day");
+		const other = asset(2, "Al Ray");
+		const picks = [first(2030), first(2031)];
+		// (How a team talks goes by which team it is.)
+		const sayIt = (eid: number, tid: number) =>
+			statementsOf(
+				[
+					{
+						type: "trade",
+						eid,
+						season: SEASON,
+						phase: PHASE.REGULAR_SEASON as Phase,
+						tids: [tid, tid + 1, tid + 2],
+						pids: [1, 2],
+						dpids: picks.map((dp) => dp.dpid),
+						teams: [
+							{ assets: picks.map((dp) => ({ ...dp, fromTid: tid + 2 })) },
+							{ assets: [{ ...star, fromTid: tid }] },
+							{ assets: [{ ...other, fromTid: tid + 1 }] },
+						],
+						reasons: [
+							reasons({ gives: [player(1)] }),
+							reasons({ gets: [player(1)], gives: [player(2)] }),
+							reasons({ gets: [player(2)] }),
+						],
+					} as unknown as EventBBGM,
+				],
+				{ gender: "male", teamName: (team) => names[team - tid] },
+			).get(eid)!;
+		const heard = new Set<string>();
+		for (let n = 0; n < 300; n++) {
+			for (const [i, said] of sayIt(1 + n, n % 28).entries()) {
+				assert.isDefined(said);
+				for (const name of names) {
+					if (said!.includes(name)) {
+						heard.add(`${names[i]} on the ${name}`);
+					}
+				}
+				// Who offered the picks is who they came from, not who got him.
+				if (i === 0) {
+					assert.notInclude(said, "Celtics offered");
+				}
+			}
+		}
+		assert.isFalse(heard.has("Hawks on the Hawks"));
+		assert.include([...heard], "Hawks on the Nets");
+	});
+
 	test("teams don't say each other's lines", () => {
 		const events = trades(30);
 		const said = say(events);

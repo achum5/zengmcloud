@@ -9,6 +9,7 @@ import { nbaCalendarLeague } from "../game/calendarTicks.ts";
 import { lastNightPlayed } from "../sync/tradeDeadlineGate.ts";
 import { addDays } from "../../../common/calendarDates.ts";
 import { isTradeDeadline } from "../../../common/specialGames.ts";
+import { withPiece } from "../../../common/tradeSides.ts";
 import processTrade from "../trade/processTrade.ts";
 import setGameAttributes from "../league/setGameAttributes.ts";
 import summary from "../trade/summary.ts";
@@ -33,12 +34,20 @@ import {
 	smartSettings,
 	type Holdings,
 	type OfferClears,
+	type Partner,
 	type SmartView,
 } from "./worth.ts";
 import { marginShare, mustMove, plansOf, type Plan } from "./plans.ts";
 import { pieceId, RealPrices, type Listing, type Want } from "./realPrices.ts";
 import { Purse, type Piece } from "./purse.ts";
 import { tradeReasons } from "./tradeReasons.ts";
+import {
+	sidesOf,
+	thirdTeamDeals,
+	thirdTeamSettings,
+	type ThirdTeam,
+	type Try,
+} from "./thirdTeam.ts";
 import { beginTalks, endTalks, noteTalk, tellRumors } from "./rumors.ts";
 
 // THE GM'S MARKET (docs/smart-cpu.md, layer 2). At each market moment every
@@ -288,6 +297,8 @@ export type SmartDeal = {
 	// (nextDeal).
 	sellerSure?: number;
 	buyerSure?: number;
+	// A third team in it (thirdTeam.ts).
+	third?: ThirdTeam;
 };
 
 const none: Holdings = { players: [], picks: [] };
@@ -315,6 +326,38 @@ export const teamsOf = (
 			dpidsExcluded: [],
 		},
 	] as TradeTeams;
+
+// A deal as a trade.
+export const tradeOf = (deal: SmartDeal): TradeTeams => {
+	const { seller, buyer, out, offer, third } = deal;
+	if (!third) {
+		return teamsOf(seller, buyer, out, offer);
+	}
+	const gives: [from: number, to: number, h: Holdings][] = [
+		[seller, buyer, out],
+		[buyer, seller, offer],
+		[buyer, third.tid, third.gets],
+		[third.tid, seller, third.gives],
+	];
+	let teams = [seller, buyer, third.tid].map((tid) => ({
+		tid,
+		pids: [],
+		dpids: [],
+		pidsExcluded: [],
+		dpidsExcluded: [],
+	})) as unknown as TradeTeams;
+	for (const [from, to, { players, picks }] of gives) {
+		for (const { pid } of players) {
+			teams = withPiece(teams, from, to, "pids", pid);
+		}
+		for (const { dpid } of picks) {
+			teams = withPiece(teams, from, to, "dpids", dpid);
+		}
+	}
+	return teams;
+};
+const tidsOf = ({ seller, buyer, third }: SmartDeal) =>
+	third ? [seller, buyer, third.tid] : [seller, buyer];
 
 // The candidate sales at this moment: every CPU team's read of every
 // tradable player on another (the scan), and each player some team would
@@ -447,7 +490,7 @@ const inTurn = (a: Candidate, b: Candidate) =>
 // stands: its players it can trade and its nearest picks, each at what giving
 // it up costs it and what it is worth to the other, by the scan's rough reads.
 // Each kept while neither team has changed, nor the race.
-class Purses {
+export class Purses {
 	private purses = new Map<string, { purse: Purse; at: string }>();
 	private view: SmartView;
 	// The scan's.
@@ -477,6 +520,16 @@ class Purses {
 		}
 		return own!.worths.getOrInsertComputed(p.pid, () =>
 			p.value < own!.least ? 0 : this.view.roughUseOfNow(tid, one(p)),
+		);
+	}
+	// What a piece does for the team that has it and for one that gets it, about
+	// (SmartView.partsNear).
+	partsNear(from: number, to: number, x: Player | DraftPick) {
+		return this.view.partsNear(
+			from,
+			to,
+			x,
+			"pid" in x && this.worthTo(to, x) > 0,
 		);
 	}
 	private owns = new Map<
@@ -646,6 +699,9 @@ type Shopped = {
 		worth: number;
 		taken: boolean;
 	}[];
+	// What each team asked would pay with, whether or not it could make an offer
+	// of it (thirdTeam.ts).
+	tries: Omit<Try, "seller" | "x">[];
 };
 // Of the teams not asked about him yet, the one that could pay the most for a
 // player, if that beats a deal this good for his team (shopAround).
@@ -678,6 +734,10 @@ type Asked = {
 	needs: number;
 	// The race it was made in (SmartView.race).
 	race: number;
+	// What the team would have paid with, offer or not, and the third teams there
+	// was no deal with for it (Try.looked).
+	tried?: Holdings;
+	looked: Map<number, number>;
 };
 // A team that wouldn't pay enough for a player is asked again in the same
 // moment only once his team needs this much less for him.
@@ -712,7 +772,7 @@ const SETTLE_WITHIN = 0.05;
 const sureOfDeal = (
 	view: SmartView,
 	tid: number,
-	partner: number,
+	partner: Partner,
 	give: Holdings,
 	get: Holdings,
 ) => {
@@ -921,6 +981,7 @@ const openDeals = async (
 			needs,
 			asked: new Set(),
 			offers: [],
+			tries: [],
 		};
 		wanted.push(shopped);
 		for (const { tid, gain } of bidders) {
@@ -1025,11 +1086,20 @@ const openDeals = async (
 			made = {
 				needs: of.needs,
 				race: view.race,
+				looked: new Map(),
 				...(await timed("market: offers", () =>
 					view.realOfferFrom(buyer, c.seller, out, test, test),
 				)),
 			};
 			before.set(key, made);
+		}
+		if (made.tried) {
+			of.tries.push({
+				buyer,
+				offer: made.tried,
+				out: made.out,
+				looked: made.looked,
+			});
 		}
 		if (made.offer) {
 			of.offers.push({
@@ -1140,6 +1210,10 @@ const openDeals = async (
 	onShopped?.(shopped);
 	return {
 		deals: deals.sort((a, b) => b.sellerGain - a.sellerGain),
+		// What the teams asked would pay (thirdTeam.ts).
+		tries: wanted.flatMap(({ c: { seller, x }, tries }) =>
+			tries.map((of) => ({ ...of, seller, x })),
+		),
 		// BEFORE A PLAYER GOES, his team asks everybody who could beat the deal it
 		// is about to make, the one that could pay the most first, until nobody
 		// left could: the best deal for him now, if it knows of more. Who asked
@@ -1198,6 +1272,75 @@ export const trimDeal = async (view: SmartView, deal: SmartDeal) => {
 	);
 };
 
+// The same of a deal with a third team in it: what the buyer pays either of the
+// others past what each has to get, the third team no more than gets it to come
+// in, as with others to ask in its place.
+const trimThird = async (
+	view: SmartView,
+	deal: SmartDeal,
+): Promise<SmartDeal> => {
+	const test = testOfDeal(view);
+	const payrolls = new Map<number, number>();
+	for (const { tid, get } of sidesOf(deal)) {
+		await ensureRetention(view.outlook, get.players, tid);
+		payrolls.set(tid, await view.tradePayroll(tid));
+	}
+	const salary = (h: Holdings) =>
+		h.players.reduce((sum, p) => sum + contractOf(p).amount, 0);
+	const allGood = (d: SmartDeal) => {
+		const sides = sidesOf(d);
+		if (!d.third!.gets.players.length && !d.third!.gets.picks.length) {
+			return false;
+		}
+		if (
+			!sides.every(({ tid, give, get }) =>
+				salaryRulesAllow(tid, payrolls.get(tid)!, salary(get), salary(give)),
+			)
+		) {
+			return false;
+		}
+		const read = [];
+		for (const { tid, partner, give, get } of sides) {
+			const gain = view.dealWorthNow(tid, partner, give, get);
+			const sure = view.sureWorthNow(tid, partner, give, get);
+			if (
+				!(test(tid, gain, sure, view.marginNow(tid, give, get), give, get) > 0)
+			) {
+				return false;
+			}
+			read.push({ gain, sure });
+		}
+		const [seller, buyer] = read;
+		return (
+			fairToSeller(seller!.gain, buyer!.gain, d.buyerAlt) &&
+			sellerHasItsAsk(seller!.sure, buyer!.sure, d.buyerElsewhere)
+		);
+	};
+	const without = (h: Holdings, x: Player | DraftPick): Holdings => ({
+		players: h.players.filter((p) => p !== x),
+		picks: h.picks.filter((dp) => dp !== x),
+	});
+	const costs = [deal.offer, deal.third!.gets]
+		.flatMap((h) => [...h.players, ...h.picks])
+		.map((x) => ({
+			x,
+			cost: -view.dealWorthNow(deal.buyer, deal.seller, one(x), none),
+		}))
+		.sort((a, b) => b.cost - a.cost);
+	let now = deal;
+	for (const { x } of costs) {
+		const next = {
+			...now,
+			offer: without(now.offer, x),
+			third: { ...now.third!, gets: without(now.third!.gets, x) },
+		};
+		if (allGood(next)) {
+			now = next;
+		}
+	}
+	return now;
+};
+
 // Each deal's buyerAlt (marketSettings.buyerAlternatives): what its buyer
 // would gain from its best deal of these with another seller, that seller
 // taking what it must - as much as beats its next best offer, or keeping
@@ -1215,15 +1358,16 @@ export const withAlternatives = async (
 	const free: number[] = [];
 	const kept: number[] = [];
 	for (const d of deals) {
+		const [s, b] = sidesOf(d);
 		free.push(
 			d.sellerGain +
-				(await view.dealWorth(d.buyer, d.seller, d.offer, d.out)) -
+				(await view.dealWorth(b.tid, b.partner, b.give, b.get)) -
 				Math.max(d.bar, marketSettings.minGain),
 		);
 		kept.push(
 			(1 - marketSettings.sellerAsks) *
-				((await view.sureWorth(d.seller, d.buyer, d.out, d.offer)) +
-					(await view.sureWorth(d.buyer, d.seller, d.offer, d.out))),
+				((await view.sureWorth(s.tid, s.partner, s.give, s.get)) +
+					(await view.sureWorth(b.tid, b.partner, b.give, b.get))),
 		);
 	}
 	return deals.map((d, i) => {
@@ -1272,6 +1416,7 @@ export type MarketTrace = {
 	sellerGain?: number;
 	buyerGain?: number;
 	offer?: Holdings;
+	third?: ThirdTeam;
 };
 export const smartTraceWatchers: ((t: MarketTrace, view: SmartView) => void)[] =
 	[];
@@ -1503,7 +1648,7 @@ const draftNightDeals = (view: SmartView, cpu: ReadonlySet<number>) => {
 };
 
 // EACH TEAM TAKES THE BEST DEAL IT HAS OPEN, by what it can be sure of gaining:
-// the next one made is the best open to both its teams, the one its buyer gains
+// the next one made is the best open to all its teams, the one its buyer gains
 // most from first (`queue` is in that order), and where every deal has a team
 // that would rather make another, that one too. By the buyers' gain alone
 // Milwaukee came first and got a young starter from Dallas for its next five
@@ -1511,11 +1656,11 @@ const draftNightDeals = (view: SmartView, cpu: ReadonlySet<number>) => {
 // owner's league, 2026-12-29).
 export const nextDeal = (queue: readonly SmartDeal[]) => {
 	const best = new Map<number, number>();
-	const sides = (d: SmartDeal) =>
-		[
-			[d.seller, d.sellerSure ?? 0],
-			[d.buyer, d.buyerSure ?? 0],
-		] as const;
+	const sides = (d: SmartDeal) => [
+		[d.seller, d.sellerSure ?? 0] as const,
+		[d.buyer, d.buyerSure ?? 0] as const,
+		...(d.third ? [[d.third.tid, d.third.sure ?? 0] as const] : []),
+	];
 	for (const d of queue) {
 		for (const [tid, sure] of sides(d)) {
 			best.set(tid, Math.max(best.get(tid) ?? -Infinity, sure));
@@ -1541,7 +1686,8 @@ const marketRound = async (
 ) => {
 	const dealt = new Set<number>();
 	const made: SmartDeal[] = [];
-	const { deals, shopAround } = await openDeals(
+	const purses = moment.purses ?? new Purses(view);
+	const { deals, tries, shopAround } = await openDeals(
 		view,
 		cpu,
 		moment.rested,
@@ -1556,7 +1702,7 @@ const marketRound = async (
 		},
 		undefined,
 		moment.before,
-		moment.purses,
+		purses,
 	);
 	const later = await moment.later(deals);
 	const open = marketSettings.buyersChoose
@@ -1569,33 +1715,50 @@ const marketRound = async (
 	// what the buyer gains first (buyersChoose).
 	const pricedAt = async (found: SmartDeal): Promise<SmartDeal> => {
 		await holdRoomForAdvance();
-		const { seller, buyer, out } = found;
-		const offer = await trimDeal(view, found);
-		return {
-			...found,
-			offer,
-			sellerGain: await view.dealWorth(seller, buyer, out, offer),
-			buyerGain: await view.dealWorth(buyer, seller, offer, out),
-			...suresOf({ seller, buyer, out, offer }),
-		};
+		const deal = found.third
+			? await trimThird(view, found)
+			: { ...found, offer: await trimDeal(view, found) };
+		const gains: number[] = [];
+		for (const { tid, partner, give, get } of sidesOf(deal)) {
+			gains.push(await view.dealWorth(tid, partner, give, get));
+		}
+		return withSures({
+			...deal,
+			sellerGain: gains[0]!,
+			buyerGain: gains[1]!,
+			...(deal.third
+				? { third: { ...deal.third, gain: gains[2]! } }
+				: undefined),
+		});
 	};
-	const suresOf = ({
-		seller,
-		buyer,
-		out,
-		offer,
-	}: Pick<SmartDeal, "seller" | "buyer" | "out" | "offer">) => ({
-		sellerSure: view.sureWorthNow(seller, buyer, out, offer),
-		buyerSure: view.sureWorthNow(buyer, seller, offer, out),
-	});
+	// What each side can be sure of gaining, by today's race.
+	const withSures = (deal: SmartDeal): SmartDeal => {
+		const [sellerSure, buyerSure, sure] = sidesOf(deal).map(
+			({ tid, partner, give, get }) =>
+				view.sureWorthNow(tid, partner, give, get),
+		);
+		return Object.assign(deal, {
+			sellerSure,
+			buyerSure,
+			...(deal.third ? { third: { ...deal.third, sure } } : undefined),
+		});
+	};
 	// Whether both sides would make it: no team holds out for one that its other
 	// side, or it itself, would turn down.
-	const stands = (d: SmartDeal) =>
+	const gainsEnough = (d: SmartDeal) =>
 		d.sellerGain > marketSettings.minGain &&
 		d.buyerGain > marketSettings.minGain &&
-		(!marketSettings.margins ||
-			(sureOfDeal(view, d.seller, d.buyer, d.out, d.offer) &&
-				sureOfDeal(view, d.buyer, d.seller, d.offer, d.out)));
+		(!d.third || d.third.gain! > marketSettings.minGain);
+	// Each side's gain past its margin of error counting no more of the
+	// market's prices than it can be sure of getting (smartSettings.
+	// premiumRealized).
+	const sureOfAll = (d: SmartDeal) =>
+		!marketSettings.margins ||
+		sidesOf(d).every(({ tid, partner, give, get }) =>
+			sureOfDeal(view, tid, partner, give, get),
+		);
+	const stands = (d: SmartDeal) => gainsEnough(d) && sureOfAll(d);
+	const hasDealt = (d: SmartDeal) => tidsOf(d).some((tid) => dealt.has(tid));
 	const inOrder = (a: SmartDeal, b: SmartDeal) =>
 		b.buyerGain - a.buyerGain ||
 		b.sellerGain - a.sellerGain ||
@@ -1605,6 +1768,31 @@ const marketRound = async (
 		for (const found of open) {
 			queue.push(await pricedAt(found));
 		}
+		// What no two can make, with a third team.
+		if (thirdTeamSettings.on) {
+			const sold = new Set(queue.filter(stands).map((d) => pieceId(d.x)));
+			const found = await timed("market: third team", () =>
+				thirdTeamDeals({
+					view,
+					cpu,
+					tries: tries.filter((of) => !sold.has(pieceId(of.x))),
+					purses,
+					test: testOfDeal(view),
+					least: marketSettings.minGain,
+				}),
+			);
+			for (const d of found) {
+				const deal: SmartDeal = {
+					...d,
+					sellerGain: Number.NaN,
+					buyerGain: Number.NaN,
+					bar: marketSettings.minGain,
+				};
+				queue.push(
+					await pricedAt((await withAlternatives(view, [deal, ...deals]))[0]!),
+				);
+			}
+		}
 		queue.sort(inOrder);
 	}
 	const shoppedAround = new Set<SmartDeal>();
@@ -1613,13 +1801,11 @@ const marketRound = async (
 		// are only noted.
 		let next = queue[0];
 		if (marketSettings.buyersChoose) {
-			next = queue.find(
-				(d) => dealt.has(d.seller) || dealt.has(d.buyer) || !stands(d),
-			);
+			next = queue.find((d) => hasDealt(d) || !stands(d));
 			if (!next) {
 				// By today's race, and the rosters as looked at again (sureOfDeal).
 				for (const d of queue) {
-					Object.assign(d, suresOf(d));
+					withSures(d);
 				}
 				next = nextDeal(queue);
 			}
@@ -1633,8 +1819,9 @@ const marketRound = async (
 			buyer: found.buyer,
 			x: found.x,
 			offer: found.offer,
+			third: found.third,
 		};
-		if (dealt.has(found.seller) || dealt.has(found.buyer)) {
+		if (hasDealt(found)) {
 			trace({ stage: "dealt already", ...at }, view);
 			continue;
 		}
@@ -1647,24 +1834,12 @@ const marketRound = async (
 		const buyerGain = marketSettings.buyersChoose
 			? found.buyerGain
 			: await view.dealWorth(found.buyer, found.seller, found.offer, found.out);
-		if (
-			!(sellerGain > marketSettings.minGain) ||
-			!(buyerGain > marketSettings.minGain)
-		) {
+		if (!gainsEnough({ ...found, sellerGain, buyerGain })) {
 			marketStats.changed += 1;
 			trace({ stage: "changed", ...at, sellerGain, buyerGain }, view);
 			continue;
 		}
-		// Each side's gain past its margin of error counting no more of the
-		// market's prices than it can be sure of getting (smartSettings.
-		// premiumRealized).
-		if (
-			marketSettings.margins &&
-			!(
-				sureOfDeal(view, found.seller, found.buyer, found.out, found.offer) &&
-				sureOfDeal(view, found.buyer, found.seller, found.offer, found.out)
-			)
-		) {
+		if (!sureOfAll(found)) {
 			marketStats.withinMargin += 1;
 			trace(
 				{
@@ -1672,7 +1847,12 @@ const marketRound = async (
 					...at,
 					sellerGain,
 					buyerGain,
-					why: `seller sure ${view.sureWorthNow(found.seller, found.buyer, found.out, found.offer).toFixed(3)} margin ${marginFor(view, found.seller, found.out, found.offer).toFixed(3)}; buyer sure ${view.sureWorthNow(found.buyer, found.seller, found.offer, found.out).toFixed(3)} margin ${marginFor(view, found.buyer, found.offer, found.out).toFixed(3)}`,
+					why: sidesOf(found)
+						.map(
+							({ tid, partner, give, get }, i) =>
+								`${["seller", "buyer", "third"][i]} sure ${view.sureWorthNow(tid, partner, give, get).toFixed(3)} margin ${marginFor(view, tid, give, get).toFixed(3)}`,
+						)
+						.join("; "),
 				},
 				view,
 			);
@@ -1696,7 +1876,11 @@ const marketRound = async (
 		// over waits for it.
 		const waits = (tid: number, gain: number) =>
 			gain < marketSettings.waitShare * (later.get(tid) ?? 0);
-		if (waits(found.seller, sellerGain) || waits(found.buyer, buyerGain)) {
+		if (
+			waits(found.seller, sellerGain) ||
+			waits(found.buyer, buyerGain) ||
+			(found.third && waits(found.third.tid, found.third.gain!))
+		) {
 			marketStats.waits += 1;
 			trace(
 				{
@@ -1710,7 +1894,7 @@ const marketRound = async (
 			);
 			continue;
 		}
-		const teams = teamsOf(found.seller, found.buyer, found.out, found.offer);
+		const teams = tradeOf(found);
 		if ((await summary(teams)).warning) {
 			marketStats.illegal += 1;
 			trace({ stage: "illegal", ...at, sellerGain, buyerGain }, view);
@@ -1751,20 +1935,26 @@ const marketRound = async (
 			watch(deal, view);
 		}
 		await processTrade(
-			teamsOf(deal.seller, deal.buyer, deal.out, deal.offer),
+			teams,
 			undefined,
 			{
 				initiatorTid: deal.buyer,
-				tiers: [standing(view, deal.seller), standing(view, deal.buyer)],
+				tiers: tidsOf(deal).map((tid) => standing(view, tid)),
 				dv:
-					Math.round(Math.min(deal.sellerGain, deal.buyerGain) * 10_000) /
-					10_000,
+					Math.round(
+						Math.min(
+							deal.sellerGain,
+							deal.buyerGain,
+							deal.third?.gain ?? Infinity,
+						) * 10_000,
+					) / 10_000,
 				motivation: "smart market",
 			},
-			await tradeReasons(view, deal.seller, deal.buyer, deal.out, deal.offer),
+			await tradeReasons(view, sidesOf(deal)),
 		);
-		dealt.add(deal.seller);
-		dealt.add(deal.buyer);
+		for (const tid of tidsOf(deal)) {
+			dealt.add(tid);
+		}
 		made.push(deal);
 		// The rest know who just got better.
 		await timed("market: race", () => view.raceNow());
