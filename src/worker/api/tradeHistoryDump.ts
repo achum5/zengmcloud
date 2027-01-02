@@ -151,12 +151,7 @@ export const getTradeHistoryDump = async (numSeasons = 5): Promise<string> => {
 	for (let s = startSeason; s <= currentSeason; s++) {
 		const seasonEvents = await idb.merged.events.getAll({ season: s });
 		for (const event of seasonEvents) {
-			if (
-				event.type === "trade" &&
-				event.teams &&
-				event.phase !== undefined &&
-				event.tids.length === 2
-			) {
+			if (event.type === "trade" && event.teams && event.phase !== undefined) {
 				events.push(event as TradeEvent);
 			}
 		}
@@ -201,48 +196,48 @@ const appendTrade = async (
 	userTid: number,
 ) => {
 	{
-		const [tidA, tidB] = event.tids as [number, number];
 		const phase = event.phase!;
 
-		const recA = await seasonRecord(tidA, event.season);
-		const recB = await seasonRecord(tidB, event.season);
-		const infoA = await getTeamAbbrev(tidA, event.season);
-		const infoB = await getTeamAbbrev(tidB, event.season);
-		const trajA = await trajectory(tidA, event.season);
-		const trajB = await trajectory(tidB, event.season);
+		const sides: {
+			tid: number;
+			info: string;
+			rec: string;
+			traj: string;
+			assets: Awaited<ReturnType<typeof processAssets>>;
+		}[] = [];
+		for (const [i, tid] of event.tids.entries()) {
+			const rec = await seasonRecord(tid, event.season);
+			sides.push({
+				tid,
+				info: await getTeamAbbrev(tid, event.season),
+				rec: rec
+					? `${rec.won}-${rec.lost} ${rec.winp.toFixed(3)}`
+					: "no record",
+				traj: await trajectory(tid, event.season),
+				assets: await processAssets(event, i),
+			});
+		}
 
-		const assetsA = await processAssets(event, 0);
-		const assetsB = await processAssets(event, 1);
-
-		const flag =
-			tidA === userTid || tidB === userTid ? "  ⟨involves your team⟩" : "";
-		const recAStr = recA
-			? `${recA.won}-${recA.lost} ${recA.winp.toFixed(3)}`
-			: "no record";
-		const recBStr = recB
-			? `${recB.won}-${recB.lost} ${recB.winp.toFixed(3)}`
-			: "no record";
+		const flag = event.tids.includes(userTid) ? "  ⟨involves your team⟩" : "";
 
 		lines.push(
-			`#${n} [${event.season} ${phaseLabel(phase)}] ${infoA} (${recAStr}) ↔ ${infoB} (${recBStr})${flag}`,
+			`#${n} [${event.season} ${phaseLabel(phase)}] ${sides.map(({ info, rec }) => `${info} (${rec})`).join(" ↔ ")}${flag}`,
+			`   ${sides.map(({ info, traj }) => `${info} traj ${traj}`).join(" | ")}`,
 		);
-		lines.push(`   ${infoA} traj ${trajA} | ${infoB} traj ${trajB}`);
 		// The AI's own reasoning, stamped at the moment of the deal (newer trades).
 		if (event.aiTrade) {
 			const ai = event.aiTrade;
-			const initAbbrev = ai.initiatorTid === tidA ? infoA : infoB;
+			const initAbbrev = sides.find(({ tid }) => tid === ai.initiatorTid)?.info;
 			lines.push(
-				`   AI: ${infoA}=${ai.tiers[0]} ${infoB}=${ai.tiers[1]} init=${initAbbrev} dv=${ai.dv} why=${ai.motivation}`,
+				`   AI: ${ai.tiers.map((tier, i) => `${sides[i]?.info}=${tier}`).join(" ")} init=${initAbbrev} dv=${ai.dv} why=${ai.motivation}`,
 			);
 		}
-		lines.push(
-			`   ${infoA} gets: ${assetsA.length ? assetsA.map(fmtAsset).join(" | ") : "nothing"}`,
-		);
-		lines.push(`     └ ${sideSummary(assetsA)}`);
-		lines.push(
-			`   ${infoB} gets: ${assetsB.length ? assetsB.map(fmtAsset).join(" | ") : "nothing"}`,
-		);
-		lines.push(`     └ ${sideSummary(assetsB)}`);
+		for (const { assets, info } of sides) {
+			lines.push(
+				`   ${info} gets: ${assets.length ? assets.map(fmtAsset).join(" | ") : "nothing"}`,
+			);
+			lines.push(`     └ ${sideSummary(assets)}`);
+		}
 		lines.push("");
 	}
 };

@@ -3,7 +3,9 @@ import type {
 	DiscriminateUnion,
 	EventBBGM,
 	GameAttributesLeague,
+	TradeEventAsset,
 } from "../../../common/types.ts";
+import { gaveIn, mainGiver } from "../../../common/tradeSides.ts";
 import { newLedger, statementOf } from "./statement.ts";
 import { storyOf, type Earlier, type Side } from "./story.ts";
 import { voiceOf } from "./voices.ts";
@@ -18,13 +20,10 @@ type RumorEvent = EventBBGM & {
 	rumor?: { tier: number; seller?: number; buyer?: number };
 };
 
-const assetsOf = (event: TradeEvent, side: 0 | 1) => {
-	const { assets } = event.teams![side];
-	return {
-		players: assets.filter((asset) => "pid" in asset),
-		picks: assets.filter((asset) => "dpid" in asset),
-	};
-};
+const piecesOf = (assets: TradeEventAsset[]) => ({
+	players: assets.filter((asset) => "pid" in asset),
+	picks: assets.filter((asset) => "dpid" in asset),
+});
 
 // A deal is still on people's minds this long.
 const recent = (then: TradeEvent, now: TradeEvent) =>
@@ -42,8 +41,9 @@ export const statementsOf = (
 		// "Cavaliers"
 		teamName: (tid: number, season: number) => string | undefined;
 	},
-): Map<number, [string | undefined, string | undefined]> => {
-	const out = new Map<number, [string | undefined, string | undefined]>();
+): Map<number, (string | undefined)[]> => {
+	// What each team in a trade said, in event.tids order.
+	const out = new Map<number, (string | undefined)[]>();
 	const ledger = newLedger();
 	const rumors: RumorEvent[] = [];
 	// The best player each side got and gave in each trade so far, where its
@@ -66,10 +66,7 @@ export const statementsOf = (
 		) {
 			continue;
 		}
-		const said: [string | undefined, string | undefined] = [
-			undefined,
-			undefined,
-		];
+		const said: (string | undefined)[] = event.tids.map(() => undefined);
 		const pids = event.pids;
 		const talked = rumors.some(
 			(e) =>
@@ -81,13 +78,11 @@ export const statementsOf = (
 				!!e.pids?.some((pid) => pids.includes(pid)),
 		);
 		const news: typeof moves = [];
-		for (const i of [0, 1] as const) {
+		for (const [i, tid] of event.tids.entries()) {
 			const reasons = event.reasons[i];
 			if (!reasons) {
 				continue;
 			}
-			const j = i === 0 ? 1 : 0;
-			const tid = event.tids[i];
 			const earlier = (of: "got" | "gave"): Earlier | undefined => {
 				const move = moves.findLast(
 					(m) => m.tid === tid && m[of] && recent(m.event, event),
@@ -100,11 +95,16 @@ export const statementsOf = (
 					}
 				);
 			};
-			const them = teamName(event.tids[j], event.season);
+			const gave = gaveIn(event, tid);
+			// Who it traded with: with more than one, the one it is talking about.
+			const them = teamName(
+				gave.find(({ asset }) => "pid" in asset)?.toTid ?? mainGiver(event, i),
+				event.season,
+			);
 			const side: Side = {
 				reasons,
-				got: assetsOf(event, i),
-				gave: assetsOf(event, j),
+				got: piecesOf(event.teams[i]!.assets),
+				gave: piecesOf(gave.map(({ asset }) => asset)),
 				season: event.season,
 				phase: event.phase,
 				gender,

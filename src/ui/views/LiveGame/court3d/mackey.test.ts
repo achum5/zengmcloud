@@ -58,9 +58,12 @@ test("Mackey reserved banks and seat cameras use the shipped geometry", async ()
 	expect(groups.flatMap(g => g.spare)).toHaveLength(970);
 	const { takenAt } = await import("./bowlFans.ts");
 	const spare = groups.flatMap(g => g.spare);
+	const outside110 = groups.find(g => g.name === "110")!.spare;
+	expect(outside110).toHaveLength(324);
 	const seat = new Uint16Array(bowl.seats * 4);
 	const wants = new Uint16Array(bowl.seats);
 	for (let i = 0; i < bowl.seats; i++) seat[i * 4 + 1] = bowl.seats - i;
+	for (const i of outside110) seat[i * 4 + 1] = 0;
 	const crowd = { seat, wants, fill: 1 };
 	seatMackey(bowl, crowd);
 	const occupied = (fill: number) => {
@@ -69,6 +72,8 @@ test("Mackey reserved banks and seat cameras use the shipped geometry", async ()
 	};
 	expect(occupied(mackeyBowlFill(bowl, 0.5))).toBe(0);
 	expect(occupied(crowd.fill)).toBe(288);
+	const soldOut = takenAt(crowd, crowd.fill);
+	expect(outside110.filter(i => seat[i * 4 + 1]! <= soldOut)).toHaveLength(0);
 	expect(seat[spare[0]! * 4 + 1]).toBeGreaterThanOrEqual(14405);
 	expect(mackeyBowlFill(bowl, 0)).toBe(0);
 	for (const fill of [0.5, 0.97, 1]) {

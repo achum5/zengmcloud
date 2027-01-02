@@ -239,3 +239,15 @@ change requires a new bake. The existing v4 lightmap remains in use.
 Capture fixture uses a staged possession and zeroed starter totals.
 The shared college3 shell still limits row and entrance accuracy.
 Same-season video confirmation and a surveyed seating plan remain open.
+
+### Section 110 overflow audit
+
+The May 2025 Purdue chart above locates 110 at midcourt. RateYourSeats
+lists rows 12–20 but also captions a view as row 10. Treat the existing
+row map as a modeling constraint, not proof of a press box or a closure.
+The shipped mesh has 324 unmatched positions in 110. The other 646
+unmatched positions cover the 288-person maximum overflow. Prefer these
+before placing spectators outside the mapped depth of 110. A test that
+gives every unmatched position in 110 first preference reproduced 288
+occupants before the change and checks for zero after it. Keep the
+shared college3 bake, row addresses and camera anchors unchanged.

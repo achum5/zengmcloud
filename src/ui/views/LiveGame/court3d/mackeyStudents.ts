@@ -16,7 +16,9 @@ const banks = (bowl: Bowl) => {
 		sectionPlaces("college3"),
 		realRows("college3"),
 	)) {
-		for (const i of group.spare) spare[i] = 1;
+		// Section 110 only lists rows 12–20. Other spare banks alone
+		// cover the 288 overflow places needed even at sellout.
+		for (const i of group.spare) spare[i] = group.name === "110" ? 2 : 1;
 		if (!reserved.has(group.name)) continue;
 		for (const row of group.rows) {
 			for (const i of row.seats) mask[i] = 1;

@@ -13,9 +13,12 @@ const Buttons = ({
 	handleClickClear,
 	handleClickForceTrade,
 	handleClickPropose,
-	humanPartner,
+	multiTeam,
 	numAssets,
-	teamNames,
+	// The other team, or teams
+	onlyPeople,
+	otherName,
+	userName,
 }: {
 	asking: boolean;
 	enablePropose: boolean;
@@ -26,9 +29,12 @@ const Buttons = ({
 	) => Promise<void>;
 	handleClickForceTrade: () => void;
 	handleClickPropose: () => void;
-	humanPartner: boolean;
+	multiTeam: boolean;
 	numAssets: number;
-	teamNames: [string, string];
+	// Every other team in it is another human GM's
+	onlyPeople: boolean;
+	otherName: string;
+	userName: string;
 }) => {
 	const { godMode } = useLocal(["godMode"]);
 
@@ -67,8 +73,8 @@ const Buttons = ({
 					processing={asking}
 					onClick={handleClickAsk}
 				>
-					{humanPartner
-						? "Make it fair for both teams"
+					{onlyPeople
+						? `Make it fair for ${multiTeam ? "every team" : "both teams"}`
 						: "What would make this deal work?"}
 				</ActionButton>
 			</div>
@@ -91,10 +97,10 @@ const Buttons = ({
 						All{defaultType === "all" ? " (default)" : null}
 					</Dropdown.Item>
 					<Dropdown.Item onClick={onClick("other")}>
-						{teamNames[0]} only{defaultType === "other" ? " (default)" : null}
+						{otherName} only{defaultType === "other" ? " (default)" : null}
 					</Dropdown.Item>
 					<Dropdown.Item onClick={onClick("user")}>
-						{teamNames[1]} only{defaultType === "user" ? " (default)" : null}
+						{userName} only{defaultType === "user" ? " (default)" : null}
 					</Dropdown.Item>
 					<Dropdown.Item onClick={onClick("keepUntradeable")}>
 						Keep untradeable
