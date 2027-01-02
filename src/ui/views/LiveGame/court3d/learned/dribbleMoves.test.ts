@@ -1,6 +1,6 @@
 // The move his path calls for (dribbleMoves.ts calledFor).
 import { expect, test } from "vitest";
-import { calledFor } from "./dribbleMoves.ts";
+import { calledFor, SPIN_ROUND, spinTurned } from "./dribbleMoves.ts";
 
 const draws = Array.from({ length: 100 }, (_, k) => (k + 0.5) / 100);
 const share = (
@@ -29,6 +29,23 @@ test("cut off on the ball's side and off the other way, he spins at times", () =
 	expect(share("spin", of({}), 3, -2)).toBe(0);
 	expect(share("spin", of({ on: 0 }))).toBe(0);
 	expect(share("spin", of({}), 3, 1, 0.05)).toBeLessThan(0.1);
+	// (Nor off a dead run.)
+	expect(share("spin", of({ into: [18, 9] }))).toBe(0);
+});
+
+test("right round no quicker than a real man gets round", () => {
+	let most = 0;
+	for (let ms = 0; ms < SPIN_ROUND; ms += 20) {
+		const by =
+			spinTurned(Math.min(1, (ms + 20) / SPIN_ROUND)) -
+			spinTurned(ms / SPIN_ROUND);
+		expect(by).toBeGreaterThan(0);
+		most = Math.max(most, (by * 360) / 0.02);
+	}
+	// (Degrees a second: 700 to 920 at the quickest, off film.)
+	expect(most).toBeGreaterThan(700);
+	expect(most).toBeLessThan(920);
+	expect(spinTurned(1)).toBe(1);
 });
 
 test("in at his man and back out off him, he snatches it back", () => {

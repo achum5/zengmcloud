@@ -119,51 +119,39 @@ const lastTouch = (
 	return { why: "no touch found", t: tIn };
 };
 
-describe("3D out of bounds", () => {
-	// Gone out, it is out: lying (or still rolling) past the line when the
-	// whistle goes - not turned back in round a man stood in its way to lie
-	// on the floor inside it while the play is called dead.
-	test(
-		"a ball called out of bounds is out of bounds",
-		{ timeout: 240_000 },
-		() => {
-			let checked = 0;
-			const inside: string[] = [];
-			for (const seed of ["oob1", "oob2", "oob3", "oob4", "s8", "s12"]) {
-				const { tl } = compile(seed, 160);
-				for (const f of tl.fx) {
-					if (f.kind !== "whistle" || f.call !== "out") {
-						continue;
-					}
-					// Where it is going as the whistle goes: where that bounce ends,
-					// or where it lies.
-					const s = tl.ball.findLast((x) => x.t0 <= f.t + 1);
-					const at =
-						s?.kind === "rest" ? s.at : s?.kind === "bounce" ? s.to : undefined;
-					if (!at) {
-						continue;
-					}
-					checked += 1;
-					if (!outside(at)) {
-						inside.push(
-							`${seed} @${Math.round(f.t)}: at ${at.x.toFixed(1)}, ${at.y.toFixed(1)}`,
-						);
-					}
-				}
-			}
-			assert.isAtLeast(checked, 20);
-			assert.deepStrictEqual(inside, []);
-		},
-	);
+// Where the ball is going as each whistle for it goes: where that bounce ends,
+// or where it lies.
+const calledOut = (tl: CourtTimeline) =>
+	tl.fx.flatMap((f) => {
+		if (f.kind !== "whistle" || f.call !== "out") {
+			return [];
+		}
+		const s = tl.ball.findLast((x) => x.t0 <= f.t + 1);
+		const at =
+			s?.kind === "rest" ? s.at : s?.kind === "bounce" ? s.to : undefined;
+		return at ? [{ t: f.t, at }] : [];
+	});
 
-	// (A game a test: staged one after another they ran out of time.)
+describe("3D out of bounds", () => {
+	// (A game a test, each staged once for both: one after another they ran out
+	// of time.)
+	let called = 0;
 	test.each(["oob1", "oob2", "oob3", "oob4", "s8", "s12"])(
-		"the ball always goes out off the team that loses it: %s",
+		"the ball goes out, and off the team that loses it: %s",
 		{ timeout: 240_000 },
 		(seed) => {
 			let checked = 0;
 			const wrong: string[] = [];
 			const { tl, players } = compile(seed, 160);
+			// Gone out, it is out: lying (or still rolling) past the line when the
+			// whistle goes - not turned back in round a man stood in its way to lie
+			// on the floor inside it while the play is called dead.
+			const outs = calledOut(tl);
+			called += outs.length;
+			assert.deepStrictEqual(
+				outs.filter(({ at }) => !outside(at)),
+				[],
+			);
 			const teamOf = new Map<number, Side>(players.map((p) => [p.pid, p.team]));
 			const pids = players.map((p) => p.pid);
 			for (const f of tl.fx) {
@@ -193,4 +181,7 @@ describe("3D out of bounds", () => {
 			assert.deepStrictEqual(wrong, []);
 		},
 	);
+	test("there were enough of them to say so", () => {
+		assert.isAtLeast(called, 20);
+	});
 });

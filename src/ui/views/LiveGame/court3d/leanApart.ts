@@ -237,3 +237,95 @@ export const leanApart = (): { x: number; y: number } | undefined => {
 	lean.y = Math.sin(way) * best;
 	return lean;
 };
+
+// ALL OF THEM AT ONCE. Off one man, he may lean into another: who stood between two
+// was put off each of them by the one's own sum, and into the one by the other's. So
+// once they have all leant, whoever is in anybody yet is looked at again, leant as he
+// is by then, and gives what it takes on top, and so on round.
+export type Two = {
+	a: number;
+	b: number;
+	// (How much of it is A's and how much B's, and of all of it there is to be had.)
+	sa: number;
+	sb: number;
+	all: number;
+	// (Both of them at every moment of it: see addApart.)
+	each: (
+		add: (A: Float64Array, B: Float64Array, za: number, zb: number) => void,
+	) => void;
+};
+type Leant = [number, number];
+const ROUNDS = 4;
+const LEANT_A = new Float64Array(BALLS * 4);
+const LEANT_B = new Float64Array(BALLS * 4);
+const leantBy = (
+	out: Float64Array,
+	balls: Float64Array,
+	z: number,
+	by: Leant | undefined,
+): Float64Array => {
+	if (!by) {
+		return balls;
+	}
+	for (let i = 0; i < balls.length; i += 4) {
+		const up = Math.max(1, balls[i + 2]! - z);
+		out[i] = balls[i]! + by[0] * up;
+		out[i + 1] = balls[i + 1]! + by[1] * up;
+		out[i + 2] = balls[i + 2]!;
+		out[i + 3] = balls[i + 3]!;
+	}
+	return out;
+};
+// (Each man's lean by his pid, radians, across the floor. Undefined: nobody is in
+// anybody.)
+export const leansOf = (
+	pairs: readonly Two[],
+): Map<number, Leant> | undefined => {
+	let out: Map<number, Leant> | undefined;
+	const give = (pid: number, x: number, y: number) => {
+		out ??= new Map();
+		const p = out.get(pid);
+		out.set(pid, p ? [p[0] + x, p[1] + y] : [x, y]);
+	};
+	// (Neither has leant any other way since they were looked at: as they were.)
+	const seen: (readonly [Leant | undefined, Leant | undefined] | undefined)[] =
+		[];
+	for (let round = 0; round < ROUNDS; round++) {
+		let gave = false;
+		for (const [i, { a, b, sa, sb, all, each }] of pairs.entries()) {
+			const la = out?.get(a);
+			const lb = out?.get(b);
+			const was = seen[i];
+			if (was && was[0] === la && was[1] === lb) {
+				continue;
+			}
+			startApart();
+			each((A, B, za, zb) => {
+				addApart(
+					leantBy(LEANT_A, A, za, la),
+					leantBy(LEANT_B, B, zb, lb),
+					sa / all,
+					sb / all,
+					za,
+					zb,
+				);
+			});
+			const off = leanApart();
+			if (off) {
+				gave = true;
+				const { x, y } = off;
+				if (sa > 0) {
+					give(a, -x * sa, -y * sa);
+				}
+				if (sb > 0) {
+					give(b, x * sb, y * sb);
+				}
+			}
+			seen[i] = [out?.get(a), out?.get(b)];
+		}
+		if (!gave) {
+			break;
+		}
+	}
+	return out;
+};

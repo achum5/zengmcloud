@@ -36,6 +36,8 @@ import { compileStaged } from "../../src/ui/views/LiveGame/court3d/director.ts";
 import {
 	arenaShotAt,
 	bodyPoint,
+	frontAhead,
+	frontsFor,
 	holdOf,
 	lastCut,
 	poseOf,
@@ -347,6 +349,7 @@ const end = Math.min(tl.liveJoins?.to ?? tl.end, Number(env.BUGS_T1 ?? 1e12));
 let cut = true;
 let run = 0;
 let ahead = -1;
+const fronted = new Set<number>();
 let piece = 0;
 let n = 0;
 // One frame, as it is drawn.
@@ -493,11 +496,24 @@ for (let t = from; t < end; t += FRAME) {
 	if (Math.floor(t / AHEAD) !== ahead) {
 		ahead = Math.floor(t / AHEAD);
 		const here = roster.map((r) => r.pid).filter((p) => shownAt(tl, p, t));
-		for (let z = 0; z < 4; z++) {
+		for (let z = 0; z < (cut ? 4 : 1); z++) {
 			for (const bit of selvesAhead(tl, here, t, cut)) {
 				bit();
 			}
 		}
+		// (And everybody as the rest see him, as far on as the court asks: looked up
+		// only as a frame wanted it, men already made by then, what goes wrong on a
+		// phone for looking sooner was never seen here.)
+		withEndsAt(tl, t, () => {
+			for (const h of frontsFor(tl, t)) {
+				if (!fronted.has(h)) {
+					fronted.add(h);
+					for (const piece of frontAhead(tl, h)) {
+						piece();
+					}
+				}
+			}
+		});
 	}
 	// (The sides change ends at half time: everything asks which way they go.)
 	withEndsAt(tl, t, () => draw(t));
@@ -574,6 +590,8 @@ writeFileSync(
 				pos: p?.pos,
 				inches: tl.gaits?.get(tr.pid)?.inches,
 				headR: bodyFor(tr.pid).headR,
+				ankleH: bodyFor(tr.pid).ankleH,
+				ankleR: bodyFor(tr.pid).ankleR,
 				ratings: p?.ratings,
 			};
 		}),
