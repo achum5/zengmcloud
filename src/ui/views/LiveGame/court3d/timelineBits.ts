@@ -24,7 +24,7 @@ export const stillTimeline = (end = 60_000): CourtTimeline => ({
 });
 
 // How long pulling the warm-up off takes.
-export const STRIP_MS = 1000;
+export const STRIP_MS = 1400;
 
 // How dark the picture is at t for a cut between clips of a highlight reel:
 // a quick dip to black and back across each.
