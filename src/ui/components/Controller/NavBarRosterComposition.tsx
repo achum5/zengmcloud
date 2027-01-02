@@ -19,7 +19,7 @@ import {
 import { ResponsivePopover } from "../ResponsivePopover.tsx";
 import { useUserTeamRatingsSwitch } from "../../util/coarseLevel.ts";
 
-// Coarse Ratings with "Your team exempt": flips this device's own team between
+// Coarse Ratings with "Your team exempt": flips this device between
 // exact ratings and the tens digit, say for a screenshot to share.
 const ExactRatingsSwitch = () => {
 	const { shown, exact } = useUserTeamRatingsSwitch();
@@ -29,7 +29,7 @@ const ExactRatingsSwitch = () => {
 	return (
 		<div
 			className="form-check form-switch mt-2 mb-0"
-			title="Your team's ratings in full, on this device only"
+			title="Show ratings in full, on this device only"
 		>
 			<input
 				className="form-check-input"

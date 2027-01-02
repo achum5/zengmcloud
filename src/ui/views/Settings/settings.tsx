@@ -2255,6 +2255,27 @@ export const settings: Setting[] = (
 								Only while connected
 							</label>
 						</div>
+						<div className="form-check mt-1 ms-3">
+							<input
+								type="checkbox"
+								className="form-check-input"
+								checked={state.hideRatingsOnesDigitAllUserTeams === "true"}
+								disabled={disabled || !on || !userTeam}
+								onChange={handleChange(
+									"hideRatingsOnesDigitAllUserTeams",
+									"bool",
+								)}
+								id={`${id}-all-user-teams`}
+								value={state.hideRatingsOnesDigitAllUserTeams}
+							/>
+							<label
+								className="form-check-label"
+								htmlFor={`${id}-all-user-teams`}
+								title="Everybody sees every user team's ratings in full, while the league is connected to the cloud"
+							>
+								All user teams
+							</label>
+						</div>
 					</div>
 				);
 			},
@@ -2262,6 +2283,7 @@ export const settings: Setting[] = (
 				"hideRatingsOnesDigitExceptProspects",
 				"hideRatingsOnesDigitExceptUserTeam",
 				"hideRatingsOnesDigitUserTeamCloudOnly",
+				"hideRatingsOnesDigitAllUserTeams",
 			],
 		},
 		{
@@ -2290,6 +2312,15 @@ export const settings: Setting[] = (
 			hidden: true,
 			description:
 				"Your team's exact ratings only while the league is connected to the cloud - not in a copy of it, or offline.",
+		},
+		{
+			category: "Challenge Modes",
+			key: "hideRatingsOnesDigitAllUserTeams",
+			name: "Coarse Ratings: All User Teams Exempt",
+			type: "bool",
+			hidden: true,
+			description:
+				"While the league is connected to the cloud, everybody sees every user team's players with exact ratings, not only their own team's.",
 		},
 		{
 			category: "Challenge Modes",

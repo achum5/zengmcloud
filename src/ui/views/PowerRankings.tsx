@@ -196,7 +196,7 @@ const PowerRankings = ({
 		: proUserTid;
 
 	// Coarse ratings: floor team ratings to the tens digit for display - but
-	// for this device's own team (its players are shown exact, so their team
+	// for a team whose players are shown exact (so its team
 	// rating is too). The table sorts that row by its decade (DataTable).
 	const coarseHere =
 		hideRatingsOnesDigit &&
