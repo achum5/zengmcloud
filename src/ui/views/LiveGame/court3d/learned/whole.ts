@@ -11,12 +11,7 @@
 
 import type { ShotSaid } from "../../../../../common/shotKinds.ts";
 import { apartDone } from "../apart.ts";
-import type {
-	Kind,
-	LearnedFrame,
-	LearnedResult,
-	LearnedStart,
-} from "./engine.ts";
+import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
 import { rngOf } from "./rng.ts";
 import type { Settings } from "./nets.ts";
 import { passAirMs, QUICK_PASS } from "./passAir.ts";
