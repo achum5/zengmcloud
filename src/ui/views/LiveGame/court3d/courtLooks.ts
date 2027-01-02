@@ -1,5 +1,5 @@
 import { kohlCrest } from "./kohlMark.ts";
-import { kohlStudents } from "./kohlStudents.ts";
+import { kohlStudents, seatKohl } from "./kohlStudents.ts";
 import { atKohl, kohlLines } from "./kohl.ts";
 import { mackeyBanners, mackeyConference } from "./mackeyBanners.ts";
 import { mackeyCrest } from "./mackeyMark.ts";
@@ -1338,6 +1338,7 @@ export const makeCourtLooks = ({
 								: undefined,
 				mackeyHome && h.region === "Purdue" && !playoffs ? paintCrew(bowlData, looks) : undefined,
 			);
+			if (kohlHome) seatKohl(bowlData, crowd);
 			if (mackeyHome) seatMackey(bowlData, crowd);
 			return {
 				data: bowlData,

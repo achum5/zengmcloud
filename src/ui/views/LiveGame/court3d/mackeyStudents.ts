@@ -1,3 +1,4 @@
+import { rankSeats } from "./rankSeats.ts";
 import type { Bowl } from "./bowlData.ts";
 import { houseSeats, houseSections } from "./seatMap.ts";
 import { realRows } from "./seatRows.ts";
@@ -43,21 +44,11 @@ export const mackeyBowlFill = (bowl: Bowl, fill: number) => {
 
 export const mackeyStudents = (bowl: Bowl) => banks(bowl).students;
 
-// Keep the seeded preferences within each bank. Rank once at crowd creation
-// so the same seats empty in reverse order as fans leave.
 export const seatMackey = (
 	bowl: Bowl,
 	crowd: { seat: Uint16Array; wants: Uint16Array; fill: number },
 ) => {
-	const { spare } = banks(bowl);
-	const order = Array.from({ length: bowl.seats }, (_, i) => i);
-	order.sort((a, b) =>
-		spare[a]! - spare[b]! || crowd.seat[a * 4 + 1]! - crowd.seat[b * 4 + 1]!,
-	);
-	for (const [rank, i] of order.entries()) {
-		crowd.seat[i * 4 + 1] = rank;
-		crowd.wants[rank] = rank;
-	}
+	rankSeats(bowl, crowd, banks(bowl).spare);
 	crowd.fill = mackeyBowlFill(bowl, crowd.fill);
 };
 

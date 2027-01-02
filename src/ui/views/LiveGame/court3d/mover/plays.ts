@@ -165,6 +165,10 @@ export const lineOf = (
 ): Line | undefined => linesOf(tl, tr).find((l) => l.act === act);
 const isHis = (s: BallSeg | undefined, pid: number): boolean =>
 	s?.kind === "hold" && s.pid === pid;
+// LAID IN OFF FILM: the ball goes the way a real man took it there - swung over his head,
+// round a man, out to his side and up under it - so his arms, and the ball in them, are
+// that man's (see moves/finish.ts), off his own shoulders, as a jump shot's are.
+export const laysIn = (a: Act): boolean => a.rim === undefined && finishes(a);
 const offLob = (a: Act): boolean =>
 	a.lobbed !== undefined || a.thrownUp === true;
 // TIPPED BACK UP: up for a ball off the rim, and it is gone off his hand again within

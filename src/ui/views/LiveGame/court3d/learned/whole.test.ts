@@ -118,11 +118,45 @@ describe("the whole possession", () => {
 		const P = await openWhole(read("whole.bin"), plain);
 		old.mockRestore();
 		expect(plain).toHaveBeenCalledOnce();
-		for (const { start, result } of cases.slice(0, 4)) {
-			expect(playWhole(P, start, result, 7)).toEqual(
-				playWhole(W, start, result, 7),
+		for (const [q, { start, result }] of cases.slice(0, 4).entries()) {
+			const shot = q === 0 ? { ...result, dunks: true as const } : result;
+			expect(playWhole(P, start, shot, 7)).toEqual(
+				playWhole(W, start, shot, 7),
 			);
 		}
+	});
+	test("a man who dunks it comes from farther out, nobody by him", () => {
+		const sum = [0, 0, 0, 0];
+		let n = 0;
+		for (const [q, { start, result }] of cases.entries()) {
+			const shot = {
+				...result,
+				kind: "rim",
+				spot: [6.5, 25] as [number, number],
+			};
+			const both = [shot, { ...shot, dunks: true as const }].map((r) =>
+				playWhole(W, start, r, q + 1),
+			);
+			if (!both[0] || !both[1] || shot.t < 1.5) {
+				continue;
+			}
+			n++;
+			for (const [b, g] of both.entries()) {
+				const { xy } = g!.frames.at(-11)!;
+				const to = (x: number, y: number) =>
+					Math.hypot(xy[2 * shot.shooter]! - x, xy[2 * shot.shooter + 1]! - y);
+				sum[2 * b]! += to(...shot.spot);
+				sum[2 * b + 1]! += Math.min(
+					...start.men.flatMap((m, i) =>
+						m.off ? [] : [to(xy[2 * i]!, xy[2 * i + 1]!)],
+					),
+				);
+			}
+		}
+		expect(n).toBeGreaterThanOrEqual(8);
+		const [far, room, farDunk, roomDunk] = sum.map((v) => v / n);
+		expect(farDunk! - far!).toBeGreaterThan(1);
+		expect(roomDunk! - room!).toBeGreaterThan(1);
 	});
 	test("goes on from the shot to the man who has it next, where he has it", () => {
 		for (const [q, { start, result }] of cases.slice(0, 8).entries()) {

@@ -362,6 +362,8 @@ const layIt = (
 	xy: readonly Float32Array[],
 	// (Thrown in: caught between these two tenths, nobody else having it before.)
 	caught?: readonly [number, number],
+	// (He dunks it: see DUNKS.)
+	dunks: readonly [number, number, number] = [0, 0, 0],
 ) => {
 	const { e } = W;
 	const at = new Map(od.map((m, i) => [m, i]));
@@ -392,7 +394,7 @@ const layIt = (
 	const hs = f32(M * A * 2 * W.passes);
 	const ox = f32(M * A * 2);
 	const oh = f32(M * A * 2);
-	const job = f32(18);
+	const job = f32(21);
 	const F = new Float32Array(e.memory.buffer);
 	const I = new Int32Array(e.memory.buffer);
 	for (const r of [x, G, att, onat, hason]) {
@@ -474,6 +476,7 @@ const layIt = (
 		],
 		job.p / 4,
 	);
+	F.set(dunks, job.p / 4 + 18);
 	e.play(job.p);
 	// (Its room may have grown, and been laid out afresh.)
 	const R = new Float32Array(e.memory.buffer);
@@ -601,6 +604,20 @@ const caughtIn = (
 		: [by - EVERY, by + EVERY];
 };
 
+// A DUNK IS NOT ANY SHOT AT THE RIM. All the net is told of one is that it is
+// there. So a man who was to dunk it came in as a layup man does, somebody by
+// him: a second before it 7.5 ft out at 8.9 ft/s, the nearest of theirs 2.9 ft
+// off - NBA men (89 dunks, 21 SportVU games) 10.7 ft at 13.7, 6.1. What makes it a
+// dunk is that way in, and nobody there. So of the ways the net has for them,
+// the ones like that are the likelier (`dunks` in whole.c): by e to this much a
+// foot he comes from farther out a second before it, then .6 s before, and a foot each
+// of theirs is farther from him. Off his own dribble he still comes in at full pace
+// then (18 of them, 15.4 ft/s), off a pass he is gathering himself (71, 9.8).
+const DUNKS = {
+	own: [0.24, 0.22, 0.28],
+	fed: [0.22, 0, 0.26],
+} as const;
+
 export const playWhole = (
 	W: Whole,
 	start: WholeStart,
@@ -685,6 +702,7 @@ export const playWhole = (
 		wide,
 		frames.map((fr) => fr.xy),
 		caughtIn(start, n),
+		result.dunks ? DUNKS[result.ast < 0 ? "own" : "fed"] : undefined,
 	);
 
 	// (A man who fouls one off the ball: wherever that one is by then, he is by

@@ -33,7 +33,7 @@ import type { V3 } from "../poses.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 import { readBent, readOver } from "./reader.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=9";
+export const FINISHES_URL = "/img/moves/finishes.bin?v=10";
 // (What a filmed one is: a dunk, a man running another down from behind to
 // block it - the ball "let go" as his hand gets to it - or laid in.)
 export const DUNK = "dunk";
@@ -97,6 +97,25 @@ export const filmTurnAt = (film: Film, u: number): number => {
 // back behind his head.
 export type Show = "pumped" | "swung";
 
+// WHAT A MAN DOES IT FOR. Most he lays in, one way or another: any film of a
+// man laying it in will do for those. The rest are each a thing of their own -
+// rolled in off his fingers from under, laid in back over his head from the far
+// side, pushed up soft and high from short of the big man, hooked over him - and
+// film of a man doing the one is no good for another.
+export type Sort = "roll" | "reverse" | "float" | "hook";
+const SORTS = new Map<AnimName, Sort>([
+	["fingerRoll", "roll"],
+	["scoop", "roll"],
+	["reverseLayup", "reverse"],
+	["floater", "float"],
+	["floaterKick", "float"],
+	["hook", "hook"],
+	["hookSky", "hook"],
+]);
+
+// (Neither of these is laid in: no plain one will ever do for it.)
+const NOT_LAID = new Set<Sort | undefined>(["float", "hook"]);
+
 // The moments a finish turns on, in frames of its film.
 export type Marks = {
 	off: number;
@@ -119,6 +138,14 @@ export type Finish = {
 	show?: Show;
 	// (How often men do it, against the rest of them, if it is not as often.)
 	odds?: number;
+	// (One in a highlight reel: how many of all his shots of the kind are this,
+	// however few others there are for the one he takes - see drawn.)
+	rare?: number;
+	// (A layup or such: one of its own sort - see SORTS. None, laid in plain.)
+	sort?: Sort;
+	// (Read by a reader that has him as he was, his lean on the floor and all:
+	// nothing to put right - see readRight.)
+	sure?: true;
 	fps: number;
 	marks: Marks;
 	// How fast he came in to it (feet a second, our man's legs).
@@ -196,8 +223,8 @@ const AT_LEAN = SAYS.indexOf("lean");
 const LEGS_AT = (["N", "F"] as const).map(
 	(k) => [SAYS.indexOf(`hip${k}`), SAYS.indexOf(`knee${k}`)] as const,
 );
-const readRight = ({ whole, at, marks, fps, rows }: Finish): void => {
-	if (!whole) {
+const readRight = ({ whole, sure, at, marks, fps, rows }: Finish): void => {
+	if (!whole || sure) {
 		return;
 	}
 	for (const [k, i] of at.entries()) {
@@ -803,6 +830,43 @@ const INSIDE_FOOT = 0.7;
 // (Off both feet from one who went up off one, or the other way.)
 const OTHER_FEET = 1;
 
+// Which of `from` by `draw` (0-1): a rare one as often as its odds say, of every
+// hundred he takes so many; the rest of the time one of the others, each as likely as
+// its odds beside theirs. (Weighed against the others too, a rare one came up one time
+// in ten wherever little else suited the shot.)
+const drawn = (
+	from: readonly (readonly [Finish, number])[],
+	draw: number,
+): Finish | undefined => {
+	let left = 1;
+	let x = draw;
+	let sum = 0;
+	let last: Finish | undefined;
+	for (const [fin, odds] of from) {
+		if (fin.rare === undefined) {
+			sum += odds;
+			last = fin;
+			continue;
+		}
+		if (x < odds) {
+			return fin;
+		}
+		x -= odds;
+		left -= odds;
+	}
+	x *= sum / left;
+	for (const [fin, odds] of from) {
+		if (fin.rare !== undefined) {
+			continue;
+		}
+		x -= odds;
+		if (x <= 0) {
+			return fin;
+		}
+	}
+	return last;
+};
+const oddsOf = (fin: Finish): number => fin.rare ?? fin.odds ?? 1;
 // A finish of his (its anim, as it is drawn - his own way of it) over
 // `span`, come in at `pace`; `draw` (0-1) his luck of the draw, the same
 // every time this one of his is drawn. Undefined: none, its own keys. (A dunk:
@@ -825,21 +889,24 @@ export const finishFor = (
 		return fin && laidOver(fin, span, anim, own);
 	}
 	const most = PLAIN.has(anim) ? HAND_ANY : HAND_OFF;
+	const sort = SORTS.get(anim);
 	const want = shapeOfOwn(anim, own, span, false);
 	const fits: [Finish, number][] = [];
-	let sum = 0;
 	for (const fin of ready) {
 		if (
 			fin.kind === BLOCK ||
 			fin.kind === DUNK ||
+			(fin.sort !== sort && (fin.sort !== undefined || NOT_LAID.has(sort))) ||
 			(fin.whole === true && Math.abs(pace - fin.pace) > WHOLE_PACE_OFF)
 		) {
 			continue;
 		}
 		const s = shapeOfFilm(fin);
 		// (A whole one is a layup as a man laid it in, however he did: there
-		// is no wrong way for a plain one to go.)
-		const free = fin.whole === true && WHOLE_ANY.has(anim);
+		// is no wrong way for a plain one to go - nor for one of his sort.)
+		const free =
+			fin.whole === true &&
+			(sort === undefined ? WHOLE_ANY.has(anim) : fin.sort === sort);
 		if (s.two !== want.two && !free) {
 			continue;
 		}
@@ -851,27 +918,22 @@ export const finishFor = (
 		if (off > most && !free) {
 			continue;
 		}
-		const odds = Math.exp(
-			-((off / most) ** 2) -
-				((pace - fin.pace) / (fin.whole ? WHOLE_PACE_FOR : PACE_FOR)) ** 2 -
-				(fin.whole ? offTime(fin, span) : 0) -
-				(s.two !== want.two
-					? OTHER_FEET
-					: s.two || s.left === want.left
-						? 0
-						: INSIDE_FOOT),
-		);
+		const odds =
+			oddsOf(fin) *
+			Math.exp(
+				-((off / most) ** 2) -
+					((pace - fin.pace) / (fin.whole ? WHOLE_PACE_FOR : PACE_FOR)) ** 2 -
+					(fin.whole ? offTime(fin, span) : 0) -
+					(s.two !== want.two
+						? OTHER_FEET
+						: s.two || s.left === want.left
+							? 0
+							: INSIDE_FOOT),
+			);
 		fits.push([fin, odds]);
-		sum += odds;
 	}
-	let x = draw * sum;
-	for (const [fin, odds] of fits) {
-		x -= odds;
-		if (x <= 0) {
-			return laidOver(fin, span, anim, own);
-		}
-	}
-	return undefined;
+	const fin = drawn(fits, draw);
+	return fin && laidOver(fin, span, anim, own);
 };
 
 // A MAN'S OWN, OUT OF REAL ONES. A floater, a hook: no film of either. What is known
@@ -1041,20 +1103,6 @@ const madeFrom = (
 		tail: tails.map((ms) => [ms, mixed(x.tail!, y.tail!, ms)]),
 	};
 };
-// (Which of `from`, each as likely as its odds, by `draw`.)
-const drawn = (
-	from: readonly (readonly [Finish, number])[],
-	draw: number,
-): Finish | undefined => {
-	let x = draw * from.reduce((s, [, odds]) => s + odds, 0);
-	for (const [fin, odds] of from) {
-		x -= odds;
-		if (x <= 0) {
-			return fin;
-		}
-	}
-	return from.at(-1)?.[0];
-};
 // One of these of his: `who` (0-1) his own, the same all his life, `draw`
 // this one's.
 export const madeFor = (
@@ -1076,21 +1124,26 @@ export const madeFor = (
 			!fin.feet ||
 			fin.kind === DUNK ||
 			fin.kind === BLOCK ||
+			fin.sort !== undefined ||
+			// (His own every time: not one seen twice a year.)
+			fin.rare !== undefined ||
 			Math.abs(pace - fin.pace) > WHOLE_PACE_OFF
 		) {
 			return [];
 		}
 		const two = fin.feet === "two";
-		const odds = Math.exp(
-			-(((pace - fin.pace) / WHOLE_PACE_FOR) ** 2) -
-				offTime(fin, span) -
-				(roundAt(fin, fin.marks.release) / MADE_FACES) ** 2 -
-				(two !== want.two
-					? OTHER_FEET
-					: two || (fin.feet === "left") === want.left
-						? 0
-						: INSIDE_FOOT),
-		);
+		const odds =
+			oddsOf(fin) *
+			Math.exp(
+				-(((pace - fin.pace) / WHOLE_PACE_FOR) ** 2) -
+					offTime(fin, span) -
+					(roundAt(fin, fin.marks.release) / MADE_FACES) ** 2 -
+					(two !== want.two
+						? OTHER_FEET
+						: two || (fin.feet === "left") === want.left
+							? 0
+							: INSIDE_FOOT),
+			);
 		return [[fin, odds]];
 	});
 	const a = drawn(fits, who);
@@ -1195,7 +1248,7 @@ export const dunkFor = (
 		}
 		const { f, s } = reachOfFilm(fin);
 		const odds =
-			(fin.odds ?? 1) *
+			oddsOf(fin) *
 			Math.exp(
 				-timed(fin) -
 					(Math.hypot(f - over.f, s - over.s) / DUNK_REACH) ** 2 -

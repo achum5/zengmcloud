@@ -1199,6 +1199,10 @@ class GameSim extends GameSimBase {
 		}
 	}
 
+	// The team with the ball starts with it (possessionLength: how long the last
+	// trip was). Always with a full shot clock, here.
+	startTrip() {}
+
 	simPossession() {
 		// Possession change
 		this.o = this.o === 1 ? 0 : 1;
@@ -1215,6 +1219,7 @@ class GameSim extends GameSimBase {
 
 		const dtInbound = this.dtInbound();
 		this.t -= dtInbound;
+		this.startTrip();
 		this.possessionLength = 0;
 		this.possessionStart = this.elapsed;
 		this.possessionInbound = dtInbound;
@@ -2694,7 +2699,7 @@ class GameSim extends GameSimBase {
 			pid: p2.id,
 			clock: this.t,
 		});
-		return this.doReb(p, type);
+		return this.doReb(p, type, true);
 	}
 
 	/**
@@ -3198,22 +3203,20 @@ class GameSim extends GameSimBase {
 		}
 	}
 
-	// Who it is off, and of what shot (a free throw's too), is for an engine in
-	// which that matters.
-	probDrb(_type: ShotType) {
+	probDrb() {
 		return (
 			(0.75 * (2 + this.team[this.d].compositeRating.rebounding)) /
 			(g.get("orbFactor") * (2 + this.team[this.o].compositeRating.rebounding))
 		);
 	}
 
-	pickOffensiveRebounder(_shooter: PlayerGameSim, _type: ShotType) {
-		return this.pickPlayer("rebounding", this.o, 5);
-	}
-
-	doReb(shooter: PlayerGameSim, type: ShotType) {
-		let p;
-
+	// Who missed it, from where and whether it was blocked is for an engine in
+	// which that matters.
+	doReb(
+		_shooter: PlayerGameSim,
+		_type: ShotType,
+		_blocked = false,
+	): PossessionOutcome {
 		if (this.t === 0) {
 			return "endOfPeriod";
 		}
@@ -3228,29 +3231,28 @@ class GameSim extends GameSimBase {
 			return this.doOutOfBounds(0.1);
 		}
 
-		if (this.probDrb(type) > Math.random()) {
-			p = this.pickPlayer("rebounding", this.d, 3);
-			this.wonBy = p;
-			this.recordStat(this.d, p, "drb");
-			this.playByPlay.logEvent({
-				type: "drb",
-				t: this.d,
-				pid: p.id,
-				clock: this.t,
-			});
-			return "drb" as const;
+		if (this.probDrb() > Math.random()) {
+			return this.getBoard("drb", this.pickPlayer("rebounding", this.d, 3));
 		}
 
-		this.lastOrbPlayer = this.pickOffensiveRebounder(shooter, type);
-		p = this.lastOrbPlayer;
-		this.recordStat(this.o, p, "orb");
+		return this.getBoard("orb", this.pickPlayer("rebounding", this.o, 5));
+	}
+
+	getBoard(type: "drb" | "orb", p: PlayerGameSim) {
+		const t = type === "drb" ? this.d : this.o;
+		if (type === "drb") {
+			this.wonBy = p;
+		} else {
+			this.lastOrbPlayer = p;
+		}
+		this.recordStat(t, p, type);
 		this.playByPlay.logEvent({
-			type: "orb",
-			t: this.o,
+			type,
+			t,
 			pid: p.id,
 			clock: this.t,
 		});
-		return "orb" as const;
+		return type;
 	}
 
 	/**

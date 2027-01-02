@@ -35,6 +35,8 @@ const LOOK_LATER = 600;
 // on it as well: that long.)
 const MOB_MOST = 5600;
 const WIDE_LEAST = 1500;
+// Cut away to out of the middle of another: this long, or a look's least.
+const ROOM_MOST = 2200;
 // The winners have been seen at it by then, up close where the picture goes
 // there: when a play that won it is shown again (see playback.ts).
 export const joyOver = (tl: CourtTimeline): number =>
@@ -67,15 +69,32 @@ const LOOK_STEPS = 5;
 
 // How wide a slice across where they stand is in the picture (feet), how
 // high it looks, how far off its camera is and how high up: a long lens from
-// the floor. (A man on his own from the waist up - or down in a crouch, all
-// of him - two of them, a crowd.)
+// the floor. (A man on his own from the waist up, bent over his knees, or down
+// on his haunches, all of him; two of them; a crowd, see mobFrame.)
 const FRAMES = {
 	one: { width: 8.5, z: 4.55, back: 19, high: 8.6 },
+	bent: { width: 8.5, z: 3.4, back: 19, high: 7.3 },
 	low: { width: 8.5, z: 2.5, back: 19, high: 6 },
 	two: { width: 9.5, z: 4.5, back: 21, high: 9 },
-	mob: { width: 17, z: 4.2, back: 30, high: 12 },
-	// (The bench and all.)
-	all: { width: 22, z: 3.9, back: 34, high: 14 },
+};
+// All of a crowd in it, however wide they stand: no less than MOB_LEAST
+// across (five of them), no more than MOB_MOST_WIDE (the bench and all), with
+// this much either side of the last of them - further back the wider it is.
+const MOB_LEAST = 17;
+const MOB_MOST_WIDE = 27;
+const MOB_ROOM = 3.2;
+const mobFrame = (across: number): Lens => {
+	const width = Math.min(
+		MOB_MOST_WIDE,
+		Math.max(MOB_LEAST, across + 2 * MOB_ROOM),
+	);
+	const more = width - MOB_LEAST;
+	return {
+		width,
+		z: 4.2 - more * 0.06,
+		back: 30 + more * 0.8,
+		high: 12 + more * 0.4,
+	};
 };
 type Look = {
 	t0: number;
@@ -90,6 +109,9 @@ type Look = {
 	most?: number;
 	// How much it is wanted.
 	want: number;
+	// What happened isn't told without one of these: with no time left for it,
+	// the looks longer than they need to be make room (see roomFor).
+	telling?: boolean;
 };
 
 const gap = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -191,6 +213,11 @@ const looksOf = (
 		if (with_.length >= 3) {
 			const pids = with_.map((j) => j.tr.pid);
 			const hero = title ? undefined : after(lead.tr, "flex");
+			const heart = whereIs(tl, lead.tr.pid, lead.a.t1 - 100);
+			const xs = with_.map((j) => whereIs(tl, j.tr.pid, lead.a.t1 - 100).x);
+			const left = Math.min(...xs);
+			const right = Math.max(...xs);
+			const middle = { x: (left + right) / 2, y: heart.y };
 			looks.push({
 				// (On the hero from the start of it, as they get to him.)
 				t0: hero
@@ -202,9 +229,9 @@ const looksOf = (
 				t1: Math.max(lead.a.t1, after(lead.tr, "celebrate")?.t1 ?? lead.a.t1),
 				what: "joy",
 				pids,
-				at: () => whereIs(tl, lead.tr.pid, lead.a.t1 - 100),
+				at: () => middle,
 				faces: [{ x: 0, y: 1 }],
-				frame: with_.length > 6 ? FRAMES.all : FRAMES.mob,
+				frame: mobFrame(right - left),
 				most: MOB_MOST,
 				want: 10,
 			});
@@ -230,40 +257,47 @@ const looksOf = (
 		}
 	}
 
-	// One of the beaten side, as it sinks in: the one taking it hardest, off
-	// on his own.
+	// The beaten side, as it sinks in: each of them at whatever he is at, the
+	// one taking it hardest first, off on his own. (Not with the play that won
+	// it shown again in the middle of it: before that, or after it.)
+	const again = horn + joyOver(tl);
 	for (const tr of lost) {
-		// (Whatever he is at as the picture may come to him.)
-		const a = BLOWS.map((h) =>
-			tr.acts.find(
-				(x) =>
-					x.anim === h &&
-					x.t0 >= horn &&
-					x.t0 < end &&
-					x.t1 >= horn + joyOver(tl) + LOOK_LEAST,
-			),
-		).find((x) => x !== undefined);
-		if (!a) {
-			continue;
+		for (const a of tr.acts) {
+			const hard = BLOWS.indexOf(a.anim);
+			if (hard < 0 || a.t0 < horn || a.t0 >= end) {
+				continue;
+			}
+			const t0 = a.t0 + 300;
+			for (const [from, to] of [
+				[t0, Math.min(a.t1, again)],
+				[Math.max(t0, again), a.t1],
+			] as const) {
+				if (to - from < LOOK_LEAST) {
+					continue;
+				}
+				const here = whereIs(tl, tr.pid, from);
+				const alone = !on.some(
+					(o) => o !== tr && gap(whereIs(tl, o.pid, from), here) < ALONE,
+				);
+				const f = facing(tl, tr, a, a.t0);
+				looks.push({
+					t0: from,
+					t1: to,
+					what: "beaten",
+					pids: [tr.pid],
+					at: (t) => whereIs(tl, tr.pid, t),
+					faces: f ? [f] : [],
+					frame:
+						a.anim === "overcome"
+							? FRAMES.low
+							: a.anim === "crouch"
+								? FRAMES.bent
+								: FRAMES.one,
+					want: 5 + (alone ? 1 : 0) + (BLOWS.length - hard) * 0.2,
+					telling: true,
+				});
+			}
 		}
-		const here = whereIs(tl, tr.pid, a.t0 + 200);
-		const alone = !on.some(
-			(o) => o !== tr && gap(whereIs(tl, o.pid, a.t0 + 200), here) < ALONE,
-		);
-		const f = facing(tl, tr, a, a.t0);
-		looks.push({
-			// (Once the winners have been seen: the play that won it shown again
-			// goes in between.)
-			t0: Math.max(a.t0 + 300, horn + joyOver(tl)),
-			t1: a.t1,
-			what: "beaten",
-			pids: [tr.pid],
-			at: (t) => whereIs(tl, tr.pid, t),
-			faces: f ? [f] : [],
-			frame:
-				a.anim === "crouch" || a.anim === "overcome" ? FRAMES.low : FRAMES.one,
-			want: 5 + (alone ? 1 : 0) + (BLOWS.length - BLOWS.indexOf(a.anim)) * 0.2,
-		});
 	}
 
 	// The hugs, his among them first.
@@ -318,7 +352,7 @@ const looksOf = (
 					looks.push({
 						t0: a.t0 + 200,
 						t1: a.t1,
-						what: "beaten",
+						what: "joy",
 						pids: [tr.pid],
 						at: () => here,
 						faces: [{ x: 0, y: 1 }],
@@ -370,6 +404,65 @@ const looksOf = (
 	return looks;
 };
 
+type Span = [number, number];
+// What is left of a stretch of time with `c` out of it.
+const without = ([a, b]: Span, c: { t0: number; t1: number }): Span[] =>
+	a < c.t1 && b > c.t0
+		? [
+				[a, c.t0],
+				[c.t1, b],
+			]
+		: [[a, b]];
+const length = ([a, b]: Span) => b - a;
+
+// TIME MADE FOR A LOOK among the cuts there are: every stretch of it they can
+// spare, none of them left shorter than a look is: a good long one first, then
+// where the least is lost by it. A long look can be cut away from and come back to, as any
+// broadcast does with a side all over its man.
+const roomFor = (
+	window: Span,
+	cuts: readonly { t0: number; t1: number }[],
+): Span[] => {
+	const from = window[0];
+	const rooms: { span: Span; lost: number }[] = [];
+	for (const long of [ROOM_MOST, LOOK_LEAST]) {
+		const last = window[1] - long;
+		// (Straight on from a cut's least, too, and straight before the next.)
+		const starts = [
+			from,
+			...cuts.flatMap((c) => [c.t0 + LOOK_LEAST, c.t1, c.t0 - long]),
+		];
+		for (let t = from + LOOK_LATER; t < last; t += LOOK_LATER) {
+			starts.push(t);
+		}
+		for (const t0 of new Set(starts)) {
+			if (t0 < from || t0 > last) {
+				continue;
+			}
+			const span: Span = [t0, t0 + long];
+			let lost = 0;
+			const spared = cuts.every((c) => {
+				const parts = without([c.t0, c.t1], { t0, t1: t0 + long })
+					.map(length)
+					.filter((ms) => ms >= 1);
+				lost += c.t1 - c.t0 - parts.reduce((a, b) => a + b, 0);
+				return parts.length > 0 && parts.every((ms) => ms >= LOOK_LEAST);
+			});
+			if (spared) {
+				rooms.push({ span, lost });
+			}
+		}
+	}
+	return rooms
+		.sort(
+			(a, b) =>
+				length(b.span) - length(a.span) ||
+				a.lost - b.lost ||
+				a.span[0] - b.span[0],
+		)
+		.map((r) => r.span);
+};
+
 // The cuts of a game over at `horn`, won by `winner`: the most wanted looks
 // of them, none on top of another.
 export const cutsAfter = (
@@ -387,7 +480,7 @@ export const cutsAfter = (
 	}
 	const on = outThere(tl, horn, end);
 	// (`until`: how long what it is of goes on.)
-	const cuts: (Cut & { until: number })[] = [];
+	let cuts: (Cut & { until: number })[] = [];
 	let hugs = 0;
 	for (const look of looksOf(tl, horn, winner, end).sort(
 		(a, b) => b.want - a.want,
@@ -399,29 +492,35 @@ export const cutsAfter = (
 			continue;
 		}
 		// What of it no cut already has: the longest stretch of it.
-		let left: [number, number][] = [
-			[Math.max(look.t0, horn + OPEN_MS), Math.min(look.t1, end - WIDE_LEAST)],
+		// (The winners going off, seen first: then what it is to the others.)
+		const seen =
+			look.telling && cuts.some((c) => c.what === "joy")
+				? Math.min(...cuts.map((c) => c.t0)) + LOOK_LEAST
+				: horn + OPEN_MS;
+		const window: Span = [
+			Math.max(look.t0, seen),
+			Math.min(look.t1, end - WIDE_LEAST),
 		];
+		let left = [window];
 		for (const c of cuts) {
-			left = left.flatMap(([a, b]): [number, number][] =>
-				a < c.t1 && b > c.t0
-					? [
-							[a, c.t0],
-							[c.t1, b],
-						]
-					: [[a, b]],
-			);
+			left = left.flatMap((span) => without(span, c));
 		}
 		const [free, until] = left.reduce((x, y) =>
-			y[1] - y[0] > x[1] - x[0] ? y : x,
+			length(y) > length(x) ? y : x,
 		);
-		let t0 = free;
-		let t1 = t0;
-		let best: ReturnType<typeof cameraFor>;
+		const tries: Span[] = [];
+		for (let t = free; until - t >= LOOK_LEAST; t += LOOK_LATER) {
+			tries.push([t, Math.min(until, t + (look.most ?? LOOK_MOST))]);
+		}
+		if (look.telling && cuts.length > 0) {
+			tries.push(...roomFor(window, cuts));
+		}
 		// (Somebody walks across in front of them: a moment later, once he is
 		// by.)
-		for (; until - t0 >= LOOK_LEAST; t0 += LOOK_LATER) {
-			t1 = Math.min(until, t0 + (look.most ?? LOOK_MOST));
+		let best: ReturnType<typeof cameraFor>;
+		let t0 = free;
+		let t1 = free;
+		for ([t0, t1] of tries) {
 			// (All over a man, the near side of them open: from there, or a man
 			// of theirs has his back to it - see mob.ts.)
 			best = cameraFor(
@@ -451,6 +550,12 @@ export const cutsAfter = (
 		if (!best) {
 			continue;
 		}
+		// (Those that made room for it: what is left of each.)
+		cuts = cuts.flatMap((c) =>
+			without([c.t0, c.t1], { t0, t1 })
+				.filter((span) => length(span) >= 1)
+				.map(([a, b]) => ({ ...c, t0: a, t1: b })),
+		);
 		if (look.what === "hug") {
 			hugs += 1;
 		}

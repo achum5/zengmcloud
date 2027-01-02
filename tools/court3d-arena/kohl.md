@@ -33,3 +33,19 @@ at runtime. No new binary needed.
 GPU check used LiveCourt and the production game renderer with a staged
 ten-player possession at 16,838 attendance. Broadcast, baseline and wide
 frames returned GL error zero. Generated face workers absent in harness.
+
+## Attendance calibration
+
+[UW January 3, 2026 game notes](https://uwbadgers.com/documents/download/2026/1/2/2025-26_Notes_14_PUR_010326.pdf#page=12)
+confirm 16,838 for basketball. The 17,678 bowl positions exclude 183
+courtside chairs. Of the bowl positions, 1,389 are spare in the section map.
+At 100% input, seat 16,289 mapped spectators and 366 overflow spectators
+in the bowl, plus the 183 chairs. Preserve seeded preferences within each
+group. The usual game-night attendance and hype calculation still caps the
+input at 97% to allow empty seats. This calibrates visible occupancy, leaving
+the shared Blender mesh and ticket simulation intact. The surplus positions
+are not individually identified as closed seats by UW.
+
+The often quoted 9 × 14 ft video dimensions refer to the former 2004
+installation. Do not apply them to the replacement center hang without
+a current drawing or calibrated views.

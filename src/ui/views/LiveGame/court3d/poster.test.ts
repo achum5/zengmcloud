@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import type { Act, BallSeg, CourtTimeline, Fx, Track } from "./director.ts";
+import { dunkThrough, dunkWayAt } from "./dunkThrough.ts";
 import { runSpotOf } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import { dunkedOn } from "./poster.ts";
@@ -87,6 +88,36 @@ const gap = (a: Track, b: Track, t: number) => {
 };
 
 describe("dunked on", () => {
+	test("who dunks it on him goes on through, slowed, never stopped dead", () => {
+		const after = (poster: boolean) => {
+			const { path } = dunkThrough(
+				{
+					loads: 320,
+					up: 420,
+					from: 2.6,
+					hangs: true,
+					holds: -60,
+					keeps: "made",
+					poster,
+					top: 600,
+					lets: 640,
+				},
+				{ anim: "dunk1", left: false, oneFoot: true, lob: false },
+				0,
+				{ x: RIM.x - 1.2, y: RIM.y - 1.1 },
+				{ x: 0.28, y: 0.96 },
+				11,
+				RIM,
+				{ x: RIM.x - 0.2, y: RIM.y - 0.72, z: 9.76 },
+			);
+			const at = (t: number) => dunkWayAt(path, t);
+			return Math.hypot(at(900).x - at(800).x, at(900).y - at(800).y) * 10;
+		};
+		assert.isAbove(after(true), 11 * 0.6);
+		assert.isBelow(after(true), 11 * 0.8);
+		assert.isAbove(after(false), 11 * 0.85);
+	});
+
 	test("in his way: up into him, they meet, and he is thrown back clear of him", () => {
 		const d = man(9, 1, { x: 86.5, y: 25.6 });
 		const { tl, made } = dunk(14, [d]);
