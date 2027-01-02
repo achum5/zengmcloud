@@ -36,12 +36,14 @@ import { jumpShotAir } from "./jumpShot.ts";
 import {
 	inboundCaught,
 	lastCutIn,
+	lagMost,
 	leadMost,
 	leadTo,
 	leadOn,
 	runsOn,
 	shotAt,
 	shotClockLength,
+	timedAfter,
 } from "./clock.ts";
 import {
 	HEAVE_MAX_SECONDS,
@@ -26540,12 +26542,12 @@ class Director {
 		}
 		// HOW NEAR IS ON TIME. The clock on screen runs at real speed up to
 		// this line as long as the line leaves it no further ahead of the
-		// sim's than it may be (see clock.ts's leadMost) and not behind it:
-		// what it is ahead by is room to be early in, and what it may yet
-		// get ahead by is room to be late in. A trip is on time anywhere in
-		// that room - or a touch out of it, early: the clock that much
-		// quick over the whole trip, which nobody can see - and no further
-		// ahead for the one trip than a little.
+		// sim's than it may be (see clock.ts's leadMost) and no further
+		// behind it (see lagMost): what it is ahead by is room to be early
+		// in, and what it may yet get ahead by is room to be late in. A trip
+		// is on time anywhere in that room - or a touch out of it, early: the
+		// clock that much quick over the whole trip, which nobody can see -
+		// and no further ahead, or behind, for the one trip than a little.
 		const [soonest, easy, room] = this.inTime(e);
 		// (A shot only seconds after the board or the steal this trip ends in: the
 		// clock on it with the sim's by then, all it may get ahead by still there for
@@ -27000,6 +27002,22 @@ class Director {
 		this.readClock(e, i);
 	}
 
+	// A timeout called over a basket, the clock still running: when the sim has
+	// it, the other side on its way back or to the ball till then - not the
+	// moment the ball is through the net.
+	private calledAt(e: RawEvent, T: number): number {
+		const c = this.shownClock;
+		if (
+			c?.live === undefined ||
+			typeof e.clock !== "number" ||
+			this.phase !== "inboundBase"
+		) {
+			return T;
+		}
+		const due = c.live + Math.max(0, c.last - e.clock - c.lead) * 1000;
+		return Math.min(T + CALLED_LATEST, Math.max(T, due));
+	}
+
 	// After a basket with the clock running, the sim runs some of it off
 	// before the next trip's own time starts - the ball taken out and thrown
 	// in: when (ms) that leaves it back in play, for the clock on screen.
@@ -27071,7 +27089,9 @@ class Director {
 			e as RawEvent & { clock: number },
 			typeof e.shotClock === "number" ? e.shotClock : undefined,
 		);
-		const back = c.lead - leadTo(c.lead, gap, most);
+		const back =
+			c.lead -
+			leadTo(c.lead, gap, most, lagMost(e as RawEvent & { clock: number }));
 		return this.momentOf(b, e) - (from + (gap - back) * 1000);
 	}
 
@@ -27085,13 +27105,17 @@ class Director {
 			e as RawEvent & { clock: number },
 			typeof e.shotClock === "number" ? e.shotClock : undefined,
 		);
-		const to = leadTo(c.lead, gap, most);
+		const lag = lagMost(e as RawEvent & { clock: number });
+		const to = leadTo(c.lead, gap, most, lag);
 		const room = (most - to) * 1000 + ON_TIME;
 		const quick = Math.min(
 			QUICK_MOST,
 			Math.max(ON_TIME, gap * 1000 * QUICK_SHARE),
 		);
-		return [-(to * 1000 + quick), Math.min(room, LATE_EASY), room];
+		// (Early leaves it behind: a little of that, the rest kept for a board
+		// come down with at once.)
+		const least = Math.max(-lag, Math.min(0, to) - EARLY_EASY / 1000);
+		return [-((to - least) * 1000 + quick), Math.min(room, LATE_EASY), room];
 	}
 
 	// The moment the clock on screen reads a line's time, just staged: its
@@ -27161,7 +27185,7 @@ class Director {
 		this.shownClock = {
 			last: e.clock,
 			lead,
-			live: runsOn(e) ? at : undefined,
+			live: runsOn(e, timedAfter(this.events, i)) ? at : undefined,
 		};
 	}
 
@@ -27644,7 +27668,7 @@ class Director {
 					const played =
 						type === "endOfPeriod"
 							? this.playOutClock(e, d ?? this.offense, gap, true)
-							: { at: T, still: T };
+							: { at: this.calledAt(e, T), still: T };
 					const at = played.at;
 					// Whose ball it is after.
 					const phase = this.phase;
@@ -31940,9 +31964,8 @@ class Director {
 	// at 0.0.
 	private clockOut(e: RawEvent, gap: number, caught: number): number {
 		const c = this.shownClock;
-		return c?.live === undefined
-			? caught + gap * 1000
-			: c.live + (c.last - c.lead - (e.clock ?? 0)) * 1000;
+		const left = c ? c.last - c.lead - (e.clock ?? 0) : gap;
+		return (c?.live ?? caught) + left * 1000;
 	}
 
 	// The seconds left on the clock when a period runs out with no shot: the
@@ -32050,7 +32073,11 @@ class Director {
 		t = this.develop(team, t, gap, undefined, undefined, true).t;
 		if (this.holder !== undefined && this.teamOf(this.holder) === team) {
 			const live = this.shownClock?.live !== undefined;
-			const horn = this.clockOut(e, gap, from);
+			const horn = this.clockOut(
+				e,
+				gap,
+				inboundCaught(this.ball, from, t) ?? from,
+			);
 			if (gives > 0) {
 				// (Up the floor with it first, if there is the time for that and
 				// to play a while before it is given up - else let up from here.)
@@ -45015,6 +45042,9 @@ const LANE_CATCH = 1500;
 const SEAL_OUT = 1.2;
 const SEAL_IN_PACE = 12;
 const SEAL_BACK_PACE = 10;
+// A timeout over a basket is called this long (ms) after it at the latest (see
+// Director.calledAt).
+const CALLED_LATEST = 3000;
 // ON THE SIM'S TIME (see Director.onTime): a trip within this (ms) of it is
 // on time; staged again for less time at most this often, each time for
 // less by how late it came out and no less than this (s); and time in
@@ -45026,6 +45056,8 @@ const ON_TIME = 60;
 const QUICK_SHARE = 0.03;
 const QUICK_MOST = 150;
 const LATE_EASY = 250;
+// (Or this much (ms) behind the sim's, or further behind than it was.)
+const EARLY_EASY = 300;
 // (Later than the clock may get ahead counts for this much (ms) more,
 // picking between two ways of it.)
 const LATE_COSTS = 400;

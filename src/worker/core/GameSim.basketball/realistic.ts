@@ -37,6 +37,7 @@ import { touchesOf, type Ended, type WonBy } from "./passes.ts";
 import type { TeamNum } from "../../../common/types.ts";
 import type { FgaType, FgMissType } from "./PlayByPlayLogger.ts";
 import {
+	ANOTHER_SOONEST,
 	byAnother,
 	foundInTime,
 	keptIt,
@@ -129,6 +130,11 @@ const FULL_CLOCK_MEAN = 9.6; // [seconds] - the same, after a timeout or the bal
 // (No set is over in under 2 seconds, so they last this much longer than their
 // mean, near enough.)
 const SET_OVER = 0.6; // [seconds]
+// Hurrying it from under their own basket, a shot comes no sooner than about this:
+// of the NBA's 326 right after a made free throw with half a minute or less left,
+// one in ten by 3.4 and a quarter by 4.5. (Hardly more left: what there is time for.)
+const LENGTH_SOONEST = 4; // [seconds]
+const LENGTH_TIME = 6; // [seconds]
 
 // Straight back up with an own board (secondChance.ts): a tip, or gathered.
 const BACK_UP = {
@@ -1657,9 +1663,13 @@ class RealisticGameSim extends GameSim {
 					last: read.last,
 					soonest: live
 						? liveSoonest(otherWay(this.startsAt)) + 0.5
-						: possessionStartsInFrontcourt
-							? 1
-							: 3,
+						: again
+							? ANOTHER_SOONEST
+							: possessionStartsInFrontcourt
+								? 1
+								: this.t > LENGTH_TIME
+									? LENGTH_SOONEST
+									: 3,
 					latest: Math.min(this.shotClock - 1, this.t - 0.1),
 					mean,
 					sd: 5,

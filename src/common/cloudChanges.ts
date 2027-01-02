@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2642,
+		date: "2027-01-02",
+		text: "The game clock in 3D games runs at real speed far more of the time. It used to slow down or hurry about 30 times a game to keep up with the play, mostly around rebounds, steals and balls out of bounds, and now does it about 8 times. Late in a game, shots after a throw-in from the far end also take about a second longer, as they do in the NBA.",
+	},
+	{
 		n: 2641,
 		date: "2027-01-02",
 		text: "When the ball goes out of bounds in 3D games, the whistle comes as it crosses the line. Before, it blew about a third of a second too early, and players who dived for the ball could slide right through it.",

@@ -13,7 +13,8 @@ import { shownFast } from "./pictureSpeed.ts";
 // the air, a rebound, a steal - it never stops: it runs on from one line
 // straight into the next one's lead-in. Where the picture takes longer over
 // it than the sim (the ball in the air longer than the sim gives the shot),
-// it runs on true all the same, a little ahead of the sim's clock, and
+// it runs on true all the same, a little ahead of the sim's clock - and a
+// little behind it where the picture is through with something sooner - and
 // gives that back over the next trip up the floor - and with the period
 // running out, it is out as time runs out, not crawling to 0.0 as the
 // heave comes down (a shot as time runs out is up before it). After a
@@ -66,16 +67,35 @@ const LEAD_SHARE_GONE = 0.5;
 // faster than this share of the sim's time for it: it never runs visibly
 // quick to (see the director's late).
 const LEAD_BACK = 0.12;
-// And down to this much (s) only - which it is brought up to, less ahead
-// than that: staged as near as staging gets, a trip comes out a little
-// early as often as a little late, and early with nothing in hand is the
-// clock run quick to it.
+// And down to this much (s) only - which it is brought up to as slowly,
+// less ahead than that, or behind.
 const LEAD_REST = 0.35;
-// What the director aims to leave the clock ahead by on a line, from what
-// it is ahead by on the last, the sim's time between them, and the most it
-// may be (see leadMost).
-export const leadTo = (lead: number, gap: number, most: number): number =>
-	Math.min(most, Math.max(LEAD_REST, lead - gap * LEAD_BACK));
+// How far (seconds) it may run behind the sim's: a board come down with
+// sooner than the sim has it, a trip over early. It runs true through that
+// too, never hurried after the play. (Toward the end of a period, no more
+// than this share of what is left: it is out as the sim's is.)
+export const LAG_MOST = 1.5;
+const LAG_SHARE = 0.1;
+export const lagMost = (e: { clock: number }): number =>
+	Math.min(LAG_MOST, Math.max(0, e.clock) * LAG_SHARE);
+// What the director aims to leave the clock ahead by on a line (behind,
+// below zero), from what it is ahead by on the last, the sim's time between
+// them, and the most it may be ahead or behind (see leadMost, lagMost).
+export const leadTo = (
+	lead: number,
+	gap: number,
+	most: number,
+	lag: number,
+): number =>
+	Math.max(
+		-lag,
+		Math.min(
+			most,
+			lead > LEAD_REST
+				? Math.max(LEAD_REST, lead - gap * LEAD_BACK)
+				: Math.min(LEAD_REST, lead + gap * LEAD_BACK),
+		),
+	);
 // A whistle on a shot: the and-one, or the free throws.
 export const SHOT_FOUL = /AndOne$|^pf(FG|TP)$/;
 // A free throw: the clock stopped for it, the ball live off the last one
@@ -91,16 +111,16 @@ const WINS_IT = /^(stl|drb)$/;
 const IN_PLAY =
 	/^(fga|tov$|stl$|pfNonShooting$|pfBonus$|outOfBounds$|heldBall$)/;
 
-// HOW FAR AHEAD of the sim's the clock on screen is as a line leaves it,
-// the picture `shown` seconds over the stretch up to it, the clock reading
-// `was` as that began (`last`, the sim's on the line before, less the
-// `lead` it had there). No less than it was (it never goes back up), and -
-// the ball in play all the while, the picture taking longer than the sim
-// - as far as it gets running true: a little at most, and never so far
-// that the period, or the shot clock with a shot still to go up, is out
-// before the sim has it. (Not after a dead ball nothing was seen thrown
-// in after - whatever is thrown about before it is put back in play - nor
-// on past a whistle on the shot: it stops as he is hit.) One sum, for the
+// HOW FAR AHEAD of the sim's (behind it, below zero) the clock on screen
+// is as a line leaves it, the picture `shown` seconds over the stretch up
+// to it, the clock reading `was` as that began (`last`, the sim's on the
+// line before, less the `lead` it had there). It never goes back up; and,
+// the ball in play all the while, it is as far either way as it gets running
+// true: a little at most, and never so far that the period, or the shot
+// clock with a shot still to go up, is out before the sim has it, or not
+// out as it is. (Not ahead after a dead ball nothing was seen thrown in
+// after - whatever is thrown about before it is put back in play - nor on
+// past a whistle on the shot: it stops as he is hit.) One sum, for the
 // clock and for the director staging to it (see Director.onTime).
 export const leadOn = (
 	e: RawEvent & { clock: number },
@@ -115,17 +135,20 @@ export const leadOn = (
 		shot: number | undefined;
 	},
 ): number => {
-	const kept = Math.max(0, o.lead - (o.last - e.clock));
-	if (
-		!(o.live || (o.caught && IN_PLAY.test(e.type))) ||
-		SHOT_FOUL.test(e.type) ||
-		FREE_THROW.test(e.type)
-	) {
-		return kept;
+	// (As it read on the last line.)
+	const still = o.lead - (o.last - e.clock);
+	const lag = -lagMost(e);
+	if (!(o.live || (o.caught && IN_PLAY.test(e.type)))) {
+		// (Dead: behind as it was, till it runs again.)
+		return Math.max(still, o.lead < 0 ? Math.max(o.lead, lag) : 0);
 	}
+	const most =
+		SHOT_FOUL.test(e.type) || FREE_THROW.test(e.type)
+			? Math.max(0, still)
+			: leadMost(e, o.shot);
 	return Math.max(
-		kept,
-		Math.min(o.shown - (o.was - e.clock), leadMost(e, o.shot)),
+		still,
+		Math.min(most, Math.max(lag, o.shown - (o.was - e.clock))),
 	);
 };
 // (The most it may be ahead as a line leaves it.)
@@ -162,9 +185,16 @@ const MAKE_STOPS = 120;
 // steal - the sim's are a whistle or the ball out of bounds, and the next
 // trip's time starts when it is put back in play - nor a basket in the
 // last two minutes of a period.
-// (Nor one that counts as it was swatted on its way down: whistled.)
-export const runsOn = (e: RawEvent): boolean =>
+// (Nor one that counts as it was swatted on its way down: whistled. Nor a
+// free throw missed with another to come: `next`, the line after it - see
+// timedAfter.)
+export const runsOn = (e: RawEvent, next?: RawEvent): boolean =>
 	(e.goaltend === undefined &&
+		!(
+			e.type === "missFt" &&
+			next &&
+			/^(ft|missFt|sub|timeout)$/.test(next.type)
+		) &&
 		/^(fga|fg|tp|miss|blk|drb|orb)/.test(e.type) &&
 		!e.type.endsWith("AndOne") &&
 		!(
@@ -174,6 +204,20 @@ export const runsOn = (e: RawEvent): boolean =>
 		)) ||
 	(e.type === "stl" && e.outOfBounds !== true) ||
 	e.type === "jumpBall";
+
+// The next of the sim's lines after the i-th that carries the clock, shown yet
+// or not.
+export const timedAfter = (
+	events: RawEvent[],
+	i: number,
+): RawEvent | undefined => {
+	for (let k = i + 1; k < events.length; k++) {
+		if (Number.isFinite(events[k]?.clock)) {
+			return events[k];
+		}
+	}
+	return undefined;
+};
 
 export type Clocks = {
 	// Game clock marks in timeline order: at time t the clock read `clock`.
@@ -210,7 +254,8 @@ export const buildClocks = (
 	let live: number | undefined;
 	// The last line that carried the sim's shot clock.
 	let anchor:
-		{ t: number; clock: number; shot: number; period: number } | undefined;
+		| { t: number; clock: number; shot: number; period: number }
+		| undefined;
 	// Whether this game's lines carry the shot clock at all (older saved
 	// replays don't, and fall back to reading it off possession).
 	let exact = false;
@@ -424,7 +469,7 @@ export const buildClocks = (
 		}
 		last = e.clock;
 		gone = undefined;
-		live = runsOn(e) ? at : undefined;
+		live = runsOn(e, timedAfter(events, b.i)) ? at : undefined;
 		if (madeBasket(e)) {
 			// Reset by the make, and stopped until the inbound - it doesn't run
 			// on toward zero while the ball is dead.

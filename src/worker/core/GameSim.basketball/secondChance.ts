@@ -121,7 +121,7 @@ export const keptIt = (seconds: number) => 0.62 * Math.exp(-seconds / 2);
 // ... or somebody else does: thrown out to him, and he has to get it up, no
 // sooner than this [seconds]. (29 of their threes in 21 tracked games: one in
 // fifty by 1.95, one in ten by 2.1.)
-const ANOTHER_SOONEST = 2;
+export const ANOTHER_SOONEST = 2;
 export const byAnother = (seconds: number) =>
 	noSooner(seconds, ANOTHER_SOONEST);
 
