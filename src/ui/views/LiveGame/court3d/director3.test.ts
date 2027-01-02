@@ -1191,7 +1191,8 @@ describe("3D director", () => {
 					);
 					for (const hgt of [72, 79, 85]) {
 						const b = bodyOf(hgt, 220);
-						// Up over the rim with it as he throws it down.
+						// Up over the rim with it as he throws it down: all of the ball
+						// (.39 ft from its middle to its skin).
 						let top = { x: 0, y: 0, z: 0 };
 						for (let u = 0.4; u <= 0.47; u += 0.01) {
 							const ball = heldBall(evalPlayer(tl, pid, at(u)), b);
@@ -1199,7 +1200,7 @@ describe("3D director", () => {
 								top = ball;
 							}
 						}
-						assert.isAbove(top.z, RIM_Z + 0.6, `${seed} ${pid} ${hgt}`);
+						assert.isAbove(top.z, RIM_Z + 0.45, `${seed} ${pid} ${hgt}`);
 						assert.isBelow(
 							Math.hypot(top.x - rim.x, top.y - rim.y),
 							2.4,

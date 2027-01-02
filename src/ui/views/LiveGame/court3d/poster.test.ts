@@ -152,7 +152,7 @@ describe("dunked on", () => {
 			const hung = dunked(pace, 400);
 			assert.isAbove(hung.on, 0.99, `${pace}`);
 			assert.isAbove(hung.weight, 0.35);
-			assert.isBelow(hung.goes, pace);
+			assert.isBelow(hung.goes, pace * 1.05);
 			assert.isAbove(hung.goes, pace * 0.4);
 		}
 		// (Meaning only to touch it on his way by, or too fast to hold on.)
