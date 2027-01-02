@@ -25,7 +25,7 @@ jobs:
     env:
       SPORT: basketball
       OLD: dc14f68cb8afdb6f5db40ba5d61c7c697a574949
-      NEW: 5ee52fbe07c660f7812bbd2a3220661b28a136e1
+      NEW: 7375af6caf8c4b3b11ed00ea84c896dd6c7596c6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
