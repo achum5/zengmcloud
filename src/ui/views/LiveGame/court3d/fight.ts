@@ -214,8 +214,8 @@ const WAYS: { how: Taking; least: number; peaks: readonly number[] }[] = [
 // (And each foot he goes up for it as costly as this: no higher than he has to.)
 const UP_COST = 0.8;
 // (Off the floor as fast as this of how it came down, as board.ts has it.)
-const FLOOR_UP = 0.7;
-const FLOOR_ON = 0.75;
+export const FLOOR_UP = 0.7;
+export const FLOOR_ON = 0.75;
 const DOWN_AT = [-6, -4, -2, -0.5, 1, 2.5, 4, 5.5, 7, 8.5, 10, 11.5] as const;
 const IN = 1;
 
