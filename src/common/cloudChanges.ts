@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2581,
+		n: 2582,
 		date: "2027-01-02",
 		text: "Defenders in 3D games get back to three-point shooters as fast as real NBA defenders do. Before, about one in three catch-and-shoot threes went up with nobody within 10 feet. Now it is about one in seven, as in the NBA.",
+	},
+	{
+		n: 2581,
+		date: "2027-01-02",
+		text: "Players in 3D games no longer cover ground faster than anybody could run. When a team runs out the clock, nobody leaps across the floor any more. A blocked shot goes where the player who gets it can reach it, and a ball out of bounds waits until somebody gets there. Players who rebound a few steps from the rim also go straight back up instead of dribbling first.",
 	},
 	{
 		n: 2580,
