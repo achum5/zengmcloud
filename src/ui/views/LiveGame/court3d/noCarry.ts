@@ -1,4 +1,4 @@
-import type { BallSeg, CourtTimeline, Track } from "./director.ts";
+import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
 import {
 	beatsAt,
 	beatTime,
@@ -21,6 +21,7 @@ import {
 	plantOver,
 	type StepIn,
 } from "./possession/footsteps.ts";
+import { finishes } from "./mover/plays.ts";
 import { inchesOf, stepKindOf, stepsPerSecond } from "./possession/gait.ts";
 import { dribbleBeat } from "./stepper.ts";
 import { wrapAngle } from "./turnCurve.ts";
@@ -82,7 +83,7 @@ const CHINNED = /^(board|rebound)$/;
 // No quicker a bounce than this, ms: NBA handlers' quickest beat (0.47 s,
 // flat out with a man on him - see dribbleBeat) at the twentieth of their
 // bounces that ran shortest of it (0.61 of it - see the stepper's rhythm).
-const BOUNCE_LEAST = 290;
+export const BOUNCE_LEAST = 290;
 
 type Hold = Extract<BallSeg, { kind: "hold" }>;
 const offFloor = (P: Pt) =>
@@ -690,16 +691,26 @@ const goesOnIntoIt = (
 // Not what he does with it in his hands before - a fake, a pivot. (Into it
 // already as he has it - picked up as his arms go up over his head with it
 // for a pass over the top, say, as it takes them all of that to get there:
-// then, and no later.)
+// then, and no later. Going in to lay it up or throw it down, he is into the
+// first of his two steps as it comes up off the floor to him, and has it that
+// long after: see COMES_UP_TO_HIM.)
 export const intoAt = (tr: Track, t0: number, t1: number): number => {
 	let latest = t1 - LET_GO;
 	for (const a of tr.acts) {
 		if (a.t0 < latest && a.t1 >= t1 - 50) {
-			latest = Math.max(a.t0, t0);
+			latest = Math.min(t1 - LET_GO, Math.max(hasItFrom(a), t0));
 		}
 	}
 	return latest;
 };
+
+// (NBA men going in on the run are into those steps 0.25 s after it was last on
+// the floor, ours 0.45, it in both hands before the first of them: 21 games of
+// tracking. A bounce takes 0.35 to 0.4 to come up. Ms.)
+export const COMES_UP_TO_HIM = 140;
+// (When he has it in his hands from by, going into this.)
+export const hasItFrom = (a: Act): number =>
+	a.t0 + (finishes({ ...a, knock: undefined }) ? COMES_UP_TO_HIM : 0);
 
 // How far he goes between t0 and t1 (feet).
 const pathOf = (P: Pt[], T: number[], t0: number, t1: number): number => {

@@ -451,7 +451,7 @@ import { realBodies } from "./film/leaps.ts";
 import { byFilm } from "./film/load.ts";
 import { type Aim, aimsOf } from "./aims.ts";
 import { withFloor } from "./floor/inGame.ts";
-import { noCarry } from "./noCarry.ts";
+import { COMES_UP_TO_HIM, noCarry } from "./noCarry.ts";
 import { firstBounce } from "./firstBounce.ts";
 import { keepInBounds } from "./inBounds.ts";
 import { meetsTheBall } from "./blocks.ts";
@@ -489,6 +489,7 @@ import {
 	runTo,
 	upPace,
 } from "./runOut.ts";
+import { keepsMomentum } from "./momentum.ts";
 import { throwsHisWeight } from "./moves/thrown.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
 import { clipTill, PUT_MS } from "./withinShot.ts";
@@ -1817,7 +1818,10 @@ const REVERSE_BALL_BEHIND = 0.4;
 // never across the lane in a blink: going on in the air at this pace at
 // the most (feet a second), and with this much room the far side to come
 // down in, out from under it the way he goes (feet).
-const REVERSE_REACH = 8;
+const REVERSE_REACH = 8.5;
+// (And from no nearer straight on: so far across from the rim, and so much of how far
+// out in front of it he is.)
+const REVERSE_SIDE = [1.5, 0.7] as const;
 const REVERSE_AIR = 12;
 const REVERSE_ROOM = 8;
 // A man getting back out (to box out, say) never goes through a man
@@ -3982,7 +3986,7 @@ const ON_FLOOR = new Set<AnimName>([
 const FLOOR_FEET = 2;
 // What a man does standing where he is - set in a screen or a post-up,
 // celebrating, having words - and stops doing once he moves.
-const IN_PLACE = new Set<AnimName>([
+export const IN_PLACE = new Set<AnimName>([
 	"screen",
 	"postUp",
 	"protest",
@@ -20688,11 +20692,15 @@ class Director {
 				}
 				// (Into his hands as he gets there - if it is in his hands: cut
 				// to the rim for a lob, it is still up in the air.)
+				// (Off his dribble it is still on its way up to him as he goes into
+				// it: see COMES_UP_TO_HIM.)
+				const up = drive.anim === "dribble" ? 60 + COMES_UP_TO_HIM : 0;
 				t =
 					this.holder === shooter
 						? Math.max(
 								drive.t1,
-								this.hold(shooter, Math.max(drive.t1, inHands), "hold"),
+								this.hold(shooter, Math.max(drive.t1, inHands) + up, "hold") -
+									up,
 							)
 						: drive.t1;
 			}
@@ -21228,8 +21236,28 @@ class Director {
 				// A floater: one hand, off the wrong foot on the move, let go on the
 				// way up and lofted high.
 				const floater = style === "floater" && !close && !tip;
+				// Come in from the side, now and then he goes on under the rim and
+				// lays it in off the far side of it - a reverse - facing the way he
+				// goes, his hand nearer the rim up and back at it: where he can get
+				// there, from further round to the side than straight on.
+				const front = Math.max(0, (rim.x - P1.x) * dir);
+				const across = Math.abs(P1.y - rim.y);
+				const under = Math.sign(P1.y - rim.y) || 1;
+				const reverseTo = clampPt({
+					x: rim.x - dir * FINISH_FRONT,
+					y: rim.y - under * REVERSE_OUT,
+				});
+				const canReverse =
+					style !== "euro" &&
+					zone === "atRim" &&
+					(plan.kind === "make" || plan.kind === "miss") &&
+					across >= REVERSE_SIDE[0] &&
+					across >= REVERSE_SIDE[1] * front &&
+					dist(P1, reverseTo) <= REVERSE_REACH;
 				const finish =
-					close && !tip ? this.layupFor(shooter, gather, plan) : undefined;
+					close && !tip
+						? this.layupFor(shooter, gather, plan, canReverse)
+						: undefined;
 				let anim: AnimName = tip
 					? "tipShot"
 					: finish
@@ -21253,30 +21281,7 @@ class Director {
 				} else if (style === "hook") {
 					anim = "hook";
 				}
-				// Come in along the baseline, now and then he goes on under the rim
-				// and lays it in off the far side of it - a reverse - facing along
-				// the baseline the way he goes, his hand nearer the rim up and back
-				// at it.
-				const depth = Math.abs(P1.x - (rim.x + dir * RIM_INSET));
-				const across = Math.abs(P1.y - rim.y);
-				const under = Math.sign(P1.y - rim.y) || 1;
-				const reverseTo = clampPt({
-					x: rim.x - dir * FINISH_FRONT,
-					y: rim.y - under * REVERSE_OUT,
-				});
-				const reverse =
-					close &&
-					!tip &&
-					anim !== "powerLayup" &&
-					postMove === undefined &&
-					style !== "euro" &&
-					zone === "atRim" &&
-					(plan.kind === "make" || plan.kind === "miss") &&
-					depth < 8 &&
-					across >= 2 &&
-					across <= 11 &&
-					finish === "reverseLayup" &&
-					dist(P1, reverseTo) <= REVERSE_REACH;
+				const reverse = finish === "reverseLayup" && postMove === undefined;
 				const far = reverseTo;
 				const going = unitVec(P1, far);
 				// (His left, going that way, and whether the rim is on it.)
@@ -23693,20 +23698,28 @@ class Director {
 		return { loads, up, from: needs };
 	}
 
-	private layupFor(shooter: number, t: number, plan: ShotPlan): FinishName {
+	private layupFor(
+		shooter: number,
+		t: number,
+		plan: ShotPlan,
+		reverse: boolean,
+	): FinishName {
 		const rim = rimPt(this.teamOf(shooter));
 		const pace = this.paceInto(shooter, t);
 		return pickFinish(
-			finishOdds({
-				pace,
-				from: finishFrom(this.posAt(shooter, t - 1200), rim),
-				stopped: pace < FINISH_STOPPED,
-				hgt: this.level(shooter, "hgt"),
-				drb: this.level(shooter, "drb"),
-				spd: this.level(shooter, "spd"),
-				stre: this.level(shooter, "stre"),
-				met: plan.kind === "block" || plan.kind === "foul",
-			}),
+			finishOdds(
+				{
+					pace,
+					from: finishFrom(this.posAt(shooter, t - 1200), rim),
+					stopped: pace < FINISH_STOPPED,
+					hgt: this.level(shooter, "hgt"),
+					drb: this.level(shooter, "drb"),
+					spd: this.level(shooter, "spd"),
+					stre: this.level(shooter, "stre"),
+					met: plan.kind === "block" || plan.kind === "foul",
+				},
+				reverse,
+			),
 			hash01(shooter, Math.round(t / 7)),
 		);
 	}
@@ -45368,6 +45381,9 @@ const playedOut = (
 		// (And what they all say to each other through it: see signals.ts.)
 		talkThroughout(tl, level, from);
 		meetAtJoins(tl);
+		// (No harder a push, a stop or a turn in any of it than his shoes give
+		// him: see momentum.ts.)
+		keepsMomentum(tl, from);
 		// (And each man's weight where he is, not his hips.)
 		sitBack(tl, from);
 		// (The ball into his hands where he is, whatever has put him there.)
