@@ -35,6 +35,7 @@ const BEFORE = 420;
 const UNSEEN = 0.15;
 // (Brushed by no deeper than this, feet.)
 const GRAZES = 0.25;
+const COMES = 1500;
 
 // (Every ball thrown down through the ring: whose, and when.)
 const dunksOf = (tl: CourtTimeline): { pid: number; t: number }[] =>
@@ -111,6 +112,9 @@ describe("3D: a dunk goes over the rim", () => {
 		async () => {
 			setNets(await netsForTests());
 			const wrong: string[] = [];
+			// (How far over the floor the ball is from him as it goes in: 1.8 ft, the
+			// middle one of 114 in the NBA.)
+			const clear: number[] = [];
 			let dunks = 0;
 			for (const seed of ["a", "b", "c", "d"]) {
 				const { events, players } = fakeGame(seed, 60);
@@ -127,16 +131,23 @@ describe("3D: a dunk goes over the rim", () => {
 				const his = new Set<number>();
 				for (const { pid, t } of dunksOf(tl)) {
 					let nearest = Infinity;
-					for (let at = t - 200; at <= t + 700; at += 1000 / 60) {
-						for (const bit of selvesAhead(tl, pids, at, at < t - 190)) {
+					// (Watched from his run in to it on, as the picture is.)
+					for (let at = t - COMES; at <= t + 700; at += 1000 / 60) {
+						for (const bit of selvesAhead(tl, pids, at, at < t - COMES + 10)) {
 							bit();
+						}
+						if (at < t + 50) {
+							continue;
 						}
 						const { ball, players: men } = momentAt(tl, at, roster, () => body);
 						const st = men.find((p) => p.pid === pid);
-						if (!st?.moved || at < t + 50) {
+						if (!st?.moved) {
 							continue;
 						}
 						his.add(t);
+						if (at < t + 50 + 1000 / 60) {
+							clear.push(Math.hypot(ball.x - st.x, ball.y - st.y));
+						}
 						const head = bodyPoint(st, headOf(body, poseOf(st)));
 						nearest = Math.min(
 							nearest,
@@ -152,6 +163,8 @@ describe("3D: a dunk goes over the rim", () => {
 				dunks += his.size;
 			}
 			assert.isAbove(dunks, 5);
+			clear.sort((a, b) => a - b);
+			assert.isAbove(clear[clear.length >> 1]!, 1);
 			assert.deepEqual(wrong, []);
 		},
 	);
