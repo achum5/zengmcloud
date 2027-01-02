@@ -1,6 +1,6 @@
 import type { CourtTimeline } from "./director.ts";
 import { floorSpotOf } from "./evaluate.ts";
-import type { Pt } from "./geometry.ts";
+import { type Pt, rimPt } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 
 const gap = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -10,9 +10,10 @@ const gap = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
 // after can put him somewhere else entirely: the learned engine's seconds
 // before the shot (see floor/inGame.ts) play him across the lane or out on
 // the wing, his jump still on him. Further off the shooter than
-// CONTEST_REACH (feet, both as he leaves the floor and at the top of it),
-// he does not go up at it at all. (Without the learned engine, the
-// director's own contests go up from further off than that 1 time in 100.)
+// CONTEST_REACH as the ball leaves his hand (feet; in by the rim,
+// CONTEST_CLOSE), he does not go up at it at all: it is where he is then that
+// counts, not where his run has him by the time he could be in the air. He
+// comes on with a hand up at the most (see rimWall.ts), and is off to the glass.
 // The man a dunk is thrown down over goes up to block it, too, and comes to
 // nothing: one in four of them did it 9 ft and more from the dunk. (A shot
 // he does get to is the game's block, and left as it is.)
@@ -22,18 +23,20 @@ const CONTESTS = new Set<AnimName>([
 	"contestFace",
 	"block",
 ]);
-const CONTEST_REACH = 8;
+export const CONTEST_REACH = 7.5;
+const CONTEST_CLOSE = 6;
+const CLOSE = 8;
 // (The shot he goes up at: the ball leaving a man of theirs for the rim,
 // him up no sooner than this before it goes (ms), nor later than this
 // after.)
 const UP_BEFORE = 1200;
 const UP_AFTER = 1000;
-// (And no hand goes up at one that is gone: off the floor later than this after it
-// left, ms, he would be up for it as it comes down on the rim.)
-const GONE = 300;
+// (And nobody goes up at one that is gone: off the floor later than this after it
+// left, ms - see LEAP_LATE in rimWall.ts.)
+const GONE = 160;
 
 export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
-	const shots: { t: number; pid: number }[] = [];
+	const shots: { t: number; pid: number; most: number }[] = [];
 	const got: { t: number; pid: number }[] = [];
 	for (const s of tl.ball) {
 		if (s.kind !== "fly") {
@@ -50,7 +53,13 @@ export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 				(s.to.hand !== undefined &&
 					tl.tracks.get(s.to.pid)?.team !== tl.tracks.get(s.from.pid)?.team))
 		) {
-			shots.push({ t: s.t0, pid: s.from.pid });
+			const by = tl.tracks.get(s.from.pid);
+			const S = by && floorSpotOf(by, s.t0);
+			const most =
+				S && Math.min(gap(S, rimPt(0)), gap(S, rimPt(1))) < CLOSE
+					? CONTEST_CLOSE
+					: CONTEST_REACH;
+			shots.push({ t: s.t0, pid: s.from.pid, most });
 		}
 	}
 	if (shots.length === 0) {
@@ -75,7 +84,7 @@ export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 				return true;
 			}
 			// (The shot he goes up at: theirs, the nearest to then.)
-			let shot: { t: number; pid: number } | undefined;
+			let shot: (typeof shots)[number] | undefined;
 			for (const s of shots) {
 				if (s.t < up - UP_AFTER || s.t > up + UP_BEFORE) {
 					continue;
@@ -95,11 +104,8 @@ export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 			if (!S) {
 				return true;
 			}
-			const top = a.t0 + ((a.jump[0] + a.jump[1]) / 2) * D;
-			return [up, top].some((t) => {
-				const P = floorSpotOf(tr, t);
-				return !P || Math.hypot(P.x - S.x, P.y - S.y) <= CONTEST_REACH;
-			});
+			const P = floorSpotOf(tr, shot!.t);
+			return !P || gap(P, S) <= shot!.most;
 		});
 	}
 };

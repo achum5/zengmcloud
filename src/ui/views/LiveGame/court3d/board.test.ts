@@ -226,7 +226,8 @@ describe("3D game: a board put on the ball", () => {
 describe("3D game: a board knocked away off him soon after", () => {
 	test("is one he can bring to where it is knocked away", () => {
 		// (A jumper from the right, long: him either side of the rim.)
-		const ask = (seed: number): BoardAsk => ({
+		// (Another man each time, each with his own way of meeting it: see fight.ts meetsAt.)
+		const ask = (i: number): BoardAsk => ({
 			side: 0,
 			R: 1000,
 			from: { x: 14, y: 10, z: 8.5 },
@@ -235,21 +236,21 @@ describe("3D game: a board knocked away off him soon after", () => {
 			style: "long",
 			line: 2100,
 			top: 3000,
-			r: 6,
+			r: 6 + i,
 			team: 1,
 			P: { x: 10, y: 24 },
 			go: 1150,
 			was: { x: 10, y: 24 },
 			others: [],
 			shooter: 5,
-			seed,
+			seed: i / 12,
 		});
 		let seen = 0;
 		let farther = 0;
 		for (let i = 0; i < 12; i++) {
-			const own = pickBoard(ask(i / 12));
+			const own = pickBoard(ask(i));
 			const lost = { at: { x: 9, y: 17 }, far: 5 };
-			const got = pickBoard({ ...ask(i / 12), lost });
+			const got = pickBoard({ ...ask(i), lost });
 			assert.strictEqual(!own, !got);
 			if (!own || !got) {
 				continue;

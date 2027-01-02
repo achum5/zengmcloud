@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2577,
+		n: 2579,
 		date: "2027-01-02",
 		text: "Players in 3D games travel far less. About 26 times a game someone ran four or five steps with the ball in his hands before a shot or a pass. Now he keeps dribbling until he goes up with it or throws it, and takes the steps the NBA allows, so it is down to about 5 a game.",
+	},
+	{
+		n: 2578,
+		date: "2027-01-02",
+		text: "Shots now fit the play, as in the NBA (Game Sim Engine on Realistic, and all college games). A steal or a quick rebound is a real fast break, often finished at the rim by the player who won the ball. There are more drives and threes, and about a third fewer mid-range jumpers. The same players and teams are good as before.",
+	},
+	{
+		n: 2577,
+		date: "2027-01-02",
+		text: "Rebounders in 3D games now jump about as high as real ones. They reach up and go only as high as it takes to get the ball, about half a foot most times, instead of hanging a foot or two in the air. Defenders also no longer jump at a shot that is already gone or that they are too far away from.",
 	},
 	{
 		n: 2576,

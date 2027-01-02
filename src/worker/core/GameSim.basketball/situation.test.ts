@@ -38,7 +38,6 @@ const shots = (t: number, lead: number, last: boolean) => {
 			latest: Math.min(23, t - 0.1),
 			mean: 12.6,
 			sd: 5,
-			fastBreak: undefined,
 		});
 		if (seconds !== undefined) {
 			left.push(t - seconds);
