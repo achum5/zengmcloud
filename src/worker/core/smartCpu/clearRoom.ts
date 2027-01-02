@@ -10,6 +10,7 @@ import { timed } from "./clock.ts";
 import { smartTradable } from "./tradeRules.ts";
 import { fairToSeller, marketSettings, standing, teamsOf } from "./market.ts";
 import { signedOn, smartSigningPrice } from "./signing.ts";
+import { sidesOf } from "./thirdTeam.ts";
 import { tradeReasons } from "./tradeReasons.ts";
 import { tradedAwayCount, type Holdings, type SmartView } from "./worth.ts";
 
@@ -435,9 +436,16 @@ export const clearRoomNow = async (
 			dv: Math.round(Math.min(plan.gain, plan.partnerGain) * 10_000) / 10_000,
 			motivation: "clearing room",
 		},
-		await tradeReasons(view, tid, plan.partner, plan.give, plan.back, {
-			whyA: "room",
-		}),
+		await tradeReasons(
+			view,
+			sidesOf({
+				seller: tid,
+				buyer: plan.partner,
+				out: plan.give,
+				offer: plan.back,
+			}),
+			{ why: "room" },
+		),
 	);
 	return true;
 };

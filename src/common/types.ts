@@ -552,7 +552,7 @@ export type EventBBGMWithoutKey = (
 			// event.tids order).
 			aiTrade?: {
 				initiatorTid: number;
-				tiers: [string, string];
+				tiers: string[];
 				dv: number;
 				motivation: string;
 			};
