@@ -1364,6 +1364,10 @@ const shinsAt = (X: Float64Array, t: number, u: number): number => {
 	}
 	return Math.sqrt(x * x + y * y + z * z);
 };
+// (A foot goes so much further a frame for it, feet, at the most: over and back in one, it was
+// thrown a foot aside.)
+const ROUND_IT = 0.45;
+const shared = (u: number) => u * u * (3 - 2 * u);
 const shinsClear = (
 	X: Float64Array,
 	down: Uint8Array,
@@ -1372,6 +1376,7 @@ const shinsClear = (
 	last: number,
 ): void => {
 	let tries = 0;
+	let gone = 0;
 	for (let t = past; t < last; t++) {
 		if (shinsAt(X, t, 0) > SHINS && shinsAt(X, t - 1, 0.5) > SHINS) {
 			continue;
@@ -1427,40 +1432,54 @@ const shinsClear = (
 		}
 		// (Still so as it comes down, all of that time before he is the game's again: there,
 		// or else only on its way.)
-		const lands =
-			c < last &&
-			(e < last - 1 || last === n) &&
-			end >= c &&
-			shinsAt(X, c, 0) < SHINS;
-		if (!lands) {
-			near = shinsAt(X, Math.floor(at), at - Math.floor(at));
-		} else {
-			near = shinsAt(X, c, 0);
-		}
+		const moves = c < last && (e < last - 1 || last === n);
+		const lands = moves && end >= c && shinsAt(X, c, 0) < SHINS;
+		const on = lands ? c : at;
+		const had = gone;
+		near = shinsAt(X, Math.floor(on), on - Math.floor(on));
 		const [wx, wy] = [NEAREST[0]!, NEAREST[1]!];
 		const wide = Math.sqrt(wx * wx + wy * wy);
 		const low = NEAREST[3 - s]!;
 		if (near < SHINS && wide > 1e-4) {
-			const by =
-				(Math.min(SHINS_MOST, (SHINS + 0.02 - near) / (0.4 + 0.6 * low)) *
-					(s === 1 ? 1 : -1)) /
-				wide;
+			const wants = Math.min(
+				SHINS_MOST,
+				(SHINS + 0.02 - near) / (0.4 + 0.6 * low),
+			);
+			// (No more than it has the time for: it lands that much over where it is not
+			// back by then, and that is gone again as it goes on.)
+			const back = (by: number) => Math.max(c - on, (by + gone) / ROUND_IT);
+			const left = (by: number) => shared(1 - (c - on) / back(by));
+			let by = Math.min(
+				wants,
+				ROUND_IT * (on - b) - gone,
+				moves ? Infinity : ROUND_IT * (c - on) - gone,
+			);
+			while (
+				by > 0 &&
+				moves &&
+				(by + gone) * left(by) > ROUND_IT * (d - e) + 1e-6
+			) {
+				by -= 0.05;
+			}
+			by = Math.max(0, by);
+			gone += by;
+			const lies = left(0);
+			const k = (by * (s === 1 ? 1 : -1)) / wide;
 			const [, , ank, toe, heel] = SIDES[s]!;
 			for (
 				let q = Math.max(past, b + 1);
-				q < (lands ? d : c) && q < last;
+				by > 0 && q < (lies > 0 ? d : c) && q < last;
 				q++
 			) {
-				const u = lands
-					? q < c
-						? (q - b) / (c - b)
-						: q <= e
-							? 1
-							: (d - q) / (d - e)
-					: q < at
-						? (q - b) / (at - b)
-						: (c - q) / (c - at);
-				const w = u * u * (3 - 2 * u) * by;
+				const w =
+					k *
+					(q < on
+						? shared((q - b) / (on - b))
+						: q < c
+							? shared(1 - (q - on) / back(0))
+							: q <= e
+								? lies
+								: lies * shared((d - q) / (d - e)));
 				for (const p of [ank, toe, heel]) {
 					X[q * N3 + p * 3] = X[q * N3 + p * 3]! + wx * w;
 					X[q * N3 + p * 3 + 1] = X[q * N3 + p * 3 + 1]! + wy * w;
@@ -1469,11 +1488,12 @@ const shinsClear = (
 			}
 		}
 		// (Put out of the way of the one it may be in another's.)
-		if (near < SHINS && ++tries < TRIES) {
+		if (near < SHINS && gone > had && ++tries < TRIES) {
 			t--;
 			continue;
 		}
 		tries = 0;
+		gone = 0;
 		t = end;
 	}
 };
@@ -1586,7 +1606,8 @@ const paceOf = (
 // quickSteps): what was left of its way, up to a foot and a half, it went in one frame, his
 // leg snapping out from under him. So no frame of a step has more of it than EVENLY times
 // its share - a real one, slow off the floor and slow onto it, goes that much quicker in the
-// middle - and the rest goes to the others. (Onto the floor it has less of a frame: STAYS.
+// middle - and the rest goes to the others. (Off the floor and onto it it has less of a
+// frame: STAYS.
 // Up in a leap, both his soles higher than this, his feet go where he goes: left be.)
 const EVENLY = 1.7;
 // (As it comes down it goes half as quick again in the middle of that bit as all of it
@@ -1594,6 +1615,114 @@ const EVENLY = 1.7;
 const ONTO = 2 / 3;
 const LEAPS = 0.6;
 const STEP_OF = 0.5;
+// (And as long in the air as it takes to get there. The network's foot, told to be down,
+// slides a little every frame: held still instead it had a foot and a half to go in the one
+// frame it was up. So a step is let go of sooner, or comes down later - whichever his foot is
+// further from where it stands - till the quickest of it is no more than a foot does by him:
+// SWINGS feet a frame, and as he goes himself. Never both of them up for it longer than FLIES
+// frames, nor down for less than TOUCHES of them.)
+const SWINGS = [0.9, 1.3] as const;
+const TOUCHES = 2;
+const FLIES = 2;
+const longEnough = (
+	Q: Float64Array,
+	P: Float64Array,
+	X: Float64Array,
+	held: Uint8Array,
+	down: Uint8Array,
+	s: number,
+	past: number,
+	last: number,
+): void => {
+	const off = (A: Float64Array, a: number, b: number) => {
+		let x = 0;
+		let y = 0;
+		for (let p = 0; p < 9; p += 3) {
+			x += Q[b * 9 + p]! - A[a * 9 + p]!;
+			y += Q[b * 9 + p + 1]! - A[a * 9 + p + 1]!;
+		}
+		return Math.sqrt(x * x + y * y) / 3;
+	};
+	const on = (t: number) => held[t] === 1 || (t < past && !!down[t * 2 + s]);
+	// (A frame of it, as he goes himself.)
+	const most = (b: number, c: number) => {
+		const x = X[c * N3 + 18]! - X[b * N3 + 18]!;
+		const y = X[c * N3 + 19]! - X[b * N3 + 19]!;
+		return SWINGS[0] + (SWINGS[1] * Math.sqrt(x * x + y * y)) / (c - b);
+	};
+	// (Him off the floor no longer than FLIES for it, this foot up at `t` as well.)
+	const flies = (t: number) => {
+		const other = (q: number) => !!down[q * 2 + 1 - s];
+		if (other(t)) {
+			return true;
+		}
+		let n = 1;
+		for (let q = t - 1; q >= 0 && !other(q) && !on(q); q--) {
+			n++;
+		}
+		for (let q = t + 1; q < last && !other(q) && !on(q); q++) {
+			n++;
+		}
+		return n <= FLIES;
+	};
+	const lifts = (t: number) => {
+		held[t] = 0;
+		down[t * 2 + s] = 0;
+		for (let i = 0; i < 9; i++) {
+			Q[t * 9 + i] = P[t * 9 + i]!;
+		}
+	};
+	for (let at = past; at < last; at++) {
+		if (!on(at) || on(at - 1)) {
+			continue;
+		}
+		let c = at;
+		let b = c - 1;
+		while (b >= past && !on(b)) {
+			b--;
+		}
+		const far = off(Q, b, c);
+		while ((EVENLY * far) / (c - b - STAYS) > most(b, c)) {
+			// (Let go of sooner, or later down: with the other foot under him.)
+			const sooner =
+				b - TOUCHES >= 0 && b >= past && on(b - TOUCHES) && flies(b);
+			const later = c + TOUCHES < last && held[c + TOUCHES] && flies(c);
+			if (!sooner && !later) {
+				break;
+			}
+			if (sooner && (!later || off(P, b, b) > off(P, c, c))) {
+				lifts(b--);
+			} else {
+				lifts(c++);
+			}
+		}
+		at = c;
+		// (Still no time for it: it comes down short, no shorter than where it first
+		// touched, and stands there.)
+		const gone = off(Q, b, c);
+		const over = gone - (most(b, c) * (c - b - STAYS)) / EVENLY;
+		if (over <= 0) {
+			continue;
+		}
+		let x = 0;
+		let y = 0;
+		let px = 0;
+		let py = 0;
+		for (let p = 0; p < 9; p += 3) {
+			x += (Q[b * 9 + p]! - Q[c * 9 + p]!) / 3;
+			y += (Q[b * 9 + p + 1]! - Q[c * 9 + p + 1]!) / 3;
+			px += (P[c * 9 + p]! - Q[c * 9 + p]!) / 3;
+			py += (P[c * 9 + p + 1]! - Q[c * 9 + p + 1]!) / 3;
+		}
+		const k = Math.min(over, Math.max(0, (px * x + py * y) / gone)) / gone;
+		for (let t = c; t < last && held[t]; t++) {
+			for (let p = 0; p < 9; p += 3) {
+				Q[t * 9 + p] = Q[t * 9 + p]! + x * k;
+				Q[t * 9 + p + 1] = Q[t * 9 + p + 1]! + y * k;
+			}
+		}
+	}
+};
 const evenly = (
 	Q: Float64Array,
 	on: (t: number) => boolean,
@@ -1602,7 +1731,9 @@ const evenly = (
 	last: number,
 ): void => {
 	for (let c = past + 1; c <= last; c++) {
-		if (!on(c) || on(c - 1)) {
+		// (Or still up as this ends: as far as that.)
+		const lands = on(c);
+		if (on(c - 1) || (!lands && c < last)) {
 			continue;
 		}
 		let b = c - 1;
@@ -1621,9 +1752,14 @@ const evenly = (
 			goes.push(Math.sqrt(x * x + y * y));
 			far += goes.at(-1)!;
 		}
-		const share = (EVENLY * far) / (c - b - STAYS);
+		// (Off the floor as onto it: it stays there as long.)
+		const from = b >= 0 && on(b);
+		const share =
+			(EVENLY * far) / (c - b - ((from ? 1 : 0) + (lands ? 1 : 0)) * STAYS);
 		const most = (i: number) =>
-			(i === c - b - 1 ? (1 - STAYS) * ONTO : 1) * share;
+			((lands && i === c - b - 1) || (from && i === 0)
+				? (1 - STAYS) * ONTO
+				: 1) * share;
 		if (
 			b < 0 ||
 			far < STEP_OF ||
@@ -1813,6 +1949,7 @@ export const feetHeld = (
 			}
 			i = j;
 		}
+		longEnough(Q, P, X, held, down, s, past, last);
 		// (The frames either side of `t` he is down on it in, and how far the ball of it is
 		// from there.)
 		let before = -1;

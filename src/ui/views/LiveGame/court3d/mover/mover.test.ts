@@ -601,6 +601,40 @@ describe("a man moving by himself", () => {
 		assert.isAbove(steps, 0);
 	});
 
+	test("a foot goes round his other shin no quicker than a foot does, and back as it stands", () => {
+		const n = 30;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2);
+		for (let i = 0; i < n; i++) {
+			X.set(at(i * 0.15, 0), i * N3);
+			down[i * 2] = 1;
+			down[i * 2 + 1] = i < 12 || i >= 17 ? 1 : 0;
+			// (His right foot stood at one spot, his left going by on the far side of it
+			// and back over as it comes down.)
+			const u = Math.max(0, Math.min(1, (i - 11) / 6));
+			for (const r of [11, 13, 15]) {
+				const R = i * N3 + r * 3;
+				const L = R - 3;
+				const gap = X[L + 1]! - X[R + 1]!;
+				X[R] = X[R]! + (15 - i) * 0.15;
+				X[L] = X[R]! - 1 + u * 1.6;
+				X[L + 1] =
+					X[R + 1]! +
+					(down[i * 2 + 1] ? gap : -0.9 * Math.sin(u * Math.PI * 0.9));
+			}
+		}
+		const was = X.slice();
+		feetHeld(X, down, n, 8);
+		const moved = (i: number) =>
+			Math.hypot(
+				X[i * N3 + 30]! - was[i * N3 + 30]!,
+				X[i * N3 + 31]! - was[i * N3 + 31]!,
+			);
+		for (let i = 9; i < n; i++) {
+			assert.isBelow(Math.abs(moved(i) - moved(i - 1)), 0.95, `frame ${i}`);
+		}
+	});
+
 	test("a runner's sole comes down out of the air onto its spot, and is up sooner the faster he goes", () => {
 		const n = 30;
 		// (His right foot from a stride behind him to one ahead over frames 12 to 20, an
