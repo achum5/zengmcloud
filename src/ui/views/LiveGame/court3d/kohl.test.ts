@@ -1,0 +1,43 @@
+import { expect, test } from "vitest";
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
+import { gameBowlKey, gameVenueName } from "./neutralSite.ts";
+import { homeBenchLeft, parseBowl } from "./bowlData.ts";
+import { houseSections } from "./seatMap.ts";
+import { sectionPlaces } from "./seatSections.ts";
+import { realRows } from "./seatRows.ts";
+import { kohlStudents } from "./kohlStudents.ts";
+
+test("Madison and Wisconsin play in Kohl for 2025–26 only", () => {
+	const sid = BUILT_IN_ABBREVS.indexOf("MAD");
+	const home = { sid, abbrev: "MAD", region: "Madison" };
+	expect(sid).toBeGreaterThanOrEqual(0);
+	for (const region of ["Madison", "Wisconsin"]) {
+		const team = { ...home, region };
+		expect(gameBowlKey(team, 2026, undefined)).toBe("college2");
+		expect(gameVenueName(team, 2026, undefined)?.name).toBe("Kohl Center");
+	}
+	expect(homeBenchLeft("college2")).toBe(false);
+	expect(gameVenueName(home, 2027, undefined)).toBeUndefined();
+	expect(
+		gameVenueName({ ...home, sid: sid + 1 }, 2026, undefined),
+	).toBeUndefined();
+});
+
+test("Kohl reserved banks and board use the shipped geometry", async () => {
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const { parseBoard } = await import("./gpu/scoreboard.ts");
+	const read = (name: string) =>
+		Uint8Array.from(fs.readFileSync("public/img/arena/" + name)).buffer;
+	const bowl = parseBowl(read("bowl-college2.bin"));
+	expect(parseBoard(read("board-campus.bin")).style).toBe("campus");
+	const groups = houseSections(bowl, sectionPlaces("college2"), realRows("college2"));
+	const mask = kohlStudents(bowl);
+	expect(bowl.seats).toBe(17678);
+	expect(groups).toHaveLength(89);
+	expect(mask.reduce((a, b) => a + b, 0)).toBe(1516);
+	for (const name of ["114", "115", "116", "117", "215", "315", "101"]) {
+		const seats = groups.find(g => g.name === name)!.rows.flatMap(r => r.seats);
+		expect(seats.length).toBeGreaterThan(0);
+		expect(seats.every(i => mask[i] === (name === "115" || name === "101" ? 0 : 1))).toBe(true);
+	}
+});

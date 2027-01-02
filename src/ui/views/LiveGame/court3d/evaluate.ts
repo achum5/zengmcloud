@@ -189,6 +189,7 @@ import {
 	ANIMS,
 	blockContact,
 	LAYUPS,
+	keyedPose,
 	lobbedShown,
 	baseOf,
 	armReaching,
@@ -456,7 +457,7 @@ import {
 	overAt,
 	finishesVersion,
 } from "./moves/finish.ts";
-import { fellKeys, freeMs, goneAt, type Gone } from "./moves/falls.ts";
+import { fellKeys, freeMs, goneAt, type Gone, liftAt } from "./moves/falls.ts";
 import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
@@ -623,6 +624,9 @@ export type PlayerState = {
 	// His pose worked out already, by whoever moves him (another sport's
 	// men - see field3d gridiron.ts): what he is doing no matter here.
 	posed?: Posed;
+	// Out of how somebody else who moves him had him posed, so much of it
+	// still (the floor, as he gets to his chair: see scene.ts offFloor).
+	outOf?: { q: Pose; w: number };
 	// (And how each hand is held, with it: his right, his left.)
 	grips?: readonly [HandGrip, HandGrip];
 	// What goes on his head in his sport (see ownKit.ts onHeads), off it: in
@@ -964,6 +968,8 @@ export type Stride = {
 export type Blend = {
 	// Stride height at the transition, including earlier blended poses.
 	strideLift?: number;
+	// (And when that was: see strodeAt.)
+	changed?: number;
 	anim: AnimName;
 	phase: number;
 	stepLen?: [number, number];
@@ -3653,13 +3659,18 @@ const fallKeys = (act: Act): ActKeys | undefined => {
 	}
 	return keys;
 };
-const fallGone: Gone = { f: 0, s: 0, turn: 0, up: 0 };
+const fallGone: Gone = { f: 0, s: 0, turn: 0 };
 const goneNow = (act: Act, t: number): Gone =>
 	goneAt(act.fell!, t - act.t0, act.mirror === true, fallGone);
 // (Up off his feet - his seat on the floor and them up off it - as far as
 // his legs are long.)
 const fallUp = (act: Act, t: number, inches: number | undefined): number => {
-	const up = goneNow(act, t).up;
+	const ms = t - act.t0;
+	const up = liftAt(
+		act.fell!,
+		ms,
+		keyedPose(fallKeys(act)!, clamp01(ms / (act.t1 - act.t0))),
+	);
 	return (
 		up *
 		(inches === undefined ? 1 : ownBody(inches).hipH / TYPICAL.hipH) *
@@ -11250,6 +11261,7 @@ const changedAt = (
 		strideLift:
 			(isGait(before.anim) ? before.z * (1 - (prior?.w ?? 0)) : 0) +
 			liftedOut(prior),
+		changed: lo,
 		dribble: before.dribble,
 		dribbleHand: before.dribbleHand,
 		...(before.dribbleFrom ? { dribbleFrom: before.dribbleFrom } : {}),
@@ -14274,6 +14286,30 @@ const withWay = (
 	return ballAt ? { ...st, ballAt } : st;
 };
 const NOT_UPRIGHT: Pick<PlayerState, "upright"> = {};
+// How high off the floor he was at `t` as he was drawn, if he was on steps of his
+// own: his stride's picture, counted by how far he has gone, can be at the top
+// of its bound with him on the floor - and a man knocked off his feet in the
+// middle of a stride, or up into a layup, was thrown up to it in a frame.
+const strodes = new WeakMap<Track, Map<number, number | undefined>>();
+const strodeAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): number | undefined => {
+	if (roughly) {
+		return undefined;
+	}
+	const kept = perTrack(strodes, tr);
+	if (!kept.has(t)) {
+		keepIn(
+			kept,
+			t,
+			feetAt(tl, tr, t) ? plainNow(tl, tr.pid, t, true).z : undefined,
+			CHANGED_KEPT,
+		);
+	}
+	return kept.get(t);
+};
 const plainNow = (
 	tl: CourtTimeline,
 	pid: number,
@@ -14479,6 +14515,13 @@ const plainNow = (
 			st.z *= 1 - ride[1];
 		}
 	} else if (tr && st.from && (st.from.w > 0 || (st.from.arms ?? 0) > 0)) {
+		// (Nor as high as his stride's picture had him as he left those steps,
+		// but as he was on them: see strodeAt.)
+		const lifted = liftedOut(st.from);
+		const was = lifted > 0 ? strodeAt(tl, tr, st.from.changed!) : undefined;
+		if (was !== undefined) {
+			st.z += was * st.from.w - lifted;
+		}
 		// (Up off his feet altogether - off the end of his steps into a
 		// jump: the stride he eases out of still on the beat his steps
 		// had, not thrown to where it would be counted by how far he went.)
@@ -19332,7 +19375,10 @@ const OWN_MOST = 4;
 const OWN_KEPT = 64;
 // (And his free throw one man's, every time: any other's counts this much more.)
 const OWN_FREE = 40;
-const filmOwns = new Map<number, { lib: FilmLib; own: Float64Array }>();
+const filmOwns = new Map<
+	number,
+	{ lib: FilmLib; inches: number; own: Float64Array }
+>();
 const filmOwn = (
 	lib: FilmLib,
 	pid: number,
@@ -19343,7 +19389,7 @@ const filmOwn = (
 		return undefined;
 	}
 	const had = filmOwns.get(pid);
-	if (had?.lib === lib) {
+	if (had?.lib === lib && had.inches === inches) {
 		return had.own;
 	}
 	const mid = tall.toSorted((a, b) => a - b)[tall.length >> 1]!;
@@ -19369,7 +19415,7 @@ const filmOwn = (
 	if (filmOwns.size >= OWN_KEPT) {
 		filmOwns.clear();
 	}
-	filmOwns.set(pid, { lib, own });
+	filmOwns.set(pid, { lib, inches, own });
 	return own;
 };
 // (From his hips up to his head, a typical man's, feet.)
@@ -24938,35 +24984,15 @@ const ballSpot = (tl: CourtTimeline, t: number): Pt | undefined => {
 	const z = seg.kind === "fly" ? endAt(seg.to, seg.t1) : seg.to;
 	return a && z ? { x: a.x + (z.x - a.x) * u, y: a.y + (z.y - a.y) * u } : a;
 };
-// How far into a huddle - a timeout, the break between periods, and on
-// through the calls made in it - he is at t (0 to 1, eased in and out).
-const huddles = new WeakMap<CourtTimeline, [number, number][]>();
+// How far into a huddle - a timeout, the break between periods - they are at t,
+// till the last of them is up out of it (0 to 1, eased in and out).
 const huddledAt = (tl: CourtTimeline, t: number): number => {
-	let spans = huddles.get(tl);
-	if (!spans) {
-		spans = [];
-		tl.beats.forEach((b, i) => {
-			if (!HUDDLES.has(b.type)) {
-				return;
-			}
-			let end = b.end;
-			for (
-				let k = i + 1;
-				k < tl.beats.length && STILL_HUDDLED.has(tl.beats[k]!.type);
-				k++
-			) {
-				end = Math.max(end, tl.beats[k]!.end);
-			}
-			spans!.push([b.actionStart, end]);
-		});
-		huddles.set(tl, spans);
-	}
 	let most = 0;
-	for (const [a, b] of spans) {
-		if (t > a && t < b) {
+	for (const { called, t1 } of tl.huddles ?? []) {
+		if (t > called && t < t1) {
 			most = Math.max(
 				most,
-				Math.min(1, (t - a) / LOOK_EASE, (b - t) / LOOK_EASE),
+				Math.min(1, (t - called) / LOOK_EASE, (t1 - t) / LOOK_EASE),
 			);
 		}
 	}
@@ -27955,7 +27981,12 @@ const heavyAt = (tr: Track, t: number): number => {
 	let w = 1;
 	for (let i = k; i >= 0 && i >= k - 4; i--) {
 		const a = tr.acts[i]!;
-		if (!BALL_ACTS.test(a.anim) || HEAVY.test(a.anim) || a.flash || a.quiet) {
+		if (
+			!(BALL_ACTS.test(a.anim) || WEIGHT_FILMED.test(a.anim)) ||
+			HEAVY.test(a.anim) ||
+			a.flash ||
+			a.quiet
+		) {
 			continue;
 		}
 		const off = t < a.t0 ? a.t0 - t : t > a.t1 ? t - a.t1 : 0;
@@ -28227,7 +28258,10 @@ const NOT_BORNE = [0, 0, 0] as const;
 const WAY_TWIST = 13;
 const WAY_LEAN = 6;
 const poseOfState = (st: PlayerState): Posed => {
-	const q = poseMoved(st);
+	const own = poseMoved(st);
+	const q = st.outOf
+		? { ...own, ...lerpPose(own, st.outOf.q, st.outOf.w) }
+		: own;
 	const at = st.ballAt;
 	const off = st.apart;
 	if (!at && !off) {

@@ -1,3 +1,6 @@
+import { kohlCrest } from "./kohlMark.ts";
+import { kohlStudents } from "./kohlStudents.ts";
+import { atKohl, kohlLines } from "./kohl.ts";
 import { mackeyBanners, mackeyConference } from "./mackeyBanners.ts";
 import { mackeyCrest } from "./mackeyMark.ts";
 import { ruppBanners } from "./ruppBanners.ts";
@@ -1216,6 +1219,8 @@ export const makeCourtLooks = ({
 			}
 			const rupp = !host && !site && !practiceGym && !own && !h.own &&
 				bowlKey === "college1" && h.region === "Kentucky" && atRupp(h, h.sid, season);
+			const kohl = !host && !site && !practiceGym && !own && !h.own &&
+				bowlKey === "college2" && h.region === "Wisconsin" && atKohl(h, h.sid, season);
 			const mackey = mackeyHome && h.region === "Purdue";
 			const nova = !host && !site && !practiceGym && !own && !of.arena?.own &&
 				of.arena?.phillyHome && bowlKey === "philadelphia" && season === 2027 &&
@@ -1226,10 +1231,11 @@ export const makeCourtLooks = ({
 			return makeJumbotron(
 				spec.style,
 				{
-					home: mackey ? { ...h, abbrev: "PUR" } : garden ? { ...h, abbrev: "SJU" } : h,
+					home: kohl ? { ...h, abbrev: "WIS" } : mackey ? { ...h, abbrev: "PUR" } : garden ? { ...h, abbrev: "SJU" } : h,
 					away: a,
 					...(host ? { host } : {}),
-					logos: mackey ? [crests[0], mackeyCrest(crests[1])]
+					logos: kohl ? [crests[0], kohlCrest(crests[1])]
+					: mackey ? [crests[0], mackeyCrest(crests[1])]
 					: rupp ? [crests[0], ruppCrest(crests[1])]
 					: nova ? [crests[0], phillyCrest(crests[1])]
 						: garden ? [crests[0], gardenBoardCrest(crests[1])] : crests,
@@ -1295,6 +1301,8 @@ export const makeCourtLooks = ({
 					: undefined,
 			);
 			const spec = arenaSpecFor(host ?? h, bowlKey);
+			const kohlHome = bowlKey === "college2" && !host && !site &&
+				!practiceGym && !h.own && atKohl(home, h.sid, season);
 			const mackeyHome = bowlKey === "college3" && !host && !site &&
 				!practiceGym && !h.own && atMackey(home, h.sid, season);
 			const crowd = seatCrowd(
@@ -1314,6 +1322,7 @@ export const makeCourtLooks = ({
 					!host,
 				h.sid === undefined || h.own || host
 					? undefined
+					: kohlHome ? kohlStudents(bowlData)
 					: mackeyHome
 						? mackeyStudents(bowlData)
 					: bowlKey === "college1" && atRupp(home, h.sid, season)
@@ -1345,7 +1354,7 @@ export const makeCourtLooks = ({
 				crowd,
 				front: nearRowPeople(bowlData, looks, crowd, seed),
 				round: roundSeat(bowlData, looks, crowd, seed),
-				seatColor: spec.stands.seat,
+				seatColor: kohlHome ? "#a5141f" : spec.stands.seat,
 				seatDark: spec.stands.seatDark,
 				seatThird: spec.stands.seatThird,
 				seatUpper: spec.stands.seatUpper,
@@ -1618,6 +1627,9 @@ export const makeCourtLooks = ({
 		// starting lineups, the practice gym.
 		const homePad = floorHome?.colors?.[0] ?? DEFAULT_PAD;
 		const lineStyle = !host && !site && !practiceGym && !of.arena?.own &&
+			!home?.own && !home?.court && bowlKey === "college2" &&
+			home?.region === "Wisconsin" && atKohl(home, schoolSid, season)
+			? kohlLines : !host && !site && !practiceGym && !of.arena?.own &&
 			!home?.own && !home?.court && bowlKey === "college3" &&
 			home?.region === "Purdue" && atMackey(home, schoolSid, season)
 			? mackeyLines : floorHome?.court;

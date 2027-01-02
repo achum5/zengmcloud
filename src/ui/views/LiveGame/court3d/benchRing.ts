@@ -9,6 +9,7 @@ import {
 	turnTo,
 	WALK_STRIDE,
 } from "./benchStand.ts";
+import { checkingInAt } from "./checkInWalk.ts";
 import type { CourtTimeline, Huddle } from "./director.ts";
 import { type PlayerState, whereIs } from "./evaluate.ts";
 import {
@@ -92,6 +93,8 @@ type Leg = {
 	yaw0: number;
 	yaw: number | "along";
 	turn: number;
+	// (How far round he has to come over that, and which way.)
+	round: number;
 	anim: AnimName;
 	// Up out of his chair over it, or down into it.
 	seat?: "up" | "down";
@@ -156,6 +159,7 @@ const fromLine = (P: Pt, a: Pt, b: Pt) => {
 	const k = Math.min(1, Math.max(0, u));
 	return Math.hypot(a.x + x * k - P.x, a.y + y * k - P.y);
 };
+const wrapped = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const yawTo = (a: Pt, b: Pt) => Math.atan2(b.y - a.y, b.x - a.x);
 const lengthOf = (path: Pt[]) => {
 	let len = 0;
@@ -188,7 +192,11 @@ const legPlace = (l: Leg, t: number): Pt & { yaw: number; s: number } => {
 	return {
 		x: p.x,
 		y: p.y,
-		yaw: turnTo(l.yaw0, yaw, smooth((t - l.t0) / l.turn)),
+		// (Round the one way all along, the way he has to go by the end of the
+		// turn - not now one way, now the other, on a path that curves as he does.)
+		yaw:
+			l.yaw0 +
+			(l.round + wrapped(yaw - l.yaw0 - l.round)) * smooth((t - l.t0) / l.turn),
 		s,
 	};
 };
@@ -215,10 +223,22 @@ const legsOf = (steps: Step[], at: number, from: Pt, yaw0: number): Leg[] => {
 			yaw0: yaw,
 			yaw: len < 0.05 && s.yaw === "along" ? yaw : s.yaw,
 			turn: Math.min(ms, s.turn ?? 380),
+			round: 0,
 			anim: jogs ? "jog" : "walk",
 			...(s.seat ? { seat: s.seat } : {}),
 			...(s.chair ? { chair: s.chair } : {}),
 		};
+		if (l.yaw === "along") {
+			const { s: on } = legAt(l, t + l.turn);
+			l.round = wrapped(
+				yawTo(
+					pathAt(path, Math.max(0, on - 0.9) / len),
+					pathAt(path, Math.min(len, on + 0.9) / len),
+				) - yaw,
+			);
+		} else {
+			l.round = wrapped(l.yaw - yaw);
+		}
 		out.push(l);
 		const end = legPlace(l, l.t1);
 		stride = strideAt(l, end);
@@ -623,9 +643,7 @@ function* planning(
 			others.push({
 				pid: c.pid,
 				at: sampled((t) =>
-					t >= c.t0 && t <= c.t1
-						? pathAt(c.path, (t - c.t0) / Math.max(1, c.kneel - c.t0))
-						: undefined,
+					t >= c.t0 && t <= c.t1 ? checkingInAt(c, t, true) : undefined,
 				),
 			});
 		}

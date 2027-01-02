@@ -1,5 +1,12 @@
 import { apart as onItsOwn, apartDone } from "./apart.ts";
 import { STRIP_MS } from "./timelineBits.ts";
+import {
+	checkInFrom,
+	checkInWay,
+	KNEEL_DOWN,
+	KNEEL_LEAST,
+	tooNear,
+} from "./checkInWalk.ts";
 import { askedAgain } from "./askedAgain.ts";
 import { afterShotWay } from "./afterShot.ts";
 import { keepingAll } from "./beatGrid.ts";
@@ -62,9 +69,6 @@ import {
 	standSpot,
 	checkInPath,
 	checkInSpot,
-	CHECK_IN_FRONT,
-	CHECK_IN_Y,
-	pathAt,
 	COURT_H,
 	COURT_W,
 	dist,
@@ -449,6 +453,7 @@ import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarBumps, noFarContests, noSwipesAtNothing } from "./farContests.ts";
 import { takesTheHit } from "./fouled.ts";
 import { goesAfterIt } from "./hustle.ts";
+import { losesBalance } from "./topples.ts";
 import { backToTheBasket } from "./postGame.ts";
 import { dunkedOn } from "./poster.ts";
 import { upAtTheShot } from "./rimWall.ts";
@@ -1336,8 +1341,9 @@ export type CourtTimeline = {
 };
 
 // A sub on his way in: up out of his chair at t0, along the path to the
-// table, down on a knee there from kneel, pulling his warm-up top off from
-// strip, and on at t1 - from the end of the path.
+// table, there at kneel and down on a knee, up again and pulling his warm-up
+// top off from strip, and on at t1 - from where he is stood then (see
+// checkInWalk.ts).
 export type CheckIn = {
 	pid: number;
 	team: Side;
@@ -1359,7 +1365,6 @@ export type Huddle = {
 	t1: number;
 	seats: { pid: number; at: Chair }[];
 };
-const CHECK_IN_WALK = 4.4;
 // (On this soon after a break, he was in the huddle, ms: see outOfHuddle.)
 const OUT_OF_HUDDLE = 2500;
 // (Out past the end of the row of chairs, this far in off the sideline, feet.)
@@ -1380,39 +1385,15 @@ const LANE_BEHIND = 600;
 const CHECK_IN_PLACES = [0, 1, 2, 3];
 const CHECK_IN_NEAR = 1500;
 const CHECK_IN_OFF = 700;
+// (Stood at the sideline this long before he is on, as the floor has him, ms.)
+const STOOD_FOR = 600;
+// (Straight there at this pace, feet a second: when he sets off.)
+const CHECK_IN_WALK = 4.4;
 // (A man walks past one down on a knee no nearer than this, feet.)
 const CHECK_IN_PAST = 1.4;
 // (How much earlier or later than he would have, down there, to keep out of
 // the way of another on his way, ms.)
 const CHECK_IN_SHIFTS = [0, -500, 500, -1000, 1000, -1500, -2000, -3000];
-// How near a walk along a path comes to a spot, short of the path's end
-// (feet).
-const nearPath = (path: Pt[], P: Pt): number => {
-	let best = Infinity;
-	for (let n = 1; n < path.length; n++) {
-		const A = path[n - 1]!;
-		const B = path[n]!;
-		const L2 = (B.x - A.x) ** 2 + (B.y - A.y) ** 2;
-		const u =
-			L2 > 1e-9
-				? Math.max(
-						0,
-						Math.min(
-							1,
-							((P.x - A.x) * (B.x - A.x) + (P.y - A.y) * (B.y - A.y)) / L2,
-						),
-					)
-				: 0;
-		if (n === path.length - 1 && u >= 1) {
-			continue;
-		}
-		best = Math.min(
-			best,
-			Math.hypot(A.x + (B.x - A.x) * u - P.x, A.y + (B.y - A.y) * u - P.y),
-		);
-	}
-	return best;
-};
 // A man with no chair to go to (a roster longer than the bench and five
 // more): he goes to the far end of it, this far out in front of the chair
 // there (feet) - and isn't sat on the bench in the picture.
@@ -8243,13 +8224,7 @@ class Director {
 				(d / CARRIES_FTPS) * 1000,
 			);
 			const t0 = Math.max(seg.t0 - flight, back.since + 300);
-			// (Stood back from it, the ball out in front of him.)
-			const B = BREAK_OFFICIALS[2];
-			this.officialStands.push({
-				at: { x: B.x - (back.at.x - B.x), y: B.y - (back.at.y - B.y) },
-				t0: back.since - 1500,
-				t1: t0 + 300,
-			});
+			this.officialHad(back, t0);
 			if (t0 < seg.t0 - 100) {
 				if (bounce) {
 					const hit = {
@@ -8284,6 +8259,17 @@ class Director {
 			this.ball.pop();
 		}
 		this.ball.push(seg);
+	}
+
+	// The official by the table with the ball over a break till `t`: stood back
+	// from it, the ball out in front of him.
+	private officialHad({ at, since }: { at: Pt; since: number }, t: number) {
+		const B = BREAK_OFFICIALS[2];
+		this.officialStands.push({
+			at: { x: B.x - (at.x - B.x), y: B.y - (at.y - B.y) },
+			t0: since - 1500,
+			t1: t + 300,
+		});
 	}
 
 	// Where a player is at a moment, read off his own schedule (eased in and
@@ -9578,11 +9564,22 @@ class Director {
 	private tossTo(to: Pt3, t: number, lands = -Infinity, wait = true): number {
 		let pid = this.holder;
 		let start = t;
-		// (From one of them to another.)
-		const O = this.official;
+		// (From one of them to another - over a break, from the one by the table
+		// it was tossed to, not by way of the man who tossed it: see
+		// toOfficial.)
+		const back = this.backFrom;
+		const O = this.official ?? back?.at;
 		if (O) {
 			const flight = Math.max(550, passMs(dist(O, to)) * 1.4);
-			const t0 = Math.max(t, lands - flight);
+			const t0 = Math.max(
+				t,
+				lands - flight,
+				back ? back.since + 300 : -Infinity,
+			);
+			if (back) {
+				this.backFrom = undefined;
+				this.officialHad(back, t0);
+			}
 			this.fly(t0, t0 + flight, O, to);
 			this.official = { ...to };
 			return t0 + flight;
@@ -26949,7 +26946,20 @@ class Director {
 							? this.playOutClock(e, d ?? this.offense, gap, true)
 							: { at: T, still: T };
 					const at = played.at;
-					this.effect("whistle", at, { call: "stop", team: this.offense });
+					// Whose ball it is after.
+					const phase = this.phase;
+					const gets = this.nextAttack(i) ?? this.offense;
+					// (A timeout is the side's that called it - a TV timeout
+					// nobody's: the side with the ball next.)
+					this.effect("whistle", at, {
+						call: "stop",
+						team:
+							type !== "timeout"
+								? this.offense
+								: e.official
+									? gets
+									: (d ?? gets),
+					});
 					// (A timeout: everybody stops where he has got to - back down
 					// the floor after a basket, say - and goes from there.)
 					if (type === "timeout") {
@@ -26957,17 +26967,41 @@ class Director {
 							this.stopRun(pid, at);
 						}
 					}
-					// (Where play stopped: where it comes back in from.)
+					// Where it comes back in from: the advanced ball, on the side of
+					// the front court; off a basket, behind the baseline, beside it;
+					// dead already, where it was to come in from; else out to the
+					// side from where play stopped.
 					const ballX = (
 						this.holder !== undefined
 							? this.posAt(this.holder, at)
 							: this.ballAt
 					).x;
-					const team = this.offense;
+					const spot0: Pt =
+						type === "timeout" && phase === "inboundBase"
+							? {
+									x:
+										attackDir(gets) === 1
+											? -THROWS_FROM
+											: COURT_W + THROWS_FROM,
+									y:
+										COURT_H / 2 +
+										takesOutAt(
+											this.ballAt.y - COURT_H / 2,
+											this.rng(),
+											this.rng(),
+										).wide,
+								}
+							: type === "timeout" &&
+								  phase === "inboundSide" &&
+								  this.inboundAt !== undefined
+								? this.inboundAt
+								: { x: Math.min(COURT_W - 4, Math.max(4, ballX)), y: -1.4 };
 					const inAt =
-						type === "timeout" && e.advancesBall
-							? { x: COURT_W / 2 + attackDir(team) * 19, y: -1.4 }
-							: { x: Math.min(COURT_W - 4, Math.max(4, ballX)), y: -1.4 };
+						type === "timeout" &&
+						e.advancesBall &&
+						this.inBackcourt(gets, spot0)
+							? { x: COURT_W / 2 + attackDir(gets) * 19, y: -1.4 }
+							: spot0;
 					// The ball goes to the huddle with a man of the side that has it
 					// after the timeout - handed to him there and then, or picked up
 					// - or, at the end of a period, with whoever has it: not left
@@ -26975,13 +27009,22 @@ class Director {
 					// tosses it to an official by the table on his way, and has it
 					// back from him after: see toHuddles.)
 					const B = this.ballPoint();
-					// (Off a basket, that is the other side: the one taking it out.)
-					const gets =
-						this.phase === "inboundBase" ? other(this.offense) : this.offense;
+					// (One who is back out there after it, if anybody is.)
+					const off = new Set<unknown>();
+					for (const { e: x } of this.peek(i, 4)) {
+						if (x.type !== "sub" && x.type !== "timeouts") {
+							break;
+						}
+						for (const pid of (x.type === "sub" && x.pidsOff) || []) {
+							off.add(pid);
+						}
+					}
 					const taker =
 						type === "timeout"
 							? [...this.slots(gets)].sort(
-									(a, b) => dist(this.posOf(a), B) - dist(this.posOf(b), B),
+									(a, b) =>
+										Number(off.has(a)) - Number(off.has(b)) ||
+										dist(this.posOf(a), B) - dist(this.posOf(b), B),
 								)[0]
 							: undefined;
 					const over = this.toHuddles(
@@ -26994,7 +27037,9 @@ class Director {
 					this.beat(i, type, at, Math.max(over, played.still));
 					this.lookAtBreak(i, e, at, over);
 					this.inboundAt = inAt;
-					this.phase = type === "timeout" ? "inboundSide" : "dead";
+					// (With free throws to come, those still are.)
+					this.phase =
+						type !== "timeout" ? "dead" : phase === "ft" ? "ft" : "inboundSide";
 				});
 				break;
 			}
@@ -32514,57 +32559,33 @@ class Director {
 		// His place down there: the next along from the man coming on with
 		// him - or, somebody of his already down there in it then (on in a
 		// sub of his own), the first along nobody is.
-		const cut = this.clips.at(-1);
+		const cut = this.clips.at(-1) ?? -Infinity;
+		const down = cut - KNEEL_DOWN;
 		const placed = (q: number) => {
 			const path = checkInPath(this.standAt(pid), team, q);
-			let len = 0;
-			for (let n = 1; n < path.length; n++) {
-				len += dist(path[n - 1]!, path[n]!);
-			}
-			const walkMs = (len / CHECK_IN_WALK) * 1000;
+			const walkMs = checkInWay(path).ms;
 			// (Up out of his chair when he would be to walk straight there:
 			// the way round, in front of the bench and of the men down there,
 			// comes out of his time down at the table.)
 			const round =
 				walkMs - (dist(path[0]!, path.at(-1)!) / CHECK_IN_WALK) * 1000;
 			let kneel = Math.max(
-				strip - 2500 - hash01(pid, t1) * 4000 + round,
+				Math.min(
+					strip - 2500 - hash01(pid, t1) * 4000 + round,
+					strip - KNEEL_LEAST,
+				),
 				sat + 1500 + walkMs,
 			);
 			// (Cut to in a highlight reel, not up out of his chair in its first
 			// moments: down at the table already as the picture comes in, if he
 			// could have got there by then - or sat that while.)
-			if (
-				cut !== undefined &&
-				kneel > cut &&
-				kneel - walkMs < cut + CUT_STILL
-			) {
+			if (kneel > down && kneel - walkMs < cut + CUT_STILL) {
 				kneel =
-					sat + 1500 + walkMs <= cut
-						? cut
+					sat + 1500 + walkMs <= down
+						? down
 						: Math.max(kneel, cut + CUT_STILL + walkMs);
 			}
 			return { path, walkMs, kneel };
-		};
-		// (Nor on his way past one down there: the places further out from
-		// the middle are on the way to those further in.)
-		const down = (o: { kneel: number; t1: number }): [number, number] => [
-			o.kneel - CHECK_IN_NEAR,
-			o.t1 + CHECK_IN_OFF,
-		];
-		const over = (a: [number, number], b: [number, number]) =>
-			a[0] < b[1] && b[0] < a[1];
-		// (Nor walking into one on his way there: a little earlier down
-		// there, or later, if need be.)
-		const meets = (path: Pt[], a: number, b: number, o: CheckIn) => {
-			for (let t = Math.max(a, o.t0); t < Math.min(b, o.kneel); t += 100) {
-				const P = pathAt(path, (t - a) / (b - a));
-				const Q = pathAt(o.path, (t - o.t0) / (o.kneel - o.t0));
-				if (dist(P, Q) < CHECK_IN_PAST) {
-					return true;
-				}
-			}
-			return false;
 		};
 		let at: ReturnType<typeof placed> | undefined;
 		for (const q of [k, ...CHECK_IN_PLACES.filter((x) => x !== k)]) {
@@ -32574,25 +32595,24 @@ class Director {
 				if (
 					c.kneel < sat + 1500 + c.walkMs ||
 					c.kneel > strip - 600 ||
-					(cut !== undefined &&
-						c.kneel > cut &&
-						c.kneel - c.walkMs < cut + CUT_STILL)
+					(c.kneel > down && c.kneel - c.walkMs < cut + CUT_STILL)
 				) {
 					continue;
 				}
-				const mine = { kneel: c.kneel, t1 };
-				const walk: [number, number] = [c.kneel - c.walkMs, c.kneel];
+				// (Nor into another of them, on his way or down there: a place
+				// free from a little before he is in it, and his way clear.)
+				const t0 = c.kneel - c.walkMs;
+				const mine = { path: c.path, t0, kneel: c.kneel, strip, t1 };
 				if (
 					!this.checkIns.some(
 						(o) =>
 							o.team === team &&
-							((over(down(o), down(mine)) &&
+							o.t0 - CHECK_IN_NEAR < t1 &&
+							o.t1 + CHECK_IN_OFF > t0 &&
+							((o.kneel - CHECK_IN_NEAR < t1 + CHECK_IN_OFF &&
+								c.kneel - CHECK_IN_NEAR < o.t1 + CHECK_IN_OFF &&
 								dist(o.path.at(-1)!, c.path.at(-1)!) < 1) ||
-								(over(down(o), walk) &&
-									nearPath(c.path, o.path.at(-1)!) < CHECK_IN_PAST) ||
-								(over([o.t0, o.kneel], down(mine)) &&
-									nearPath(o.path, c.path.at(-1)!) < CHECK_IN_PAST) ||
-								meets(c.path, walk[0], walk[1], o)),
+								tooNear(mine, o, CHECK_IN_PAST)),
 					)
 				) {
 					at = c;
@@ -32890,7 +32910,8 @@ class Director {
 					// along from the man coming on with him, had nobody else
 					// been in it - see checkIn.)
 					let usual: Pt | undefined;
-					if (tr.moves.some((m) => m.t1 > t0)) {
+					const fresh = !tr.moves.some((m) => m.t1 > t0);
+					if (!fresh) {
 						const here = this.posAt(incoming, t0);
 						// (What he hadn't got to yet of his way back, not gone.)
 						const yetTo = tr.moves.findIndex((m) => m.t0 >= t0);
@@ -32914,42 +32935,46 @@ class Director {
 						const ci = this.checkIn(incoming, team, j, t0);
 						this.pos.set(
 							incoming,
-							ci ? ci.path.at(-1)! : this.standAt(incoming),
+							ci ? checkInFrom(ci.path) : this.standAt(incoming),
 						);
 						// (Up out of his chair: out in front of it first - see
 						// benchWay.)
-						// (Or up off his knee and out onto the floor - a step out
-						// first, if his way would take him past a man still down
-						// there beside him, not on a slant through him.)
-						const spot = ci?.path.at(-1);
-						usual = spot ? checkInSpot(team, j) : this.seatOf(incoming);
+						// (Or straight out onto the floor from where he is up off
+						// his knee, out in front of any man still down there.)
+						usual = ci ? checkInSpot(team, j) : this.seatOf(incoming);
 						way =
 							ci?.path.length === 1
 								? // (Out of the huddle: round the end of the row.)
-									[{ x: spot!.x, y: OUT_OF_ROW }]
-								: !spot
-									? benchWay(
+									[{ x: ci.path[0]!.x, y: OUT_OF_ROW }]
+								: ci
+									? []
+									: benchWay(
 											this.seatOf(incoming),
 											at,
 											team,
 											this.standAt(incoming),
 										)
 											.reverse()
-											.slice(1)
-									: this.checkIns.some(
-												(o) =>
-													o.team === team &&
-													o.pid !== incoming &&
-													o.kneel < t0 + CHECK_IN_NEAR &&
-													o.t1 > t0 &&
-													nearPath([spot, at], o.path.at(-1)!) < CHECK_IN_PAST,
-										  )
-										? [{ x: spot.x, y: CHECK_IN_Y + CHECK_IN_FRONT }]
-										: [];
+											.slice(1);
 					}
 					tr.shown = tr.shown.filter(([ts, on]) => on || ts <= t0);
 					this.free.set(incoming, t0);
 					this.show(incoming, t0, true);
+					if (fresh) {
+						// (Stood there as he was off it, facing the floor: what he
+						// sets off from.)
+						const from = this.posOf(incoming);
+						tr.moves.push({
+							t0: t0 - STOOD_FOR,
+							t1: t0 - STOOD_FOR + 1,
+							from: { ...from },
+							to: { ...from },
+							anim: "walk",
+						});
+						this.act(incoming, "easy", t0 - STOOD_FOR, t0, {
+							look: { x: from.x, y: COURT_H },
+						});
+					}
 					// (There when he would be, running straight there: the play
 					// goes on when it would.)
 					const plain = this.goEnd(incoming, at, t0, RUN * 0.8, "run", usual);
@@ -45087,6 +45112,8 @@ const playedOut = (
 		takesTheHit(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever leaves his feet for a ball he can't get to on them.)
 		goesAfterIt(tl, level, from);
+		// (And whoever is run into harder than his feet can take.)
+		losesBalance(tl, level, from, laid.goesOn ? tl.end : undefined);
 		handsOnTheWayOut(tl, level, from);
 		// (And what they all say to each other through it: see signals.ts.)
 		talkThroughout(tl, level, from);

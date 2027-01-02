@@ -540,8 +540,14 @@ export const boxScoreToLiveSim = async ({
 	}
 
 	if (STARTING_NUM_TIMEOUTS !== undefined) {
-		initialBoxScore.teams[0].timeouts = STARTING_NUM_TIMEOUTS;
-		initialBoxScore.teams[1].timeouts = STARTING_NUM_TIMEOUTS;
+		// (An engine with more of them says so before the game starts. Otherwise
+		// the first time they're said is when one has been used.)
+		const said = (playByPlay as any[]).find(({ type }) => type === "timeouts");
+		const timeouts = Math.max(STARTING_NUM_TIMEOUTS, ...(said?.timeouts ?? []));
+		for (const t of initialBoxScore.teams) {
+			t.timeouts = timeouts;
+			t.startingTimeouts = timeouts;
+		}
 	}
 
 	return {

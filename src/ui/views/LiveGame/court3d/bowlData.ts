@@ -1,3 +1,4 @@
+import { atKohl } from "./kohl.ts";
 import { atMackey } from "./mackey.ts";
 import { atRupp } from "./rupp.ts";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
@@ -3633,6 +3634,7 @@ export const arenaBowlKey = (
 	school?: { seats: number | undefined; sid?: number; own?: SchoolArena },
 ): string => {
 	if (school) {
+		if (!school.own && atKohl(home, school.sid, season)) return "college2";
 		if (!school.own && atMackey(home, school.sid, season)) return "college3";
 		if (!school.own && atRupp(home, school.sid, season)) return "college1";
 		if (

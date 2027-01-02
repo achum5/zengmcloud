@@ -1,3 +1,4 @@
+import { kohlLines, motionW } from "./court3d/kohl.ts";
 import { blockP, mackeyFloor, mackeyLines } from "./court3d/mackey.ts";
 import { RuppFloor } from "./court3d/RuppFloor.tsx";
 import { ruppPaths } from "./court3d/ruppMark.ts";
@@ -1004,6 +1005,7 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 
 const LiveCourt = ({
 	barnVenue,
+	kohlVenue,
 	mackeyVenue,
 	ruppVenue,
 	phillyVenue,
@@ -1018,6 +1020,7 @@ const LiveCourt = ({
 	sceneMs,
 }: {
 	barnVenue?: boolean;
+	kohlVenue?: boolean;
 	mackeyVenue?: boolean;
 	ruppVenue?: boolean;
 	phillyVenue?: boolean;
@@ -1845,14 +1848,15 @@ const LiveCourt = ({
 	const floorWide = useWideFloor(floorImageURL);
 	const floorEnd = floorWide ? WIDE_END : RAIL_W;
 	const floorSide = floorWide ? WIDE_SIDE : APRON;
+	const kohl = !!kohlVenue && college && !home?.court && home?.region === "Wisconsin";
 	const mackey = !!mackeyVenue && college && !home?.court && home?.region === "Purdue";
 	const rupp = !!ruppVenue && college && !home?.court && home?.region === "Kentucky";
 	const nova = !!phillyVenue && college && !home?.court && home?.region === "Villanova";
-	const ink = courtInkOf(mackey ? mackeyLines : nova ? { lines: "#00205b" } : court);
+	const ink = courtInkOf(kohl ? kohlLines : mackey ? mackeyLines : nova ? { lines: "#00205b" } : court);
 	const inkKey = JSON.stringify(ink);
 	const woodFill = court?.floor || "#c9a165";
 	const floorPattern = court?.floorPattern ?? "hardwood";
-	const paintColor = mackey ? "#111" : nova ? undefined : gardenVenue && college && !home?.court
+	const paintColor = kohl ? "#c5050c" : mackey ? "#111" : nova ? undefined : gardenVenue && college && !home?.court
 		? "#1d428a"
 		: court?.paint || undefined; // undefined = no painted key
 	const paintTrim = court?.paintTrim || undefined;
@@ -2168,7 +2172,7 @@ const LiveCourt = ({
 	const homeText = mackey && !floorImageURL ? "#cfb991" : court?.apronText || teamColor(home, 1, "#ffffff");
 	const centerTextColor = court?.centerTextColor || homeRail;
 	const benchTextColor = court?.benchTextColor || homeText;
-	const railName = mackey ? mackeyFloor.baseline : rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
+	const railName = kohl ? "WISCONSIN" : mackey ? mackeyFloor.baseline : rupp ? "KENTUCKY" : (home?.name || home?.region || home?.abbrev || "")
 		.toUpperCase()
 		.slice(0, 24);
 	// [the left rail's, the right's]
@@ -2658,6 +2662,7 @@ const LiveCourt = ({
 					: null}
 
 				{/* Painted key (drawn under the lines) */}
+				{kohl && <g fill="#b06b17" opacity={0.2}>{insideThree(false)}{insideThree(true)}</g>}
 				{paintFor(false, "fill")}
 				{paintFor(true, "fill")}
 				{capital ? (
@@ -2701,13 +2706,13 @@ const LiveCourt = ({
 					</g>
 				) : null}
 				{fiserv ? <FiservFloor real={marquette} team={home?.name ?? ""} word={home?.region ?? ""} center={marquette && !centerLogoURL && !floorTrophy} /> : null}
-				{mackey ? (
-					<g fill="#cfb991" fillRule="evenodd">
-						<text x="53.5" y="45" fill="#111" fontFamily="serif" fontWeight="bold"
-							fontSize="1.2" textLength="10" lengthAdjust="spacingAndGlyphs">KEADY COURT</text>
+				{mackey || kohl ? (
+					<g fill={kohl ? "#fff" : "#cfb991"} fillRule="evenodd">
+						{mackey && <text x="53.5" y="45" fill="#111" fontFamily="serif" fontWeight="bold"
+							fontSize="1.2" textLength="10" lengthAdjust="spacingAndGlyphs">KEADY COURT</text>}
 						{mackeyFloor.lanes.map(({ x, turn }) => (
 							<g key={x} transform={`translate(${x} 25) rotate(${turn})`}>
-								<path fill="#111" stroke="#cfb991" strokeWidth={0.16}
+								<path fill={kohl ? "#fff" : "#111"} stroke={kohl ? "#c5050c" : "#cfb991"} strokeWidth={0.16}
 									d="M-4.6-2H-2.6Q-1.3-2-1.3-1Q-1.3-.3-1.9 0Q-1.2.2-1.2 1Q-1.2 2-2.6 2H-4.6Z M-3.4-1.15V-.42H-2.9Q-2.5-.42-2.5-.8T-2.9-1.15Z M-3.4.4V1.15H-2.8Q-2.4 1.15-2.4.78T-2.8.4Z" />
 								<path d="M-1.6-.9L-.65-2H.65V2H-.7V-.9Z M4.65-.65H3.3V-1H2.1V1H3.3V.5H2.7V-.35H4.65V1Q4.65 2 3.55 2H1.85Q.75 2 .75 1V-1Q.75-2 1.85-2H3.55Q4.65-2 4.65-1Z" />
 							</g>
@@ -2732,9 +2737,9 @@ const LiveCourt = ({
 						{written("MINNESOTA", APRON * 0.8, 21, homeText)}
 					</g>
 				) : null}
-				{mackey && !floorImageURL && !sidelineImageURL && !benchImageURL ? (
+				{(mackey || kohl) && !floorImageURL && !sidelineImageURL && !benchImageURL ? (
 					<g transform={`translate(${COURT_W / 2} ${COURT_H + APRON / 2})`}>
-						{written("MACKEY ARENA", SIDE_HIGH, 18, homeText)}
+						{written(kohl ? "KOHL CENTER" : "MACKEY ARENA", SIDE_HIGH, 18, homeText)}
 					</g>
 				) : null}
 				{court?.sideText && !floorImageURL ? (
@@ -2803,6 +2808,11 @@ const LiveCourt = ({
 									opacity: 0.97,
 								}))}
 					/>
+				) : kohl && !floorTrophy && !floorImageURL ? (
+					<g transform="translate(47 25)" fill="#c5050c">
+						<path d={motionW} transform="translate(-.65 .7)" fill="#111" stroke="#111" strokeWidth={0.6} />
+						<path d={motionW} stroke="#fff" strokeWidth={0.4} />
+					</g>
 				) : mackey && !floorTrophy && !floorImageURL ? (
 					<path d={blockP} transform="translate(47 25)" fillRule="evenodd"
 						fill="#cfb991" stroke="black" strokeWidth={0.7} />
@@ -2999,6 +3009,7 @@ const LiveCourt = ({
 			benchText,
 			benchTextColor,
 			capital,
+			kohl,
 			mackey,
 			rupp,
 			nova,

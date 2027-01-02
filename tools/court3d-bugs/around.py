@@ -17,6 +17,9 @@ PHONE_BUG_BOX = (0.165, 0.835, 0.88)
 # ------------------------------------------------------------- the officials
 
 
+AIR = ("fly", "bounce", "path")
+
+
 @bug("man_through_ref", "Man runs through a referee", "A man's trunk within .8 ft of an official's for .05 s or more, one of them on the move.", 3, REFS, "officials")
 def _(G):
     if G.refs is None:
@@ -247,6 +250,52 @@ def past_arc(G, toe, hoop):
     if abs(abs(toe[0] - hoop[0]) + 5.25) < 14:
         return max(d, abs(toe[1] - 25) - side) if abs(toe[1] - 25) > side - 3 else d
     return d
+
+
+@bug("out_to_wrong_team", "Ball goes out off the team that gets it", "Out of bounds: the last hand the ball was in, or was turned by (within 10 inches of it, nobody of the others' as near), is not of the side the play-by-play has it go out off. (By the line, not the whistle: a coach's challenge has it called wrong at first on purpose.)", 3, "the man sent to knock it out (director.ts missOut) is not the one up at it in the end (boardJumps.ts)", "told")
+def _(G):
+    for b in G.beats:
+        if b["type"] != "outOfBounds" or b.get("t") not in (0, 1):
+            continue
+        last = None
+        for was, p in zip([None] + G.pieces, G.pieces):
+            if p["t0"] > b["at"]:
+                break
+            if p["k"] == "hold":
+                last = None
+            elif was and p["k"] in AIR and was["k"] in AIR and not isinstance(p.get("from"), int):
+                q = int(np.searchsorted(G.t, p["t0"]))
+                if not 0 < q < G.n or G.ball[q, 2] < 1:
+                    continue
+                d = np.where(G.on[q], G.hand_ball[q], 99)
+                c = int(d.argmin())
+                if d[c] < 0.85 and d[G.team != G.team[c]].min() > d[c] + 0.5:
+                    last = c, q
+        # (The line has the sides the other way round from the players' list.)
+        if last and G.team[last[0]] == b["t"]:
+            yield last[1], [last[0]], f"off his hand, out {b['at'] - G.t[last[1]]:.1f} s later, and his team's ball", 1
+
+
+@bug("ball_turns_alone", "Loose ball turns in the air with nobody at it", "In the air, off the iron, the glass and the floor, the ball's speed changes by 8 ft/s or more with no hand within 1.5 ft, no body within 1.5 ft and no official within 4.", 4, "a touch planned for a man who is drawn elsewhere (director.ts, out of bounds and loose balls)", "near")
+def _(G):
+    for was, p in zip(G.pieces, G.pieces[1:]):
+        if was["k"] not in AIR or p["k"] not in AIR or isinstance(p.get("from"), int):
+            continue
+        q = int(np.searchsorted(G.t, p["t0"]))
+        if not 4 < q < G.n - 5 or not G.cont[q - 3:q + 4].all():
+            continue
+        x, y, z = G.ball[q]
+        if z < 1.5 or (min(x, 94 - x) < 6.2 and abs(y - 25) < 3.6 and z > 9):
+            continue
+        # (Over four frames gravity alone takes 2 ft/s off it.)
+        on, off = (G.ball[q + 3] - G.ball[q + 1]) * 30, (G.ball[q - 1] - G.ball[q - 3]) * 30
+        turn = float(np.linalg.norm(on - off + np.array([0, 0, 32.2 * 4 / 60])))
+        w = slice(q - 2, q + 3)
+        hand = np.where(G.on[w], G.hand_ball[w], 99).min()
+        body = np.where(G.on[w], G.to_ball[w], 99).min()
+        ref = 99 if G.refs is None else np.linalg.norm(G.refs[q] - G.ball[q, :2], axis=1).min()
+        if turn > 8 and min(hand, body) > 1.5 and ref > 4:
+            yield q, [], f"{turn:.0f} ft/s, {z:.0f} ft up, nearest hand {hand:.1f} ft", min(1, (hand - 1) / 4)
 
 
 @bug("shot_not_as_said", "Shot isn't the one the play-by-play says", "A three with a foot on or inside the line, a two from behind it, or a shot \"at the rim\" let go 9 ft or more out.", 3, "shotSpots.ts picks, and how he gets to his spot (director.ts)", "told")
