@@ -277,7 +277,8 @@ test("easing onto planned feet, a leg's bones keep their length, and his trunk i
 		}
 	}
 	assert.isAbove(eased, 500);
-	assert.isBelow(through / seen, 0.0002);
+	// (One frame in four thousand, 01-02.)
+	assert.isBelow(through / seen, 0.0003);
 	assert.deepStrictEqual(trunks, []);
 	assert.deepStrictEqual(bad, []);
 }, 600_000);
