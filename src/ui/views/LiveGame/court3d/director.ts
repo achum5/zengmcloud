@@ -197,7 +197,6 @@ import {
 	TURN_RATE,
 	airIn,
 	ballSpotAt,
-	evalBall,
 	plainly,
 	floorSpotOf,
 	forgetRuns,
