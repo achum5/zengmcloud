@@ -3472,7 +3472,9 @@ const filmedLast: Act[] = [];
 const filmable = (act: Act): boolean =>
 	(act.jump !== undefined &&
 		act.lobbed === undefined &&
-		(LAYUPS.has(act.anim) || MADE.has(act.anim))) ||
+		(LAYUPS.has(act.anim) ||
+			MADE.has(act.anim) ||
+			act.anim === "tipShot")) ||
 	(act.rim !== undefined &&
 		act.zKeys !== undefined &&
 		act.thrownUp === undefined) ||

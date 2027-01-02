@@ -21886,6 +21886,7 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	dunk360: "two",
 	hook: "palm",
 	hookSky: "palm",
+	tipShot: "palm",
 	toss: "shot",
 	reverseLayup: "palm",
 	boardOne: "rip",

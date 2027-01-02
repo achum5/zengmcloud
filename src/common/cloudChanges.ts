@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2642,
+		date: "2027-01-02",
+		text: "Tip-ins in 3D games now look like tip-ins. Players learned them from real NBA ones: up in the crowd, one hand on the ball for a blink at the rim, and back in off the glass or the iron. Before, most of them were drawn as a rebound and then a new shot.",
+	},
+	{
 		n: 2641,
 		date: "2027-01-02",
 		text: "When the ball goes out of bounds in 3D games, the whistle comes as it crosses the line. Before, it blew about a third of a second too early, and players who dived for the ball could slide right through it.",
