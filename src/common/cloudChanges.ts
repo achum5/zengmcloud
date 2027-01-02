@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2579,
+		date: "2027-01-02",
+		text: "CPU teams can bring in a third team when they make you an offer. On the Trading Block, if the salary cap won't let a team pay what it would for your player, it can send part of its side to another team, which pays you instead. You see who gets what, every team stays under the cap rules, and it only shows up when it gets you more than any one team could. Mostly that's for your best players. Trade Proposals can have them too.",
+	},
+	{
 		n: 2578,
 		date: "2027-01-02",
 		text: "Shots now fit the play, as in the NBA (Game Sim Engine on Realistic, and all college games). A steal or a quick rebound is a real fast break, often finished at the rim by the player who won the ball. There are more drives and threes, and about a third fewer mid-range jumpers. The same players and teams are good as before.",
