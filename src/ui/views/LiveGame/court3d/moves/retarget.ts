@@ -8,6 +8,7 @@ import {
 	type Body,
 	type Limb,
 	type Skeleton,
+	TOE_JOINT,
 	turnUpper,
 	type V3,
 } from "../poses.ts";
@@ -63,9 +64,10 @@ export const trunkOf = (j: Float32Array) => {
 
 // His legs (right, left) into `r` and `l`: from his hips - where the
 // captured man's were in his frame, across them the way his were, as wide
-// as ours - each bone pointing the way the captured man's did, as long as
-// ours; then down on the floor, his lower ankle as high off it as the
-// captured man's was, his hips with it. Between his hips, into `pelvis`.
+// as ours - to his ankles where that man's were, his bones as long as ours
+// (see HIS FEET WHERE HIS WERE); then down on the floor, his lower ankle as
+// high off it as the captured man's was, his hips with it. Between his hips,
+// into `pelvis`.
 const at3 = (j: Float32Array, n: JointName, L: number, up: number, o: V3) => {
 	const k = AT[n] * 3;
 	o.f = j[k + 2]! * L;
@@ -99,6 +101,14 @@ const ARM_JOINTS = {
 } as const;
 const LH = { f: 0, s: 0, u: 0 };
 const RH = { f: 0, s: 0, u: 0 };
+// HIS FEET WHERE HIS WERE. A leg as long as the other man's all told, but not his
+// thigh as long as his thigh and his shin as his shin, nor his hips as wide: each
+// bone laid the way that man's lay, his ankle came out somewhere else for every
+// bend of his knee, and a foot he stood on crept about under him as he sank and
+// rose. So his ankle goes where that man's was, off the middle of his hips, and his
+// knee out the same way as his, as far as his own bones have it.
+// (Never quite straight.)
+const LEG_STRAIGHT = 0.9995;
 export const legsInto = (
 	b: Body,
 	j: Float32Array,
@@ -123,19 +133,50 @@ export const legsInto = (
 		R.f = pelvis.f + side * b.hipW * af;
 		R.s = pelvis.s + side * b.hipW * as;
 		R.u = pelvis.u + side * b.hipW * au;
+		// (To where his ankle was, off his hips, his leg as long as that one's.)
+		at3(j, tibia, L, b.ankleH, o.end);
+		let uf = o.end.f - R.f;
+		let us = o.end.s - R.s;
+		let uu = o.end.u - R.u;
+		const far = Math.sqrt(uf * uf + us * us + uu * uu) || 1e-6;
+		uf /= far;
+		us /= far;
+		uu /= far;
+		const d = Math.max(
+			Math.abs(b.thigh - b.shin) + 1e-3,
+			Math.min(L * LEG_STRAIGHT, far),
+		);
+		if (d !== far) {
+			o.end.f = R.f + uf * d;
+			o.end.s = R.s + us * d;
+			o.end.u = R.u + uu * d;
+		}
+		// (His knee out from that line the way it was.)
 		wayOf(j, hip, femur, D1);
-		o.mid.f = R.f + D1.f * b.thigh;
-		o.mid.s = R.s + D1.s * b.thigh;
-		o.mid.u = R.u + D1.u * b.thigh;
-		wayOf(j, femur, tibia, D1);
-		o.end.f = o.mid.f + D1.f * b.shin;
-		o.end.s = o.mid.s + D1.s * b.shin;
-		o.end.u = o.mid.u + D1.u * b.shin;
+		const on = D1.f * uf + D1.s * us + D1.u * uu;
+		let kf = D1.f - uf * on;
+		let ks = D1.s - us * on;
+		let ku = D1.u - uu * on;
+		const kl = Math.sqrt(kf * kf + ks * ks + ku * ku);
+		if (kl > 1e-5) {
+			kf /= kl;
+			ks /= kl;
+			ku /= kl;
+		} else {
+			kf = 1;
+			ks = 0;
+			ku = 0;
+		}
+		const down = (b.thigh * b.thigh - b.shin * b.shin + d * d) / (2 * d);
+		const out = Math.sqrt(Math.max(0, b.thigh * b.thigh - down * down));
+		o.mid.f = R.f + uf * down + kf * out;
+		o.mid.s = R.s + us * down + ks * out;
+		o.mid.u = R.u + uu * down + ku * out;
 		wayOf(j, tibia, toes, D1);
 		const t = o.tip!;
-		t.f = o.end.f + D1.f * b.foot * 0.72;
-		t.s = o.end.s + D1.s * b.foot * 0.72;
-		t.u = o.end.u + D1.u * b.foot * 0.72;
+		t.f = o.end.f + D1.f * b.foot * TOE_JOINT;
+		t.s = o.end.s + D1.s * b.foot * TOE_JOINT;
+		t.u = o.end.u + D1.u * b.foot * TOE_JOINT;
 	};
 	leg("r", -1, r);
 	leg("l", 1, l);

@@ -136,6 +136,16 @@ describe("3D: fouled going up", () => {
 		assert.isAbove(hard!.knock, soft!.knock * 2);
 	});
 
+	test("rocked back and on his feet, he is there to be seen all the way", () => {
+		const tl = fouled(8, inHisWay(8));
+		const [hit] = takesTheHit(tl, even);
+		assert.equal(hit!.fouler, "reel");
+		for (let t = hit!.t - 300; t < hit!.t + 1200; t += 20) {
+			const { x, y, z, yaw } = evalPlayer(tl, FOULER, t);
+			assert.isTrue([x, y, z, yaw].every(Number.isFinite), `${t - hit!.t} ms`);
+		}
+	});
+
 	test("he gets it off as he would have, and is knocked off his line after", () => {
 		// (Coming across at him from the side, and through where he is.)
 		const x = inHisWay(14).x + 1;

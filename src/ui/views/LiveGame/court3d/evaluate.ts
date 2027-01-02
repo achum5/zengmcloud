@@ -11037,8 +11037,8 @@ const MEETS = new Set<AnimName>([
 ]);
 // (Where a pose has a hand from its shoulder, near enough to say how far it
 // has to go, round his shoulder: feet, an ordinary man's arm.)
-const UPPER_ARM = 1.02;
-const FOREARM = 0.84;
+const UPPER_ARM = 1.06;
+const FOREARM = 1.05;
 const handFar = (a: Pose, b: Pose, side: "N" | "F"): number => {
 	const at = (q: Pose): V3 => {
 		const sh = q[`sh${side}`] * DEG;
@@ -18361,13 +18361,10 @@ const ownBody = (inches: number): Body => {
 	}
 	return b;
 };
-// HIS STEPS FIT HIS LEGS. The figure's legs are shorter for his height than
-// a real man's (see poses.ts ATHLETE: under half of him, against over a
-// half): stepped as a real man his height steps, every step would be too
-// long for them - his feet planted out past where his legs reach, his hips
-// sunk to get to them, his legs splayed. So his steps are planned as a real
-// man's whose legs are as long as his are (inches): a shorter man's, a
-// little quicker and each a little shorter at the pace.
+// HIS STEPS FIT HIS LEGS: planned as those of a real man whose legs are as
+// long as his are (inches) - which is as tall as he is himself, his legs a
+// real man's (see poses.ts ATHLETE). Stepped as if they were longer, his feet
+// are planted out past where his legs reach, his hips sunk to get to them.
 export const stepInchesOf = (inches: number): number =>
 	(ownBody(inches).hipH * 12) / LEG_SHARE;
 // (Where a pose has his feet, right and left, over the floor.)
@@ -23040,7 +23037,7 @@ const downNow = (
 		x: here.x + FOOTING.x,
 		y: here.y + FOOTING.y,
 		z: 0,
-		yaw: spinYawAt(tl, tr, t)!,
+		yaw: spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t),
 		anim: act.anim,
 		phase: actClock(act, u),
 		moving: here.moving,
@@ -25221,8 +25218,8 @@ const wayOf = (tr: Track, yaw: number, t: number): [number, number] => {
 // not at all.)
 // How far ahead a foot goes for a turn of his hip (feet a radian, a typical
 // man down in his stance - his hips turned the two ways at once): so much of
-// how high his legs stand his hips.
-const SLANT_REACH = 0.735 * bodyOf().hipH;
+// how long his legs are.
+const SLANT_REACH = 0.784 * (bodyOf().thigh + bodyOf().shin);
 // (Of a step out that far: how much goes ahead or back, as the turn of his
 // hip it takes, and how much less goes across.)
 const slantOf = (way: [number, number], d: number) => {
@@ -32744,6 +32741,9 @@ const onDribble = (
 		: at;
 };
 
+// A bounce with no time left for its hops has this much of them still (s).
+export const LEAST_HOPS = 0.05;
+
 const ballOn = (
 	tl: CourtTimeline,
 	i: number,
@@ -32931,8 +32931,8 @@ const ballOn = (
 		const fall = (h: number) => Math.sqrt((2 * Math.max(0.01, h)) / GRAVITY);
 		const span = Math.max(0.001, ((seg.t1 - seg.t0) / 1000) * 0.85);
 		// With less time than its hops take, it hops lower - it never falls
-		// faster than it would (only, with no time for even the drop, is the
-		// whole of it hurried).
+		// faster than it would (only, with no time for even the drop, is that
+		// hurried, and it hardly hops).
 		const dropT = drop > 0.005 ? fall(drop) : 0;
 		let hopsT = 0;
 		for (let i = 0; i < seg.hops; i++) {
@@ -32942,9 +32942,7 @@ const ballOn = (
 		const low =
 			dropT + hopsT <= span || hopsT <= 0
 				? 1
-				: room > 0.05
-					? (room / hopsT) ** 2
-					: 1;
+				: (Math.max(LEAST_HOPS, room) / hopsT) ** 2;
 		const h0 = seg.h0 * low;
 		const hops = drop > 0.005 ? [dropT] : [];
 		const first = hops.length;

@@ -601,7 +601,7 @@ def _(G):
     for c, a, b in each_run(G):
         for f, q in (("ankleL", "toeL"), ("ankleR", "toeR")):
             F, T = G.J[a:b, c, G.j[f]], G.J[a:b, c, G.j[q]]
-            dn = (T[:, 2] < 0.14) & (F[:, 2] < 0.4)
+            dn = (T[:, 2] < G.toe_up[c] - 0.012) & (F[:, 2] < G.ankle_up[c] + 0.185)
             mv = np.zeros(b - a)
             mv[1:] = np.minimum(
                 np.linalg.norm(np.diff(F[:, :2], axis=0), axis=1), np.linalg.norm(np.diff(T[:, :2], axis=0), axis=1)
@@ -618,6 +618,14 @@ def _(G):
                     continue
                 if far > 0.6:
                     yield a + s, [c], f"{far:.1f} ft in {(e - s) * DT:.2f} s, {G.act(c, a + s)}", far
+
+
+@bug("not_drawn", "A man vanishes", "On the floor, and his place or a joint of his is no number: nothing of him is drawn.", 5, "whatever gave him no place or no way to face: evaluate.ts", "bodies")
+def _(G):
+    gone = G.on & np.isnan(G.J).any((-1, -2))
+    for c in range(len(G.pids)):
+        for a, e, q in spells(gone[:, c], np.ones(G.n), 1):
+            yield q, [c], f"{(e - a) * DT:.2f} s, {G.act(c, a)}", e - a
 
 
 @bug("glides", "Glides along with his feet off the floor", "Moving at 4 ft/s or more, neither foot down for .3 s, and not in a jump.", 3, "the lesson and men.ts (learned steps)", "bodies")
@@ -656,7 +664,7 @@ def _(G):
         xy = G.J[a:b, c, 0, :2]
         lifts = np.zeros(b - a)
         for k in (0, 1):
-            for s, e in runs(z[:, k] > 0.5):
+            for s, e in runs(z[:, k] > G.ankle_up[c] + 0.285):
                 lifts[s] += 1
         cs = np.cumsum(lifts)
         w = 72
