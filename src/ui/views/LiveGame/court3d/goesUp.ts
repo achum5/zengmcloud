@@ -49,8 +49,11 @@ const TALL = 79;
 // How high each takes an ordinary man, nobody near him (feet) - a shorter
 // man that much more an inch, as far as that goes. (A layup at 1.5 had ours
 // up 0.68 s at the middle, a fifth longer than the men on film: floating. A
-// floater at 1.25 the same, 0.67.)
-const TAKES = { layup: 0.9, floater: 0.85, hook: 1.15 } as const;
+// floater at 1.25 the same, 0.67. And a floater off the one foot is hardly a
+// jump at all: pushed up soft as he floats on, 3 to 17 inches off the floor
+// on film, 9 the middle one, and let go 0.6 to 0.8 ft lower than a jumper over
+// 381 tracked ones; at 0.85 ours were up 17, all but as high as a jumper.)
+const TAKES = { layup: 0.9, floater: 0.2, hook: 1.15 } as const;
 const AN_INCH = 0.065;
 const INCHES_MOST = 0.45;
 // Higher with a man there to get it over; and off the one foot, his pace in
@@ -61,11 +64,11 @@ const PACE = [4, 15] as const;
 // Better legs take him up more, poorer ones less.
 const SPRING = 0.25;
 // Either side of that, one time to the next.
-const BY = { layup: 0.6, floater: 0.35, hook: 0.35 } as const;
+const BY = { layup: 0.6, floater: 0.6, hook: 0.35 } as const;
 // No higher than his legs have in them, nor lower than gets him off the
 // floor at all.
 const LEGS = [1.5, 1.25] as const;
-const LEAST = { layup: 0.5, floater: 0.8, hook: 0.8 } as const;
+const LEAST = { layup: 0.5, floater: 0.25, hook: 0.8 } as const;
 // How far through it he lets it go; before he is met, one in so many - the
 // rest hang there with it till he has gone by; and either side of that.
 const GONE = { layup: 0.42, floater: 0.4, hook: 0.45 } as const;

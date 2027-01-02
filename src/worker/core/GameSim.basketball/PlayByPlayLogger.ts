@@ -28,6 +28,7 @@ export type FgMakeNormalType =
 	| "fgTipIn"
 	| "fgTipInAndOne";
 
+// (goaltend: counted, as he swatted it on its way down)
 type FgMakeWithoutAstType = "fgPutBack" | "fgPutBackAndOne";
 type FgMakeWithDefenderType = "fgAtRimAndOne" | "fgAtRim";
 export type FgMakeType =
@@ -41,6 +42,7 @@ type PlayByPlayEventInputScore =
 			pidAst: number | undefined;
 			clock: number;
 			pidFoul: number | undefined;
+			goaltend?: number;
 	  }
 	| {
 			type: FgMakeNormalType;
@@ -49,6 +51,7 @@ type PlayByPlayEventInputScore =
 			pidAst: number | undefined;
 			clock: number;
 			pidFoul: number | undefined;
+			goaltend?: number;
 	  }
 	| {
 			type: FgMakeWithoutAstType;
@@ -56,6 +59,7 @@ type PlayByPlayEventInputScore =
 			pid: number;
 			clock: number;
 			pidFoul: number | undefined;
+			goaltend?: number;
 			// Tipped back up, never in his hands
 			tip?: true;
 	  }
@@ -101,6 +105,18 @@ type PlayByPlayEventInputNoScore =
 			pid: number;
 			pid2: number;
 			clock: number;
+			// Not at center, in the middle of a period: the circle they jump at [feet
+			// from the baseline the winner's team goes at]
+			circle?: number;
+	  }
+	| {
+			// The ball tied up: who had it, who got his hands on it too, and where
+			type: "heldBall";
+			t: TeamNum;
+			pid: number;
+			pidBy: number;
+			spot: Spot;
+			clock: number;
 	  }
 	| {
 			type: "fgaTp" | "fgaTpFake";
@@ -131,6 +147,8 @@ type PlayByPlayEventInputNoScore =
 			clock: number;
 			// Fouled on purpose, to stop the clock (or before a three)
 			onPurpose?: true;
+			// Under the boards, nobody having the ball: the man he went through
+			pidLoose?: number;
 	  }
 	| {
 			type: "pfBonus" | "pfFG" | "pfTP";
@@ -139,6 +157,7 @@ type PlayByPlayEventInputNoScore =
 			pidShooting: number;
 			clock: number;
 			onPurpose?: true;
+			pidLoose?: number;
 	  }
 	| {
 			type: "period";
@@ -191,6 +210,8 @@ type PlayByPlayEventInputNoScore =
 			t: TeamNum;
 			on: "offense" | "defense";
 			clock: number;
+			// Not out at all: this man kicked it
+			pidKicked?: number;
 	  }
 	| {
 			type: "shootoutStart";
