@@ -86,6 +86,7 @@ import {
 	OVERHEAD_LET,
 	OVERHEAD_UP,
 	overheadHeights,
+	standingReach,
 	ownWay,
 } from "../poses.ts";
 import {
@@ -229,9 +230,11 @@ import {
 	BOUNCE_AT,
 	BOUNCE_TIME,
 	BOUNCE_TOP,
+	OVER_AIR_MOST,
 	OVER_ROOM,
 	OVER_ENDS,
 	overAirFor,
+	overRoom,
 	offAt,
 	passSide,
 	passWay,
@@ -5015,18 +5018,20 @@ export const spliceFloor = (
 	};
 	// How long (ms) a pass thrown over the top from man kf's hands at t0 to
 	// man kc's at t1 has to be in the air to go up over every defender of
-	// `team` under its way - the top of his head, near enough its way for
-	// the ball to come down on his shoulders - as gravity has it: from as
-	// high as the passer's hands let it go up there to as high as the
-	// catcher's take it (see overheadHeights). Not where it is still in
-	// either man's reach (see OVER_ENDS).
+	// `team` under its way, as gravity has it: from as high as the passer's
+	// hands let it go up there to as high as the catcher's take it (see
+	// overheadHeights). Not where it is still in either man's reach (see
+	// OVER_ENDS). `least`, over the top of the head of each near enough its
+	// way for the ball to come down on his shoulders; `air`, as far over each
+	// near its way as an NBA passer puts it (see overRoom; `high` a roll).
 	const overAir = (
 		kf: number,
 		kc: number,
 		team: number,
 		t0: number,
 		t1: number,
-	): number => {
+		high: number,
+	): { least: number; air: number } => {
 		const P = floorOf(kf, t0);
 		const Q = floorOf(kc, t1);
 		const body = bodyOf();
@@ -5035,6 +5040,7 @@ export const spliceFloor = (
 		const let0 = overheadHeights(builtOf(pids[kf]!)).let;
 		const caught = overheadHeights(builtOf(pids[kc]!)).caught;
 		const under = body.shoulderW + body.upperR + BALL_R;
+		let least = 0;
 		let need = 0;
 		for (let t = t0 + OVER_STEP; t < t1; t += OVER_STEP) {
 			const u = (t - t0) / (t1 - t0);
@@ -5054,18 +5060,29 @@ export const spliceFloor = (
 			for (let j = 0; j < pids.length; j++) {
 				if (tl.tracks.get(pids[j]!)?.team !== team) {
 					const D = floorOf(j, t);
-					const lift =
-						overheadHeights(builtOf(pids[j]!)).crown +
-						BALL_R +
-						OVER_ROOM -
-						line;
-					if (Math.hypot(D.x - bx, D.y - by) < under) {
-						need = Math.max(need, overAirFor(lift, u));
+					const off = Math.hypot(D.x - bx, D.y - by);
+					const room = overRoom(off, high);
+					if (room === -Infinity) {
+						continue;
 					}
+					const his = builtOf(pids[j]!);
+					if (off < under) {
+						least = Math.max(
+							least,
+							overAirFor(
+								overheadHeights(his).crown + BALL_R + OVER_ROOM - line,
+								u,
+							),
+						);
+					}
+					need = Math.max(
+						need,
+						overAirFor(standingReach(his) + room - line, u),
+					);
 				}
 			}
 		}
-		return need;
+		return { least, air: Math.max(least, Math.min(OVER_AIR_MOST, need)) };
 	};
 	// THE WAY EACH PASS GOES (see learned/overTop.ts), by when the ball
 	// leaves his hands as the frames have it: up over his head (overAt) or
@@ -5076,7 +5093,7 @@ export const spliceFloor = (
 	const bounceAt = new Set<number>();
 	// (Over the top: when it leaves his hands - up over his head with it
 	// first, OVER_UP from when it came to him at the soonest, and in the air
-	// long enough to go over every man under its way (see overAir). Not to
+	// long enough to go over every man near its way (see overAir). Not to
 	// be had - no time for both before it gets there: not over the top. In the
 	// air `air` ms where that takes it over them all.)
 	const overRel = new Map<number, number>();
@@ -5093,12 +5110,18 @@ export const spliceFloor = (
 		t1: number,
 		soonest: number,
 		air: number,
+		high: number,
 	): number | undefined => {
 		let need = AIR_LEAST;
 		let from = t1 - air;
 		for (let k = 0; k < 2; k++) {
-			need = Math.max(need, overAir(kf, kc, team, from, t1));
-			from = Math.max(soonest, t1 - Math.max(need, air));
+			const over = overAir(kf, kc, team, from, t1, high);
+			need = Math.max(need, over.least);
+			// (Thrown higher than it has to be, he still has it for half as
+			// long as he would have: an NBA man who throws it right on seldom
+			// puts it up there, 1 in 9, the rest 1 in 5.)
+			const last = Math.max(soonest, t1 - Math.max(need, air));
+			from = Math.max((soonest + last) / 2, Math.min(last, t1 - over.air));
 		}
 		return t1 - from >= need - 1 ? from : undefined;
 	};
@@ -5176,6 +5199,8 @@ export const spliceFloor = (
 					t,
 					inHands + OVER_UP,
 					passAirMs("over", way.len, roll),
+					// (Thrown the softer, the higher.)
+					1 - roll,
 				);
 				const goes = passWay(
 					hash01(pids[kf]! * 89 + h, Math.round(out)),

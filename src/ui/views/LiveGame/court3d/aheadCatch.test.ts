@@ -37,15 +37,19 @@ test("none that has him up with it later than there is time for", () => {
 	for (const kind of KINDS) {
 		const late = lates(75, 4500);
 		for (const c of by(kind, 75, 4500)) {
-			expect(late(c)).toBeLessThanOrEqual(2200);
+			expect(late(c)).toBeLessThanOrEqual(900);
 		}
 	}
 });
 
 test("asked for sooner than it can be brought out from under the other rim, it is still pushed up first as often as on NBA breaks that take as long", () => {
-	for (const time of [0, 3500, 4500]) {
-		expect(far(by("rim", 78, time), 35)).toBeLessThan(0.6);
+	// (Of the NBA's up with it inside 3.5 s, 3 in 4 from over 35 ft; at 5 s,
+	// under half.)
+	for (const time of [0, 3500]) {
+		expect(far(by("rim", 78, time), 35)).toBeGreaterThan(0.6);
+		expect(far(by("rim", 78, time), 35)).toBeLessThan(0.88);
 	}
+	expect(far(by("rim", 78, 4500), 35)).toBeLessThan(0.6);
 });
 
 test("never thrown ahead from behind where the ball is", () => {
