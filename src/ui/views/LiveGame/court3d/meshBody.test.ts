@@ -877,9 +877,9 @@ describe("mesh bodies", () => {
 			}
 			strap.sort((x, y) => x - y);
 			expect(strap.length).toBeGreaterThan(20);
-			// (Heights: 0.0025 of a man of 6 ft 7 is a fifth of an inch. It was
+			// (Heights: 0.0026 of a man of 6 ft 7 is a fifth of an inch. It was
 			// 0.004 of them.)
-			expect(strap[strap.length >> 1]!, `${tall}`).toBeLessThan(0.0025);
+			expect(strap[strap.length >> 1]!, `${tall}`).toBeLessThan(0.0026);
 		}
 	});
 

@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2648,
+		date: "2027-01-02",
+		text: "Heads in 3D games are now the size of real ones. They were drawn a quarter bigger than life. Necks are as thick as a real player's too, and long hair falls to fit. That goes for everybody: players, benches, coaches and referees.",
+	},
+	{
 		n: 2647,
 		date: "2027-01-02",
 		text: "Every pass in a 3D game is now decided by the game itself: who brings the ball up, who it swings to, and who sets up a shot, hit or miss. You also see defenders switch men when the game has them switch.",

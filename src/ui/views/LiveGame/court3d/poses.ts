@@ -17084,9 +17084,6 @@ export type Body = {
 	torso: number;
 	neck: number;
 	headR: number;
-	// A head drawn flat (faces.js's drawing laid over him - see figure.ts
-	// drawHeadAt): its radius, if not headR (see Proportions `drawnHead`).
-	drawnR?: number;
 	upper: number;
 	fore: number;
 	shoulderW: number;
@@ -17153,19 +17150,10 @@ export type Proportions = {
 	// How far under the top of his torso his shoulders' joints are (a
 	// cartoon's just under it).
 	shoulderDrop?: number;
-	// A head drawn flat (faces.js's drawing laid over him, not his head with
-	// depth), how big, if not `head`: a flat drawing reads smaller than a
-	// head with depth the same size, so it is drawn bigger - its chin where
-	// his is (see figure.ts drawnMiddle).
-	drawnHead?: number;
 	// How much bigger the head is on a man bigger all over, of as much as he
 	// is (all of it, if not said): a center a foot taller than a guard has a
 	// head hardly bigger, on a longer neck.
 	headGrows?: number;
-	// How tall he stands, as a share of `H`, if that is not what his parts
-	// add up to (see standsOf): a head drawn bigger than life is as much over
-	// his own crown as it is under his own chin.
-	stands?: number;
 };
 // A cartoon athlete: a big head - a fifth of him - on a short neck, over a
 // lean body. (What every sport's men were to begin with; football's are
@@ -17195,32 +17183,27 @@ export const CARTOON: Proportions = {
 // high his joints are and how long his bones, off the draft combine's own
 // measures (how tall he is in his shoes, how far he reaches across and up)
 // and a tall lean man's build between them - as shares of how tall he stands
-// in his shoes, which is `H` itself (see `stands`). On a man of 6'6", 79 and
+// in his shoes, which is `H` itself (they add up to 1: see standsOf). On a man of 6'6", 79 and
 // a quarter inches in his shoes: his ankle's joint 4.1 inches up, his knee's
 // 24, his hip's 43.2, his shoulder's 64; an upper arm of 12.8 and a forearm
 // of 12.7. So where his hands get to - the rim, the ball, another man's, his
 // own knees - is where a man's do, and nothing that goes by his bones needs
 // to make up for them.
 //
-// ALL BUT HIS HEAD, a quarter bigger than life so that his face reads from
-// up in the stands (Alex, 2027-01-02): 12.1 inches from crown to chin for a
-// real one's 9.7, half the rest of it over his own crown and half under his
-// own chin. His face is drawn a little bigger than headR: crown to chin is
-// 2.45 headR. (His neck's thickness, his long hair's fall and his shade
-// follow this head - see neck.ts neckPieces, tools/hair/groom_long.py.)
+// AND HIS HEAD (Alex, 2027-01-02: real sized, never bigger than life so that
+// his face reads): 9.7 inches from crown to chin, his chin 69.5 inches up. His
+// face is drawn a little bigger than headR: crown to chin is 2.45 headR. (His
+// neck's own thickness is in neck.ts NECK_ROUND; his long hair falls by both -
+// see tools/hair/groom_long.py.)
 export const ATHLETE: Proportions = {
 	ankle: 0.0518,
 	shin: 0.25104,
 	thigh: 0.24227,
 	foot: 0.1416,
 	torso: 0.2845,
-	neck: 0.03753,
-	head: 0.06232,
+	neck: 0.05174,
+	head: 0.04996,
 	headGrows: 0.48,
-	stands: 1,
-	// (Drawn flat, a sixth bigger than one with depth, so his face reads:
-	// Alex 2026-12-17.)
-	drawnHead: 0.07273,
 	upper: 0.16088,
 	fore: 0.1596,
 	hand: 0.0392,
@@ -17262,9 +17245,7 @@ const half = (x: number | undefined) =>
 // the parts of him are shares of `H`, and added up from the floor to his
 // crown they come to standsOf(p) of it. So a 6'6" man's head is 3 ft 5 under
 // the rim, and a head or a leg made longer or shorter is taken up by the
-// rest of him, never by how tall he is. (Where the head drawn is bigger than
-// his own, all of him that is his own stands as high as it does, and `stands`
-// says so: the drawn one's crown is that much over it.)
+// rest of him, never by how tall he is.
 //
 // (Inches a basketball shoe's sole has him up off the floor.)
 const SOLES = 1.25;
@@ -17272,7 +17253,6 @@ const SOLES = 1.25;
 // head's middle.)
 const CROWN_OVER = 1.375;
 export const standsOf = (p: Proportions): number =>
-	p.stands ??
 	p.ankle + p.shin + p.thigh + p.torso + p.neck + p.head * (1 + CROWN_OVER);
 // (Where things lie on a hand - the ball on his palm, his fingers round it -
 // is measured in heights, on one this much of his: by how big his own is.)
@@ -17302,7 +17282,6 @@ export const bodyOf = (
 		torso: H * p.torso,
 		neck: H * (p.neck + p.head * (1 - k) * (1 + CROWN_OVER)),
 		headR: H * p.head * k,
-		...(p.drawnHead !== undefined ? { drawnR: H * p.drawnHead * k } : {}),
 		upper: H * p.upper,
 		fore: H * p.fore,
 		shoulderW: H * p.shoulderW * g * (1 + 0.06 * m),

@@ -367,7 +367,7 @@ describe("3D poses", () => {
 		assert.isAbove(top, 6.3);
 	});
 
-	test("his head a quarter bigger than life, a tall man's hardly bigger than a short one's", () => {
+	test("his head as big as a man's, a tall man's hardly bigger than a short one's", () => {
 		// (Crown to chin, inches: a man's his height.)
 		for (const [hgt, real] of [
 			[72, 9.35],
@@ -380,7 +380,7 @@ describe("3D poses", () => {
 			// 0.15 of one over his head's - see gpu/heads3d.ts.)
 			const crown = sk.head.u + b.headR * 1.375;
 			const chin = sk.head.u - b.headR * 1.075;
-			assert.closeTo((12 * (crown - chin)) / real, 1.25, 0.03, `${hgt}`);
+			assert.closeTo((12 * (crown - chin)) / real, 1, 0.02, `${hgt}`);
 		}
 	});
 
@@ -812,15 +812,12 @@ describe("his head alone", () => {
 });
 
 describe("how tall a man stands", () => {
-	test("he stands his listed height, in his shoes, short or tall, however he is proportioned - the top of a head drawn bigger than life an inch over it", () => {
+	test("he stands his listed height, in his shoes, short or tall, however he is proportioned", () => {
 		for (let hgt = 60; hgt <= 92; hgt++) {
 			for (const p of [ATHLETE, CARTOON]) {
 				const b = bodyOf(hgt, 215, p);
 				const crown = stoodHeights(b).crown * 12;
-				const over = p === ATHLETE ? crown - (hgt + 1.25) : 0;
-				assert.closeTo(crown - over, hgt + 1.25, 1e-9, `${hgt} listed`);
-				assert.isAtLeast(over, 0, `${hgt} listed`);
-				assert.isBelow(over, 1.5, `${hgt} listed`);
+				assert.closeTo(crown, hgt + 1.25, 1e-9, `${hgt} listed`);
 				// Stood easy on the floor, as he is in a game, all but all of it.
 				const { head } = skeleton(b, poseAt("easy", 0));
 				const eased =
