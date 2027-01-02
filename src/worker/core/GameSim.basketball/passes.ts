@@ -47,10 +47,10 @@ const GETS = { passing: 2.33, rebounding: 0 };
 const KEEPS = { none: 4.7, each: -1.03 };
 
 // FOR HOW LONG, from when it gets to him till it gets to the next. Nobody has it for
-// less than LEAST; of the time there is on top of that he has a share, on the log
-// odds (with so much luck in it). The last man's is settled first - a catch and
-// shoot is as quick on a long trip as on a short one - then the first's, then the
-// others' in order, each of what is left.
+// less than LEAST. The last man's is settled first - a catch and shoot is as quick
+// on a long trip as on a short one: a share of the time there is on top of that, on
+// the log odds (with so much luck in it). What is left is the others', each as much
+// of it as he draws beside the rest of them (HAS).
 const LEAST = 0.3; // [seconds]
 type Share = { base: number; longer: number; passes: number; luck: number };
 const LAST: Record<
@@ -74,27 +74,17 @@ const LAST_OTHER: Record<"lost" | "stopped", Share> = {
 	lost: { base: -0.67, longer: -0.22, passes: -1.01, luck: 0.85 },
 	stopped: { base: -0.5, longer: -0.05, passes: -1.3, luck: 0.9 },
 };
-const FIRST: Record<WonBy, number> = {
-	basket: -0.08,
-	board: -0.3,
-	ownBoard: 0.19,
-	steal: -0.19,
-	dead: -0.18,
-};
-const FIRST_SHARE = {
-	men: -1.1,
-	longer: -0.03,
-	passing: 5.4,
-	rebounding: -5.3,
-	luck: 0.67,
-};
-const NEXT = 0.06;
-const NEXT_SHARE = {
-	men: -1.24,
-	longer: 0.08,
-	passing: 3.3,
-	rebounding: -2.6,
-	luck: 0.71,
+const HAS = { passing: 3.35, rebounding: -2.85, luck: 0.44 };
+const HAS_FIRST = {
+	...HAS,
+	luck: 0.65,
+	won: {
+		basket: 0.28,
+		board: -0.08,
+		ownBoard: 0.29,
+		steal: 0.07,
+		dead: 0.18,
+	} satisfies Record<WonBy, number>,
 };
 
 const logistic = (x: number) => 1 / (1 + Math.exp(-x));
@@ -119,6 +109,7 @@ export const touchesOf = ({
 	ended,
 	five,
 	begins,
+	jumper,
 	thrower,
 	passer,
 	endsWith,
@@ -131,6 +122,8 @@ export const touchesOf = ({
 	// How likely each of them is to begin with it, knowing nothing of what it came
 	// to (nothing known at all, off a jump ball). All by their place in the five.
 	begins: readonly number[] | undefined;
+	// Who won it with a jump, and can't catch it himself
+	jumper?: number;
 	// Who threw it in to him, and whose pass the last one has to be
 	thrower?: number;
 	passer?: number;
@@ -201,7 +194,8 @@ export const touchesOf = ({
 	const sum = (odds: readonly number[]) => odds.reduce((a, x) => a + x, 0);
 
 	// Whoever it was that began with it, it came to this
-	const may = begins ?? getsFirst;
+	const may =
+		begins ?? getsFirst.map((x, i) => (i === jumper && men > 1 ? 0 : x));
 	let first = may.findIndex((x) => x > 0);
 	if (may.findLastIndex((x) => x > 0) !== first) {
 		const any = allWays(() => true, undefined);
@@ -229,40 +223,37 @@ export const touchesOf = ({
 	const least = Math.min(LEAST, seconds / (2 * who.length));
 	let left = seconds - least * who.length;
 	const times = who.map(() => least);
-	const takes = (i: number, share: number) => {
-		times[i]! += left * share;
-		left -= left * share;
-	};
-	const efolds = () => Math.log(Math.max(0.1, left) / 10);
 	if (passes > 0) {
 		const last =
 			ended.how === "assisted" || ended.how === "alone"
 				? LAST[ended.how][ended.shot]
 				: LAST_OTHER[ended.how];
-		takes(
-			passes,
+		const his =
+			left *
 			logistic(
 				last.base +
-					last.longer * efolds() +
+					last.longer * Math.log(Math.max(0.1, left) / 10) +
 					last.passes * Math.log(passes) +
 					last.luck * luck(random),
-			),
-		);
+			);
+		times[passes]! += his;
+		left -= his;
 	}
-	for (let i = 0; i < passes - 1; i++) {
-		const by = i === 0 ? FIRST_SHARE : NEXT_SHARE;
-		takes(
-			i,
-			logistic(
-				(i === 0 ? FIRST[won] : NEXT) +
-					by.men * Math.log(passes - 1 - i) +
-					by.longer * efolds() +
-					goesBy(who[i]!, by) +
-					by.luck * luck(random),
-			),
+	const others = who
+		.slice(0, Math.max(1, passes))
+		.map((man, i) =>
+			i === 0
+				? Math.exp(
+						HAS_FIRST.won[won] +
+							goesBy(man, HAS_FIRST) +
+							HAS_FIRST.luck * luck(random),
+					)
+				: Math.exp(goesBy(man, HAS) + HAS.luck * luck(random)),
 		);
+	const all = sum(others);
+	for (const [i, x] of others.entries()) {
+		times[i]! += (left * x) / all;
 	}
-	takes(Math.max(0, passes - 1), 1);
 
 	let at = 0;
 	return who.map((man, i) => {

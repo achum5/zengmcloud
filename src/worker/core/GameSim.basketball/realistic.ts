@@ -250,6 +250,8 @@ class RealisticGameSim extends GameSim {
 	startsAt = STARTS_AT.tip;
 	// A period begins with a throw-in, unless there was a jump ball
 	tippedOff = true;
+	// Who won the last jump ball: to somebody else, he can't catch it himself
+	jumper: PlayerGameSim | undefined;
 	// This trip began with one: from where
 	throwInFrom: ThrowInFrom | undefined;
 
@@ -402,7 +404,10 @@ class RealisticGameSim extends GameSim {
 
 	override jumpBall() {
 		this.tippedOff = true;
-		return super.jumpBall();
+		const t = super.jumpBall();
+		const ratios = this.ratingArray("jumpBall", t, 1, this.ratingArrayCache);
+		this.jumper = this.playersOnCourt[t][ratios.indexOf(Math.max(...ratios))];
+		return t;
 	}
 
 	// What is on the shot clock: as much as was left if the ball never got to the
@@ -570,17 +575,26 @@ class RealisticGameSim extends GameSim {
 					: last === "drb" || last === "stl"
 						? this.wonBy?.id
 						: undefined;
-		const begins = five.some((p) => p.id === first)
-			? five.map((p) => (p.id === first ? 1 : 0))
-			: this.throwInFrom && thrownIn
-				? mayCatch(this.throwInFrom, five, thrower)
+		const jumper =
+			(last === undefined && this.tippedOff) ||
+			last === "heldBall" ||
+			last === "stl"
+				? five.find((p) => p === this.jumper)
 				: undefined;
+		const begins = jumper
+			? undefined
+			: five.some((p) => p.id === first)
+				? five.map((p) => (p.id === first ? 1 : 0))
+				: this.throwInFrom && thrownIn
+					? mayCatch(this.throwInFrom, five, thrower)
+					: undefined;
 
 		const touches = touchesOf({
 			won,
 			ended,
 			five,
 			begins,
+			jumper: jumper && five.indexOf(jumper),
 			thrower: thrower && five.indexOf(thrower),
 			passer: passer && five.indexOf(passer),
 			endsWith: (i) => endsWith(five[i]!),
@@ -1467,6 +1481,7 @@ class RealisticGameSim extends GameSim {
 					)
 				: this.pickOnHim("stealing", STEALS.lostBall, p);
 			this.wonBy = thief;
+			this.jumper = undefined;
 			this.recordStat(this.d, thief, "stl");
 			this.playByPlay.logEvent({
 				type: "stl",
@@ -1546,6 +1561,7 @@ class RealisticGameSim extends GameSim {
 			this.recordStat(this.d, by, "stl");
 		}
 		const [won, lost] = kept ? [p, by] : [by, p];
+		this.jumper = won;
 		this.playByPlay.logEvent({
 			type: "jumpBall",
 			t: kept ? this.o : this.d,
