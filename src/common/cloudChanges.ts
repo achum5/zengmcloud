@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2613,
+		n: 2614,
 		date: "2027-01-02",
 		text: "Passes in 3D games go around defenders now, not through them. Players look for the open man the way NBA players do, and throw fewer passes across the whole floor. Players also stay out of each other better: heads and shoulders overlap about half as often when they crowd together.",
+	},
+	{
+		n: 2613,
+		date: "2027-01-02",
+		text: "Spin moves in 3D games turn all the way round like a real player's now. Before, most of them flipped the body round in a frame or two, and some never got all the way round. The ball stays in his hand through the spin, and he comes out of it dribbling into his other hand.",
 	},
 	{
 		n: 2612,
