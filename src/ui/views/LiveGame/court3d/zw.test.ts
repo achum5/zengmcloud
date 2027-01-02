@@ -1,0 +1,6 @@
+import { test } from "vitest"; import { appendFileSync } from "node:fs";
+import { evalPlayer } from "./evaluate.ts"; import { fastAt } from "./pictureSpeed.ts"; import { compile } from "./testGame.ts";
+const W=process.cwd().includes("master")?"M":"N"; const out=(s:string)=>appendFileSync("/tmp/w/whip"+W+".txt",s+"\n");
+const info=(tl:any,pid:number,t:number,a:any,b:any)=>out([pid,Math.round(t),a.anim,b.anim,(a.look??0).toFixed(0),(b.look??0).toFixed(0),"ci",(tl.checkIns??[]).filter((c:any)=>c.pid===pid).map((c:any)=>Math.round(t-c.t1)).filter((x:number)=>Math.abs(x)<8000).join()].join(" "));
+test("p",()=>{ const { tl } = compile("a",140); for(const s of tl.ball as any[]){ if(s.kind!=="fly"||!("pid" in s.from)||!("pid" in s.to)||s.from.pid===s.to.pid) continue; if(fastAt(tl,s.t0-200)>1||fastAt(tl,s.t0)>1)continue; let w:any; for(let u=s.t0-900;u<s.t0+400;u+=16){const c=evalPlayer(tl,s.from.pid,u); if(w&&Math.abs((c.look??0)-(w.look??0))>25) info(tl,s.from.pid,u,w,c); w=c;} } out("passes done");},900000);
+test("o",()=>{ const { tl } = compile("a",60); for(const tr of tl.tracks.values()){ let w:any; for(let t=0;t<Math.min(tl.end,600000);t+=16){ const c=evalPlayer(tl,tr.pid,t); if(fastAt(tl,t)>1||!c.shown){w=undefined;continue;} if(w&&Math.abs((c.look??0)-(w.look??0))>25) info(tl,tr.pid,t,w,c); w=c;} } out("off ball done");},900000);

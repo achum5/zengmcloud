@@ -245,12 +245,20 @@ const frontFoot = (knelt: number) => {
 	const deg = Math.PI / 180;
 	return Math.sin(p.hipF * deg) + Math.sin((p.hipF - p.kneeF) * deg);
 };
+const BACK_STEPS = 32;
+let back: number[] | undefined;
 const backBy = (knelt: number): number => {
 	if (knelt <= 0 || knelt >= 1) {
 		return knelt;
 	}
-	const up = frontFoot(0);
-	return (frontFoot(knelt) - up) / (frontFoot(1) - up);
+	if (!back) {
+		const at = Array.from({ length: BACK_STEPS + 1 }, (_, k) =>
+			frontFoot(k / BACK_STEPS),
+		);
+		back = at.map((x) => (x - at[0]!) / (at[BACK_STEPS]! - at[0]!));
+	}
+	const k = Math.floor(knelt * BACK_STEPS);
+	return back[k]! + (back[k + 1]! - back[k]!) * (knelt * BACK_STEPS - k);
 };
 // And where he is: on his way over, or there.
 export const checkingInAt = (ci: CheckingIn, t: number, top: boolean): Pt => {

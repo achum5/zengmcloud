@@ -4919,20 +4919,34 @@ const kneeling = (i: number): Partial<Pose> => ({
 	elF: 52,
 	wide: 0.2,
 });
+// (Nothing in his hands: his forearms on that knee, the one across the other,
+// and over it.)
+const kneelRest = (i: number): Pose =>
+	pose({
+		...kneeling(i),
+		lean: 18 + i,
+		nod: -8,
+		shF: 7,
+		elF: 69,
+		abF: -5,
+		shN: 10,
+		elN: 60,
+		abN: -33,
+	});
 
 // (His front leg, his back one, thigh and knee, and his trunk: the thigh and
 // shin that reach from his hips, going back and down, to a front foot that
 // stays and a back one that steps.)
 const KNEEL_LEGS: [number, number, number, number, number, number][] = [
-	[0.1, 9, 15, 10, 38, 6],
-	[0.2, 18, 26, 8, 54, 10],
-	[0.3, 30, 40, -2, 57, 14],
-	[0.4, 41, 52, -13, 53, 17],
-	[0.5, 53, 63, -15, 59, 19],
-	[0.6, 63, 70, -8, 76, 18],
-	[0.7, 71, 77, -4, 87, 15],
-	[0.8, 78, 82, -3, 93, 12],
-	[0.9, 82, 85, -4, 95, 9],
+	[0.1, 9, 15, 10, 38, 7],
+	[0.2, 18, 26, 8, 54, 12],
+	[0.3, 30, 40, -2, 57, 17],
+	[0.4, 41, 52, -13, 53, 20],
+	[0.5, 53, 63, -15, 59, 22],
+	[0.6, 63, 70, -8, 76, 22],
+	[0.7, 71, 77, -4, 87, 21],
+	[0.8, 78, 82, -3, 93, 20],
+	[0.9, 82, 85, -4, 95, 19],
 ];
 const KNEEL_DOWN_KEYS: [number, Pose][] = [
 	[0, P.easy],
@@ -4941,7 +4955,7 @@ const KNEEL_DOWN_KEYS: [number, Pose][] = [
 		return [
 			u,
 			{
-				...lerpPose(P.easy, pose(kneeling(0)), w),
+				...lerpPose(P.easy, kneelRest(0), w),
 				hipF,
 				kneeF,
 				hipN,
@@ -4950,7 +4964,7 @@ const KNEEL_DOWN_KEYS: [number, Pose][] = [
 			},
 		];
 	}),
-	[1, pose(kneeling(0))],
+	[1, kneelRest(0)],
 ];
 
 // THE DUNK. NBA men on film (a frame at a time): on the run, a long last
@@ -15142,7 +15156,7 @@ export const ANIMS = animsMade(() => ({
 		kind: "loop",
 		n: 2,
 		fps: 0.3,
-		pose: (i) => pose(kneeling(i)),
+		pose: (i) => kneelRest(i),
 	},
 	// (A photographer's camera on that knee, his hands on it.)
 	kneelLap: {

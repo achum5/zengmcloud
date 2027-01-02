@@ -1,9 +1,10 @@
 import { assert, test } from "vitest";
-import { evalPlayer } from "./evaluate.ts";
+import { evalPlayer, shownAt } from "./evaluate.ts";
 import { crewAt } from "./crew.ts";
 import { crewFor } from "./crewWho.ts";
 import { STRIP_MS } from "./timelineBits.ts";
-import { inWarmup } from "./scene.ts";
+import { benchStates, inWarmup } from "./scene.ts";
+import { wrapAngle } from "./turnCurve.ts";
 import { compile, gidOf } from "./testGame.ts";
 
 // A sub goes to the scorer's table before he comes on - out of his chair
@@ -61,6 +62,45 @@ test("subs check in at the table and come on from there", () => {
 	}
 	assert.isAbove(subs, 30);
 	assert.isAtLeast(checked / subs, 0.75);
+}, 240_000);
+
+test("nobody is anywhere else, or turned round, a frame later", () => {
+	const { tl, players } = compile("check-a", 150);
+	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
+	const STEP = 1000 / 60;
+	const at = (pid: number, t: number) =>
+		shownAt(tl, pid, t)
+			? evalPlayer(tl, pid, t)
+			: benchStates(
+					{ tl, roster, now: t, moment: { t } },
+					new Set(
+						roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid),
+					),
+				).find((b) => b.st.pid === pid)?.st;
+	let looked = 0;
+	for (const ci of (tl.checkIns ?? []).slice(0, 16)) {
+		// All the way from his chair to a second after he is on.
+		for (let t = ci.t0 + 1; t < ci.t1 + 1000; t += STEP) {
+			const a = at(ci.pid, t);
+			const b = at(ci.pid, t + STEP);
+			if (!a || !b) {
+				continue;
+			}
+			looked += 1;
+			// (15 feet a second; 600 degrees a second.)
+			assert.isBelow(
+				Math.hypot(b.x - a.x, b.y - a.y),
+				0.3,
+				`${ci.pid} at ${t}`,
+			);
+			assert.isBelow(
+				Math.abs(wrapAngle(b.yaw - a.yaw)),
+				0.18,
+				`${ci.pid} turned at ${t}`,
+			);
+		}
+	}
+	assert.isAbove(looked, 1000);
 }, 60_000);
 
 test("the warm-up top comes off once a man has played, or at the table", () => {
