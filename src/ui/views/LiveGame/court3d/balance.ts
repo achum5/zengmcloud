@@ -1230,18 +1230,24 @@ export const nothingElse = (
 	!tl.ball.some((s, i) => {
 		const until = "t1" in s ? s.t1 : (tl.ball[i + 1]?.t0 ?? tl.end);
 		return (
-			until > t0 &&
-			s.t0 < t1 &&
-			(s.kind === "hold"
-				? s.pid === tr.pid
-				: s.kind === "fly" &&
-					(("pid" in s.to && s.to.pid === tr.pid) ||
-						("pid" in s.from && s.from.pid === tr.pid)))
+			hisToTouch(s, tr.pid, t0, t1) ||
+			(until > t0 &&
+				s.t0 < t1 &&
+				(s.kind === "hold"
+					? s.pid === tr.pid
+					: s.kind === "fly" &&
+						(("pid" in s.to && s.to.pid === tr.pid) ||
+							("pid" in s.from && s.from.pid === tr.pid))))
 		);
 	}) &&
 	!tr.shown.some(([t]) => t > t0 && t < t1) &&
 	!tl.cuts.some((t) => t > t0 && t < t1) &&
 	!tl.clips?.some((t) => t > t0 && t < t1);
+
+// (Off a hand of his it goes, still to come: whose it is, is settled - see
+// lastTouch.ts.)
+const hisToTouch = (s: BallSeg, pid: number, t0: number, t1: number) =>
+	s.kind === "fly" && s.by === pid && s.t1 > t0 && s.t1 < t1;
 
 // (The same of a man going down out of something: what he is at as it takes him
 // is done with - the ball gone from his hands, his jump come down - and nothing
@@ -1257,6 +1263,7 @@ export const onHisOwn = (
 	) &&
 	!tl.ball.some(
 		(s, i) =>
+			hisToTouch(s, tr.pid, t0, t1) ||
 			(s.kind === "hold" &&
 				s.pid === tr.pid &&
 				s.t0 < t1 &&
