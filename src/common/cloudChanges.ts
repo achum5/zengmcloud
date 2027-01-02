@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2605,
+		date: "2027-01-02",
+		text: "Arms and legs in 3D games jump to another spot in a single frame only about a third as often as before. Every hand, elbow, foot and knee now has weight: it swings over to where it is going the way a real one does, also when a player grabs the ball, lets go of it, lands, or bumps into somebody.",
+	},
+	{
 		n: 2604,
 		date: "2027-01-02",
 		text: "When a miss goes out of bounds in a 3D game, it now always goes out off a player of the team that loses the ball. About one in four used to go off the wrong team, or change direction in the air with nobody near it.",

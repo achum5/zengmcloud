@@ -7,17 +7,18 @@
 // that. His muscles can only change how his limb goes so much at a time.
 //
 // So the last thing done to him before he is drawn: where a bone of his is asked
-// to change its way harder than any real man's does (BACK to ELBOW, off film), it goes on
+// to change its way harder than any real man's does (BACK to LEG_ENDS, off film), it goes on
 // as it was going, and comes over to where it is asked to be over the next tenth of
 // a second and a bit, as a limb does. What is left of the change is kept (`off`)
 // and dies away like a weight on a spring just stiff enough not to swing past
 // (SPRING). All the rest of the time there is nothing left of any: he is as he was
 // worked out to be, to the bit.
 //
-// By the way each bone points, in the court's own frame: it is as long as it is,
-// and his turning is no change of his arms. Not a hand on the ball, nor on the iron:
-// that stays where they are. Looked at again only with him a frame on from the last
-// (GAP): after a cut, or run back, he is as he is then.
+// By the way each bone of his back points and where each hand is from his shoulder, each foot
+// from his hip, in the court's own frame: each bone is as long as it is, and his turning is
+// no change of his arms. A hand on the ball or the iron, a foot on the floor, stays on it
+// (see armOn). Looked at again only with him a frame on from the last (GAP): after a cut,
+// or run back, he is as he is then.
 
 import type { CourtTimeline } from "./director.ts";
 import {
@@ -41,25 +42,30 @@ const BACK = 0.028;
 const SHOULDERS = 0.09;
 const NECK = 0.045;
 const ARM_HAND = 0.7;
-const LEG = [0.45, 0.5, 0.9] as const;
 const BONES = 15;
-// (And how far each leg is kept off the others: his knee and his foot.)
-const OFFS = 4;
-// (And each arm once more, as it is kept off them.)
-const KEPT_ARMS = 6;
+// (And each arm and leg once more, as it is kept off the others.)
+const KEPT_LIMBS = 12;
 // And his hand, from his shoulder, feet; and his elbow round the line between the two.
-const WRIST = 0.28;
-const ELBOW = 0.12;
-// (His elbow no further off that line than this, feet, his arm is straight; from so far,
-// it is bent.)
-const STRAIGHT = 0.12;
-const BENT = 0.24;
+// (And an elbow folds 145 degrees at most: see handsOff.ts FOLDED. A knee, as his legs have
+// it.)
+const ARM_ENDS = [0.28, 0.12, ARM_HAND, 1.638, 1] as const;
+// (His foot from his hip, and his knee, the same. That is 22 times what anything falls with:
+// of all the frames men run, cut and land in, one in three hundred asked for more. What is
+// left of a change dies away that much quicker too, last: he has to be on his feet in time.)
+const LEG_ENDS = [0.2, 0.12, 0.9, 2, 1.5] as const;
+// (His elbow no further off that line than this, feet, goes round as if it were: his arm is
+// as good as straight.)
+const STRAIGHT = 0.05;
+// (A hand this much nearer his shoulder than his elbow folds, feet, is put out to there.)
+const FOLDS_BY = 0.02;
 // (The same pull over a longer frame bends it that much more; a shorter, less.)
 const bendsIn = (ms: number): number => (ms / FRAME) * Math.sqrt(ms / FRAME);
 // (Further apart than this, ms, they are not one frame and the next.)
 const GAP = 60;
 // How quick what is left of a change dies away (1/s): half of it gone in some 75 ms.
 const SPRING = 22;
+// (And so much quicker of a hand that is on the ball.)
+const ON_IT = 2;
 // (Nothing left of one, in all it is worth.)
 const NONE = 1e-7;
 
@@ -90,12 +96,16 @@ export type Weight = {
 	// (His arms as they are kept off the others: when, and how.)
 	kept: number;
 	arms?: [Limb, Limb];
-	// (Each arm as it was last, with nothing to do: and the way he faced, and how fast
-	// his elbow went round.)
-	idle: [Idle | undefined, Idle | undefined];
-	// (And how far each limb was kept off them: when, and how far.)
-	offAt: [number, number];
-	offs: Float64Array;
+	// (His legs the same.)
+	stands: number;
+	legs?: [Limb, Limb];
+	// (Each arm, each leg as it was last, with nothing to do: and the way he faced.)
+	idle: (Idle | undefined)[];
+	// (Where what each limb of his is on was from the top of it - the ball, or the ring,
+	// from his right shoulder and his left, the floor from his hips: NaN, on nothing.)
+	balls: Float64Array;
+	// (And how far that has gone since: NaN, it is not on it.)
+	went: Float64Array;
 	stood?: { now: Stood; was: Stood | undefined };
 };
 const weights = new WeakMap<CourtTimeline, Map<number, Weight>>();
@@ -105,7 +115,8 @@ export const weightAt = (
 	pid: number,
 	t: number,
 	ball?: Pt3,
-): { of: Weight; t: number; ball?: Pt3 } => {
+	held = false,
+): { of: Weight; t: number; ball?: Pt3; held?: boolean } => {
 	let men = weights.get(tl);
 	if (!men) {
 		men = new Map();
@@ -116,21 +127,25 @@ export const weightAt = (
 		of = {
 			now: Number.NaN,
 			ms: Number.NaN,
-			at: new Float64Array((BONES + OFFS + KEPT_ARMS) * KEPT),
+			at: new Float64Array((BONES + KEPT_LIMBS) * KEPT),
 			free: [1, 1],
 			kept: Number.NaN,
-			idle: [undefined, undefined],
-			offAt: [Number.NaN, Number.NaN],
-			offs: new Float64Array(2 * 6),
+			stands: Number.NaN,
+			idle: [undefined, undefined, undefined, undefined],
+			balls: new Float64Array(4 * 3).fill(Number.NaN),
+			went: new Float64Array(4 * 3).fill(Number.NaN),
 		};
 		men.set(pid, of);
 	}
-	return { of, t, ball };
+	return { of, t, ball, held };
 };
 
+type Going = { x: number; y: number; z: number };
 // Where something of him is now (`x`, `y`, `z`), a frame of `ms` on from the last:
 // what is left of its changes taken on, in K from `o` + 6 - whether any is. `most` is
-// how hard it may be bent; `takes` how much of a change past that his weight takes up.
+// how hard it may be bent; `gone` how far what it is on went since, if it is on anything
+// (then to stay on that is as good as to go on as it was), `quick` how much quicker than
+// SPRING what is left dies away.
 const weighOn = (
 	K: Float64Array,
 	o: number,
@@ -139,7 +154,8 @@ const weighOn = (
 	z: number,
 	ms: number,
 	most: number,
-	takes: number,
+	gone?: Going,
+	quick = 1,
 ): boolean => {
 	if (!(ms > 0)) {
 		// (The first of him here.)
@@ -156,11 +172,12 @@ const weighOn = (
 	let left = 0;
 	if (K[o + 12] === 1) {
 		// (What is left of what was put off, a frame on.)
-		const w = SPRING * dt;
+		const spring = SPRING * quick;
+		const w = spring * dt;
 		const dies = 1 / (1 + w * (1 + w * (0.48 + 0.235 * w)));
 		for (let i = o + 6; i < o + 9; i++) {
-			const goes = (K[i + 3]! + SPRING * K[i]!) * dt;
-			K[i + 3] = (K[i + 3]! - SPRING * goes) * dies;
+			const goes = (K[i + 3]! + spring * K[i]!) * dt;
+			K[i + 3] = (K[i + 3]! - spring * goes) * dies;
 			K[i] = (K[i]! + goes) * dies;
 			left += K[i]! * K[i]! + (K[i + 3]! * dt) ** 2;
 		}
@@ -172,12 +189,34 @@ const weighOn = (
 	const dx = x + K[o + 6]! - K[o]!;
 	const dy = y + K[o + 7]! - K[o + 1]!;
 	const dz = z + K[o + 8]! - K[o + 2]!;
-	const ex = dx - K[o + 3]! * ms;
-	const ey = dy - K[o + 4]! * ms;
-	const ez = dz - K[o + 5]! * ms;
-	const much = Math.sqrt(ex * ex + ey * ey + ez * ez);
+	let ex = dx - K[o + 3]! * ms;
+	let ey = dy - K[o + 4]! * ms;
+	let ez = dz - K[o + 5]! * ms;
+	let much = Math.sqrt(ex * ex + ey * ey + ez * ez);
+	if (gone && much > most) {
+		// (Brought to a stop by what it is on, all the way or some of it: a foot by the
+		// floor, a hand by the ball. Nothing stops it past that.)
+		const wx = K[o + 3]! * ms - gone.x;
+		const wy = K[o + 4]! * ms - gone.y;
+		const wz = K[o + 5]! * ms - gone.z;
+		const gx = dx - gone.x;
+		const gy = dy - gone.y;
+		const gz = dz - gone.z;
+		const on = Math.max(
+			0,
+			Math.min(
+				1,
+				(gx * wx + gy * wy + gz * wz) /
+					Math.max(1e-9, wx * wx + wy * wy + wz * wz),
+			),
+		);
+		ex = gx - wx * on;
+		ey = gy - wy * on;
+		ez = gz - wz * on;
+		much = Math.sqrt(ex * ex + ey * ey + ez * ez);
+	}
 	// (What is past what he can: put off.)
-	const off = first || much <= most ? 0 : (1 - most / much) * takes;
+	const off = first || much <= most ? 0 : 1 - most / much;
 	if (off > 0) {
 		K[o + 6] = K[o + 6]! - ex * off;
 		K[o + 7] = K[o + 7]! - ey * off;
@@ -210,7 +249,7 @@ const boneOn = (
 	s: number,
 	ms: number,
 	bends: number,
-	takes = 1,
+	quick = 1,
 ): boolean => {
 	const f = b.f - a.f;
 	const l = b.s - a.s;
@@ -222,7 +261,7 @@ const boneOn = (
 	const x = (f * c + l * s) / long;
 	const y = (f * s - l * c) / long;
 	const z = u / long;
-	if (!weighOn(K, o, x, y, z, ms, bends * bendsIn(ms), takes)) {
+	if (!weighOn(K, o, x, y, z, ms, bends * bendsIn(ms), undefined, quick)) {
 		return false;
 	}
 	const px = x + K[o + 6]!;
@@ -235,45 +274,6 @@ const boneOn = (
 	return true;
 };
 
-const limbOn = (
-	K: Float64Array,
-	o: number,
-	l: Limb,
-	c: number,
-	s: number,
-	ms: number,
-	bends: readonly [number, number, number],
-	bone: typeof boneOn = boneOn,
-): Limb => {
-	let on: Limb | undefined;
-	// (How far what came before it has gone.)
-	let f = 0;
-	let side = 0;
-	let u = 0;
-	let from = l.root;
-	for (let i = 0; i < 3; i++) {
-		const to = i === 0 ? l.mid : i === 1 ? l.end : l.tip;
-		if (!to) {
-			break;
-		}
-		if (bone(K, o + i * KEPT, from, to, c, s, ms, bends[i]!)) {
-			f += OUT.f - (to.f - from.f);
-			side += OUT.s - (to.s - from.s);
-			u += OUT.u - (to.u - from.u);
-			on ??= { ...l };
-		}
-		if (on) {
-			on[i === 0 ? "mid" : i === 1 ? "end" : "tip"] = {
-				f: to.f + f,
-				s: to.s + side,
-				u: to.u + u,
-			};
-		}
-		from = to;
-	}
-	return on ?? l;
-};
-
 // (How near the ball the middle of his hand is as it is on it, feet; and off it that
 // much further.)
 const ON_BALL = 0.7;
@@ -282,8 +282,6 @@ const OFF_BALL = 0.5;
 const COMES_IN = 1.5;
 // (And how long it takes to be all on it, ms.)
 const COMES_ON = 90;
-// (What is left of a change gone that much quicker once it is, ms.)
-const COMES_OVER = 30;
 const freeOf = (
 	st: PlayerState,
 	hand: "R" | "L",
@@ -309,7 +307,14 @@ const freeOf = (
 // the two his elbow is, and how his hand points out of his wrist, each with a weight of
 // its own. (Not bone by bone as a leg: his hand can be held where it is - on the ball -
 // with his elbow coming over on its own, and never through that line to its other side.)
-// What his hand had left to go as it comes on the ball (`free` of 0) it goes at once.
+//
+// A HAND ON THE BALL goes where the ball goes, however hard (`goes`: how far that is since
+// the last frame, off his shoulder; `free` of 0): that is no change of its own. But put on
+// it, or somewhere else on it, or off it in a frame, it comes over to there as it does to
+// anywhere else, only quicker (ON_IT).
+//
+// (So with a hand on the ring, and a foot on the floor: that stays as he goes by over it. And
+// a leg of his is the same as an arm: his foot from his hip, his knee, his toes.)
 const armOn = (
 	K: Float64Array,
 	o: number,
@@ -317,8 +322,10 @@ const armOn = (
 	c: number,
 	s: number,
 	ms: number,
+	ends: readonly [number, number, number, number, number],
 	free: number,
 	by: V3,
+	goes?: Going,
 ): Limb => {
 	const { root, mid, end, tip } = arm;
 	const wf = end.f - root.f;
@@ -340,117 +347,129 @@ const armOn = (
 	let px = ex - ax * up;
 	let py = ey - ay * up;
 	let pz = ez - az * up;
-	const out = Math.sqrt(px * px + py * py + pz * pz);
+	let out = Math.sqrt(px * px + py * py + pz * pz);
 	const per = 1 / Math.max(1e-4, out);
 	px *= per;
 	py *= per;
 	pz *= per;
 
-	// His hand, and what it had left gone as it comes on the ball.
-	const comes = ms > 0 ? (1 - free) * Math.min(1, ms / COMES_OVER) : 0;
-	if (comes > 0) {
-		for (let i = o + 6; i < o + 12; i++) {
-			K[i] = K[i]! * (1 - comes);
-			K[i + 2 * KEPT] = K[i + 2 * KEPT]! * (1 - comes);
+	// His hand.
+	const quick = ends[4] + (ON_IT - 1) * (1 - free);
+	const hand = weighOn(
+		K,
+		o,
+		wx,
+		wy,
+		wz,
+		ms,
+		ends[0] * bendsIn(ms),
+		goes,
+		quick,
+	);
+	const palm =
+		tip !== undefined &&
+		boneOn(K, o + 2 * KEPT, end, tip, c, s, ms, ends[2], quick);
+	// (On the ball it stays there, however his shoulder has gone.)
+	const stays = free < 1 && (by.f !== 0 || by.s !== 0 || by.u !== 0);
+	const upper = Math.sqrt(ex * ex + ey * ey + ez * ez);
+	const fx = wx - ex;
+	const fy = wy - ey;
+	const fz = wz - ez;
+	const fore = Math.sqrt(fx * fx + fy * fy + fz * fz);
+	// (No nearer his shoulder than his elbow folds.)
+	const least = Math.sqrt(
+		Math.max(0, upper * upper + fore * fore - ends[3] * upper * fore),
+	);
+	const reaches = hand || stays || far < least - FOLDS_BY;
+	// The line to where it is now, and the way his elbow is to be off that: the way off
+	// the other carried over with it.
+	let lx = ax;
+	let ly = ay;
+	let lz = az;
+	let along = up;
+	let long = far;
+	if (reaches) {
+		let tx = wx;
+		let ty = wy;
+		let tz = wz;
+		if (hand) {
+			tx += K[o + 6]!;
+			ty += K[o + 7]!;
+			tz += K[o + 8]!;
 		}
+		if (stays) {
+			tx -= (by.f * c + by.s * s) * (1 - free);
+			ty -= (by.f * s - by.s * c) * (1 - free);
+			tz -= by.u * (1 - free);
+		}
+		const all = Math.max(1e-4, Math.sqrt(tx * tx + ty * ty + tz * tz));
+		lx = tx / all;
+		ly = ty / all;
+		lz = tz / all;
+		long = Math.max(
+			least + 1e-4,
+			Math.min(Math.max(far, (upper + fore) * 0.999), all),
+		);
+		const k =
+			(px * lx + py * ly + pz * lz) /
+			Math.max(0.05, 1 + ax * lx + ay * ly + az * lz);
+		px -= (ax + lx) * k;
+		py -= (ay + ly) * k;
+		pz -= (az + lz) * k;
+		const one = 1 / Math.max(1e-4, Math.sqrt(px * px + py * py + pz * pz));
+		px *= one;
+		py *= one;
+		pz *= one;
+		along = (upper * upper - fore * fore + long * long) / (2 * long);
+		out = Math.sqrt(Math.max(0, upper * upper - along * along));
 	}
-	const hand = weighOn(K, o, wx, wy, wz, ms, WRIST * bendsIn(ms), free);
 
-	// His elbow: how far round it has gone since the last, the line itself turned
-	// (`o` of the next: that line and the way off it, and then how it goes round).
+	// His elbow: how far round that line it is to go from where it was drawn last (K from
+	// `o` of the next: the way it was off it, and then how it goes round).
 	const E = o + KEPT;
-	const flag = E + KEPT - 1;
 	let turn = 0;
 	if (ms > 0) {
-		// (Where it was, as near as it can be off this line: told by how the line has
-		// turned, a hand going by his shoulder turned it right over, and his elbow with
-		// it from the one side of him to the other.)
-		const k = K[E + 3]! * ax + K[E + 4]! * ay + K[E + 5]! * az;
-		const qx = K[E + 3]! - ax * k;
-		const qy = K[E + 4]! - ay * k;
-		const qz = K[E + 5]! - az * k;
+		const k = K[E]! * lx + K[E + 1]! * ly + K[E + 2]! * lz;
+		const qx = K[E]! - lx * k;
+		const qy = K[E + 1]! - ly * k;
+		const qz = K[E + 2]! - lz * k;
 		turn = Math.atan2(
-			ax * (qy * pz - qz * py) +
-				ay * (qz * px - qx * pz) +
-				az * (qx * py - qy * px),
+			lx * (qy * pz - qz * py) +
+				ly * (qz * px - qx * pz) +
+				lz * (qx * py - qy * px),
 			qx * px + qy * py + qz * pz,
 		);
 	}
-	K[E] = ax;
-	K[E + 1] = ay;
-	K[E + 2] = az;
-	K[E + 3] = px;
-	K[E + 4] = py;
-	K[E + 5] = pz;
-	const swings = swungOn(K, E + 6, flag, turn, ms, out);
-
-	const palm =
-		tip !== undefined &&
-		boneOn(K, o + 2 * KEPT, end, tip, c, s, ms, ARM_HAND, free);
-	// (On the ball it stays there, however his shoulder has gone.)
-	const stays = free < 1 && (by.f !== 0 || by.s !== 0 || by.u !== 0);
-	if (!hand && !palm && !stays && swings === 0) {
+	const swings = swungOn(K, E + 6, E + KEPT - 1, turn, ms, out, ends[1]);
+	if (swings !== 0) {
+		const cr = Math.cos(swings);
+		const sr = Math.sin(swings);
+		const x = px * cr + (ly * pz - lz * py) * sr;
+		const y = py * cr + (lz * px - lx * pz) * sr;
+		pz = pz * cr + (lx * py - ly * px) * sr;
+		px = x;
+		py = y;
+	}
+	K[E] = px;
+	K[E + 1] = py;
+	K[E + 2] = pz;
+	if (!reaches && !palm && swings === 0) {
 		return movedBy(arm, by);
 	}
 	const it = movedBy({ ...arm }, by);
-	const reaches = hand || stays;
 	if (reaches || swings !== 0) {
-		const w = [wx, wy, wz] as const;
-		const way = [ax, ay, az] as const;
-		const p = [px, py, pz] as const;
-		const upper = Math.sqrt(ex * ex + ey * ey + ez * ez);
-		const fore = Math.sqrt(
-			(end.f - mid.f) ** 2 + (end.s - mid.s) ** 2 + (end.u - mid.u) ** 2,
-		);
-		const to: [number, number, number] = [w[0], w[1], w[2]];
-		if (hand) {
-			for (let i = 0; i < 3; i++) {
-				to[i]! += K[o + 6 + i]!;
-			}
-		}
-		if (stays) {
-			const b = [by.f * c + by.s * s, by.f * s - by.s * c, by.u];
-			for (let i = 0; i < 3; i++) {
-				to[i]! -= b[i]! * (1 - free);
-			}
-		}
-		const long = Math.max(1e-4, Math.sqrt(dot(to, to)));
-		const goes = reaches
-			? Math.max(
-					Math.abs(upper - fore) + 1e-4,
-					Math.min(Math.max(far, (upper + fore) * 0.999), long),
-				)
-			: far;
-		const line: [number, number, number] = [
-			to[0] / long,
-			to[1] / long,
-			to[2] / long,
-		];
-		// (The way off it carried over with it, then round.)
-		const k = dot(p, line) / Math.max(0.05, 1 + dot(way, line));
-		const q: [number, number, number] = [
-			p[0] - (way[0] + line[0]) * k,
-			p[1] - (way[1] + line[1]) * k,
-			p[2] - (way[2] + line[2]) * k,
-		];
-		const [cr, sr] = [Math.cos(swings), Math.sin(swings)];
-		const along = (upper * upper - fore * fore + goes * goes) / (2 * goes);
-		const off = Math.sqrt(Math.max(0, upper * upper - along * along));
-		const at = (i: number): number => {
-			const [a, b] = [(i + 1) % 3, (i + 2) % 3];
-			return (
-				line[i]! * along +
-				(q[i]! * cr + (line[a]! * q[b]! - line[b]! * q[a]!) * sr) * off
-			);
-		};
 		const put = (x: number, y: number, z: number): V3 => ({
 			f: it.root.f + x * c + y * s,
 			s: it.root.s + x * s - y * c,
 			u: it.root.u + z,
 		});
-		it.mid = put(at(0), at(1), at(2));
+		it.mid = put(
+			lx * along + px * out,
+			ly * along + py * out,
+			lz * along + pz * out,
+		);
 		if (reaches) {
-			it.end = put(line[0] * goes, line[1] * goes, line[2] * goes);
+			it.end = put(lx * long, ly * long, lz * long);
 		}
 	}
 	if (tip) {
@@ -465,11 +484,9 @@ const armOn = (
 	}
 	return it;
 };
-const dot = (a: readonly number[], b: readonly number[]): number =>
-	a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
-// (The same weight for one angle, `turn` more of it now: how fast it goes, what is left
-// of its changes and how that goes, the last change; `flag` as in weighOn. Judged by how
-// far his elbow goes round with it, `out` off the line.)
+// (The same weight for one angle: `turn` more of it, from where it was drawn, to where it is
+// to be. K from `o`: how fast it goes, what is left of its changes and how that goes;
+// `flag` as in weighOn. Judged by how far his elbow goes round with it, `out` off the line.)
 const swungOn = (
 	K: Float64Array,
 	o: number,
@@ -477,6 +494,7 @@ const swungOn = (
 	turn: number,
 	ms: number,
 	out: number,
+	elbow: number,
 ): number => {
 	if (!(ms > 0)) {
 		K.fill(0, o, flag);
@@ -489,34 +507,33 @@ const swungOn = (
 		return 0;
 	}
 	const dt = ms / 1000;
-	const had = K[o + 1]!;
-	// (His arm as good as straight, no elbow to speak of is off that line: none of this.)
-	const bent = Math.max(0, Math.min(1, (out - STRAIGHT) / (BENT - STRAIGHT)));
-	if (had !== 0 || K[o + 2] !== 0) {
+	const had = K[o + 1] !== 0 || K[o + 2] !== 0;
+	if (had) {
 		const w = SPRING * dt;
 		const dies = 1 / (1 + w * (1 + w * (0.48 + 0.235 * w)));
-		const goes = (K[o + 2]! + SPRING * had) * dt;
-		K[o + 2] = (K[o + 2]! - SPRING * goes) * dies * bent;
-		K[o + 1] = (had + goes) * dies * bent;
+		const goes = (K[o + 2]! + SPRING * K[o + 1]!) * dt;
+		K[o + 2] = (K[o + 2]! - SPRING * goes) * dies;
+		K[o + 1] = (K[o + 1]! + goes) * dies;
 	}
-	const went = turn + K[o + 1]! - had;
-	const ex = went - K[o]! * ms;
-	const most = (ELBOW * bendsIn(ms)) / Math.max(1e-3, out);
-	const off = Math.abs(ex) <= most ? 0 : (ex - Math.sign(ex) * most) * bent;
-	if (off !== 0) {
-		// (Never more than half way round of it: there, the other way is as short.)
-		const all = K[o + 1]! - off;
-		K[o + 1] = all - 2 * Math.PI * Math.round(all / (2 * Math.PI));
-		K[o + 2] = K[o + 2]! - off / dt;
-	}
+	const went = had ? halfRound(turn + K[o + 1]!) : turn;
+	const e = went - K[o]! * ms;
+	const most = (elbow * bendsIn(ms)) / Math.max(STRAIGHT, out);
+	const off = Math.abs(e) <= most ? 0 : e - Math.sign(e) * most;
 	K[o] = (went - off) / ms;
+	if (!had && off === 0) {
+		return 0;
+	}
+	K[o + 1] = halfRound(went - off - turn);
+	K[o + 2] = K[o + 2]! - off / dt;
 	if (Math.abs(K[o + 1]!) + Math.abs(K[o + 2]! * dt) < 1e-4) {
 		K[o + 1] = 0;
 		K[o + 2] = 0;
-		return 0;
 	}
 	return K[o + 1]!;
 };
+// (Never more than half way round: there, the other way is as short.)
+const halfRound = (a: number): number =>
+	a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const movedBy = (a: Limb, { f, s, u }: V3): Limb => {
 	if (f === 0 && s === 0 && u === 0) {
 		return a;
@@ -534,6 +551,44 @@ const movedBy = (a: Limb, { f, s, u }: V3): Limb => {
 	return out;
 };
 
+const STILL: V3 = { f: 0, s: 0, u: 0 };
+const NOWHERE: Pt3 = { x: 0, y: 0, z: 0 };
+const WENT: Going = { x: 0, y: 0, z: 0 };
+const wentBy = (of: Weight, i: number): Going | undefined => {
+	const x = of.went[i * 3]!;
+	if (Number.isNaN(x)) {
+		return undefined;
+	}
+	WENT.x = x;
+	WENT.y = of.went[i * 3 + 1]!;
+	WENT.z = of.went[i * 3 + 2]!;
+	return WENT;
+};
+// (How far what limb `i` is on, `at` now, has gone from the top of it since the last frame.)
+const restWent = (
+	of: Weight,
+	i: number,
+	root: V3,
+	at: V3 | undefined,
+	c: number,
+	s: number,
+	ms: number,
+): void => {
+	const B = of.balls;
+	const o = i * 3;
+	const f = at ? at.f - root.f : Number.NaN;
+	const l = at ? at.s - root.s : Number.NaN;
+	const x = f * c + l * s;
+	const y = f * s - l * c;
+	const z = at ? at.u - root.u : Number.NaN;
+	const on = ms > 0;
+	of.went[o] = on ? x - B[o]! : Number.NaN;
+	of.went[o + 1] = y - B[o + 1]!;
+	of.went[o + 2] = z - B[o + 2]!;
+	B[o] = x;
+	B[o + 1] = y;
+	B[o + 2] = z;
+};
 const weighted = (sk: Skeleton, st: PlayerState, ball?: V3): Skeleton => {
 	const { of, t } = st.weight!;
 	const ms = t - of.now;
@@ -545,7 +600,11 @@ const weighted = (sk: Skeleton, st: PlayerState, ball?: V3): Skeleton => {
 	const s = Math.sin(st.yaw);
 	const on = (i: number, a: V3, b: V3, bends: number) =>
 		boneOn(K, i * KEPT, a, b, c, s, next, bends);
-	const air = st.weight!.ball && toBody(st, st.weight!.ball);
+	const { ball: seen, held: has } = st.weight!;
+	const near = seen && toBody(st, seen);
+	const air = has ? undefined : near;
+	// (The ring and the floor stay where they are, whichever way he goes.)
+	const still = toBody(st, NOWHERE);
 	// (His back first, all there is on it gone with it; his shoulders round or over.)
 	let { chest } = sk;
 	let [f, l, u] = [0, 0, 0];
@@ -577,14 +636,20 @@ const weighted = (sk: Skeleton, st: PlayerState, ball?: V3): Skeleton => {
 			next > 0 ? of.free[i]! - next / COMES_ON : 0,
 		);
 		of.free[i] = free;
+		const on = (st.dunk?.grip ?? 0) > 0 ? still : (ball ?? near);
+		restWent(of, i, a.root, on, c, s, free < 1 ? next : Number.NaN);
 		// (Where he holds it, his shoulders going with his back.)
 		const by = { f: f + rf * side, s: l + rl * side, u: u + ru * side };
-		return armOn(K, o * KEPT, a, c, s, next, free, by);
+		return armOn(K, o * KEPT, a, c, s, next, ARM_ENDS, free, by, wentBy(of, i));
 	};
 	const armR = arm(sk.armR, "R", 3, -1);
 	const armL = arm(sk.armL, "L", 6, 1);
-	const legR = limbOn(K, 9 * KEPT, sk.legR, c, s, next, LEG);
-	const legL = limbOn(K, 12 * KEPT, sk.legL, c, s, next, LEG);
+	const leg = (l: Limb, o: number, i: number) => {
+		restWent(of, i, l.root, still, c, s, next);
+		return armOn(K, o * KEPT, l, c, s, next, LEG_ENDS, 1, STILL, wentBy(of, i));
+	};
+	const legR = leg(sk.legR, 9, 2);
+	const legL = leg(sk.legL, 12, 3);
 	of.drawn =
 		chest === sk.chest &&
 		head === sk.head &&
@@ -638,249 +703,39 @@ export const heldOwn = (
 	return w && w.of.now === w.t && w.of.held ? w.of.held : holdOf(st, body, q);
 };
 
-// HOW FAR A LEG OF HIS IS KEPT OFF THE OTHERS (`v`, feet: see handsOff.ts; `i`: the right
-// one, the left one), with its weight too: written into `v`.
-export const offOn = (
-	{ of, t }: { of: Weight; t: number },
-	i: 0 | 1,
-	v: number[],
-): void => {
-	if (of.offAt[i] !== t) {
-		of.offAt[i] = t;
-		offNow(of, i, v);
-		for (let k = 0; k < 6; k++) {
-			of.offs[i * 6 + k] = v[k]!;
-		}
-		return;
-	}
-	// (Asked of the same moment again: as it was.)
-	for (let k = 0; k < 6; k++) {
-		v[k] = of.offs[i * 6 + k]!;
-	}
-};
-// (Nothing keeps it off them now: nor is anything left of when it did?)
-export const offRests = (
-	{ of, t }: { of: Weight; t: number },
-	i: 0 | 1,
-): boolean => {
-	if (of.offAt[i] === t) {
-		return false;
-	}
-	const K = of.at;
-	const from = (BONES + 2 * i) * KEPT;
-	if (!(of.ms > 0) || K[from + 15] !== 0 || K[from + KEPT + 15] !== 0) {
-		return false;
-	}
-	for (const o of [from, from + KEPT]) {
-		for (let k = o; k < o + 13; k++) {
-			if (K[k] !== 0) {
-				return false;
-			}
-		}
-	}
-	of.offAt[i] = t;
-	of.offs.fill(0, i * 6, i * 6 + 6);
-	return true;
-};
-const offNow = (of: Weight, i: 0 | 1, v: number[]): void => {
-	const K = of.at;
-	const o = (BONES + 2 * i) * KEPT;
-	const most = WRIST * bendsIn(of.ms);
-	const round = weighOn(K, o, v[0]!, v[1]!, v[2]!, of.ms, most, 1);
-	const hand = weighOn(K, o + KEPT, v[3]!, v[4]!, v[5]!, of.ms, most, 1);
-	if (!round && !hand) {
-		return;
-	}
-	for (let k = 0; k < 3; k++) {
-		v[k] = v[k]! + K[o + 6 + k]!;
-		v[k + 3] = v[k + 3]! + K[o + KEPT + 6 + k]!;
-	}
-};
-
-// HIS ARMS, KEPT OFF THE OTHERS (`sk`), with their weight: each bone of them, the whole of
-// how it goes - his own way and what he is kept off by are two things at once, and each
-// by itself could be as much as an arm does.
-// (An arm nothing has moved has had all that done to it: see weighted. Only kept as it
+// HIS ARMS AND HIS LEGS, KEPT OFF THE OTHERS (`sk`), with their weight: the whole of how each goes - his
+// own way and what he is kept off by are two things at once, and each by itself could be as
+// much as an arm does.
+// (One nothing has moved has had all that done to it: see weighted. Only kept as it
 // is, and as it was before, to go on from when something does.)
-const ARM = [0.16, 0.24, ARM_HAND] as const;
-// (The same as boneOn, what is left of its changes told as a turn, and dying away as one:
-// an arm is put over to the far side of his shoulder and has to come round, not through it.
-// K from `o`: the way it points, how that goes a ms; the turn from where it is to be, how
-// that goes a s; whether there is any.)
-const TURNED = { x: 0, y: 0, z: 0 };
-const turnedBy = (
-	x: number,
-	y: number,
-	z: number,
-	rx: number,
-	ry: number,
-	rz: number,
-): void => {
-	const a = Math.sqrt(rx * rx + ry * ry + rz * rz);
-	if (a < 1e-6) {
-		TURNED.x = x;
-		TURNED.y = y;
-		TURNED.z = z;
-		return;
-	}
-	const kx = rx / a;
-	const ky = ry / a;
-	const kz = rz / a;
-	const c = Math.cos(a);
-	const s = Math.sin(a);
-	const on = (kx * x + ky * y + kz * z) * (1 - c);
-	TURNED.x = x * c + (ky * z - kz * y) * s + kx * on;
-	TURNED.y = y * c + (kz * x - kx * z) * s + ky * on;
-	TURNED.z = z * c + (kx * y - ky * x) * s + kz * on;
-};
-// (The turn from the one way to the other, both one long, into K from `o`.)
-const turnTo = (
-	K: Float64Array,
-	o: number,
-	x: number,
-	y: number,
-	z: number,
-	px: number,
-	py: number,
-	pz: number,
-): void => {
-	const cx = y * pz - z * py;
-	const cy = z * px - x * pz;
-	const cz = x * py - y * px;
-	const sin = Math.sqrt(cx * cx + cy * cy + cz * cz);
-	const k = sin < 1e-9 ? 0 : Math.atan2(sin, x * px + y * py + z * pz) / sin;
-	K[o] = cx * k;
-	K[o + 1] = cy * k;
-	K[o + 2] = cz * k;
-};
-const boneTurned = (
-	K: Float64Array,
-	o: number,
-	a: V3,
-	b: V3,
-	c: number,
-	s: number,
-	ms: number,
-	bends: number,
-): boolean => {
-	const f = b.f - a.f;
-	const l = b.s - a.s;
-	const u = b.u - a.u;
-	const long = Math.sqrt(f * f + l * l + u * u);
-	if (long < 1e-4) {
-		return false;
-	}
-	const x = (f * c + l * s) / long;
-	const y = (f * s - l * c) / long;
-	const z = u / long;
-	if (!(ms > 0)) {
-		K.fill(0, o, o + KEPT);
-		K[o] = x;
-		K[o + 1] = y;
-		K[o + 2] = z;
-		K[o + 15] = -1;
-		return false;
-	}
-	const dt = ms / 1000;
-	let left = 0;
-	if (K[o + 12] === 1) {
-		const w = SPRING * dt;
-		const dies = 1 / (1 + w * (1 + w * (0.48 + 0.235 * w)));
-		for (let i = o + 6; i < o + 9; i++) {
-			const goes = (K[i + 3]! + SPRING * K[i]!) * dt;
-			K[i + 3] = (K[i + 3]! - SPRING * goes) * dies;
-			K[i] = (K[i]! + goes) * dies;
-			left += K[i]! * K[i]! + (K[i + 3]! * dt) ** 2;
-		}
-		if (left < NONE) {
-			K.fill(0, o + 6, o + 13);
-			left = 0;
-		}
-	}
-	turnedBy(x, y, z, K[o + 6]!, K[o + 7]!, K[o + 8]!);
-	let px = TURNED.x;
-	let py = TURNED.y;
-	let pz = TURNED.z;
-	const ex = px - K[o]! - K[o + 3]! * ms;
-	const ey = py - K[o + 1]! - K[o + 4]! * ms;
-	const ez = pz - K[o + 2]! - K[o + 5]! * ms;
-	const much = Math.sqrt(ex * ex + ey * ey + ez * ez);
-	const most = bends * bendsIn(ms);
-	if (K[o + 15] === 0 && much > most) {
-		const off = 1 - most / much;
-		px -= ex * off;
-		py -= ey * off;
-		pz -= ez * off;
-		const n = Math.max(1e-4, Math.sqrt(px * px + py * py + pz * pz));
-		px /= n;
-		py /= n;
-		pz /= n;
-		const [r0, r1, r2] = [K[o + 6]!, K[o + 7]!, K[o + 8]!];
-		turnTo(K, o + 6, x, y, z, px, py, pz);
-		K[o + 9] = K[o + 9]! + (K[o + 6]! - r0) / dt;
-		K[o + 10] = K[o + 10]! + (K[o + 7]! - r1) / dt;
-		K[o + 11] = K[o + 11]! + (K[o + 8]! - r2) / dt;
-		K[o + 12] = 1;
-		left = 1;
-	}
-	K[o + 3] = (px - K[o]!) / ms;
-	K[o + 4] = (py - K[o + 1]!) / ms;
-	K[o + 5] = (pz - K[o + 2]!) / ms;
-	K[o] = px;
-	K[o + 1] = py;
-	K[o + 2] = pz;
-	K[o + 15] = 0;
-	OUT.f = (px * c + py * s) * long;
-	OUT.s = (px * s - py * c) * long;
-	OUT.u = pz * long;
-	return left > 0;
-};
-// (Put where it is drawn in the end, `a` to `b`, from where it is to be, `a0` to `b0`:
-// it goes on from there. `stops`: held up there, it goes no further that way, and is not
-// thrown back the other.)
-const boneDrawn = (
-	of: Weight,
-	o: number,
-	a0: V3,
-	b0: V3,
-	a: V3,
-	b: V3,
-	c: number,
-	s: number,
-	stops: boolean,
-): void => {
-	const K = of.at;
-	const at = (p: V3, q: V3): readonly [number, number, number] => {
-		const f = q.f - p.f;
-		const l = q.s - p.s;
-		const u = q.u - p.u;
-		const long = Math.max(1e-4, Math.sqrt(f * f + l * l + u * u));
-		return [(f * c + l * s) / long, (f * s - l * c) / long, u / long];
-	};
-	const [x0, y0, z0] = at(a0, b0);
-	const [x, y, z] = at(a, b);
-	const dx = x - K[o]!;
-	const dy = y - K[o + 1]!;
-	const dz = z - K[o + 2]!;
-	const much = dx * dx + dy * dy + dz * dz;
-	if (much < 1e-10) {
-		return;
-	}
-	if (of.ms > 0) {
-		const goes = K[o + 3]! * dx + K[o + 4]! * dy + K[o + 5]! * dz;
-		const by = stops
-			? Math.min(1 / of.ms, Math.max(0, -goes) / much)
-			: 1 / of.ms;
-		K[o + 3] = K[o + 3]! + dx * by;
-		K[o + 4] = K[o + 4]! + dy * by;
-		K[o + 5] = K[o + 5]! + dz * by;
-	}
-	K[o] = x;
-	K[o + 1] = y;
-	K[o + 2] = z;
-	turnTo(K, o + 6, x0, y0, z0, x, y, z);
-	K.fill(0, o + 9, o + 12);
-	K[o + 12] = 1;
+const KEPT_ENDS = [0.2, 0.12, ARM_HAND, 1.638, 1] as const;
+// (Put where it is drawn in the end, `arm`, from where it is to be, `to`: it goes on from
+// there. Held up there, it goes no further that way, and is not thrown back the other.)
+const LINE = { x: 0, y: 0, z: 0, long: 0, px: 0, py: 0, pz: 0 };
+const lineOf = ({ root, mid, end }: Limb, c: number, s: number): void => {
+	const f = end.f - root.f;
+	const l = end.s - root.s;
+	const x = f * c + l * s;
+	const y = f * s - l * c;
+	const z = end.u - root.u;
+	const long = Math.max(1e-4, Math.sqrt(x * x + y * y + z * z));
+	LINE.x = x / long;
+	LINE.y = y / long;
+	LINE.z = z / long;
+	LINE.long = long;
+	const ef = mid.f - root.f;
+	const el = mid.s - root.s;
+	const ex = ef * c + el * s;
+	const ey = ef * s - el * c;
+	const ez = mid.u - root.u;
+	const on = ex * LINE.x + ey * LINE.y + ez * LINE.z;
+	const px = ex - LINE.x * on;
+	const py = ey - LINE.y * on;
+	const pz = ez - LINE.z * on;
+	const out = Math.max(1e-4, Math.sqrt(px * px + py * py + pz * pz));
+	LINE.px = px / out;
+	LINE.py = py / out;
+	LINE.pz = pz / out;
 };
 const armPut = (
 	of: Weight,
@@ -889,52 +744,124 @@ const armPut = (
 	arm: Limb,
 	c: number,
 	s: number,
-	stops: boolean,
 ): void => {
-	const o = (BONES + OFFS + 3 * i) * KEPT;
-	boneDrawn(of, o, to.root, to.mid, arm.root, arm.mid, c, s, stops);
-	boneDrawn(of, o + KEPT, to.mid, to.end, arm.mid, arm.end, c, s, stops);
+	const K = of.at;
+	const o = (BONES + 3 * i) * KEPT;
+	const E = o + KEPT;
+	lineOf(to, c, s);
+	const tx = LINE.x * LINE.long;
+	const ty = LINE.y * LINE.long;
+	const tz = LINE.z * LINE.long;
+	const { px: tpx, py: tpy, pz: tpz, x: ax, y: ay, z: az } = LINE;
+	lineOf(arm, c, s);
+	const { x: lx, y: ly, z: lz, long, px, py, pz } = LINE;
+	const x = lx * long;
+	const y = ly * long;
+	const z = lz * long;
+	const dx = x - K[o]!;
+	const dy = y - K[o + 1]!;
+	const dz = z - K[o + 2]!;
+	const much = dx * dx + dy * dy + dz * dz;
+	if (much > 1e-10) {
+		if (of.ms > 0) {
+			const goes = K[o + 3]! * dx + K[o + 4]! * dy + K[o + 5]! * dz;
+			const by = Math.min(1 / of.ms, Math.max(0, -goes) / much);
+			K[o + 3] = K[o + 3]! + dx * by;
+			K[o + 4] = K[o + 4]! + dy * by;
+			K[o + 5] = K[o + 5]! + dz * by;
+		}
+		K[o] = x;
+		K[o + 1] = y;
+		K[o + 2] = z;
+		K[o + 6] = x - tx;
+		K[o + 7] = y - ty;
+		K[o + 8] = z - tz;
+		K.fill(0, o + 9, o + 12);
+		K[o + 12] = 1;
+	}
+	// (His elbow: how far round from the one way off to the other.)
+	const round = (ax: number, ay: number, az: number): number => {
+		const k = ax * lx + ay * ly + az * lz;
+		const qx = ax - lx * k;
+		const qy = ay - ly * k;
+		const qz = az - lz * k;
+		return Math.atan2(
+			lx * (qy * pz - qz * py) +
+				ly * (qz * px - qx * pz) +
+				lz * (qx * py - qy * px),
+			qx * px + qy * py + qz * pz,
+		);
+	};
+	const on = round(K[E]!, K[E + 1]!, K[E + 2]!);
+	if (Math.abs(on) > 1e-5) {
+		if (of.ms > 0) {
+			const v = K[E + 6]!;
+			const more = on / of.ms;
+			K[E + 6] =
+				v * more >= 0 ? v : Math.abs(more) > Math.abs(v) ? 0 : v + more;
+		}
+		K[E] = px;
+		K[E + 1] = py;
+		K[E + 2] = pz;
+		const k =
+			(tpx * lx + tpy * ly + tpz * lz) /
+			Math.max(0.05, 1 + ax * lx + ay * ly + az * lz);
+		K[E + 7] = round(
+			tpx - (ax + lx) * k,
+			tpy - (ay + ly) * k,
+			tpz - (az + lz) * k,
+		);
+		K[E + 8] = 0;
+	}
 };
 // (From where it was as nothing moved it, and how it went.)
-const goesOn = (of: Weight, i: 0 | 1): void => {
+const goesOn = (of: Weight, i: number): void => {
 	const had = of.idle[i];
 	if (!had) {
 		return;
 	}
 	of.idle[i] = undefined;
-	const o = (BONES + OFFS + 3 * i) * KEPT;
+	const on = ({ arm, c, s }: Pick<Idle, "arm" | "c" | "s">, ms: number) =>
+		armOn(
+			of.at,
+			(BONES + 3 * i) * KEPT,
+			arm,
+			c,
+			s,
+			ms,
+			i < 2 ? KEPT_ENDS : LEG_ENDS,
+			1,
+			STILL,
+		);
 	const { arm0 } = had;
 	if (arm0) {
-		limbOn(of.at, o, arm0, had.c0, had.s0, Number.NaN, ARM, boneTurned);
+		on({ arm: arm0, c: had.c0, s: had.s0 }, Number.NaN);
 	}
-	limbOn(
-		of.at,
-		o,
-		had.arm,
-		had.c,
-		had.s,
-		arm0 ? had.ms : Number.NaN,
-		ARM,
-		boneTurned,
-	);
+	on(had, arm0 ? had.ms : Number.NaN);
 };
-const armKept = (
+// (His right arm, his left one, his right leg, his left one.)
+const limbKept = (
 	of: Weight,
-	i: 0 | 1,
+	i: number,
 	arm: Limb,
 	c: number,
 	s: number,
 	ms: number,
 ): Limb => {
 	const K = of.at;
-	const o = (BONES + OFFS + 3 * i) * KEPT;
+	const o = (BONES + 3 * i) * KEPT;
 	const had = of.idle[i];
-	const own = i === 0 ? of.drawn?.armR : of.drawn?.armL;
+	const was = of.drawn;
+	const own =
+		i === 0 ? was?.armR : i === 1 ? was?.armL : i === 2 ? was?.legR : was?.legL;
 	if (
 		arm === own &&
 		(!(ms > 0) ||
 			had ||
-			(K[o + 12] === 0 && K[o + KEPT + 12] === 0 && K[o + 2 * KEPT + 12] === 0))
+			(K[o + 12] === 0 &&
+				K[o + KEPT + 7] === 0 &&
+				K[o + KEPT + 8] === 0 &&
+				K[o + 2 * KEPT + 12] === 0))
 	) {
 		if (had) {
 			had.arm0 = ms > 0 ? had.arm : undefined;
@@ -950,63 +877,18 @@ const armKept = (
 		return arm;
 	}
 	goesOn(of, i);
-	const on = limbOn(K, o, arm, c, s, ms, ARM, boneTurned);
-	const free = of.free[i]!;
-	if (on === arm || free >= 1) {
-		return on;
-	}
-	const has = handAt(on, arm, free);
-	armPut(of, i, arm, has, c, s, false);
-	return has;
-};
-// (His hand on the ball stays on it: only his elbow comes over. `free`: how much of the
-// way to `to` it does not go.)
-const handAt = (arm: Limb, to: Limb, free: number): Limb => {
-	const { root } = arm;
-	const m = (a: number, b: number) => b + (a - b) * free;
-	const end = {
-		f: m(arm.end.f, to.end.f),
-		s: m(arm.end.s, to.end.s),
-		u: m(arm.end.u, to.end.u),
-	};
-	const k: V3 = { f: end.f - root.f, s: end.s - root.s, u: end.u - root.u };
-	const d = Math.max(1e-4, Math.sqrt(k.f * k.f + k.s * k.s + k.u * k.u));
-	k.f /= d;
-	k.s /= d;
-	k.u /= d;
-	const ef = arm.mid.f - root.f;
-	const es = arm.mid.s - root.s;
-	const eu = arm.mid.u - root.u;
-	const upper = ef * ef + es * es + eu * eu;
-	const fore =
-		(arm.end.f - arm.mid.f) ** 2 +
-		(arm.end.s - arm.mid.s) ** 2 +
-		(arm.end.u - arm.mid.u) ** 2;
-	const on = ef * k.f + es * k.s + eu * k.u;
-	const pf = ef - k.f * on;
-	const ps = es - k.s * on;
-	const pu = eu - k.u * on;
-	const along = (upper - fore + d * d) / (2 * d);
-	const off =
-		Math.sqrt(Math.max(0, upper - along * along)) /
-		Math.max(1e-4, Math.sqrt(pf * pf + ps * ps + pu * pu));
-	const out: Limb = {
-		root,
-		mid: {
-			f: root.f + k.f * along + pf * off,
-			s: root.s + k.s * along + ps * off,
-			u: root.u + k.u * along + pu * off,
-		},
-		end,
-	};
-	if (arm.tip && to.tip) {
-		out.tip = {
-			f: end.f + m(arm.tip.f - arm.end.f, to.tip.f - to.end.f),
-			s: end.s + m(arm.tip.s - arm.end.s, to.tip.s - to.end.s),
-			u: end.u + m(arm.tip.u - arm.end.u, to.tip.u - to.end.u),
-		};
-	}
-	return out;
+	return armOn(
+		K,
+		o,
+		arm,
+		c,
+		s,
+		ms,
+		i < 2 ? KEPT_ENDS : LEG_ENDS,
+		i < 2 ? of.free[i]! : 1,
+		STILL,
+		wentBy(of, i),
+	);
 };
 export const armsKept = (sk: Skeleton, st: PlayerState): Skeleton => {
 	if (!st.weight) {
@@ -1020,8 +902,8 @@ export const armsKept = (sk: Skeleton, st: PlayerState): Skeleton => {
 		const ms = t - of.kept === of.ms ? of.ms : Number.NaN;
 		const [c, s] = [Math.cos(st.yaw), Math.sin(st.yaw)];
 		of.arms = [
-			armKept(of, 0, sk.armR, c, s, ms),
-			armKept(of, 1, sk.armL, c, s, ms),
+			limbKept(of, 0, sk.armR, c, s, ms),
+			limbKept(of, 1, sk.armL, c, s, ms),
 		];
 		of.kept = t;
 	}
@@ -1029,9 +911,30 @@ export const armsKept = (sk: Skeleton, st: PlayerState): Skeleton => {
 	return armR === sk.armR && armL === sk.armL ? sk : { ...sk, armR, armL };
 };
 
+export const legsKept = (sk: Skeleton, st: PlayerState): Skeleton => {
+	if (!st.weight) {
+		return sk;
+	}
+	const { of, t } = st.weight;
+	if (of.now !== t) {
+		return sk;
+	}
+	if (of.stands !== t || !of.legs) {
+		const ms = t - of.stands === of.ms ? of.ms : Number.NaN;
+		const [c, s] = [Math.cos(st.yaw), Math.sin(st.yaw)];
+		of.legs = [
+			limbKept(of, 2, sk.legR, c, s, ms),
+			limbKept(of, 3, sk.legL, c, s, ms),
+		];
+		of.stands = t;
+	}
+	const [legR, legL] = of.legs;
+	return legR === sk.legR && legL === sk.legL ? sk : { ...sk, legR, legL };
+};
+
 // AND OUT OF WHOEVER HE IS IN THERE (see handsOff.ts outOfThem). Its weight takes an arm
 // of his through a man as through nothing: it is stopped by him. So, last, the arm as it
-// is now (`arm`) is where the man leaves it, `by` that (feet: see offOn) further - and
+// is now (`arm`) is where the man leaves it, `by` that (feet) further - and
 // that is where it goes on from, and how it goes.
 export const armsNow = ({
 	of,
@@ -1049,7 +952,7 @@ export const armStopped = (
 ): void => {
 	goesOn(of, i);
 	of.arms![i] = arm;
-	armPut(of, i, to, arm, Math.cos(st.yaw), Math.sin(st.yaw), true);
+	armPut(of, i, to, arm, Math.cos(st.yaw), Math.sin(st.yaw));
 };
 // (Where he stood, his arms and his body, near somebody: as he is now, and the last
 // frame - none, if it was not the one before this.)

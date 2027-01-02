@@ -48,8 +48,7 @@ import {
 	armStopped,
 	bonesOwn,
 	heldOwn,
-	offOn,
-	offRests,
+	legsKept,
 	type Stood,
 	stoodAt,
 	stoodBefore,
@@ -2192,13 +2191,7 @@ const legsOffBodies = (
 		const s = Math.sin(p.yaw);
 		for (let k = 0; k < 2; k++) {
 			const { by } = two[k]!;
-			if (
-				by[0] === 0 &&
-				by[1] === 0 &&
-				by[2] === 0 &&
-				by[3] === 0 &&
-				(!p.weight || offRests(p.weight, k === 0 ? 0 : 1))
-			) {
+			if (by[0] === 0 && by[1] === 0 && by[2] === 0 && by[3] === 0) {
 				continue;
 			}
 			const v = [
@@ -2209,10 +2202,6 @@ const legsOffBodies = (
 				by[2] * s - by[3] * c,
 				0,
 			];
-			// (With his leg's own weight.)
-			if (p.weight) {
-				offOn(p.weight, k === 0 ? 0 : 1, v);
-			}
 			const v0 = Math.round(v[0]! / LEGS_OFF_STEP);
 			const v1 = Math.round(v[1]! / LEGS_OFF_STEP);
 			const v2 = Math.round(v[3]! / LEGS_OFF_STEP);
@@ -2321,7 +2310,7 @@ export const bonesDrawn = (
 	held: { sk: Skeleton; ball: V3 } | undefined,
 ): Skeleton =>
 	clearAsDrawn(
-		armsKept(handsKeptOff(bonesOwn(st, body, q, held), st), st),
+		legsKept(armsKept(handsKeptOff(bonesOwn(st, body, q, held), st), st), st),
 		st,
 		body,
 		q,
