@@ -7,7 +7,7 @@
 #define TAIL .15f
 #endif
 #ifndef MOFF
-#define MOFF 1.75f
+#define MOFF 1.45f
 #endif
 #ifndef AB
 #define AB .2f
@@ -16,9 +16,9 @@
 #define C_ static const
 #endif
 /* (costs: what the net says counts BW; he keeps it a frame longer; he gives it to one of the four, or fumbles it) */
-C_ float BW=.8f,STAY=.06f,GIVE=.47f,SELF=.81f,ALONE=3.6f;
+C_ float BW=.8f,STAY=.06f,GIVE=-0.06f,SELF=.81f,ALONE=2.83f;
 /* (and what a touch so many frames long costs beside that, fitted so that they come out as long as the NBA's: between two passes, and the shooter's) */
-C_ float MID[13]={1.58f,.61f,.55f,.74f,.86f,.84f,.72f,.72f,.55f,.55f,.32f,.32f,0},LAST[13]={3.72f,.7f,-.37f,-.56f,-.19f,.65f,.7f,.7f,.55f,.55f,.23f,.23f,0};
+C_ float MID[13]={1.79f,0.81f,0.75f,0.76f,0.78f,0.78f,0.70f,0.70f,0.50f,0.50f,0.30f,0.30f,0.00f},LAST[13]={2.29f,1.19f,0.59f,0.46f,0.41f,0.98f,1.07f,1.07f,0.84f,0.84f,0.50f,0.50f,0.00f},LAST3[13]={4.25f,2.30f,0.55f,-0.37f,-0.48f,0.31f,1.07f,1.07f,1.22f,1.22f,0.52f,0.52f,0.00f};
 static float inAir(int k,float d){ float m=.98f*__builtin_sqrtf(d+.01f)-MOFF,e; if(m<0)m=0; e=((float)k-m)/SDK; e=.5f*e*e; return e<4.5f?e+.44f:4.94f+(e-4.5f)*TAIL; }
 static float bE[256][6],bN[256][5],bC[256],bH[257][5]; static short bJ[256][6],bT[256][6],bA[256][6];      /* best till he lets it go at t, of a touch begun at bA; best till he comes to have it at t, from whom, and when that one let go (-1: nobody; -2: he had it before); the sixth: him who throws it in, still out there with it */
 static float long_(const float*w,int len){ return w[len<13?len-1:12]+STAY*(len-1); }
@@ -46,10 +46,10 @@ static void balls(int T,const float*h,const float*x,int first,int s0,int end,int
   }
   t=n-1; i=0;
   if(end>=0&&end<5){                                            /* his last touch: how long he has it before he goes up, and who from */
-    float b=-big; int at=-1,bj=-1,bt=-1,q,l;
+    float b=-big,rx=X_(n-1,end)[0]-5.25f,ry=X_(n-1,end)[1]-25.f; int at=-1,bj=-1,bt=-1,q,l; const float*last=rx*rx+ry*ry>22*22?LAST3:LAST;      /* (a three takes him longer to gather and go up with than one from near the rim) */
     for(a=n-1;a>=0;a--){ float e,w=bH[n][end]-bH[a][end];
       if(a==0&&s0==end&&hi<0){ e=w-STAY*(n-1)+ALONE-(ast>=0?30:0); if(e>b){b=e;at=0;bt=-2;} }
-      e=got(x,first,s0,ast,lo,hi,a,end,&q,&l)+w-long_(LAST,n-a); if(e>b){b=e;at=a;bj=q;bt=l;} }
+      e=got(x,first,s0,ast,lo,hi,a,end,&q,&l)+w-long_(last,n-a); if(e>b){b=e;at=a;bj=q;bt=l;} }
     i=end;
     if(at>=0&&b>-1e8f){ for(t=n-1;t>=at;t--)out[first+t]=end; if(bt==-2)return; for(t=at-1;t>bt;t--)out[first+t]=-1; if(bt<0)return; t=bt; i=bj; }
   } else for(j=1;j<5;j++)if(bE[n-1][j]>bE[n-1][i])i=j;

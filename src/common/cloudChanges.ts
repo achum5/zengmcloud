@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2584,
+		n: 2585,
 		date: "2027-01-02",
 		text: "Teams in 3D games move the ball at an NBA pace. Players catch it and pass or shoot right away about as often as NBA players do, where they used to hold it too long, so there are about 15 passes a minute instead of 13. The player with the ball also no longer lurches as he picks it up or crosses over.",
+	},
+	{
+		n: 2584,
+		date: "2027-01-02",
+		text: "Defenders in 3D games get back to three-point shooters as fast as real NBA defenders do. Before, about one in three catch-and-shoot threes went up with nobody within 10 feet. Now it is about one in seven, as in the NBA.",
 	},
 	{
 		n: 2583,
