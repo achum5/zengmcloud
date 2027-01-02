@@ -129,8 +129,8 @@ test("the court shows the sim's shot clock, and never 0 with the ball alive", ()
 	// where the clock restarts: a make (a fresh 24, held until the inbound),
 	// a line that hands the ball over (the new possession starts at 24), and
 	// one after which the sim's clock reads higher than it could have run down
-	// to (an offensive rebound, a foul, a timeout) - there it shows at least
-	// what the sim had.
+	// to (a foul, a timeout) - there it shows at least what the sim had. An own
+	// board off the rim puts it at 14, up or down.
 	const possStarts = new Set(tl.poss.map(([t]) => t));
 	const lines = tl.beats
 		.map((b) => ({ t: b.actionStart, e: events[b.i] }))
@@ -139,6 +139,7 @@ test("the court shows the sim's shot clock, and never 0 with the ball alive", ()
 				typeof x.e?.shotClock === "number" && typeof x.e.clock === "number",
 		);
 	let checked = 0;
+	let boards = 0;
 	for (const [k, { t, e }] of lines.entries()) {
 		const shown = shotClockAt(clocks, t);
 		const game = gameClockAt(clocks, t);
@@ -147,6 +148,19 @@ test("the court shows the sim's shot clock, and never 0 with the ball alive", ()
 			continue;
 		}
 		const next = lines[k + 1]?.e;
+		if (
+			e.type === "orb" &&
+			next !== undefined &&
+			next.clock > 0 &&
+			Math.abs(next.shotClock - (e.shotClock - (e.clock - next.clock))) > 0.5 &&
+			Math.abs(next.shotClock - (14 - (e.clock - next.clock))) < 0.3
+		) {
+			// (Straight back up on the same beat: as that reads.)
+			const after = lines[k + 1]!.t === t ? next.shotClock : 14;
+			assert.closeTo(shown, after, 0.25, `${e.type} at ${e.clock}`);
+			boards += 1;
+			continue;
+		}
 		const made =
 			/^fg(?!a)/.test(e.type) || /^tp/.test(e.type) || e.type === "ft";
 		const resetHere =
@@ -162,6 +176,7 @@ test("the court shows the sim's shot clock, and never 0 with the ball alive", ()
 		}
 	}
 	assert.isAbove(checked, 100);
+	assert.isAbove(boards, 5);
 
 	// Between lines it runs with the game clock, and a line arrives before it
 	// would run out: at no point does it read 0 while the next line, which

@@ -65,6 +65,13 @@ def _finish(G):
     mx = np.where(np.isnan(mx), 47.0, mx)
     # (_attacked skips team 0: shift teams to 1, 2 for it.)
     G["hoop"] = _attacked({"t": G["t"]}, np.where(off >= 0, off + 1, 0), mx)
+    # (Ours say which end each team goes at, `rim0` the one team 0 does: read off
+    # where its five stand, in a minute or two of a game, it came out the wrong
+    # one now and then, and all ten on their way up the floor were going the
+    # wrong way.)
+    if "rim0" in G:
+        x = np.where(off == 1, 94 - G["rim0"], G["rim0"])
+        G["hoop"] = np.stack([x, np.full(n, 25.0)], 1)
     right = G["hoop"][:, 0] > 47
     x = G["xy"][..., 0]
     G["hc"] = np.where(right[:, None], x > 47, x < 47).all(1)
@@ -1688,7 +1695,7 @@ def d_holder_back(G):
 
 
 @det("wrong_way_after_change", "live10", "Keeps running the old way after the ball changes hands",
-     "1.5 s after his team gets the ball (or loses it) in live play, a man still going 6 ft/s+ toward the end he just left behind, 10 ft+ from both rims.")
+     "1.5 s after his team gets the ball (or loses it) for good in live play (each team had it 1.5 s), a man still going 6 ft/s+ toward the end he just left behind, 10 ft+ from both rims.")
 def d_wrong_way(G):
     fl = []
     n = len(G["t"])
@@ -1697,6 +1704,11 @@ def d_wrong_way(G):
     for c in ch:
         i = c + 15
         if i >= n or not G["live"][i] or G["seg"][i] != G["seg"][c]:
+            continue
+        # (Nobody has turned round for a defender who was nearer the ball than
+        # the man dribbling it for three frames: two in three of the changes, and
+        # nine in ten of the men this flagged.)
+        if c < 15 or (ot[c - 15 : c] != ot[c - 1]).any() or (ot[c : i + 1] != ot[c]).any():
             continue
         hx = G["hoop"][i, 0]
         for s in range(10):
