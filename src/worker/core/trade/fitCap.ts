@@ -31,11 +31,12 @@ import { askCpu } from "./propose.ts";
 import summary from "./summary.ts";
 import { NEXT_TO_NOTHING } from "./workForAll.ts";
 
-// A TRADE MADE TO FIT THE SALARY CAP. Everything in it stays, and as little as
-// will do is added, from any of the teams to any other: salary to match, and
+// A TRADE MADE TO WORK, THE SALARY CAP TOO. Everything in it stays, and as little
+// as will do is added, from any of the teams to any other: salary to match, and
 // what evens that out. Each CPU team has to take its side of what comes out as
-// it would if it were proposed (propose.ts askCpu), and a trade between people
-// stays as even as it was. Nothing ruled out on the Trade page is added.
+// it would if it were proposed (propose.ts askCpu), and it is fair for people,
+// or where nothing makes it that, as even as it was. Nothing ruled out on the
+// Trade page is added.
 //
 // The search is by value, each piece's alone added up, which is nearly what the
 // whole comes to: from the trade as it is, one more piece at a time, keeping
@@ -329,18 +330,23 @@ const noBetter = (now: No, no: No) =>
 // said no to getting worse.
 type Learned = { noes: Map<number, No[]>; leasts: Map<number, number> };
 
+// WHAT IS FAIR FOR PEOPLE, whom nobody asks: even, or only no further from it
+// than it was. And for the user too, where the others are all people: where a
+// CPU team is asked, what the user gives is the user's to say.
+type Fair = { even: boolean; userToo: boolean };
+
 // THE TRADES BETWEEN THESE TEAMS that might do, and what each would say.
 const fitter = async (
 	league: Appraised,
 	start: TradeTeams,
 	had: readonly PieceInTrade[],
 	{ leasts, noes }: Learned,
+	{ even, userToo }: Fair,
 ) => {
 	const { near, smart, valuer, vanilla } = league;
 	const n = start.length;
 	const sides0 = tradeSides(start);
 	const isCpu = start.map(({ tid }, i) => i > 0 && !byPerson(tid));
-	const anyCpu = isCpu.includes(true);
 	const evenness0 =
 		isCpu.filter(Boolean).length < n - 1
 			? await dealEvenness(start)
@@ -498,11 +504,12 @@ const fitter = async (
 			if (worse > 0) {
 				gap += NOW_COUNTS * worse;
 			}
-		} else if (evenness0 && (side > 0 || !anyCpu)) {
-			// A person's: no further from even than it was
+		} else if (evenness0 && (side > 0 || userToo)) {
 			const lean0 = evenness0.leans[side]!;
 			const lean = Math.abs(lean0 + s.value);
-			const most = Math.max(Math.abs(lean0), FAIR_FLOOR);
+			const most = even
+				? FAIR_FLOOR * (n - 1)
+				: Math.max(Math.abs(lean0), FAIR_FLOOR);
 			if (lean > most) {
 				gap += lean - most;
 			}
@@ -544,7 +551,7 @@ const fitter = async (
 		return gap;
 	};
 	const scoreOf = (worth: number, penalty: number) =>
-		(worth < 0 ? worth : (anyCpu ? GAIN_COUNTS : -1) * worth) - penalty;
+		(worth < 0 ? worth : (userToo ? -1 : GAIN_COUNTS) * worth) - penalty;
 
 	const first = (): State => {
 		let sides = start.map((_, i): Side => ({
@@ -741,9 +748,9 @@ const fitter = async (
 			for (const [i, lean] of leans.entries()) {
 				if (
 					!isCpu[i] &&
-					(i > 0 || !anyCpu) &&
+					(i > 0 || userToo) &&
 					!evenFor[i] &&
-					Math.abs(lean) > Math.abs(evenness0.leans[i]!) + FAIR_FLOOR
+					(even || Math.abs(lean) > Math.abs(evenness0.leans[i]!) + FAIR_FLOOR)
 				) {
 					return false;
 				}
@@ -819,11 +826,11 @@ const bestOf = async (
 };
 
 /**
- * The trade with the least added that gets it under the salary cap's rules and
- * that every team would make, the best for the user of those found. The same
+ * The trade with the least added that the salary cap's rules allow and that
+ * every team would make, the best for the user of those found. The same
  * teams if nothing has to be added, or undefined if nothing was found.
  *
- * @param had Pieces it had in it when it was last made to fit, which it may have
+ * @param had Pieces that were put in it for the user before, which it may have
  * again, but need not.
  * @param others Teams that one of could come into it, if it takes that.
  */
@@ -833,31 +840,47 @@ const fitCap = async (
 	others: readonly TradeTeam[] = [],
 ): Promise<TradeTeams | undefined> => {
 	const league = await appraise();
-	const learned: Learned = { noes: new Map(), leasts: new Map() };
-	const alone = await fitter(league, start, had, learned);
-	if (await alone.allTake(start, alone.nothingAdded())) {
-		return start;
-	}
-	if (!alone.possible()) {
-		return;
-	}
-	const fit = await bestOf([alone], LOOKED_AT, LEAST_KEPT);
-	if (fit || start.length >= MAX_TRADE_TEAMS) {
-		return fit;
-	}
+	const people = start.slice(1).filter(({ tid }) => byPerson(tid));
+	const userToo = people.length === start.length - 1;
 
-	const withAnother = [];
-	for (const t of others) {
-		withAnother.push(
-			await fitter(
-				league,
-				withDestinations([...start, t]) as TradeTeams,
-				had,
-				learned,
-			),
-		);
+	for (const even of people.length > 0 ? [true, false] : [false]) {
+		const fair: Fair = { even, userToo };
+		const learned: Learned = { noes: new Map(), leasts: new Map() };
+		const alone = await fitter(league, start, had, learned, fair);
+		if (await alone.allTake(start, alone.nothingAdded())) {
+			return start;
+		}
+		if (!alone.possible()) {
+			return;
+		}
+		const fit = await bestOf([alone], LOOKED_AT, LEAST_KEPT);
+		if (fit) {
+			return fit;
+		}
+
+		if (start.length < MAX_TRADE_TEAMS) {
+			const withAnother = [];
+			for (const t of others) {
+				withAnother.push(
+					await fitter(
+						league,
+						withDestinations([...start, t]) as TradeTeams,
+						had,
+						learned,
+						fair,
+					),
+				);
+			}
+			const fitWith = await bestOf(
+				withAnother,
+				LOOKED_AT_EACH,
+				LEAST_KEPT_EACH,
+			);
+			if (fitWith) {
+				return fitWith;
+			}
+		}
 	}
-	return bestOf(withAnother, LOOKED_AT_EACH, LEAST_KEPT_EACH);
 };
 
 export default fitCap;
