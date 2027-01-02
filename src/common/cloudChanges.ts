@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2596,
+		n: 2598,
 		date: "2027-01-02",
 		text: "Rebounds in the Realistic sim depend on the miss, like the NBA's. The offense gets back over a third of missed layups and two in five blocked shots, about a quarter of missed threes and one in nine missed free throws. It used to be about a quarter of everything. Shooters at the rim grab far more of their own misses, the ball takes an NBA moment to come down, and the shot clock goes to 14 after an offensive rebound. Good players are as good as before, and the Original sim is unchanged.",
+	},
+	{
+		n: 2597,
+		date: "2027-01-02",
+		text: "Players in 3D games run in to dunk as fast as NBA players do. They start from farther out, hit the rim at full pace with more room around them, and carry on past the man they dunk on, where one dunker in four used to stop dead in the air.",
+	},
+	{
+		n: 2596,
+		date: "2027-01-02",
+		text: "Players' arms in 3D games hardly ever go through somebody else's body any more: an arm that swings into a man is stopped by him and slides round him. Arms and legs also snap to another spot less than half as often. A hand no longer stretches after the ball past the length of the arm, and a foot takes its time going round the other leg.",
 	},
 	{
 		n: 2595,

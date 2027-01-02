@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { cameraAt } from "./camera.ts";
-import { PALM } from "./contact.ts";
+import { armMoved, PALM } from "./contact.ts";
 import { holdOf, poseOf, type PlayerState } from "./evaluate.ts";
 import { kitsFor, type Look } from "./dress.ts";
 import { isJumperAnim, jumperTimingOf, type JumperAnim } from "./jumpers.ts";
@@ -207,4 +207,22 @@ describe("hands on the ball", () => {
 		expect(share, worst.join("; ")).toBeLessThan(0.02);
 		expect(worst.length, worst.join("; ")).toBeLessThanOrEqual(4);
 	});
+});
+
+test("an arm goes after the ball no further than it is long", () => {
+	const at = (f: number, s: number, u: number) => ({ f, s, u });
+	const arm = {
+		root: at(0, -0.6, 5),
+		mid: at(0.3, -0.8, 4),
+		end: at(1.2, -0.7, 4.2),
+		tip: at(1.5, -0.7, 4),
+	};
+	const long = (a: typeof arm, from: "root" | "mid", to: "mid" | "end") =>
+		Math.hypot(a[from].f - a[to].f, a[from].s - a[to].s, a[from].u - a[to].u);
+	for (const by of [at(0.1, 0, 0), at(0, 0, -2), at(3, 2, -4)]) {
+		const gone = armMoved(arm, by) as typeof arm;
+		expect(long(gone, "root", "mid")).toBeCloseTo(long(arm, "root", "mid"), 6);
+		expect(long(gone, "mid", "end")).toBeCloseTo(long(arm, "mid", "end"), 6);
+	}
+	expect(armMoved(arm, at(0.1, 0, 0)).end.f).toBeCloseTo(1.3, 9);
 });
