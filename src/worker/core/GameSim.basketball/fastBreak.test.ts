@@ -1,7 +1,7 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { simRealGame } from "./realGameForTests.ts";
 
-// FROM THE BALL WON TO THE SHOT (see BREAKS in index.ts): seconds off a steal
+// FROM THE BALL WON TO THE SHOT (see LIVE in shotChoice.ts): seconds off a steal
 // sooner than off a defensive rebound, sooner than off a basket, as in the
 // NBA - and a quick one at the rim or from three.
 

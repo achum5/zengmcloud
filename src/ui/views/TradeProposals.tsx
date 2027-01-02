@@ -9,6 +9,11 @@ import { TradeNotAllowed } from "../components/TradeNotAllowed.tsx";
 import { TradeSummaryOffers } from "../components/TradeOffers/TradeSummaryOffers.tsx";
 import { getTradeBlockedReason } from "../../common/transactionPhases.ts";
 
+const tidsOf = ({
+	teams,
+}: Pick<View<"tradeProposals">["ai"]["offers"][number], "teams">) =>
+	teams.map(({ tid }) => tid).join();
+
 // What GMs have offered each other, where a league's server passes that on.
 const GmOffers = ({
 	layout,
@@ -64,7 +69,7 @@ const TradeProposals = ({
 		"tradesAfterDeadline",
 	]);
 
-	const [removedTids, setRemovedTids] = useState<number[]>([]);
+	const [removedTids, setRemovedTids] = useState<string[]>([]);
 
 	// Without this, we'd still see the old removedTids even after 10 games are played and there are new offers
 	const [prevSeed, setPrevSeed] = useState(seed);
@@ -94,7 +99,7 @@ const TradeProposals = ({
 	}
 
 	const filteredOffers = offers.filter(
-		(offer) => !removedTids.includes(offer.tid),
+		(offer) => !removedTids.includes(tidsOf(offer)),
 	);
 
 	const gmOffersToYou = gmOffers.filter((offer) => !offer.yours);
@@ -133,8 +138,8 @@ const TradeProposals = ({
 			<TradeSummaryOffers
 				layout={tradeOffersSwitch.value}
 				offers={filteredOffers}
-				onRemove={({ tid }) => {
-					setRemovedTids((prevTids) => [...prevTids, tid]);
+				onRemove={(offer) => {
+					setRemovedTids((prevTids) => [...prevTids, tidsOf(offer)]);
 				}}
 			/>
 		</>

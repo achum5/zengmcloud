@@ -1,5 +1,6 @@
-import type { Player } from "../../../common/types.ts";
+import type { DraftPick, Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
+import { g } from "../../util/index.ts";
 import { tradeDifficulty } from "../../util/difficulty.ts";
 import { currentOutlook } from "../realisticFrontOffice/market.ts";
 import {
@@ -318,5 +319,26 @@ export const ownReadValuer = async (
 			// A loss of nothing at all is still a loss: below 0.
 			return worth >= 0 ? dv : Math.min(worth, -1e-9);
 		},
+	};
+};
+
+// About what a piece is worth to a CPU team that gets it from the user, and
+// costs it to give up, by its own read - added up, close enough to ownReadValuer's
+// to search by. None where the team's own read isn't asked.
+export const ownReadNear = async () => {
+	if (!ownReadOn()) {
+		return undefined;
+	}
+	const view = await primedView();
+	const userTid = g.get("userTid");
+	return {
+		gets: async (tid: number, x: Player | DraftPick) => {
+			if ("pid" in x) {
+				await ensureRetention(view.outlook, [x], tid);
+			}
+			return view.worthNear(tid, userTid, x);
+		},
+		gives: async (tid: number, x: Player | DraftPick) =>
+			view.costNear(tid, userTid, x),
 	};
 };

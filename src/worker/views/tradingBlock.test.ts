@@ -4,6 +4,8 @@ import { conditions, createLeague } from "../../test/college/proCollegeRun.ts";
 import api from "../api/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
+import { isMultiTeam } from "../../common/tradeSides.ts";
+import type { TradeTeams } from "../../common/types.ts";
 import tradingBlock from "./tradingBlock.ts";
 
 // The Trading Block comes back as it was left: what's checked, what's looked
@@ -88,6 +90,52 @@ test("as it was left, not as offers were last asked for", async () => {
 	await idb.cache.players.put(p);
 });
 
+test("an offer with a third team in it", async () => {
+	const [a, b] = (await tradable()) as [number, number];
+	const userTid = g.get("userTid");
+	const [buyer, third] = (await idb.cache.teams.getAll())
+		.map((t) => t.tid)
+		.filter((tid) => tid !== userTid) as [number, number];
+	const theirs = async (tid: number) =>
+		(await idb.cache.players.indexGetAll("playersByTid", tid))[0]!.pid;
+	const teams = [
+		[userTid, a, buyer],
+		[buyer, await theirs(buyer), third],
+		[third, await theirs(third), userTid],
+	].map(([tid, pid, toTid]) => ({
+		tid: tid!,
+		pids: [pid!],
+		pidsExcluded: [],
+		dpids: [],
+		dpidsExcluded: [],
+		to: { pids: { [pid!]: toTid! }, dpids: {} },
+	})) as unknown as TradeTeams;
+	const two = await api.main.getTradingBlockOffers(
+		{ pids: [a], dpids: [], lookingFor },
+		conditions,
+	);
+	const offers = [
+		...two.filter((offer) => !isMultiTeam(offer.teams)),
+		{ teams },
+	];
+	await api.main.saveTradingBlock({
+		dpids: [],
+		lookingFor,
+		offers,
+		pids: [b],
+	});
+	const block = await open();
+	assert.deepStrictEqual(
+		block.offers.map((offer: any) => offer.teams),
+		offers.map((offer) => offer.teams),
+	);
+	assert.isBoolean(block.offers.at(-1).willing);
+	assert.deepStrictEqual(
+		block.offers.at(-1).summary.teams.map((t: any) => t.tid),
+		[userTid, buyer, third],
+	);
+});
+
 test("a player put on the block from his page is on it, by himself", async () => {
 	const [a, b] = (await tradable()) as [number, number];
 	await api.main.saveTradingBlock({
@@ -105,10 +153,12 @@ test("a player put on the block from his page is on it, by himself", async () =>
 
 test("one saved before offers said what they were for", async () => {
 	const [a] = (await tradable()) as [number];
-	const offers = await api.main.getTradingBlockOffers(
-		{ pids: [a], dpids: [], lookingFor },
-		conditions,
-	);
+	const offers = (
+		await api.main.getTradingBlockOffers(
+			{ pids: [a], dpids: [], lookingFor },
+			conditions,
+		)
+	).filter(({ teams }) => !isMultiTeam(teams));
 	await idb.cache.savedTradingBlock.put({
 		rid: 0,
 		dpids: [],

@@ -12,36 +12,47 @@ import { waitingToBeTraded } from "../game/tradableOn.ts";
 // the rules 84% of the time, half sending the seller more salary than it may
 // take, half the buyer too little back). The trade summary still has the
 // last word.
-export const salaryRulesAllow = (
+export const salaryRules = (
 	tid: number,
 	// The team's payroll as the trade summary counts it (team.getPayroll).
 	payroll: number,
-	incoming: number,
-	outgoing: number,
 ) => {
-	const after = payroll + incoming - outgoing;
-	if (after > g.get("salaryCap")) {
-		const capType = g.get("salaryCapType");
-		if (capType === "soft") {
-			const ratio =
-				outgoing > 0
-					? Math.floor((100 * incoming) / outgoing)
-					: incoming > 0
-						? Infinity
-						: 100;
-			if (ratio > g.get("softCapTradeSalaryMatch")) {
+	const cap = g.get("salaryCap");
+	const capType = g.get("salaryCapType");
+	const match = g.get("softCapTradeSalaryMatch");
+	const ceiling = getHardCap(tid);
+	return (incoming: number, outgoing: number) => {
+		const after = payroll + incoming - outgoing;
+		if (after > cap) {
+			if (capType === "soft") {
+				const ratio =
+					outgoing > 0
+						? Math.floor((100 * incoming) / outgoing)
+						: incoming > 0
+							? Infinity
+							: 100;
+				if (ratio > match) {
+					return false;
+				}
+			} else if (capType === "hard" && incoming > outgoing) {
 				return false;
 			}
-		} else if (capType === "hard" && incoming > outgoing) {
-			return false;
 		}
-	}
-	const ceiling = getHardCap(tid);
-	if (Number.isFinite(ceiling) && after > ceiling && incoming > outgoing) {
-		return false;
-	}
-	return true;
+		return !(
+			Number.isFinite(ceiling) &&
+			after > ceiling &&
+			incoming > outgoing
+		);
+	};
 };
+
+// The same, asked once.
+export const salaryRulesAllow = (
+	tid: number,
+	payroll: number,
+	incoming: number,
+	outgoing: number,
+) => salaryRules(tid, payroll)(incoming, outgoing);
 
 // THE SIGNING COOL-OFF, AS THE GM KNOWS IT: a player just signed can't be
 // traded for 14 games (player/sign.ts; isUntradable), nor a player whose

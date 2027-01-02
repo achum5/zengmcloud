@@ -206,10 +206,12 @@ const COMES = 4;
 // rest of them, a beat behind), or only his hands up to it. And how high he
 // goes (ft).
 const WAYS: { how: Taking; least: number; peaks: readonly number[] }[] = [
-	{ how: "board", least: 0.3, peaks: [0.4, 1.1, 1.8, 2.5] },
+	{ how: "board", least: 0.3, peaks: [0.25, 0.5, 0.8, 1.2, 1.7] },
 	{ how: "catchHigh", least: LEG_LEAST, peaks: [0] },
 	{ how: "catch", least: 0.3, peaks: [0] },
 ];
+// (And each foot he goes up for it as costly as this: no higher than he has to.)
+const UP_COST = 0.8;
 // (Off the floor as fast as this of how it came down, as board.ts has it.)
 const FLOOR_UP = 0.7;
 const FLOOR_ON = 0.75;
@@ -253,20 +255,28 @@ const LET_FAR = [3.8, 6.5, 9.5, 14, 22];
 const LET_HOP = [0.02, 0.05, 0.1, 0.23, 0.49];
 const LET_LOW = [0.06, 0.15, 0.24, 0.44, 0.76];
 const LET_HIGH = [0.16, 0.29, 0.41, 0.64, 0.93];
-// (Up for it, he can take it as low as this.)
-const LET_UP = 8.4;
-// The highest he takes it, ft: 0, up off the floor (`u`, 0..1).
-export const takenBy = (his: number, u: number): number => {
+// WHERE HE MEETS IT, the same shares of them: up off the floor (undefined), at his
+// chest, over his head, or up for it off his feet, as high as he goes for one (`up`,
+// ft) - how high the ball is, over where his own hands get to from the floor (`own`).
+export const meetsAt = (
+	his: number,
+	u: number,
+	own: number,
+	up: number,
+): number | undefined => {
 	const [i, w] = between(LET_FAR, his);
 	const at = (v: readonly number[]) =>
 		v[i]! + (v[Math.min(i + 1, v.length - 1)]! - v[i]!) * w;
-	return u < at(LET_HOP)
-		? 0
-		: u < at(LET_LOW)
-			? STAND[0]!.high
-			: u < at(LET_HIGH)
-				? LET_UP
-				: Infinity;
+	const [hop, low, high] = [at(LET_HOP), at(LET_LOW), at(LET_HIGH)];
+	const on = (a: number, b: number, from: number, to: number) =>
+		from + ((to - from) * (u - a)) / Math.max(1e-6, b - a);
+	return u < hop
+		? undefined
+		: u < low
+			? on(hop, low, own - 2, own - 1.2)
+			: u < high
+				? on(low, high, own - 1.2, own)
+				: own + up;
 };
 
 export type Loose = {
@@ -317,6 +327,8 @@ export const looseTo = (
 	tap: Tap,
 	by: Knocker,
 	ways?: readonly Taking[],
+	// (How high his own hands get, up for it stood on the floor, ft.)
+	own = handsFor("board").u,
 ): Loose | undefined => {
 	const dx = P.x - at.x;
 	const dy = P.y - at.y;
@@ -368,6 +380,7 @@ export const looseTo = (
 		let cost =
 			Math.abs(vz - tap.up) / UP_OFF +
 			Math.abs(v - hard) / ACROSS_OFF +
+			peak * UP_COST +
 			Math.max(0, goes - GOES) / GOES_OFF;
 		if (best && cost >= best.cost) {
 			return;
@@ -404,7 +417,7 @@ export const looseTo = (
 		}
 		const h = handsFor(how);
 		for (const peak of peaks) {
-			const z = h.u + peak;
+			const z = (how === "board" ? own : h.u) + peak;
 			look(how, h.f, z, peak, (z - at.z) / s + (FALL * s) / 2, s);
 		}
 	}
@@ -435,19 +448,19 @@ export const looseTo = (
 export const SELF_MOST = 1;
 // (His feet down, and this long to go again, s.)
 const AGAIN = 0.1;
-const AGAIN_PEAKS = [0.4, 1.1, 1.8] as const;
+const AGAIN_PEAKS = [0.3, 0.6, 1, 1.5] as const;
 export type Own = { z: number; again?: number; cost: number };
 export const ownBack = (
 	z: number,
 	peak: number,
 	s: number,
 	tap: Tap,
+	u = handsFor("board").u,
 ): Own | undefined => {
-	const u = handsFor("board").u;
 	let best: Own | undefined;
 	const look = (to: number, again?: number) => {
 		const up = (to - z) / s + (FALL * s) / 2;
-		const cost = Math.abs(up - tap.up) / UP_OFF;
+		const cost = Math.abs(up - tap.up) / UP_OFF + (again ?? 0) * UP_COST;
 		if (up <= VZ[1] && (!best || cost < best.cost)) {
 			best = { z: to, cost, ...(again === undefined ? {} : { again }) };
 		}
