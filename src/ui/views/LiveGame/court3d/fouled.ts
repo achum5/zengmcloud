@@ -452,6 +452,8 @@ const ROUND_COST = 0.8;
 const OTHERS = 1.7;
 const PACES = [1, 0.6, 0.2];
 const SPRINTS = 24;
+const A_LONG_WAY = 15;
+const LONG_RUNS = [2200, 2800, 3500, 4300];
 // (All the way there, or as much of it as he can make.)
 const AS_FAR = [1, 0.8, 0.6, 0.4, 0.2];
 const SWIPES = /^(hack|reach|poke)$/;
@@ -476,7 +478,12 @@ const getsToHim = (
 		const q = o === by || o === on || o.pid < 0 ? undefined : isAt(o, at);
 		return q && len({ x: q.x - S.x, y: q.y - S.y }) < 8 ? [q] : [];
 	});
-	const starts = startsFor(by, at, from);
+	// (A long way off - back down the floor already, and his man has it thrown in
+	// to him behind him: he turns round for him in time.)
+	const starts = [
+		...startsFor(by, at, from),
+		...(d > A_LONG_WAY ? startsFor(by, at, from, LONG_RUNS) : []),
+	];
 	const his = goingAt(by, at);
 	const theirs = goingAt(on, at);
 	for (const k of AS_FAR) {

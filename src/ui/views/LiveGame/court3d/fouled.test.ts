@@ -183,6 +183,8 @@ describe("3D: fouled going up", () => {
 		for (const from of [
 			{ x: 21, y: 28 },
 			{ x: 26, y: 33 },
+			// (Gone back down the floor already.)
+			{ x: 55, y: 30 },
 		]) {
 			const tl = fouled(14, from, "andOne");
 			assert.deepEqual(takesTheHit(tl, even), []);
@@ -193,7 +195,7 @@ describe("3D: fouled going up", () => {
 			const P = at(LET);
 			assert.isBelow(Math.hypot(P.x - S.x, P.y - S.y), 2.6);
 			// (At a run, not over the floor in a step.)
-			for (let t = LET - 2000; t < LET + 2000; t += 50) {
+			for (let t = LET - 4500; t < LET + 4000; t += 50) {
 				const [a, b] = [at(t), at(t + 50)];
 				assert.isBelow(Math.hypot(a.x - b.x, a.y - b.y) / 0.05, 25);
 			}

@@ -102,9 +102,14 @@ export const handOnto = (
 export type RunUp = { t0: number; way: Way; cost: number };
 // (Where he is and how he is going, so long before he goes up at `up`.)
 export type From = { ago: number; P: Pt; V: Pt };
-export const startsFor = (tr: Track, up: number, from: number): From[] => {
+export const startsFor = (
+	tr: Track,
+	up: number,
+	from: number,
+	ups: readonly number[] = RUN_UPS,
+): From[] => {
 	const out: From[] = [];
-	for (const ago of RUN_UPS) {
+	for (const ago of ups) {
 		const t0 = up - ago;
 		if (t0 < from) {
 			break;
