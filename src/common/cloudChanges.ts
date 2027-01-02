@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2622,
+		date: "2027-01-02",
+		text: "After a college game in 3D, everybody goes through the whole handshake line again. Now and then a player walked slowly across the floor instead and only joined at the end of it, past nearly all of the other team.",
+	},
+	{
 		n: 2621,
 		date: "2027-01-02",
 		text: "Players in 3D games go after loose balls the way NBA players do. When a ball is knocked loose or comes off the rim onto the floor, those with a real chance at it run for it, hustlers more often than others, and pull up if somebody else gets there first. Before, nobody moved for nearly half of them.",

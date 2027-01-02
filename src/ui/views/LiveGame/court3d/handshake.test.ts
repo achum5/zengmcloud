@@ -34,7 +34,14 @@ const ending = (gid: number) => {
 		{ type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 		{ type: "gameOver" },
 	);
-	const tl = compileCourt({ events, players, gid });
+	// (As devices stage it: laid out plain, nobody's way into the line was cut short.)
+	const tl = compileCourt({
+		events,
+		players,
+		gid,
+		step: true,
+		possession: true,
+	});
 	return { tl, players };
 };
 
