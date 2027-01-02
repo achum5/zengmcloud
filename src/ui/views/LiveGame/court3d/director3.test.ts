@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { assert, describe, test } from "vitest";
 import type { CourtTimeline } from "./director.ts";
 import {
@@ -10,10 +12,15 @@ import {
 	offenseAt,
 	oneOnRim,
 	type PlayerState,
+	selvesAhead,
 	withBody,
 } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
-import { COURT_H, COURT_W, RIM_Z, rimX } from "./geometry.ts";
+import { COURT_H, COURT_W, RIM_R, RIM_Z, rimX } from "./geometry.ts";
+import { setNet } from "./mover/men.ts";
+import { readNet } from "./mover/net.ts";
+import { ringBy } from "./ironHands.ts";
+import { momentAt } from "./scene.ts";
 import { bodyOf, posed, skeleton, LAYUPS } from "./poses.ts";
 import { compile, whenOf } from "./testGame.ts";
 import {
@@ -1160,17 +1167,16 @@ describe("3D director", () => {
 	}, 480_000);
 
 	// A dunk is a dunk: the ball goes up over the rim in his hand and is
-	// thrown down through it, and a make, he gets the hand or hands he
-	// finishes with on the rim - a guard, a wing or a center alike: hung on
-	// it if he came in slowly enough, brushing it on his way through if not.
+	// thrown down through it - a guard, a wing or a center alike - and one who
+	// hangs on it gets the hand or hands he finishes with all the way on it. (How
+	// many do: see dunkHolds. One on his way by has a hand on it too: the next test.)
 	test("a dunker gets it over the rim and his hands on it", () => {
 		let dunks = 0;
-		let hung = 0;
 		for (const seed of ["a", "b", "c"]) {
 			const { tl } = dunkGame(seed);
 			for (const [pid, tr] of tl.tracks) {
 				for (const a of tr.acts) {
-					if (!a.rim || a.rim.grip.length === 0) {
+					if (a.rim?.how?.keeps !== "made") {
 						continue;
 					}
 					dunks += 1;
@@ -1179,12 +1185,10 @@ describe("3D director", () => {
 					// (As hard as he gets hold of it: flying through, his hand
 					// only gets to it in passing, and slips off it as he swings
 					// on.)
-					const [held, most] = a.rim.grip.reduce((m, k) =>
-						k[1] > m[1] ? k : m,
+					const [held, most] = a.rim.grip.reduce(
+						(m, k) => (k[1] > m[1] ? k : m),
+						[0, 0],
 					);
-					if (most >= 0.99) {
-						hung += 1;
-					}
 					for (const hgt of [72, 79, 85]) {
 						const b = bodyOf(hgt, 220);
 						// Up over the rim with it as he throws it down.
@@ -1201,6 +1205,9 @@ describe("3D director", () => {
 							2.4,
 							`${seed} ${pid} ${hgt}`,
 						);
+						if (most === 0) {
+							continue;
+						}
 						// Only the gripping hands should go to the rim - all the way.
 						const st = withBody(
 							evalPlayer(tl, pid, a.t0 + (a.t1 - a.t0) * held),
@@ -1223,7 +1230,75 @@ describe("3D director", () => {
 			}
 		}
 		assert.isAbove(dunks, 2);
-		assert.isAbove(hung, 2);
+	}, 240_000);
+
+	// Moving by himself (see mover/) he is no less a dunker: his hand, or both, goes
+	// from the ball onto the iron, and off it again when he lets go. (Film of 22: off it
+	// .07 to .37 s after the ball is gone, .13 the middle one.)
+	test("a dunker who moves by himself has his hands on the rim, as long as he means to", () => {
+		const net = new URL(
+			"../../../../../public/img/moves/mover.bin",
+			import.meta.url,
+		);
+		setNet(readNet(new Uint8Array(gunzipSync(readFileSync(net)))));
+		const from: number[] = [];
+		const off: number[] = [];
+		try {
+			for (const seed of ["a", "b", "c"]) {
+				const { tl } = dunkGame(seed);
+				const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
+				const roster = pids.map((pid) => ({ pid }));
+				for (const [pid, tr] of tl.tracks) {
+					for (const a of tr.acts) {
+						if (a.rim?.how?.keeps !== "made" || a.rim.grip.length > 0) {
+							continue;
+						}
+						const let0 = a.t0 + a.rim.how.lets;
+						const b = bodyFor();
+						const on: number[] = [];
+						let his = 0;
+						for (let t = let0 - 200; t < let0 + 500; t += 1000 / 60) {
+							for (const bit of selvesAhead(tl, pids, t, his === 0)) {
+								bit();
+							}
+							const st = momentAt(tl, t, roster, bodyFor).players.find(
+								(p) => p.pid === pid,
+							);
+							if (!st?.moved || st.moved.w < 1 || t < let0) {
+								continue;
+							}
+							his += 1;
+							const sk = armsDrawn(st, b);
+							const near = Math.min(
+								...[sk.armR.tip!, sk.armL.tip!].map((v) => {
+									const h = bodyPoint(st, v);
+									const ring = ringBy(h.x);
+									return Math.hypot(
+										Math.hypot(h.x - ring.x, h.y - ring.y) - RIM_R,
+										h.z - RIM_Z,
+									);
+								}),
+							);
+							if (near < 0.4) {
+								on.push(t - let0);
+							}
+						}
+						if (his > 0) {
+							from.push(on[0] ?? Infinity);
+							off.push(on.at(-1) ?? 0);
+						}
+					}
+				}
+			}
+		} finally {
+			setNet(undefined);
+		}
+		const mid = (v: number[]) => v.toSorted((x, y) => x - y)[v.length >> 1]!;
+		assert.isAbove(off.length, 5);
+		assert.isAbove(off.filter((ms) => ms > 0).length / off.length, 0.85);
+		assert.isBelow(mid(from), 110);
+		assert.isAbove(mid(off), 120);
+		assert.isBelow(mid(off), 260);
 	}, 240_000);
 
 	// On through it: up off the floor still going, a man going up for one in

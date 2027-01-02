@@ -180,7 +180,8 @@ import {
 	pastGlass,
 	ringBy,
 	slamHand,
-	SLAM_MS,
+	slamOver,
+	SLAM_DOWN,
 } from "./ironHands.ts";
 import { type Torso, torsoShape } from "./bodyShape.ts";
 import { degreesToMeet, leanOnto, PUSH } from "./press.ts";
@@ -437,6 +438,7 @@ import {
 	passesHimself,
 	selfAt,
 	sentOf,
+	slamsOf,
 	shareOf,
 	shootsAt,
 } from "./mover/men.ts";
@@ -857,6 +859,10 @@ export type PlayerState = {
 		rim: Pt3;
 		grip: number;
 		one?: boolean;
+		// (How long he has hold of it, ms: see dunkHolds.)
+		holds?: number;
+		// (Moving by himself: the hand he throws it down with, or both.)
+		own?: "L" | "R" | "both";
 	};
 	// Throwing it down: the ball, his hand still on it, and how much the hand
 	// or hands he threw it down with are on the iron (0 to 1) - see slammed.
@@ -10229,6 +10235,7 @@ const doingNow = (
 					leap: Math.max(...act.zKeys.map((k) => k[1])),
 					rim: act.rim.at,
 					grip: keyAt(act.rim.grip, clamp01(u)),
+					holds: act.rim.how?.holds,
 					...(act.rim.one ? { one: true } : {}),
 				};
 			}
@@ -14843,6 +14850,16 @@ const byHimself = (
 	const tap = blockTap(tr, t);
 	if (tap) {
 		st.tap = tap;
+	}
+	const slams = slamsOf(GAME, tl, pid, t);
+	if (slams) {
+		st.dunk = {
+			leap: 0,
+			rim: slams.rim,
+			holds: slams.holds,
+			grip: 0,
+			own: slams.hand ?? "both",
+		};
 	}
 	const round = roundIt(tl, pid, t);
 	if (round !== undefined) {
@@ -30477,6 +30494,12 @@ export const onRim = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 };
 const HUNG_ON = 0.45;
 // (How much a hand of his is on the iron: hanging on it, and through the slam.)
+// (The hand or hands he throws it down with.)
+const slamsBoth = (st: PlayerState): boolean =>
+	st.dunk?.own ? st.dunk.own === "both" : gripOf(st.anim) === "two";
+export const slamsWith = (st: PlayerState, side: 1 | -1): boolean =>
+	slamsBoth(st) ||
+	(st.dunk?.own ? st.dunk.own === "L" : st.mirror === true) === (side === 1);
 const ironOf = (
 	st: PlayerState,
 	side: 1 | -1,
@@ -30484,7 +30507,7 @@ const ironOf = (
 	const his = side === (st.mirror ? 1 : -1);
 	return {
 		hangs: !st.dunk || (oneOnRim(st) && !his) ? 0 : st.dunk.grip,
-		lip: his || gripOf(st.anim) === "two" ? (st.slam?.lip ?? 0) : 0,
+		lip: slamsWith(st, side) ? (st.slam?.lip ?? 0) : 0,
 	};
 };
 // (Where round the front of it: one hand alone in the middle of it, two of them
@@ -30492,7 +30515,7 @@ const ironOf = (
 const bothOn = (st: PlayerState, side: 1 | -1): 1 | 0 | -1 =>
 	oneOnRim(st) ? 0 : side;
 const lipSide = (st: PlayerState, side: 1 | -1): 1 | 0 | -1 =>
-	gripOf(st.anim) === "two" ? side : 0;
+	slamsBoth(st) ? side : 0;
 // THROUGH THE SLAM. The game has the ball out of his hands as he starts it down;
 // his hand goes down with it into the ring, and from there onto the front of the
 // iron, before his arm comes down out of it (see ironHands.ts). For the picture:
@@ -30517,17 +30540,18 @@ export const slammed = (
 			continue;
 		}
 		const ms = t - seg.t0;
+		const down = Math.min(SLAM_DOWN, seg.t1 - seg.t0);
 		// (Not one a man of theirs has a hand on.)
 		if (
 			seg.from.pid !== st.pid ||
 			ms < 0 ||
-			ms > SLAM_MS ||
+			ms > slamOver(down, st.dunk.holds) ||
 			"pid" in seg.to ||
 			tl.ball[i + 1]?.kind !== "path"
 		) {
 			return undefined;
 		}
-		const { ball, lip } = slamHand(ms, Math.min(SLAM_DOWN, seg.t1 - seg.t0));
+		const { ball, lip } = slamHand(ms, down, st.dunk.holds);
 		if (ball <= 0) {
 			return { slam: { lip }, grip: undefined, withBall: undefined };
 		}
@@ -30543,7 +30567,6 @@ export const slammed = (
 	}
 	return undefined;
 };
-const SLAM_DOWN = 40;
 
 // NOBODY'S ARM UP THROUGH THE RING, or through the glass (see ironHands.ts): his
 // arms as they are, out of it - but for a hand going down into it with the ball.
