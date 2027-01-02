@@ -205,6 +205,30 @@ const clearNotes = (page: Page) =>
 		})
 		.catch(() => {});
 
+// (Played till the menu has "One day" again, and no "Stop": the day,
+// or the days up to the season, done.)
+const playTill = async (page: Page, label: RegExp) => {
+	await clearNotes(page);
+	await page.locator("#play-button").first().click({ force: true });
+	await sleep(800);
+	await page.getByText(label).first().click({ force: true });
+	for (let i = 0; i < 300; i++) {
+		await sleep(3000);
+		await page.locator("#play-button").first().click({ force: true });
+		await sleep(500);
+		const items = await page
+			.locator(".dropdown-menu.show")
+			.first()
+			.innerText()
+			.catch(() => "");
+		await page.keyboard.press("Escape").catch(() => {});
+		if (/one day/i.test(items) && !/stop/i.test(items)) {
+			return;
+		}
+	}
+	throw new Error(`still playing: ${label}`);
+};
+
 // ONCE: a league played into its regular season, three days of it - a
 // night's games to recap, more to watch. Each run starts from a copy.
 const setup = async () => {
@@ -237,29 +261,7 @@ const setup = async () => {
 	say(`league at ${page.url()}`);
 	await sleep(8000);
 	await clearNotes(page);
-	// (Played till the menu has "One day" again, and no "Stop": the day,
-	// or the days up to the season, done.)
-	const play = async (label: RegExp) => {
-		await clearNotes(page);
-		await page.locator("#play-button").first().click({ force: true });
-		await sleep(800);
-		await page.getByText(label).first().click({ force: true });
-		for (let i = 0; i < 300; i++) {
-			await sleep(3000);
-			await page.locator("#play-button").first().click({ force: true });
-			await sleep(500);
-			const items = await page
-				.locator(".dropdown-menu.show")
-				.first()
-				.innerText()
-				.catch(() => "");
-			await page.keyboard.press("Escape").catch(() => {});
-			if (/one day/i.test(items) && !/stop/i.test(items)) {
-				return;
-			}
-		}
-		throw new Error(`still playing: ${label}`);
-	};
+	const play = (label: RegExp) => playTill(page, label);
 	const top = (await page.locator("body").innerText()).slice(0, 1500);
 	if (!/regular season/i.test(top) || /preseason/i.test(top)) {
 		await play(/until regular season/i);
@@ -683,6 +685,30 @@ const run = async (
 	await goTo(page, `${URL0}/l/1/daily_schedule`);
 	await sleep(10_000);
 	await clearNotes(page);
+	// (--simmed N: that many weeks simmed on this very page first, as its user
+	// does of an evening - what that leaves is there as the 3D comes up.)
+	const simmed = Number(opt("simmed", "0"));
+	for (let w = 0; w < simmed; w++) {
+		await playTill(page, /^one week/i);
+		say(
+			`${stamp()} week ${w + 1} simmed: own ${Math.round(ownNow()?.mb ?? 0)}`,
+		);
+	}
+	if (simmed > 0) {
+		await sleep(12_000);
+		// (To the day it is now, as by the game's own links: on the same page.)
+		for (const to of ["standings", "daily_schedule"]) {
+			await page.evaluate((href) => {
+				const a = document.createElement("a");
+				a.href = href;
+				document.querySelector("#content")!.append(a);
+				a.click();
+				a.remove();
+			}, `/l/1/${to}`);
+			await sleep(4000);
+		}
+		await clearNotes(page);
+	}
 	await keepsCopies(page, false);
 	// (The button that says just that: a night's stories say "to watch" too.)
 	await page

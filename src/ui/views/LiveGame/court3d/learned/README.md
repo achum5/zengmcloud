@@ -650,6 +650,18 @@ pass, who guards him, who gets the board, the shot clock, how they came by the b
 each man's position and ratings, and the last second of all ten. The shooter ends on his
 spot by the least more push all along his way (`pin` in `whole.c`).
 
+**Who has the ball is the game's to say**, where it does: the realistic sim decides
+every pass, each man who had it and when (`touches` on the line, `saidTouches.ts`). The
+first pass is shown that, so that the men are laid for it from the start, and the
+second deals the ball in that order (`told` in `ball.h`): each pass as the men and the
+way to him are best for it, a second sooner or later than the game has it. Told
+only by the second, men stood where nobody was to throw to them, and one pass in five
+went 24 ft or more.
+
+**Two of the defense trade men** (`trade.ts`): where the game has a switch, the two
+cross to each other's as they are nearest each other about then, each round the other.
+To the network a man has the same man all the way.
+
 **A dunk.** It was never told which shots at the rim are dunks, and a man who dunks it
 comes in farther out, harder, and with nobody by him. Nothing is taught for that: of the
 ways it still has open at each pass, those are made the likelier, by so much a foot, and

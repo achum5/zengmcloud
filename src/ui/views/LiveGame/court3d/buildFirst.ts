@@ -8,7 +8,12 @@ import { pageLost } from "./quality.ts";
 import { besideRoom } from "./builderRoom.ts";
 import { workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
-import { memoryShort, watchMemory, whenMemoryEases } from "./memory.ts";
+import {
+	fullsLately,
+	memoryShort,
+	watchMemory,
+	whenMemoryEases,
+} from "./memory.ts";
 import { makePageNote } from "./pageNote.ts";
 import { logLine } from "./runLog.ts";
 import { twoGames } from "./severalGames.ts";
@@ -77,6 +82,11 @@ type UpNote = {
 	games?: number;
 	ahead?: boolean;
 	bare?: boolean;
+	// (How long it had been up, s, and how often the page's memory had been
+	// cleared through in the 4 s before: an end that came on slowly, its memory
+	// run out, or out of nowhere.)
+	secs?: number;
+	fulls?: number;
 };
 const upNoteOf = (kept: string): UpNote => {
 	try {
@@ -89,6 +99,8 @@ const upNoteOf = (kept: string): UpNote => {
 				games: typeof v.games === "number" ? v.games : undefined,
 				ahead: v.ahead === true,
 				bare: v.bare === true,
+				secs: typeof v.secs === "number" ? v.secs : undefined,
+				fulls: typeof v.fulls === "number" ? v.fulls : undefined,
 			};
 		}
 	} catch {
@@ -123,7 +135,7 @@ const lookForGone = () => {
 				detailBare(true);
 			}
 			logLine(
-				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built a stretch at a time for a day" : `${note.bare ? ", as bare as it gets" : ""}${note.ahead ? ", its frames worked out ahead" : ""}: ${note.bare ? "still so" : "as bare as it gets"}`})`,
+				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${note.secs !== undefined ? `, ${note.secs} s after it came up, memory cleared through ${note.fulls ?? 0} times in the 4 s before` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built a stretch at a time for a day" : `${note.bare ? ", as bare as it gets" : ""}${note.ahead ? ", its frames worked out ahead" : ""}: ${note.bare ? "still so" : "as bare as it gets"}`})`,
 			);
 		}
 	} catch {
@@ -249,6 +261,7 @@ const lookTight = () => {
 	// (The page held a while itself: no more than a look's worth.)
 	const since = Math.min(now - tightAt, 2 * TIGHT_LOOK_MS);
 	tightAt = now;
+	upNote.again();
 	if (!memoryShort()) {
 		tightFor = 0;
 		aloneFor = 0;
@@ -356,6 +369,7 @@ export const joinBuildLine = (gid: number | undefined, signal: AbortSignal) => {
 // detail taken, and as a builder goes up or down beside it).
 let upNow = 0;
 let upWhat = "";
+let upAt = 0;
 let offs: (() => void)[] = [];
 const upNote = makePageNote(UP_KEY, (): UpNote => ({
 	what: upWhat,
@@ -364,6 +378,8 @@ const upNote = makePageNote(UP_KEY, (): UpNote => ({
 	...(upNow > 1 ? { games: upNow } : {}),
 	...(workersUpAs("court") > 0 ? { ahead: true } : {}),
 	...(detailBareNow() ? { bare: true } : {}),
+	secs: Math.round((Date.now() - upAt) / 1000),
+	fulls: fullsLately(4000),
 }));
 export const watchPageGone = (what: string): (() => void) => {
 	if (!coarseHere() || typeof document === "undefined") {
@@ -372,6 +388,7 @@ export const watchPageGone = (what: string): (() => void) => {
 	lookForGone();
 	upNow += 1;
 	upWhat = what;
+	upAt = Date.now();
 	const unkept = upNote.keep();
 	lineMoved();
 	if (upNow === 1) {

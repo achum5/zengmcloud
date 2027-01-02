@@ -71,3 +71,23 @@ The [November 15, 2025 game](https://nmstatesports.com/news/2025/11/15/mens-bask
 and [video report](https://www.youtube.com/watch?v=VziQY-n1Zfs) identify
 a further comparison game. Playback was unavailable. Check exact banner
 order and the south boundary against wide video before final signoff.
+
+## Court registration
+
+The July 15, 2025 ticket image above is 1416 × 797. In a 1000 px wide
+copy cropped to 355 px high with its bottom 45 px above the original
+bottom, the four approximate painted corners clockwise from upper left
+are (211,78), (783,78), (880,194), (112,198). A perspective transform to
+940 × 500 gives ten pixels per foot. In that plane the center art spans
+roughly x=357–568, y=170–327. Round to a centered 22 × 16 ft image box
+allowing about a foot of registration error. Supplied team logos take
+precedence. Without one the black and white text represents just the
+lower wordmark, centered for legibility. No mascot image is bundled.
+
+CUSA occupies most of the lane width near x=16.8 ft. Both keys retain
+the darker floor grain inside the light stain. The near White Sands mark
+is about 12 ft across at (61,44), with the opposite mark rotated 180°.
+Sponsor and conference typography and stain strength are approximations.
+This is the ticket-photo configuration. The February 21 video listing
+still supplied no playable frames to confirm any game-specific replacements.
+No new evidence changes the south bank estimate or banner inventory.

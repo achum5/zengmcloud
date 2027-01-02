@@ -58,11 +58,10 @@ const EASES = 0.75;
 // head's radius, as his body was made for.)
 const REST_LONG = 0.12829;
 const HEAD_MADE = 0.072;
-// HOW THICK HIS NECK IS, of as he was made: 17 inches round on a man of 6'6"
-// (a pro's own is 16 or so, under a head that is not a quarter bigger than
-// life), where he was made with close to 20. Half way down into his shoulders,
-// it is half way to theirs.
-const NECK_ROUND = 0.863;
+// HOW THICK HIS NECK IS, of as he was made: a pro's, 16 inches round on a
+// man of 6'6" and 215 pounds, where he was made with close to 20. Half way down
+// into his shoulders, it is half way to theirs.
+const NECK_ROUND = 0.7;
 
 const RAD = Math.PI / 180;
 // (No further than `most`, eased up to it.)

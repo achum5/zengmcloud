@@ -4,6 +4,7 @@ import helpers from "./helpers.ts";
 import local from "./local.ts";
 import * as sim from "./sim.ts";
 import g from "./g.ts";
+import { clearUpAfter } from "./clearUp.ts";
 import { isSchoolTid, schoolTid } from "../../common/college.ts";
 
 type Locks = {
@@ -73,6 +74,7 @@ const updateWorkerBusy = async () => {
 	const workerBusy = isWorkerBusy();
 	if (workerBusy !== workerBusyInUI) {
 		workerBusyInUI = workerBusy;
+		clearUpAfter(workerBusy);
 		await toUI("updateLocal", [{ workerBusy }]);
 	}
 };

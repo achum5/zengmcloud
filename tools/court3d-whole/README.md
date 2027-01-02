@@ -23,6 +23,16 @@ game runs it, `learned/whole.ts`. Here is what its file is made from:
   **after any change of the network, fit it again** (3 minutes).
   (`LATE` went from the fitted 1.81 to 1.21 after that by hand, as the game's passes
   over a defender stay up longer since: `overRoom` in `learned/overTop.ts`.)
+  WHERE THE GAME SAYS who has it (the realistic sim decides every pass: each man who
+  had it and when), the first pass is shown that, and from then on it goes round in
+  that order (`told`), each of them getting it when the men and the lanes are best for
+  it about then (`SAYS`). Who it goes to is settled, so he waits for an open lane:
+  men by the way, feet and the briefest touches cost a few times as much as where
+  the ball picks who it goes to (`PAST`, `FARS`, `BRIEF`). Passes with a defender
+  within 3 ft of their second half, in staged games: 15% before that, 7% with it,
+  7% not told, 6% in the NBA; touches of .2 s, 7% told or not.
+  Teaching it on told plays for a quarter of an hour made it move less like the NBA,
+  told or not: left as it was.
 - `wm.py`: the network, what it is told, what it is taught by at first (a play blurred
   by some noise, and out of it the play again).
 - `prior.py`: the plainest men there are, whose random ways are that noise.

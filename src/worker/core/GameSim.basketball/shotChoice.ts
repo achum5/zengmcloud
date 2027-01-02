@@ -198,6 +198,12 @@ export const easier = (probMake: number, shot: PickedShot, look: Look) =>
 // WHO SET IT UP, next to a set (on the odds): the man who won the ball and goes
 // himself had nobody's help; a man already ahead was thrown it.
 const PASSED = { himself: -2.5, ahead: 1.75 };
+// ... and right after it there is no time for two passes: whoever won it threw it,
+// if anybody did. As likely as not so many seconds on (there, off a steal: 83% of
+// those set up inside 3.5 seconds, 49% at six).
+const ONE_PASS = 4;
+export const timeForOnePass = (sinceWon: number) =>
+	1 / (1 + (sinceWon / ONE_PASS) ** 4);
 export const assistedOn = (look: Look, wonItHimself: boolean) =>
 	Math.exp(
 		wonItHimself

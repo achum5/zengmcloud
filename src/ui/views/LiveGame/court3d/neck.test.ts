@@ -61,14 +61,19 @@ const pieces = (sk: ReturnType<typeof man>, look = 0, bow = 0, tilt = 0) => {
 };
 
 describe("his neck, as a man's is", () => {
-	test("stood straight, it is as his body was made: no longer, no thicker, not turned", () => {
+	test("stood straight, it is as his body was made: no longer, not turned - and no thicker than a pro's neck is", () => {
 		const { low, high, head } = pieces(man());
 		for (const p of [low, high, head]) {
 			expect(p.ax).toBeCloseTo(1, 2);
-			expect(p.rad).toBeCloseTo(1, 5);
 			expect(turned(p.fr)).toBeCloseTo(0, 5);
 			expect(Math.acos(p.fr.a.u) / RAD).toBeLessThan(7);
 		}
+		// (His body was made with a neck close to 20 inches round: see neck.ts
+		// NECK_ROUND. Half way down into his shoulders, half way to theirs.)
+		expect(head.rad).toBeCloseTo(1, 5);
+		expect(high.rad).toBeGreaterThan(0.65);
+		expect(high.rad).toBeLessThan(0.75);
+		expect(low.rad).toBeCloseTo((1 + high.rad) / 2, 5);
 	});
 	test("the top of it does most of a head's turn, the foot of it hardly any", () => {
 		const { neck, low, high } = pieces(man(), 60);

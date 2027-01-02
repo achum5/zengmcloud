@@ -29,7 +29,15 @@ import { postOdds, postsHim } from "./postUp.ts";
 import { passAirMs, QUICK_PASS } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 import type { Read } from "./reads.ts";
-import { ARMS_LENGTH, COUNT, IN_ALREADY, toLeaveLane } from "../rules.ts";
+import {
+	ARMS_LENGTH,
+	COUNT,
+	IN_ALREADY,
+	throwsBy,
+	toLeaveLane,
+} from "../rules.ts";
+import { asTraded } from "../pickUps.ts";
+import { saidTouches, type Touches } from "./saidTouches.ts";
 import { shotSince } from "../withinShot.ts";
 import {
 	type ShotLook,
@@ -45,6 +53,7 @@ import {
 	afterWhole,
 	besideHim,
 	type Came,
+	IN_AIR,
 	isWhole,
 	playWhole,
 	type Whole,
@@ -955,7 +964,13 @@ const menOf = (
 };
 
 // Whom each defender has on the trip, and whether the game says so (see Turn).
-type Whom = { men: ReadonlyMap<number, number>; said?: boolean };
+// - and, two of theirs whose men trade them on the way, which.
+type Whom = {
+	men: ReadonlyMap<number, number>;
+	said?: boolean;
+	trade?: readonly [number, number];
+};
+const byNow = ({ men, trade }: Whom): Whom => ({ men: asTraded(men, trade) });
 const hasOf = ({ men }: Whom, pids: readonly number[]) => ({
 	has: pids.map((pid) => pids.indexOf(men.get(pid) ?? -1)),
 });
@@ -1011,7 +1026,7 @@ export const learnedAfter = (
 			men: menOf(W.settings.rt, players, ten, win.team),
 			hist,
 			holder: shooter,
-			...(whom?.said ? hasOf(whom, pids) : {}),
+			...(whom?.said ? hasOf(byNow(whom), pids) : {}),
 			sc: 24,
 			ballWas: ballWas(tl, idx, t0),
 		},
@@ -1077,6 +1092,8 @@ export const learnedFrames = (
 	// with it till `busy`, ms - or with it out of bounds, the clock to start as
 	// it is caught at `in`.
 	begun?: { busy?: number; in?: number },
+	// (Who the game has with the ball on the way, if it says: see saidTouches.ts.)
+	touches?: { touches: Touches; clock: number; traded?: number },
 ):
 	| {
 			frames: TapeFrame[];
@@ -1091,7 +1108,7 @@ export const learnedFrames = (
 	const ta = learnedTa(win);
 	const n = Math.round((win.release - ta) / FRAME);
 	const toE = framer(win.team);
-	const onWhom = whom?.men;
+	const onWhom = whom && byNow(whom);
 	const pids = [...ten.keys()];
 	const idx = new Map(pids.map((p, i) => [p, i]));
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -1192,7 +1209,7 @@ export const learnedFrames = (
 		holder,
 		// (The whole possession's net goes by what the game says alone: where it
 		// says nothing, by who is near whom - see whole.ts tenOf.)
-		...(whom && (whom.said || !isWhole(N)) ? hasOf(whom, pids) : {}),
+		...(onWhom && (whom.said || !isWhole(N)) ? hasOf(onWhom, pids) : {}),
 		...(sets
 			? {
 					sys: systemsOf(sets, tidOf(win.team), tidOf(win.team === 0 ? 1 : 0)),
@@ -1272,7 +1289,7 @@ export const learnedFrames = (
 					postsHim(
 						his,
 						rated.get(
-							pids.find((pid) => onWhom?.get(pid) === win.shooter) ?? -1,
+							pids.find((pid) => onWhom?.men.get(pid) === win.shooter) ?? -1,
 						),
 					),
 				);
@@ -1338,6 +1355,38 @@ export const learnedFrames = (
 			: begun && came === "made"
 				? {}
 				: undefined;
+	const thrownBy = takesOut && {
+		caught:
+			takesOut.in === undefined
+				? throwsBy(hist[0]![holder]![0]) + IN_AIR
+				: Math.round(takesOut.in * 10),
+	};
+	const said = (
+		W && touches
+			? saidTouches(touches, {
+					holder: holderPid,
+					ender: win.shooter,
+					n,
+					...thrownBy,
+				})
+			: undefined
+	)?.map(({ pid, at }) => ({ m: idx.get(pid) ?? -1, at }));
+	const saysWho = said?.every(({ m }) => men[m]?.off) === true;
+	// (Two of theirs whose men trade them on the way, if it is once this has begun.)
+	const trade =
+		whom?.trade && touches?.traded !== undefined
+			? {
+					of: [
+						idx.get(whom.trade[0]) ?? -1,
+						idx.get(whom.trade[1]) ?? -1,
+					] as const,
+					at: n - 10 * (touches.traded - touches.clock),
+				}
+			: undefined;
+	const trades =
+		trade && trade.at > 0 && trade.of.every((m) => men[m]?.off)
+			? { ...hasOf(whom!, pids), trade }
+			: undefined;
 	let hisAt: [number, number] | undefined;
 	const tries = takesOut ? IN_TRIES : WHOLE_TRIES;
 	for (let k = 0; W && !got && k < tries; k++) {
@@ -1348,6 +1397,8 @@ export const learnedFrames = (
 				ballWas: ballWas(tl, idx, ta),
 				came,
 				...(takesOut ? { takesOut } : {}),
+				...(saysWho ? { said } : {}),
+				...(k === 0 ? trades : undefined),
 			},
 			hisAt ? { ...result, onAt: hisAt } : result,
 			seed * 7 + (hisAt ? 0 : k),

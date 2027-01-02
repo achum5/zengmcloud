@@ -110,3 +110,15 @@ export const pickUps = (
 	}
 	return perms[sums.indexOf(most)]!;
 };
+
+// Who has whom once the two on `pair` have traded - or, asked of those, before.
+export const asTraded = (
+	men: ReadonlyMap<number, number>,
+	pair: readonly [number, number] | undefined,
+): Map<number, number> =>
+	new Map(
+		[...men].map(([d, m]) => [
+			d,
+			m === pair?.[0] ? pair[1] : m === pair?.[1] ? pair[0] : m,
+		]),
+	);

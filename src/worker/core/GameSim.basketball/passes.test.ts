@@ -139,6 +139,26 @@ describe("a trip", () => {
 		assert.isAbove(kept(0), 1.5 * kept(4));
 	});
 
+	test("nobody catches his own tip", () => {
+		for (const seconds of [1, 12]) {
+			for (const way of Array.from({ length: 200 }, () =>
+				touchesOf({
+					won: "dead",
+					ended: { how: "alone", shot: "rim" },
+					five,
+					begins: undefined,
+					jumper: 0,
+					endsWith: (i) => i === 0,
+					seconds,
+					random: Math.random,
+				}),
+			)) {
+				assert.notEqual(way[0]!.man, 0);
+				assert.equal(way.at(-1)!.man, 0);
+			}
+		}
+	});
+
 	test("thrown in to the man who goes right up with it", () => {
 		const his = (seconds: number) =>
 			mean(
@@ -195,9 +215,12 @@ describe("over whole games", () => {
 	test("the play-by-play says who had it on every trip, as it says the rest", () => {
 		let passes = 0;
 		let seconds = 0;
+		// (Between two passes.)
+		const held: number[] = [];
 		for (const { events } of games) {
 			let touches: [number, number][] | undefined;
 			let had: number | undefined;
+			let tips: number | undefined;
 			for (const e of events) {
 				if (e.touches) {
 					touches = e.touches as [number, number][];
@@ -207,6 +230,9 @@ describe("over whole games", () => {
 						if (i > 0) {
 							assert.notEqual(pid, touches[i - 1]![0]);
 							assert.isAtMost(clock, touches[i - 1]![1]);
+							if (i < touches.length - 1) {
+								held.push(clock - touches[i + 1]![1]);
+							}
 						}
 					}
 					assert.isAtLeast(last[1], e.clock - 0.06);
@@ -215,6 +241,8 @@ describe("over whole games", () => {
 						assert.notEqual(first![0], e.thrownIn[0]);
 					} else if (had !== undefined) {
 						assert.equal(first![0], had);
+					} else if (tips !== undefined) {
+						assert.notEqual(first![0], tips);
 					}
 					if (e.type.startsWith("fga")) {
 						assert.equal(last[0], e.pid);
@@ -232,6 +260,9 @@ describe("over whole games", () => {
 						assert.equal(passer, e.pidAst);
 					}
 				}
+				if (e.type !== "stat" && e.type !== "sub") {
+					tips = e.type === "jumpBall" ? e.pid : undefined;
+				}
 				had =
 					e.type === "drb" || e.type === "orb" || e.type === "stl"
 						? e.pid
@@ -240,6 +271,12 @@ describe("over whole games", () => {
 		}
 		// (12.2 there)
 		assert.closeTo((passes / seconds) * 60, 12.6, 0.9);
+		// (.107, .317 and .642 there)
+		const within = (s: number) =>
+			held.filter((x) => x < s + 0.05).length / held.length;
+		assert.closeTo(within(0.8), 0.12, 0.03);
+		assert.closeTo(within(1.5), 0.33, 0.04);
+		assert.closeTo(within(3), 0.64, 0.04);
 	});
 
 	test("the original engine says nothing of it", async () => {

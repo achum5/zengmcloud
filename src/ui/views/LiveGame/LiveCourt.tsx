@@ -1,3 +1,4 @@
+import { panAmFloor } from "./court3d/panAm.ts";
 import { kohlDedications, kohlLines, motionW } from "./court3d/kohl.ts";
 import { blockP, mackeyFloor, mackeyLines } from "./court3d/mackey.ts";
 import { RuppFloor } from "./court3d/RuppFloor.tsx";
@@ -2680,7 +2681,27 @@ const LiveCourt = ({
 					: null}
 
 				{/* Painted key (drawn under the lines) */}
-				{panAm && <g fill="#fff" opacity={0.38}>{insideThree(false)}{insideThree(true)}</g>}
+				{panAm && !floorImageURL && (
+					<g fill="#fff">
+						{[0, 180].map(angle => (
+							<g key={angle} transform={`rotate(${angle} 47 25)`}>
+								<g clipPath={`url(#${clipId}-in)`} opacity={0.49}>
+									<path fillRule="evenodd" d="M0 0H47V50H0Z M0 19H19V31H0Z" />
+								</g>
+								<g transform={`translate(${panAmFloor.conferenceX} 25) rotate(-90) skewX(-12)`}>
+									<text textAnchor="middle" y={1.15} fontSize={3.2} fontWeight={1000}
+										textLength={10.8} lengthAdjust="spacingAndGlyphs">CUSA</text>
+								</g>
+								<g transform={`translate(${panAmFloor.sponsorX} ${panAmFloor.sponsorY})`}
+									textAnchor="middle" fontWeight={700}>
+									<path d="M-3 -1.25 Q-2 -2 -1 -1.65 T1 -1.75 Q2 -2.1 3 -1.25" fill="none" stroke="#fff" strokeWidth={0.17} />
+									<text fontSize={1.25} textLength={12} lengthAdjust="spacingAndGlyphs">WHITE SANDS</text>
+									<text y={1} fontSize={0.68} textLength={10} lengthAdjust="spacingAndGlyphs">FEDERAL CREDIT UNION</text>
+								</g>
+							</g>
+						))}
+					</g>
+				)}
 				{kohl && <g fill="#b06b17" opacity={0.2}>{insideThree(false)}{insideThree(true)}</g>}
 				{paintFor(false, "fill")}
 				{paintFor(true, "fill")}
@@ -2833,11 +2854,14 @@ const LiveCourt = ({
 									width: floorTrophy ? FINALS_LOGO_FT : 30,
 									height: floorTrophy ? FINALS_LOGO_FT : 30,
 									opacity: 0.97,
+									...(panAm && !floorTrophy ? panAmFloor.logo : {}),
 								}))}
 					/>
 				) : panAm && !floorTrophy && !floorImageURL ? (
-					<g transform="translate(47 25)" stroke="#fff" strokeWidth={0.45} paintOrder="stroke">
-						{written("NM STATE", 4, 19, homeColor)}
+					<g transform="translate(47 25) skewX(-10)">
+						<rect x={-10.8} y={-2.3} width={21.6} height={4.6} fill="#101217" stroke="#fff" strokeWidth={0.25} />
+						<text textAnchor="middle" y={1.55} fontSize={4.3} fontWeight={1000} fill="#fff"
+							textLength={20.8} lengthAdjust="spacingAndGlyphs">NM STATE</text>
 					</g>
 				) : kohl && !floorTrophy && !floorImageURL ? (
 					<g transform="translate(47 25)" fill="#c5050c">

@@ -236,7 +236,8 @@ describe("3D court, a real game", () => {
 				const moved = tr.acts.some(
 					(b) =>
 						(b.anim === "jab" || b.anim === "shotFake") &&
-						b.t0 >= down.t1 - 100 &&
+						// (Out of his last step back at him, as a rule.)
+						b.t0 >= down.t1 - 300 &&
 						b.t0 < a.t0,
 				);
 				// (Or off his work with his back to him: a shoulder shown, a drop

@@ -1,3 +1,4 @@
+import { panAmFloor } from "./panAm.ts";
 import { panAmBanners, panAmStudents } from "./panAmStands.ts";
 import { houseSections } from "./seatMap.ts";
 import { realRows } from "./seatRows.ts";
@@ -63,4 +64,15 @@ test("Pan Am sideline cloths clear each other and the catwalk", () => {
 		if (i) expect(mount.x - banners[i - 1]!.mount!.x).toBeGreaterThan(6);
 	}
 	expect(banners.filter(face => face.back === "#fff")).toHaveLength(1);
+});
+
+test("Pan Am floor marks fit the court and clear the key boundaries", () => {
+	const { logo, conferenceX, sponsorX, sponsorY } = panAmFloor;
+	expect(logo.x + logo.width / 2).toBe(47);
+	expect(logo.y + logo.height / 2).toBe(25);
+	expect(conferenceX + 2).toBeLessThan(19);
+	expect(conferenceX - 2).toBeGreaterThan(5.25 + 4);
+	expect(sponsorX - 6).toBeGreaterThan(47);
+	expect(sponsorY + 2).toBeLessThan(50);
+	expect(Math.hypot(94 - 5.25 - sponsorX - 6, sponsorY - 2 - 25)).toBeGreaterThan(22.15);
 });

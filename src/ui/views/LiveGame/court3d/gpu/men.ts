@@ -10,13 +10,7 @@ import {
 } from "../clothMoves.ts";
 import { neckLook, type PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
-import {
-	bowOf,
-	headRadius,
-	deepNow,
-	headWithDepth,
-	underJaw,
-} from "../figure.ts";
+import { bowOf, deepNow, headWithDepth, underJaw } from "../figure.ts";
 import type { Look } from "../dress.ts";
 import { onTheCard, toHand } from "../forCard.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
@@ -3335,7 +3329,7 @@ export const readyMan = (
 			capsulesOf(meshData()!, r.local, r.trousers || cloth),
 			rig.posed,
 			body.H,
-			headRadius(body, look),
+			body.headR,
 			r.caps,
 		);
 	}

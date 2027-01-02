@@ -13,8 +13,8 @@ export const ENGINE_URL = "/img/possessions/engine.bin?v=1";
 // THE WHOLE POSSESSION AT ONCE (whole.ts), in the engine's place since its plays
 // beat the engine's own (2027-01-01). Off, the engine's are back.
 export const WHOLE_ON: boolean = true;
-export const WHOLE_URL = "/img/possessions/whole.bin?v=11";
-const PLAIN_URL = "/img/possessions/whole-plain.wasm?v=10";
+export const WHOLE_URL = "/img/possessions/whole.bin?v=12";
+const PLAIN_URL = "/img/possessions/whole-plain.wasm?v=11";
 // (Either of them, whichever plays: never both held. The engine's own plays come
 // with its weights, and not before: they and the tables they go by are 900 KB
 // of script, more than a quarter of all a builder loads - and everything that
