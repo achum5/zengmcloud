@@ -1904,6 +1904,10 @@ const READ_MS = 180;
 // - reading it off the shot - and how long before the top of his jump for
 // it he can still be on his way there, the last stride carrying him up.
 const REBOUND_READ = 1200;
+// With a board this much farther out than his last strides begin (ft), he goes straight
+// back up with it all the same, the strides that much longer: put down for a foot or two,
+// he was stood under the rim with it again after, and 2.3 s over what takes 1.1.
+const STRIDES_IN = 2;
 const BOARD_CARRY = 150;
 // (On his way to it no faster than this if he can still have it, ft/s: NBA
 // men's top speed on theirs, 7.5 at the median.)
@@ -21305,13 +21309,13 @@ class Director {
 			plan.kind !== "foul" &&
 			(plan.finish === "dunk" || plan.finish === "poster");
 		// A putback off a long rebound - swatted out, say: he takes it back in
-		// to the rim first.
+		// to the rim first. (Not for a step: see STRIDES_IN.)
 		const drove =
 			putback &&
 			lob === undefined &&
 			this.holder === shooter &&
 			P !== undefined &&
-			dist(this.posOf(shooter), rim) > gatherRadius(dunkFinish);
+			dist(this.posOf(shooter), rim) > gatherRadius(dunkFinish) + STRIDES_IN;
 		if (drove && P) {
 			t = this.driveTo(shooter, P, t, dir, "plain");
 			t = Math.max(t, this.hold(shooter, t, "hold"));
