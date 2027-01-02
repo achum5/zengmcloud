@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2590,
+		date: "2027-01-02",
+		text: "Dunkers in 3D games land like real ones. The jump carries them on under the rim and past it, they come down on the move and take the steps NBA players take after a dunk or a layup, and the ball drops out of the net beside them instead of through them.",
+	},
+	{
 		n: 2589,
 		date: "2027-01-02",
 		text: "CPU teams now make three-team trades with each other. When the team that wants a player most can't buy him, because the salary cap won't let it or it has nothing his team wants, it can bring in a third team that can help. All three have to come out better, as in any other trade, so expect a few a season. The Trade Summary has all three teams' reasons.",

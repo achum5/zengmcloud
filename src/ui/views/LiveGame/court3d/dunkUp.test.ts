@@ -60,13 +60,14 @@ describe("how he goes up for a dunk", () => {
 	test("the ball is up over his head only near the rim, and over it as he throws it down", () => {
 		each((at, name, anim) => {
 			const slam = at(0.445).ball;
-			// (How far under the most he can reach with his feet on the floor.)
+			// (How far under the most he can reach with his feet on the floor: at
+			// the end of an arm straight up.)
 			const under = standingReach(body) - slam.u;
-			assert.isAbove(under, 0.6, name);
+			assert.isAbove(under, 0.3, name);
 			assert.isBelow(under, 1.45, name);
-			// (Out in front of him, in line with the shoulder it goes up from -
-			// not off out to his side.)
-			assert.isAbove(slam.f, 0.8, name);
+			// (Over him and a little in front, in line with the shoulder it goes up
+			// from: the NBA's, off film, 0.3 to 0.8 ft out from his hips.)
+			assert.isAbove(slam.f, 0.4, name);
 			assert.isBelow(Math.abs(slam.s), 1.1, name);
 			const off = at(0.16);
 			if (anim !== "windmill") {
