@@ -3,7 +3,7 @@ import { evalPlayer, poseOf, sideOnAt, withBody } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 // SIDE ON TO HIS MAN (see sideOnAt in evaluate.ts). Up on a man in front of
 // him, stood with it, a man with the ball turns side on to him - his hips
@@ -21,7 +21,7 @@ test("up on a man in front of him, stood with it, he turns side on to him", () =
 	const seed = "side";
 	// (Sixty trips: each on the clock's time, they have fewer moments stood
 	// with it than they did - see director.ts onTime.)
-	const { events, players } = fakeGame(seed, 60);
+	const { events, players } = playedGame(seed, 60);
 	// (Each with ratings, so each is the new possession sim's - see
 	// CourtTimeline.gaits.)
 	const rated = players.map((p, i) => {

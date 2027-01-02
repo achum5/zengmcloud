@@ -5,7 +5,7 @@ import { evalBall, evalPlayer } from "./evaluate.ts";
 import { jumperAnim, jumperTimingOf, ROUGH } from "./jumpers.ts";
 import { bodyOf, JUMPER } from "./poses.ts";
 import type { CourtRatings } from "./ratings.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 const hash01 = (a: number, b: number) => {
 	const x = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
@@ -15,7 +15,7 @@ const hash01 = (a: number, b: number) => {
 // Players play like their ratings: the same game, everybody rated the same
 // way, and what they do at the rim shows it.
 const play = (seed: string, ratings: CourtRatings, possessions = 150) => {
-	const { events, players } = fakeGame(seed, possessions);
+	const { events, players } = playedGame(seed, possessions);
 	return playedCourt({
 		events,
 		players: players.map((p) => ({ ...p, ratings })),
@@ -178,7 +178,7 @@ describe("3D: players play like their ratings", () => {
 	test("rated every which way, the game still holds together", () => {
 		const body = bodyOf();
 		for (const seed of ["r1", "r2"]) {
-			const { events, players } = fakeGame(seed, 150);
+			const { events, players } = playedGame(seed, 150);
 			const keys = [
 				"stre",
 				"spd",
@@ -304,7 +304,7 @@ describe("3D: players play like their ratings", () => {
 			let sum = 0;
 			let n = 0;
 			for (const seed of ["r1", "r2", "r3", "r4", "r5", "r6"]) {
-				const { events, players } = fakeGame(seed, 150);
+				const { events, players } = playedGame(seed, 150);
 				const tl = playedCourt({
 					events,
 					// (Each side's defense rated so when it defends; the offense
@@ -694,7 +694,7 @@ describe("3D: players play like their ratings", () => {
 	test("a fine handler keeps his dribble low; a poor one bounces it up round his waist", () => {
 		const body = bodyOf();
 		const high = (v: number) => {
-			const { events, players } = fakeGame("r1", 40);
+			const { events, players } = playedGame("r1", 40);
 			const tl = playedCourt({
 				events,
 				players: players.map((p) => ({ ...p, ratings: all(v) })),

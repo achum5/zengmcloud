@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { compile, fakeGame, gidOf, playedPart } from "./testGame.ts";
+import { compile, playedGame, gidOf, playedPart } from "./testGame.ts";
 import { CONDENSED_KEYS, isCondensedKeys, planCondensed } from "./condensed.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
@@ -59,7 +59,7 @@ describe("3D condensed game", () => {
 	// Staged a period at a time (see parts.ts): each period planned as it
 	// comes, and what was planned of the game so far stays as it was.
 	test("staged a period at a time: the plan so far stays", () => {
-		const { events, players } = fakeGame("spread", 88);
+		const { events, players } = playedGame("spread", 88);
 		const input = { events, players, gid: gidOf("spread") };
 		const parts = partsOf(events);
 		const staged: Staged[] = [];

@@ -7,7 +7,7 @@ import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { bodyOf } from "./poses.ts";
 import { cutAhead, momentAt } from "./scene.ts";
 import { withSpots } from "./shotSpots.ts";
-import { fakeGame, playedPart } from "./testGame.ts";
+import { playedGame, playedPart } from "./testGame.ts";
 
 // A LIVE GAME, EACH PART OF IT GONE ON INTO AS IT IS BUILT: a new picture of
 // the game every few seconds, what was worked out off the one before (every
@@ -18,7 +18,7 @@ import { fakeGame, playedPart } from "./testGame.ts";
 test("3D: the picture of a game gone on from is let go of", async () => {
 	setFlagsFromString("--expose-gc");
 	const gc = runInNewContext("gc") as () => void;
-	const { events, players } = fakeGame("parts", 50);
+	const { events, players } = playedGame("parts", 50);
 	const input = { events, players, gid: 3, oneEnd: true };
 	const parts = partsOf(events).slice(0, 3);
 	const staged = parts.map((part) => {

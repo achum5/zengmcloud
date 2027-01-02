@@ -5,7 +5,7 @@ import { COURT_H, rimX } from "./geometry.ts";
 import { GLASS_LAST } from "./glass.ts";
 import { type Engine, setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 describe("3D game: the glass in a staged game", () => {
 	let N: Engine;
@@ -40,7 +40,7 @@ describe("3D game: the glass in a staged game", () => {
 			"glass5",
 			"glass6",
 		]) {
-			const { events, players } = fakeGame(seed, 60);
+			const { events, players } = playedGame(seed, 60);
 			const tl = playedCourt({
 				events,
 				players,

@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { leftyByChance } from "./lefty.ts";
-import { fakeGame, playedCourt } from "./testGame.ts";
+import { playedGame, playedCourt } from "./testGame.ts";
 
 // (Off his own hand whatever side of the rim he is on - see director.ts
 // OWN_HAND.)
@@ -8,7 +8,7 @@ const OWN = new Set(["shoot", "setShot", "follow", "fade"]);
 
 describe("a man's hand, picked", () => {
 	test("he shoots with it", () => {
-		const { events, players } = fakeGame("hands", 60);
+		const { events, players } = playedGame("hands", 60);
 		// Every man the other hand from his own by chance.
 		const flipped = players.map((p) => ({
 			...p,

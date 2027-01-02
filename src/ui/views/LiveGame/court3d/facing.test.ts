@@ -3,7 +3,7 @@ import { evalPlayer, facingAt } from "./evaluate.ts";
 import { fastAt } from "./pictureSpeed.ts";
 import { FACE_INPUTS, type FaceSees, facesLike, facesOut } from "./facing.ts";
 import { COURT_H, rimX } from "./geometry.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 const D = 180 / Math.PI;
 const wrap = (a: number) => a - 360 * Math.round(a / 360);
@@ -95,7 +95,7 @@ describe("which way he faces", () => {
 // so backward, 46 in 100. Ours before they learned it: 10.)
 test("half the time a defender on his way back goes backward", () => {
 	const seed = "facing";
-	const { events, players } = fakeGame(seed, 16);
+	const { events, players } = playedGame(seed, 16);
 	const tl = playedCourt({
 		events,
 		// (With ratings, so each is the possession sim's - see CourtTimeline.gaits.)

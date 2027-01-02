@@ -1,12 +1,12 @@
 import { assert, test } from "vitest";
 import { replayed } from "./playback.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 // A line marked `replay: false` (a reel's own choice - the Nightly Recap's
 // story keeps its replays for the shot that won it) is never shown again:
 // what it marked, kept from a replay; the lines left unmarked keep theirs.
 test("lines marked replay: false are not shown again", () => {
-	const { events, players } = fakeGame("b", 120);
+	const { events, players } = playedGame("b", 120);
 	const gid = gidOf("b");
 	const all = playedCourt({ events, players, gid });
 	const shown = all.fx.filter(replayed);

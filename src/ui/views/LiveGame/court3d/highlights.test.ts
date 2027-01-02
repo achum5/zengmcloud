@@ -17,14 +17,14 @@ import { crewAt } from "./crew.ts";
 import { crewFor } from "./crewWho.ts";
 import { COURT_W } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 const body = bodyOf();
 
 describe("3D highlight reels", () => {
 	test("each clip is cut to, under way, with a dip to black", () => {
 		for (const seed of ["hl1", "hl2"]) {
-			const { events, players } = fakeGame(seed, 120);
+			const { events, players } = playedGame(seed, 120);
 			const pid = [1, 2, 3, 4, 5]
 				.map((p) => ({ p, n: countPlayerHighlights(events, p) }))
 				.sort((a, b) => b.n - a.n)[0]!.p;
@@ -69,7 +69,7 @@ describe("3D highlight reels", () => {
 	test("every player's reel plays on the 3D court", () => {
 		let reels = 0;
 		for (const seed of ["e", "h"]) {
-			const { events, players } = fakeGame(seed, 150);
+			const { events, players } = playedGame(seed, 150);
 			for (const p of players) {
 				if (countPlayerHighlights(events, p.pid) === 0) {
 					continue;
@@ -86,7 +86,7 @@ describe("3D highlight reels", () => {
 	// lead-up and the play - staged on its own in a moment.
 	// (Any play opened under its row on the play-by-play, too.)
 	test("a highlight on its own plays from a cut to the play, quickly", () => {
-		const { events, players } = fakeGame("hl1", 120);
+		const { events, players } = playedGame("hl1", 120);
 		const NOT_PLAYS = new Set([
 			"sub",
 			"timeout",
@@ -145,7 +145,7 @@ describe("3D highlight reels", () => {
 	// it from the start of the quarter - and both benches sat in their
 	// places, not still walking back from the break.
 	test("a play shown on its own starts from the cut: its clock, the benches sat", () => {
-		const { events, players } = fakeGame("hl1", 120);
+		const { events, players } = playedGame("hl1", 120);
 		const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
 		const coaches = crewFor(gidOf("hl1"), undefined, undefined).filter(
 			(m) => m.role === "coach",
@@ -191,7 +191,7 @@ describe("3D highlight reels", () => {
 	}, 120_000);
 	// And its score bug has the period's team fouls before it, not none.
 	test("a play shown on its own has the period's fouls so far", () => {
-		const { events, players } = fakeGame("hl2", 120);
+		const { events, players } = playedGame("hl2", 120);
 		let checked = 0;
 		for (let i = 0; i < events.length; i++) {
 			const e = events[i]!;

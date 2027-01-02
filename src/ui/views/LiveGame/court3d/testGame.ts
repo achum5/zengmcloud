@@ -52,6 +52,8 @@ export const fakeGame = (
 	possessions: number,
 	late?: number,
 	men = 8,
+	// (Nobody subbed in with the ball live, as the sim never does: see playedGame.)
+	deadSubs = false,
 ) => {
 	const rng = makeCourtRng(seed);
 	const pick = <T>(arr: T[]): T => arr[Math.floor(rng() * arr.length)]!;
@@ -149,7 +151,6 @@ export const fakeGame = (
 		}
 	};
 
-	// (Nobody subbed in with the ball live, as the sim never does.)
 	let sub:
 		| { type: "sub"; t: 0 | 1; pids: number[]; pidsOff: number[] }
 		| undefined;
@@ -189,7 +190,10 @@ export const fakeGame = (
 			const on = [pick(roster[team].filter((p) => !onCourt[team].includes(p)))];
 			sub ??= { type: "sub", t: team, pids: on, pidsOff: off };
 		}
-		if (sub && isDead(events.findLast((e) => e.type !== "stat")!)) {
+		if (
+			sub &&
+			(!deadSubs || isDead(events.findLast((e) => e.type !== "stat")!))
+		) {
 			const { t: team, pids: on, pidsOff: off } = sub;
 			// (Unless a new period has swapped one of them already.)
 			const five = onCourt[team];
@@ -359,6 +363,15 @@ export const inParts = (
 		.reduce((a, b) => mergeCourt(a, b));
 };
 
+// (For staging as devices do: a man in for another with the play going on, as
+// fakeGame has it now and then, is thrown his passes where he comes on.)
+export const playedGame = (
+	seed: string,
+	possessions: number,
+	late?: number,
+	men?: number,
+) => fakeGame(seed, possessions, late, men, true);
+
 // STAGED AS DEVICES STAGE IT: in parts, the ten moved a step at a time by their
 // own bodies, and the plays the learned ones (see learned/load.ts). Every test
 // stages its games with these. Staged any other way, as no device does it, a
@@ -381,7 +394,7 @@ export const playedCourt = (input: CourtInput): Staged =>
 	inParts({ oneEnd: true, ...input }, playedPart);
 
 export const compile = (seed: string, possessions = 120, late?: number) => {
-	const { events, players } = fakeGame(seed, possessions, late);
+	const { events, players } = playedGame(seed, possessions, late);
 	const tl = playedCourt({ events, players, gid: gidOf(seed) });
 	return { events, players, tl };
 };

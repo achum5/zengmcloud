@@ -4,7 +4,7 @@ import { evalPlayer } from "./evaluate.ts";
 import { COURT_H, COURT_W, endX, FT_LINE_DEPTH } from "./geometry.ts";
 import { setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 // EVERYBODY SET ON THE LANE BEFORE THE SHOOTER HAS IT (see laneSet.ts).
 //
@@ -28,7 +28,7 @@ test(
 	{ timeout: 240_000 },
 	() => {
 		const seed = "ftfeet";
-		const { events, players } = fakeGame(seed, 160);
+		const { events, players } = playedGame(seed, 160);
 		const tl = playedCourt({
 			events,
 			players,

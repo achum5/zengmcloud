@@ -12,7 +12,7 @@ import {
 import { evalPlayer } from "./evaluate.ts";
 import { inSecondHalf, mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
-import { fakeGame, playedPart } from "./testGame.ts";
+import { playedGame, playedPart } from "./testGame.ts";
 
 // THE BASKETS SWITCHED AT HALFTIME (NBA rule 4, section I - see geometry.ts):
 // the visitors at the left rim in the first half and the right one after it,
@@ -85,7 +85,7 @@ describe("3D: the baskets switched at halftime", () => {
 	test("staged a part at a time: each team at the other end after halftime", () => {
 		// Three periods: the second and third the second half - each in
 		// pieces (see parts.ts's partsOf).
-		const { events, players } = fakeGame("halftime", 50);
+		const { events, players } = playedGame("halftime", 50);
 		const input = { events, players, gid: 7 };
 		const parts = partsOf(events);
 		// (The second half's first piece.)

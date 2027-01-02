@@ -21,7 +21,7 @@ import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { buildClocks, gameClockAt } from "./clock.ts";
 import { reviewAt } from "./reviews.ts";
-import { compile, fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { compile, playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 const AWAY = {
 	region: "Golden State",
@@ -339,7 +339,7 @@ describe("3D crew", () => {
 		let ends = 0;
 		let late = 0;
 		for (const seed of ["a", "b", "c", "d"]) {
-			const { events, players } = fakeGame(seed, 150);
+			const { events, players } = playedGame(seed, 150);
 			// (Every period run out with five seconds left after its last line.)
 			events.forEach((e, end) => {
 				if (e.type === "endOfPeriod") {

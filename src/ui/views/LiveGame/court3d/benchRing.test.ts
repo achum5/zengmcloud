@@ -4,7 +4,7 @@ import { chairsFor } from "./benchChairs.ts";
 import { chairsOf, ringPlan } from "./benchRing.ts";
 import { evalPlayer, shownAt, whereIs } from "./evaluate.ts";
 import { benchStates } from "./scene.ts";
-import { fakeGame, playedCourt } from "./testGame.ts";
+import { playedGame, playedCourt } from "./testGame.ts";
 
 // THE BENCH OVER A BREAK (see benchRing.ts): up, chairs carried out for the
 // five, hands slapped with them as they come in, round them listening - and
@@ -13,7 +13,7 @@ import { fakeGame, playedCourt } from "./testGame.ts";
 const NOBODY: ReadonlySet<number> = new Set();
 
 describe("the bench over a break", () => {
-	const { events, players } = fakeGame("bench ring", 90, undefined, 13);
+	const { events, players } = playedGame("bench ring", 90, undefined, 13);
 	const tl = playedCourt({ events, players, gid: 5 });
 	const roster = players.map((p) => ({ pid: p.pid, team: p.team }));
 	const chairs = chairsFor(tl, roster, NOBODY);

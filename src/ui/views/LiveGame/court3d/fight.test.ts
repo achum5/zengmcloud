@@ -12,7 +12,7 @@ import {
 	standing,
 	TAP,
 } from "./fight.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 const GRAVITY = 32.2;
 
@@ -156,7 +156,7 @@ describe("3D game: misses fought for", () => {
 
 	test("the man the game gives the rebound to has it off the last of the hands on it", () => {
 		const seed = "fight";
-		const { events, players } = fakeGame(seed, 150);
+		const { events, players } = playedGame(seed, 150);
 		const tl = playedCourt({ events, players, gid: gidOf(seed) });
 		let fought = 0;
 		let boards = 0;

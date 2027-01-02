@@ -8,7 +8,7 @@ import { KEY_PLAY_DEFAULTS, planKeyPlays } from "./keyPlays.ts";
 import { clipStopAt, type PlayClock } from "./playback.ts";
 import { mergeCourt, partsOf, type Staged, stagedSpan } from "./parts.ts";
 import { buildFouls } from "./scoreBug.ts";
-import { fakeGame, playedPart } from "./testGame.ts";
+import { playedGame, playedPart } from "./testGame.ts";
 import { type Controls, type CourtSays, makeWall } from "./wall.ts";
 
 // THE GAME AS THE COURT HAS IT (see courtGame.ts): worked out on the court's
@@ -79,7 +79,7 @@ const controlsOf = (c: Partial<Controls>): Controls => ({
 
 // A game a period at a time, as the staging hands it on: each part put on
 // the end of the game so far.
-const { events, players } = fakeGame("courtGame", 50);
+const { events, players } = playedGame("courtGame", 50);
 const roster = players.map((p) => ({ ...p, name: `Player ${p.pid}` }));
 const parts = partsOf(events);
 const sofar: Staged[] = [];

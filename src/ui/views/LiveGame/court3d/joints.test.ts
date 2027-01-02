@@ -17,7 +17,7 @@ import {
 	type Limb,
 	type V3,
 } from "./poses.ts";
-import { compileStepped, fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { compileStepped, playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 // HIS JOINTS GO WHERE A MAN'S GO. Through whole games, every man on the
 // floor, sampled: no foot down wrung round from where its leg points past
@@ -161,7 +161,7 @@ test("his joints go where a man's go", () => {
 // frame his feet were up).
 test("easing onto planned feet, a leg's bones keep their length, and his trunk is a trunk", () => {
 	const seed = "joints-feet";
-	const { events, players: plain } = fakeGame(seed, 30);
+	const { events, players: plain } = playedGame(seed, 30);
 	// (Each with ratings, so each steps his own way - see possession/gait.ts.)
 	const players = plain.map((p, i) => {
 		const big = ["PG", "SG", "SF", "PF", "C"].indexOf(p.pos ?? "SF") / 4;

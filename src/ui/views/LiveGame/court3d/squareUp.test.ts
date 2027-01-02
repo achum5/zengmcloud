@@ -2,7 +2,7 @@ import { assert, test } from "vitest";
 import { evalPlayer } from "./evaluate.ts";
 import { rimX } from "./geometry.ts";
 import { isJumperAnim, shotTurn } from "./jumpers.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const DEG = 180 / Math.PI;
@@ -18,7 +18,7 @@ test("off the catch, a jump shooter is square to the rim before he goes down int
 	let off = 0;
 	// (Four games of it: a game has two to nine of them.)
 	for (const seed of ["square", "square2", "square3", "square4"]) {
-		const { events, players } = fakeGame(seed, 90);
+		const { events, players } = playedGame(seed, 90);
 		const tl = playedCourt({
 			events,
 			players,

@@ -14,7 +14,7 @@ import {
 	threeReview,
 	whistledAt,
 } from "./reviews.ts";
-import { fakeGame, playedCourt } from "./testGame.ts";
+import { playedGame, playedCourt } from "./testGame.ts";
 
 const asked = (over: Partial<Asked> = {}): Asked => ({
 	season: 2026,
@@ -82,7 +82,7 @@ describe("what goes to the monitor", () => {
 // about his foul, and a basket at the end of the first: this one's own number
 // (gid) is one that draws the first two.
 const scene = (seed: string) => {
-	const { events, players } = fakeGame(seed, 60);
+	const { events, players } = playedGame(seed, 60);
 	const end = events.findIndex((e) => e.type === "endOfPeriod");
 	events.splice(
 		end,

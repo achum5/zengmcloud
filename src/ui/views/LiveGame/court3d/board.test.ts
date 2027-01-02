@@ -15,7 +15,7 @@ import { type Engine, setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
 import { ballInPlay, findShot, playAt } from "./physics.ts";
 import { bodyOf } from "./poses.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 describe("3D game: THE BOARD, a miss off the rim to where the rebounder is", () => {
 	let N: Engine;
@@ -36,7 +36,7 @@ describe("3D game: THE BOARD, a miss off the rim to where the rebounder is", () 
 		const far: string[] = [];
 		const fast = new Set<string>();
 		for (const seed of ["board", "board2", "board3"]) {
-			const { events, players } = fakeGame(seed, 60);
+			const { events, players } = playedGame(seed, 60);
 			const stage = () =>
 				playedCourt({
 					events,

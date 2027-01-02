@@ -1,7 +1,7 @@
 import { assert, test } from "vitest";
 import { evalPlayer } from "../evaluate.ts";
 import { fastAt } from "../pictureSpeed.ts";
-import { fakeGame, gidOf, playedCourt } from "../testGame.ts";
+import { playedGame, gidOf, playedCourt } from "../testGame.ts";
 
 // The floor's plays (3D Plays) reshape where men go after the director has
 // had a look at them: each man's steps are planned along where he goes now
@@ -9,7 +9,7 @@ import { fakeGame, gidOf, playedCourt } from "../testGame.ts";
 // stretched out after them as though he were sat on the floor.
 test("with the floor's plays, every man's feet go with him", () => {
 	const seed = "feet";
-	const { events, players } = fakeGame(seed, 30);
+	const { events, players } = playedGame(seed, 30);
 	// (Each with ratings, so each steps his own way - see possession/gait.ts.)
 	const rated = players.map((p, i) => {
 		const big = ["PG", "SG", "SF", "PF", "C"].indexOf(p.pos ?? "SF") / 4;

@@ -24,7 +24,7 @@ import { evalPlayer, shownAt } from "./evaluate.ts";
 import { homeLeftOf } from "./neutralSite.ts";
 import { inSecondHalf, mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { benchStates } from "./scene.ts";
-import { fakeGame, playedPart } from "./testGame.ts";
+import { playedGame, playedPart } from "./testGame.ts";
 
 // THE HOME TEAM AT ITS OWN BENCH (see geometry.ts, bowlData.ts homeBench):
 // the left one as seen on TV in one building, the right one in another - and
@@ -181,7 +181,7 @@ describe("3D: the home team's bench", () => {
 	});
 
 	test("staged at the left: seats, shots and halftime", () => {
-		const { events, players } = fakeGame("home bench", 50);
+		const { events, players } = playedGame("home bench", 50);
 		const input = {
 			events,
 			players,

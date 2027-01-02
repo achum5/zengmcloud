@@ -3,7 +3,7 @@ import { armsDrawn, bodyPoint, evalPlayer, poseOf } from "./evaluate.ts";
 import { setNets } from "./learned/load.ts";
 import { netsForTests } from "./learned/forTests.ts";
 import { bodyOf } from "./poses.ts";
-import { fakeGame, gidOf, playedCourt } from "./testGame.ts";
+import { playedGame, gidOf, playedCourt } from "./testGame.ts";
 
 // (As games are staged: played by the learned engine.)
 beforeAll(async () => {
@@ -34,7 +34,7 @@ const middle = (x: readonly number[]): number =>
 	x.toSorted((a, b) => a - b)[x.length >> 1]!;
 
 test("a man running with the ball doesn't gallop", { timeout: 300_000 }, () => {
-	const { events, players } = fakeGame("gallop", 40);
+	const { events, players } = playedGame("gallop", 40);
 	const tl = playedCourt({
 		events,
 		// (Each with ratings: only men who have them go about their own way.)
