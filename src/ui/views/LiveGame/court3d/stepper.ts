@@ -18,6 +18,7 @@ import {
 	leftOdds,
 	calledFor,
 	moveFor,
+	SPIN_ROUND,
 	type HandlerAt,
 } from "./learned/dribbleMoves.ts";
 import { steerAlong } from "./routeSteering.ts";
@@ -2527,10 +2528,18 @@ export const handsThroughout = (
 				continue;
 			}
 			// (Not one straight after another.)
-			const call =
+			let call =
 				turned === n - 1
 					? undefined
 					: called(tr, tops[n - 1]!, t, q, has, able);
+			// (Nor round with something else to do before he is.)
+			const t0 = tops[n - 1]!;
+			if (
+				call === "spin" &&
+				tr.acts.some((x) => x.t1 > t0 && x.t0 < t0 + SPIN_ROUND)
+			) {
+				call = undefined;
+			}
 			if (call) {
 				turned = n;
 			}

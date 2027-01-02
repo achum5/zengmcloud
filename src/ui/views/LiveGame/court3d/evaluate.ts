@@ -308,6 +308,7 @@ import {
 	SWING_ENDS,
 	swingInto,
 } from "./possession/legRoom.ts";
+import { SPIN_ROUND, spinTurned } from "./learned/dribbleMoves.ts";
 import {
 	armsFor,
 	type Catch,
@@ -7046,8 +7047,6 @@ const chestAhead = (tl: CourtTimeline, tr: Track, t: number): number => {
 // faces coming out of it - the long way, right round, the way his right
 // hand takes him (turning to his right) or his left's (see spinBy in
 // director.ts).
-const SPIN_IN = 0.06;
-const SPIN_OUT = 0.9;
 // (Of a 360: from his takeoff to the ball going up over his head - see the
 // dunk360's keys.)
 const SPIN_360: [number, number] = [0.15, 0.42];
@@ -7102,22 +7101,27 @@ const spinYawAt = (
 	if (round !== 0) {
 		return wrapAngle(yawAt(tl, tr, t) + round);
 	}
-	if (a?.anim !== "spinMove") {
+	const spin = a ? (a.anim === "spinMove" ? a : undefined) : spunLately(tr, t);
+	if (!spin) {
 		return undefined;
 	}
-	const y0 = yawAt(tl, tr, a.t0);
-	const turn = (a.mirror ? -TAU : TAU) + wrapAngle(yawAt(tl, tr, a.t1) - y0);
-	const u = clamp01(
-		((t - a.t0) / (a.t1 - a.t0) - SPIN_IN) / (SPIN_OUT - SPIN_IN),
+	const till = spinTill(tr, spin);
+	const y0 = yawAt(tl, tr, spin.t0);
+	const turn = (spin.mirror ? -TAU : TAU) + wrapAngle(yawAt(tl, tr, till) - y0);
+	return wrapAngle(
+		y0 + turn * spinTurned(clamp01((t - spin.t0) / (till - spin.t0))),
 	);
-	return wrapAngle(y0 + turn * spinTurned(u));
 };
-// How far round a spin he is, `u` of the way through it: most of it early,
-// off the plant - half way round in under two fifths of it - then slowing as
-// he comes out of it going (CMU 78, trials 13, 14 and 17), not eased in and
-// out evenly either side of the middle. (Getting up to that over his push off
-// it: not at 1,700 degrees a second in a frame, his arms whipped along.)
-const spinTurned = (u: number) => 1 - pow(1 - pow(u, 1.8), 3.3);
+// (A bounce is over sooner than he is round: he comes the rest of the way on his next
+// step - unless the next thing he does is on him.)
+const spinTill = (tr: Track, a: Act): number => {
+	const next = tr.acts[tr.acts.indexOf(a) + 1]?.t0 ?? Infinity;
+	return Math.max(a.t1, Math.min(a.t0 + SPIN_ROUND, next));
+};
+const spunLately = (tr: Track, t: number): Act | undefined => {
+	const a = tr.acts[lastT0(tr.acts, t)];
+	return a?.anim === "spinMove" && t < spinTill(tr, a) ? a : undefined;
+};
 
 // OFF THE BALL.
 //
@@ -15024,6 +15028,7 @@ const GAME: Game = {
 		const most = roundBy(offFloorAt(act) - t);
 		return d > most ? to + side * most : own;
 	},
+	faces: (tl, tr, t) => spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t),
 	turns: (tl, tr, t) =>
 		roundToShot(tl, tr, t).w > 0 || shotNext(tr, t) !== undefined,
 	ball: (tl, t) => ballSpot(tl, t),

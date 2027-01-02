@@ -102,6 +102,9 @@ export type Game = {
 		pid: number,
 		t: number,
 	) => readonly [boolean, boolean] | undefined;
+	// (Which way the game's own man faces then, right round in a spin of his and all:
+	// `yaw` is only the way he means to.)
+	faces?: (tl: CourtTimeline, tr: Track, t: number) => number;
 	// How far off him the nearest other man on the floor is (feet).
 	apart: (tl: CourtTimeline, tr: Track, t: number) => number;
 	// (And where that man is.)
@@ -1282,8 +1285,10 @@ type Chain = {
 	tr: Track;
 	st: Stretch;
 	seed: number;
-	// How far on it is: frames of the game's own put in, then steps of a window.
-	put: number;
+	// How far on it is: which of its ends have the game's own frames in them (none,
+	// the first, both), how many of the next one's are, then steps of a window.
+	put: 0 | 1 | 2;
+	nth: number;
 	// (Which of the game's own frames he is told: see toldAt.)
 	told: readonly number[];
 	k: number;
@@ -1547,11 +1552,40 @@ const TOLD_SLOW = [
 ] as const;
 const SLOW = 2.5;
 const TOLDS = TOLD[0].length;
+// (Turning that much from one of them to the next, each of his points on its way straight
+// from where the one has it to where the other does goes through the middle of him: half
+// round in a spin he was drawn together to nothing, and out of it the other way about.
+// Every one of them, then. Radians.)
+const TOLD_ROUND = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+const ROUND_MOST = 0.9;
+export const roundBetween = (
+	told: readonly number[],
+	faces: (i: number) => number,
+): boolean => {
+	let was = faces(0);
+	let round = 0;
+	for (let i = 1; i < PAST; i++) {
+		const is = faces(i);
+		round += Math.atan2(Math.sin(is - was), Math.cos(is - was));
+		was = is;
+		if (Math.abs(round) > ROUND_MOST) {
+			return true;
+		}
+		if (told.includes(i)) {
+			round = 0;
+		}
+	}
+	return false;
+};
 const toldAt = (game: Game, c: Chain, end: 0 | 1): readonly number[] => {
 	const t = c.st.t0 + (end ? c.st.most - PAST : 0) * FRAME_MS;
 	const { x, y } = game.spot(c.tl, c.tr, t);
 	const s = game.spot(c.tl, c.tr, t + (PAST - 1) * FRAME_MS);
-	return (Math.hypot(s.x - x, s.y - y) < SLOW ? TOLD_SLOW : TOLD)[end];
+	const told = (Math.hypot(s.x - x, s.y - y) < SLOW ? TOLD_SLOW : TOLD)[end];
+	return game.faces &&
+		roundBetween(told, (i) => game.faces!(c.tl, c.tr, t + i * FRAME_MS))
+		? TOLD_ROUND
+		: told;
 };
 // (HIS FEET GO BY HIS STEPS, though: at a run he takes one in less time than there is
 // between two of those. Left to go from where the one has them to where the next does,
@@ -2136,6 +2170,7 @@ const begun = (
 		st,
 		seed: says.seed,
 		put: 0,
+		nth: 0,
 		told: TOLD[0],
 		k: 0,
 		sooner: handles(game) ? 1 : 0,
@@ -2243,22 +2278,23 @@ const goesOn = (game: Game, c: Chain): void => {
 };
 const bit = (game: Game, c: Chain): void => {
 	const { st } = c;
-	if (c.put === TOLDS && c.k === 0) {
+	if (c.put === 1 && c.nth === 0 && c.k === 0) {
 		goesOn(game, c);
 	}
 	// (The first of the game's own frames, then - before the last window - the
 	// last.)
-	if (c.put < TOLDS || (c.put < 2 * TOLDS && c.k === 0 && lastNext(st))) {
-		const end = c.put < TOLDS ? 0 : 1;
-		if (c.put === end * TOLDS) {
+	if (c.put === 0 || (c.put === 1 && c.k === 0 && lastNext(st))) {
+		const end = c.put;
+		if (c.nth === 0) {
 			c.told = toldAt(game, c, end);
 		}
-		const i = c.told[c.put - end * TOLDS]!;
-		c.put++;
+		const i = c.told[c.nth]!;
+		c.nth++;
 		if (!put(game, c, end ? st.most - PAST + i : i)) {
 			letGo(c);
 		} else if (i === PAST - 1) {
-			c.put = (end + 1) * TOLDS;
+			c.put = end ? 2 : 1;
+			c.nth = 0;
 			between(game, c, end);
 			if (end) {
 				st.lands = landsOf(game, c);
@@ -2741,6 +2777,9 @@ const REACH_STEPS = 3;
 const REACH_BITS = 10;
 const FURTHER = 600;
 // How many bits till all of him that is wanted by `t` is made.
+// (Of the game's own frames at the end he is at, those not in yet.)
+const leftOf = ({ nth, told }: Chain): number =>
+	nth === 0 ? TOLDS : told.length - nth;
 const bitsTill = (c: Chain, t: number): number => {
 	const { st } = c;
 	if (doneAt(c) >= t) {
@@ -2750,8 +2789,8 @@ const bitsTill = (c: Chain, t: number): number => {
 	const windows = Math.min(windowsLeft(st), Math.ceil(more / (FRAMES - PAST)));
 	const ends = windows >= windowsLeft(st);
 	return (
-		Math.max(0, TOLDS - c.put) +
-		(ends ? 2 * TOLDS - Math.max(TOLDS, c.put) : 0) +
+		(c.put === 0 ? leftOf(c) : 0) +
+		(ends && c.put < 2 ? (c.put === 1 ? leftOf(c) : TOLDS) : 0) +
 		windows * stepsOf(net!) -
 		c.k +
 		(c.marks.length > 0 ? markedTill(c, t + (FRAMES - PAST) * FRAME_MS) : 0)
