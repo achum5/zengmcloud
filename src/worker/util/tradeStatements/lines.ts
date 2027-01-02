@@ -1542,7 +1542,7 @@ const SELLER: readonly Point[] = [
 				"We were able to secure {haul}, which puts us in a much stronger position over the long term.",
 			],
 			blunt: [
-				"{They} offered {haul}. We said yes.",
+				"{HaulBy} offered {haul}. We said yes.",
 				"{Haul} is a lot of chances.",
 
 				"We got {haul}. That's how you rebuild.",
@@ -1550,7 +1550,7 @@ const SELLER: readonly Point[] = [
 			],
 			numbers: [
 				"{Haul}, the last of them in {haulTo}. You don't hit on every pick, so you want as many as you can get.",
-				"{Haul} running through {haulTo} is a bet on what {them} will look like by then, and we like our side of it.",
+				"{Haul} running through {haulTo} is a bet on what {haulBy} will look like by then, and we like our side of it.",
 				"It's {haul}. We only need one or two of them to turn into somebody.",
 			],
 			hoops: [
@@ -1903,20 +1903,20 @@ const EITHER: readonly Point[] = [
 		weight: (s) => yes(s.slots.talked, 1.7),
 		lines: {
 			plain: [
-				"This wasn't the first time we'd talked with {them} about it, and this time we got there.",
+				"This wasn't the first time we'd talked with {talked} about it, and this time we got there.",
 			],
 			warm: [
-				"We've gone back and forth with {them} on this for a while, and they were good to work with.",
+				"We've gone back and forth with {talked} on this for a while, and they were good to work with.",
 			],
 			careful: [
-				"These conversations with {them} had been going on for some time before we found something that worked for both teams.",
+				"These conversations with {talked} had been going on for some time before we found something that worked for both teams.",
 			],
-			blunt: ["We'd been at this with {them} for a while. It got done."],
+			blunt: ["We'd been at this with {talked} for a while. It got done."],
 			numbers: [
-				"We've been apart with {them} on this before. The price finally met in the middle.",
+				"We've been apart with {talked} on this before. The price finally met in the middle.",
 			],
 			hoops: [
-				"{Them} knew what they wanted and so did we. It just took more than one try.",
+				"{Talked} knew what they wanted and so did we. It just took more than one try.",
 			],
 		},
 	},

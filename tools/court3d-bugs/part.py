@@ -70,6 +70,7 @@ class Part:
         self.rim0 = h["rim0"]
         # (Not in recordings from before they were kept.)
         self.uv = np.stack([h["u"], h["v"]], 1) if "u" in h else None
+        self.phone_uv = np.stack([h["phoneU"], h["phoneV"]], 1) if "phoneU" in h else None
         self.wide = h.get("wide")
         self.refs = np.stack([np.stack([h[f"r{k}x"], h[f"r{k}y"]], 1) for k in range(3)], 1) if "r0x" in h else None
         # Every man of either team who is on at some point of it, a column each.
@@ -79,6 +80,18 @@ class Part:
         fi = R[:, 0].astype(int)
         ci = np.array([col[p] for p in R[:, 1].astype(int).tolist()], int)
         self.info = {p["pid"]: p for p in M["players"]}
+        # Everybody off the floor, a row a man a sample (record.ts OFF).
+        self.off = None
+        if "off" in M and os.path.exists(prefix + ".off"):
+            cols = len(M["off"]["cols"])
+            o = np.fromfile(prefix + ".off", "<f4").reshape(-1, cols + 3 * len(M["off"]["joints"]))
+            self.off = dict(
+                every=M["off"]["every"],
+                j={k: i for i, k in enumerate(M["off"]["joints"])},
+                J=o[:, cols:].reshape(len(o), -1, 3),
+                kind=np.array(M["off"]["kinds"])[o[:, 2].astype(int)],
+                **{k: o[:, i] if k in ("x", "y", "z", "yaw") else o[:, i].astype(int) for i, k in enumerate(M["off"]["cols"]) if k != "kind"},
+            )
         self.team = np.array([self.info[p]["team"] for p in self.pids.tolist()])
         self.head_r = np.array([self.info[p]["headR"] for p in self.pids.tolist()])
         # (How high his ankle's joint and his toes' are with his foot flat on the
@@ -102,6 +115,7 @@ class Part:
         self.holding = grid(mc["holding"], 0) > 0.5
         self.down = np.stack([grid(mc["downL"], -1), grid(mc["downR"], -1)], -1)
         self.man_uv = np.stack([grid(mc["u"]), grid(mc["v"])], -1) if "u" in mc else None
+        self.phone_man_uv = np.stack([grid(mc["phoneU"]), grid(mc["phoneV"])], -1) if "phoneU" in mc else None
         # (Where the game sends him: what learned movement adds taken off.)
         self.sent = self.root[:, :, :2] - np.stack([grid(mc["offX"]), grid(mc["offY"])], -1) if "offX" in mc else None
         J = np.full((n, P, nj, 3), np.nan, np.float32)

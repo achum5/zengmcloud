@@ -17,6 +17,12 @@
 // down 0.17 s before the ball is, 1.4 ft out from under his hips; his hips
 // half a foot lower than going on his way, his chest 15 degrees further over.
 //
+// How hard, NBA tracking says (1-1, 2,096 crossovers out front, ours measured
+// the very same way): the pushes round one peak at 10.5 feet a second each
+// second in the middle, past 17 in an eighth of them, past 25 in one of a
+// hundred. His weight goes over to that side and back over a good third of a
+// second, no jolt: what he sells is how far he goes, not how hard.
+//
 // So nothing here is a move somebody made, played back. It is worked out for
 // each time he takes it across: from how he goes into it and out of it, how
 // near his man is, how good his hands are, which side it is on. His path gets
@@ -47,14 +53,14 @@ type Staged = Pick<CourtTimeline, "tracks" | "ball" | "end"> & {
 // the ball's side whatever he does; and as hard as he can, more.)
 const WAY = 800;
 const WAY_STEP = 80;
-const TURNS = 0.133;
-const LEANS = 0.18;
+const TURNS = 0.1;
+const LEANS = 0.3;
 const SELLS = 0.42;
-// (Behind his back, half of that: he slides the way the ball is, his body
+// (Behind his back, half as far as he gets in front: he slides the way the ball is, his body
 // between it and his man, and sells nothing. NBA tracking, a quarter of a
 // second before it is down: .09 to .11 ft over to the ball's side in front of
 // him and between his legs, .03 to .06 behind his back.)
-const BACK_LEANS = 0.45;
+const BACK_LEANS = 0.3;
 // (A push over and back of a foot is that much of a foot off it.)
 const SHOWS = 0.58;
 const MOST = 1.35;
@@ -62,10 +68,12 @@ const LEAST = 0.12;
 // (The foot down before the ball is, his weight on it: his furthest over, ms.
 // And over to it and back in so long each, longer the further: pushed no harder
 // than men push off one foot, feet a second each second. No longer than from
-// one of them to the next, though, one after another - as far as that lets him.)
+// one of them to the next, though, one after another - as far as that lets him.
+// Fitted to those: a quarter of a second over it, and as hard as film's hardest,
+// a third of ours went past 17 and one in eight past 25.)
 export const PLANTED = 110;
-const OVER = [280, 560] as const;
-const PUSHES = 26;
+const OVER = [350, 750] as const;
+const PUSHES = 8;
 // (As hard as they come, that much further off his way than he always is, feet.)
 const HARD = 0.7;
 // Whether he works a man: one this near, less the further (feet) - and less

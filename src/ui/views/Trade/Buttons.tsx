@@ -20,7 +20,6 @@ const Buttons = ({
 	// The other team, or teams
 	onlyPeople,
 	otherName,
-	overCap,
 	userName,
 }: {
 	asking: boolean;
@@ -39,10 +38,14 @@ const Buttons = ({
 	// Every other team in it is another human GM's
 	onlyPeople: boolean;
 	otherName: string;
-	overCap: boolean;
 	userName: string;
 }) => {
-	const { godMode } = useLocal(["godMode"]);
+	const { godMode, salaryCapType } = useLocal(["godMode", "salaryCapType"]);
+
+	const fitsCap = salaryCapType !== "none";
+	const help = onlyPeople
+		? `Make it fair for ${multiTeam ? "every team" : "both teams"}`
+		: "What would make this deal work?";
 
 	const [defaultType, setDefaultType] = useLocalStorageState<TradeClearType>(
 		"trade-clear-type",
@@ -71,30 +74,33 @@ const Buttons = ({
 					</label>
 				</div>
 			) : null}
-			{overCap ? (
-				<div className="mb-2">
-					<ActionButton
-						variant="secondary"
-						disabled={asking}
-						processing={fitting}
-						onClick={handleClickFit}
-					>
-						Make it fit the salary cap
-					</ActionButton>
-				</div>
-			) : null}
-			<div className="mb-2">
+			{/* As wide as the one button was: the $ is the right fifth of it */}
+			<div className="btn-group mb-2">
 				<ActionButton
 					type="submit"
 					variant="secondary"
+					className={fitsCap ? "px-1 align-content-center" : undefined}
+					style={fitsCap ? { fontSize: "0.875em" } : undefined}
 					disabled={numAssets === 0 || fitting}
 					processing={asking}
 					onClick={handleClickAsk}
 				>
-					{onlyPeople
-						? `Make it fair for ${multiTeam ? "every team" : "both teams"}`
-						: "What would make this deal work?"}
+					{help}
 				</ActionButton>
+				{fitsCap ? (
+					<ActionButton
+						variant="secondary"
+						className="border-start px-0 flex-grow-0"
+						style={{ width: "3.25em" }}
+						disabled={numAssets === 0 || asking}
+						processing={fitting}
+						processingText=""
+						onClick={handleClickFit}
+						title={`${help.replace("?", "")} and fit the salary cap${onlyPeople ? "" : "?"}`}
+					>
+						$
+					</ActionButton>
+				) : null}
 			</div>
 			<div className="d-flex justify-content-center gap-2">
 				<button

@@ -8455,8 +8455,15 @@ const clearTrade = async (
 	await toUI("realtimeUpdate", []);
 };
 
-const createTrade = async (teams: TradeTeams) => {
-	await trade.create(teams);
+// Other teams in the trade being put together
+const changeTradeTeams = async ({
+	teams,
+	turnedDown,
+}: {
+	teams: TradeTeams;
+	turnedDown: number[];
+}) => {
+	await trade.changeTeams(teams, turnedDown);
 	await toUI("realtimeUpdate", []);
 };
 
@@ -8585,7 +8592,11 @@ const tradeCounterOffer = async () => {
 	return response;
 };
 
-const fitTradeCap = async (put: { pids: number[]; dpids: number[] }) => {
+const fitTradeCap = async (put: {
+	tids: number[];
+	pids: number[];
+	dpids: number[];
+}) => {
 	const response = await trade.fitCapTrade(put);
 	await toUI("realtimeUpdate", []);
 	return response;
@@ -9694,7 +9705,7 @@ const api = {
 		clearWatchList,
 		connectSharedLeague: connectOnlineLeague,
 		createLeague: whileWorkerBusy(createLeague),
-		createTrade,
+		changeTradeTeams,
 		deleteOldData: whileWorkerBusy(deleteOldData),
 		deleteScheduledEvent,
 		deleteScheduledEvents,

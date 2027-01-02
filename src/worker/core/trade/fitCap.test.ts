@@ -16,7 +16,8 @@ import {
 import { askCpu } from "./propose.ts";
 import { dealEvenness } from "./fairDeal.ts";
 
-const NOTHING = { pids: [], dpids: [] };
+const NO_PIECES = { pids: [] as number[], dpids: [] as number[] };
+const NOTHING = { tids: [], ...NO_PIECES };
 
 // A league where about half the teams are over the cap, with contracts all over
 // the place, and a pick for each
@@ -117,6 +118,7 @@ beforeEach(() => {
 	changeTracker.reset();
 	g.setWithoutSavingToDB("salaryCapType", "soft");
 	g.setWithoutSavingToDB("userTids", [USER_TID]);
+	g.setWithoutSavingToDB("maxRosterSize", 15);
 });
 
 describe("a trade made to fit the salary cap", () => {
@@ -160,7 +162,11 @@ describe("a trade made to fit the salary cap", () => {
 		let again = 0;
 		for (const teams of await overCap(rand, 2, 5)) {
 			await idb.cache.trade.put({ rid: 0, teams: structuredClone(teams) });
-			const put = { pids: [] as number[], dpids: [] as number[] };
+			const put = {
+				tids: [] as number[],
+				pids: [] as number[],
+				dpids: [] as number[],
+			};
 			const ruledOut: number[] = [];
 			for (let click = 0; click < 5; click++) {
 				const { teams: now } = await trade.fitCapTrade(put);
@@ -214,10 +220,162 @@ describe("a trade made to fit the salary cap", () => {
 		}
 	});
 
-	test("between two people, it stays as even as it was", async () => {
+	describe("with a third team, where two can't", () => {
+		// The user's roster is full, and not many of it may go
+		const fewToGive = async (seed: number, n: number) => {
+			const rand = await buildLeague(seed);
+			const found = await overCap(rand, 2, n);
+			for (const [user] of found) {
+				user.pidsExcluded = (await pidsOf(USER_TID)).filter(
+					(pid) => !user.pids.includes(pid) && rand() < 0.8,
+				);
+				user.dpidsExcluded = [200 + USER_TID];
+			}
+			g.setWithoutSavingToDB("maxRosterSize", (await pidsOf(USER_TID)).length);
+			return found;
+		};
+		const start = async (teams: TradeTeams) => {
+			await idb.cache.trade.put({ rid: 0, teams: structuredClone(teams) });
+			return { tids: [] as number[], ...structuredClone(NO_PIECES) };
+		};
+		const fit = async (put: Awaited<ReturnType<typeof start>>) => {
+			const before = (await trade.get()).teams;
+			const { message, teams: now } = await trade.fitCapTrade(put);
+			if (now) {
+				for (const piece of ["pids", "dpids"] as const) {
+					const had = all(before, piece);
+					put[piece].push(...all(now, piece).filter((x) => !had.includes(x)));
+				}
+				put.tids.push(
+					...now
+						.map(({ tid }) => tid)
+						.filter((tid) => !before.some((t) => t.tid === tid)),
+				);
+			}
+			return { message, now };
+		};
+		const thirdOf = (teams: TradeTeams | undefined) => teams?.[2];
+
+		test("it is one every team takes, with every piece of the user's still in it and nothing ruled out", async () => {
+			let found = 0;
+			for (const seed of range(4)) {
+				for (const teams of await fewToGive(seed, 8)) {
+					const { message, now } = await fit(await start(teams));
+					const third = thirdOf(now);
+					if (!now || !third) {
+						continue;
+					}
+					found += 1;
+					assert.lengthOf(now, 3);
+					for (const [i, t] of teams.entries()) {
+						assert.strictEqual(now[i]!.tid, t.tid);
+						assert.includeMembers(now[i]!.pids, t.pids);
+						for (const pid of t.pids) {
+							assert.strictEqual(now[i]!.to!.pids[pid], teams[1 - i]!.tid);
+						}
+					}
+					for (const t of now) {
+						assert.isEmpty(t.pids.filter((x) => t.pidsExcluded.includes(x)));
+					}
+					assert.isUndefined((await trade.summary(now)).warning);
+					assert.isUndefined(dealsWithTooFew(now));
+					assert.isTrue(await cpuTeamsTake(now));
+					assert.include(message, g.get("teamInfoCache")[third.tid]!.name);
+				}
+			}
+			assert.isAbove(found, 2);
+		});
+
+		test("one turned down isn't brought back, and nor is a player of one that left", async () => {
+			let again = 0;
+			let ruledOut = 0;
+			for (const seed of range(4)) {
+				for (const teams of await fewToGive(seed, 8)) {
+					const put = await start(teams);
+					const out = new Set<number>();
+					const outPids = new Set<number>();
+					for (let click = 0; click < 6; click++) {
+						const { now } = await fit(put);
+						const third = thirdOf(now);
+						if (!now || !third) {
+							break;
+						}
+						assert.isFalse(out.has(third.tid));
+						assert.isEmpty(third.pids.filter((pid) => outPids.has(pid)));
+						again += click > 0 ? 1 : 0;
+						if (click % 2 === 0 && third.pids.length > 0) {
+							// X on a player of its
+							const pid = third.pids[0]!;
+							outPids.add(pid);
+							ruledOut += 1;
+							third.pids = third.pids.filter((x) => x !== pid);
+							third.pidsExcluded.push(pid);
+							await trade.updatePlayers(now);
+						} else {
+							out.add(third.tid);
+							await trade.changeTeams(
+								teams.map((t, i) => ({
+									...t,
+									pidsExcluded: now[i]!.pidsExcluded,
+								})) as unknown as TradeTeams,
+								[third.tid],
+							);
+						}
+					}
+				}
+			}
+			assert.isAbove(again, 4);
+			assert.isAbove(ruledOut, 2);
+		});
+
+		test("only a CPU team is brought in", async () => {
+			let found = 0;
+			for (const seed of range(3)) {
+				g.setWithoutSavingToDB("userTids", [USER_TID]);
+				for (const teams of await fewToGive(seed, 8)) {
+					g.setWithoutSavingToDB("userTids", [USER_TID]);
+					found += thirdOf((await fit(await start(teams))).now) ? 1 : 0;
+					g.setWithoutSavingToDB(
+						"userTids",
+						range(NUM_TEAMS).filter((tid) => tid !== teams[1].tid),
+					);
+					assert.isUndefined(thirdOf((await fit(await start(teams))).now));
+				}
+			}
+			assert.isAbove(found, 0);
+		});
+	});
+
+	test("one the cap allows and the CPU team turns down is made to work too", async () => {
+		const rand = await buildLeague(4);
+		let worked = 0;
+		for (const tid of range(1, NUM_TEAMS)) {
+			const ours = await pidsOf(USER_TID);
+			const theirs = await pidsOf(tid);
+			const teams: TradeTeams = [
+				side(USER_TID, [ours[3 + Math.floor(rand() * 3)]!]),
+				side(tid, [theirs[Math.floor(rand() * 3)]!]),
+			];
+			if ((await trade.summary(teams)).warning || (await cpuTeamsTake(teams))) {
+				continue;
+			}
+			await idb.cache.trade.put({ rid: 0, teams: structuredClone(teams) });
+			const { teams: now } = await trade.fitCapTrade(NOTHING);
+			if (now) {
+				worked += 1;
+				assert.includeMembers(now[1].pids, teams[1].pids);
+				assert.isUndefined((await trade.summary(now)).warning);
+				assert.isTrue(await cpuTeamsTake(now));
+			}
+		}
+		assert.isAbove(worked, 0);
+	});
+
+	test("between two people, it is fair for both, or else as even as it was", async () => {
 		const rand = await buildLeague(3);
 		g.setWithoutSavingToDB("userTids", range(NUM_TEAMS));
 		let fit = 0;
+		let even = 0;
 		for (const teams of await overCap(rand, 2, 6)) {
 			await idb.cache.trade.put({ rid: 0, teams: structuredClone(teams) });
 			const before = await dealEvenness(teams);
@@ -225,6 +383,7 @@ describe("a trade made to fit the salary cap", () => {
 			if (now) {
 				fit += 1;
 				const after = await dealEvenness(now);
+				even += after.even ? 1 : 0;
 				assert.isTrue(
 					after.even ||
 						Math.abs(after.leans[0]!) <= Math.abs(before.leans[0]!) + 0.05,
@@ -233,5 +392,6 @@ describe("a trade made to fit the salary cap", () => {
 			}
 		}
 		assert.isAbove(fit, 2);
+		assert.isAbove(even, fit / 2);
 	});
 });

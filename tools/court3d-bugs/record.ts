@@ -8,7 +8,9 @@
 // ball is run through fast, and that is left out. OUT.f32: the frames, then the
 // men, a row a man a frame (see HEAD, MAN). OUT.json: what they hold, the
 // staged lines, the ball's pieces, each man's acts, the whistles, screens, and
-// what the referee would call (referee.ts).
+// what the referee would call (referee.ts). OUT.off: everybody off the floor
+// (the benches, the coaches, the officials, those working the game), 20 times
+// a second, a row a man (see OFF).
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { gunzipSync } from "node:zlib";
@@ -41,6 +43,8 @@ import {
 	shownAt,
 	stageStarts,
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import { crewAt, crewBody } from "../../src/ui/views/LiveGame/court3d/crew.ts";
+import { crewFor } from "../../src/ui/views/LiveGame/court3d/crewWho.ts";
 import {
 	rimX,
 	withEndsAt,
@@ -66,7 +70,10 @@ import {
 	MESH_BUILD,
 } from "../../src/ui/views/LiveGame/court3d/poses.ts";
 import { refereed } from "../../src/ui/views/LiveGame/court3d/referee.ts";
-import { momentAt } from "../../src/ui/views/LiveGame/court3d/scene.ts";
+import {
+	benchStates,
+	momentAt,
+} from "../../src/ui/views/LiveGame/court3d/scene.ts";
 import { withSpots } from "../../src/ui/views/LiveGame/court3d/shotSpots.ts";
 import {
 	type TvOver,
@@ -94,6 +101,9 @@ const HEAD = [
 	"u",
 	"v",
 	"wide",
+	// (The same on a phone.)
+	"phoneU",
+	"phoneV",
 	// (The three officials.)
 	"r0x",
 	"r0y",
@@ -119,6 +129,8 @@ const MAN = [
 	"u",
 	"v",
 	"tall",
+	"phoneU",
+	"phoneV",
 	// (How far learned movement has him off where the game sends him.)
 	"offX",
 	"offY",
@@ -144,6 +156,34 @@ const JOINTS = [
 	"toeL",
 	"toeR",
 ] as const;
+const OFF = [
+	"frame",
+	"pid",
+	// (OFF_KINDS)
+	"kind",
+	"team",
+	"anim",
+	"x",
+	"y",
+	"z",
+	"yaw",
+] as const;
+const OFF_KINDS = ["bench", "ref", "coach", "photo", "other"];
+const OFF_JOINTS = [
+	"pelvis",
+	"chest",
+	"head",
+	"handL",
+	"handR",
+	"kneeL",
+	"kneeR",
+	"toeL",
+	"toeR",
+] as const;
+const OFF_EVERY = 3;
+// (Those who hardly leave their spots, once a second.)
+const STILL = ["photo", "table", "staff"];
+const STILL_EVERY = 60;
 const FRAME = 1000 / 60;
 // (The court asks for what comes next this often, ms - see courtFrames.ts.)
 const AHEAD = 80;
@@ -216,6 +256,25 @@ const bodyFor = (pid: number) => {
 const tracks: any[] = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 const roster = tracks.map((tr) => ({ pid: tr.pid as number }));
 const clocks = buildClocks(tl, events, college);
+const everybody = raw.players.map((p: any) => ({ pid: p.pid, team: p.team }));
+const crew = crewFor(
+	gid,
+	{ tid: 0, abbrev: "AWY", region: "Away", name: "Team" } as any,
+	{ tid: 1, abbrev: "HOM", region: "Home", name: "Team" } as any,
+	undefined,
+	undefined,
+	college,
+).filter((m) => !m.extra);
+const crewOf = new Map(
+	crew.map((m) => [
+		m.pid,
+		{
+			body: crewBody(m),
+			kind: OFF_KINDS.indexOf(OFF_KINDS.includes(m.role) ? m.role : "other"),
+			still: STILL.includes(m.role),
+		},
+	]),
+);
 const anims: string[] = [];
 const animNo = (a: string) => {
 	let i = anims.indexOf(a);
@@ -227,37 +286,60 @@ const animNo = (a: string) => {
 
 // The broadcast's own camera, as courtFrames.ts has it at real speed: what it
 // asks for, and its operator's way there. (Not its dodge round the score bug.)
-const ASPECT = 16 / 9;
-const BUG = { x0: 0.27, x1: 0.73, y0: 0.88 };
+// On a computer's picture, 16:9, and on a phone's, 4:3, where the score bug is
+// half as big again (see ScoreBug.tsx MIN_SIZE: 390px wide).
 const TV = SPOT_STANDS.tv;
-const op = {} as Operator;
-let half: number | undefined;
-let over: TvOver | undefined;
-const filmed = (m: any, t: number, straight: boolean) => {
-	const play = tvPlayAt(
-		m,
-		tl,
-		undefined,
-		undefined,
-		straight ? undefined : over,
-	);
-	over = play.over;
-	const aim = tvShot(play, TV, 1, 1, ASPECT, BUG, straight ? undefined : half);
-	half = aim.half;
-	operate(
+const filming = (
+	aspect: number,
+	bug: { x0: number; x1: number; y0: number },
+) => {
+	const op = {} as Operator;
+	let half: number | undefined;
+	let over: TvOver | undefined;
+	return {
 		op,
-		aim,
-		undefined,
-		FRAME / 1000,
-		straight,
-		straight ? 0 : op.camW * CAM_HOLD,
-		FOLLOW_RATES.tv,
-	);
-	return standCamera(TV, op, 1, ASPECT * 100, 100);
+		at: (m: any, t: number, straight: boolean) => {
+			const play = tvPlayAt(
+				m,
+				tl,
+				undefined,
+				undefined,
+				straight ? undefined : over,
+			);
+			over = play.over;
+			const aim = tvShot(
+				play,
+				TV,
+				1,
+				1,
+				aspect,
+				bug,
+				straight ? undefined : half,
+			);
+			half = aim.half;
+			operate(
+				op,
+				aim,
+				undefined,
+				FRAME / 1000,
+				straight,
+				straight ? 0 : op.camW * CAM_HOLD,
+				FOLLOW_RATES.tv,
+			);
+			const cam = standCamera(TV, op, 1, aspect * 100, 100);
+			return (p: any) => {
+				const q = project(cam, p);
+				return [q.x / cam.viewW, q.y / cam.viewH] as const;
+			};
+		},
+	};
 };
+const wideScreen = filming(16 / 9, { x0: 0.27, x1: 0.73, y0: 0.88 });
+const phone = filming(4 / 3, { x0: 0.165, x1: 0.835, y0: 0.88 });
 
 const frames: number[] = [];
 const men: number[] = [];
+const off: number[] = [];
 const errors: string[] = [];
 const from = Math.max(tl.from ?? 0, Number(env.BUGS_T0 ?? 0));
 // (Joined by the next part with the ball in play: its, from there on.)
@@ -280,11 +362,8 @@ const draw = (t: number) => {
 		}
 		return;
 	}
-	const cam = filmed(m, t, cut);
-	const on = (p: any) => {
-		const q = project(cam, p);
-		return [q.x / cam.viewW, q.y / cam.viewH] as const;
-	};
+	const on = wideScreen.at(m, t, cut);
+	const onPhone = phone.at(m, t, cut);
 	cut = false;
 	while (piece + 1 < tl.ball.length && tl.ball[piece + 1].t0 <= t) {
 		piece += 1;
@@ -303,7 +382,8 @@ const draw = (t: number) => {
 		piece,
 		rimX(0),
 		...on(B),
-		op.camW,
+		wideScreen.op.camW,
+		...onPhone(B),
 		...officialsAt(tl, t).flatMap((p) => [p.x, p.y]),
 	);
 	for (const st of m.players as any[]) {
@@ -327,6 +407,7 @@ const draw = (t: number) => {
 			st.feet ? (st.feet[1].down ? 1 : 0) : -1,
 			...on({ x: st.x, y: st.y, z: 3.2 }),
 			on({ x: st.x, y: st.y, z: 0 })[1] - on({ x: st.x, y: st.y, z: 6.5 })[1],
+			...onPhone({ x: st.x, y: st.y, z: 3.2 }),
 			st.moved?.off.x ?? 0,
 			st.moved?.off.y ?? 0,
 		);
@@ -353,6 +434,43 @@ const draw = (t: number) => {
 		]) {
 			const w = v ? bodyPoint(st, v) : undefined;
 			men.push(w?.x ?? Number.NaN, w?.y ?? Number.NaN, w?.z ?? Number.NaN);
+		}
+	}
+	if (n % OFF_EVERY === 0) {
+		const at = { tl, roster: everybody, now: t, moment: m };
+		const away = (st: any, body: any, kind: number) => {
+			if (st.shown === false) {
+				return;
+			}
+			const sk: any = bonesDrawn(st, body, poseOf(st), undefined);
+			const ends = [
+				sk.pelvis,
+				sk.chest,
+				sk.head,
+				sk.armL.tip,
+				sk.armR.tip,
+				sk.legL.mid,
+				sk.legR.mid,
+				sk.legL.tip,
+				sk.legR.tip,
+			].flatMap((v) => {
+				const w = v ? bodyPoint(st, v) : undefined;
+				return [w?.x ?? Number.NaN, w?.y ?? Number.NaN, w?.z ?? Number.NaN];
+			});
+			const { pid, team, x, y, z, yaw } = st;
+			off.push(n, pid, kind, team, animNo(st.anim), x, y, z, yaw, ...ends);
+		};
+		for (const { st } of benchStates(
+			at as any,
+			new Set((m.players as any[]).map((q) => q.pid)),
+		)) {
+			away(st, bodyFor(st.pid), 0);
+		}
+		for (const st of crewAt(tl, t, crew).states) {
+			const who = crewOf.get(st.pid);
+			if (who && (!who.still || n % STILL_EVERY === 0)) {
+				away(st, who.body, who.kind);
+			}
 		}
 	}
 	n += 1;
@@ -393,6 +511,7 @@ const all = new Float32Array(frames.length + men.length);
 all.set(frames);
 all.set(men, frames.length);
 writeFileSync(`${out}.f32`, Buffer.from(all.buffer));
+writeFileSync(`${out}.off`, Buffer.from(new Float32Array(off).buffer));
 
 let calls: unknown[] = [];
 if (env.BUGS_REFEREE !== "0") {
@@ -432,6 +551,7 @@ writeFileSync(
 	`${out}.json`,
 	JSON.stringify({
 		game: name,
+		off: { cols: OFF, kinds: OFF_KINDS, joints: OFF_JOINTS, every: OFF_EVERY },
 		college,
 		part: k,
 		parts: parts.length,
