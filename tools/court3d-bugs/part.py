@@ -97,6 +97,8 @@ class Part:
         self.holding = grid(mc["holding"], 0) > 0.5
         self.down = np.stack([grid(mc["downL"], -1), grid(mc["downR"], -1)], -1)
         self.man_uv = np.stack([grid(mc["u"]), grid(mc["v"])], -1) if "u" in mc else None
+        # (Where the game sends him: what learned movement adds taken off.)
+        self.sent = self.root[:, :, :2] - np.stack([grid(mc["offX"]), grid(mc["offY"])], -1) if "offX" in mc else None
         J = np.full((n, P, nj, 3), np.nan, np.float32)
         J[fi, ci] = R[:, nm - nj * 3 :].reshape(-1, nj, 3)
         self.J = J
