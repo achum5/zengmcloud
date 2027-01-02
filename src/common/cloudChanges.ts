@@ -11,6 +11,16 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2601,
+		date: "2027-01-02",
+		text: "After a game-winner at the horn in a 3D game, the TV now cuts from the winners to a beaten player taking it in, then back to the whole team all over the man who hit it. Before, it often stayed on the winners and never showed the other side.",
+	},
+	{
+		n: 2600,
+		date: "2027-01-02",
+		text: "Players in 3D games have momentum now. They slow down before they turn back and build up speed from a standstill, as hard as NBA players do and no harder, where they used to change speed in an instant now and then. Nobody is moved over a few feet in the middle of a run anymore either.",
+	},
+	{
 		n: 2599,
 		date: "2027-01-02",
 		text: "Rebounds in the Realistic sim depend on the miss, like the NBA's. The offense gets back over a third of missed layups and two in five blocked shots, about a quarter of missed threes and one in nine missed free throws. It used to be about a quarter of everything. Shooters at the rim grab far more of their own misses, the ball takes an NBA moment to come down, and the shot clock goes to 14 after an offensive rebound. Good players are as good as before, and the Original sim is unchanged.",

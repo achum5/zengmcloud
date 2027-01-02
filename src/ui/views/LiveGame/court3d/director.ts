@@ -489,6 +489,7 @@ import {
 	runTo,
 	upPace,
 } from "./runOut.ts";
+import { keepsMomentum } from "./momentum.ts";
 import { throwsHisWeight } from "./moves/thrown.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
 import { clipTill, PUT_MS } from "./withinShot.ts";
@@ -3979,7 +3980,7 @@ const ON_FLOOR = new Set<AnimName>([
 const FLOOR_FEET = 2;
 // What a man does standing where he is - set in a screen or a post-up,
 // celebrating, having words - and stops doing once he moves.
-const IN_PLACE = new Set<AnimName>([
+export const IN_PLACE = new Set<AnimName>([
 	"screen",
 	"postUp",
 	"protest",
@@ -45360,6 +45361,9 @@ const playedOut = (
 		// (And what they all say to each other through it: see signals.ts.)
 		talkThroughout(tl, level, from);
 		meetAtJoins(tl);
+		// (No harder a push, a stop or a turn in any of it than his shoes give
+		// him: see momentum.ts.)
+		keepsMomentum(tl, from);
 		// (And each man's weight where he is, not his hips.)
 		sitBack(tl, from);
 		// (The ball into his hands where he is, whatever has put him there.)
