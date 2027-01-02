@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2629,
+		date: "2027-01-02",
+		text: "Sneakers squeak as often in 3D games as on a real NBA broadcast again. Since players learned to move by themselves, more than half of the squeaks had gone missing.",
+	},
+	{
 		n: 2628,
 		date: "2027-01-02",
 		text: "Floaters in 3D games are a soft push off a small hop now, as NBA players shoot them. Before, players went up almost as high as on a jump shot.",
