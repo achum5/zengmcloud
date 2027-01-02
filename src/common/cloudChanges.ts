@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2610,
+		date: "2027-01-02",
+		text: "Ball handlers in 3D games protect the ball from their defender like NBA players do. With a man on them they dribble it back beside their hip, on the side away from him, and turn their body between him and the ball. They used to hold it out in front of them whoever was there, and a last crossover before a shot often got lost, so the ball ended up on the defender's side.",
+	},
+	{
 		n: 2609,
 		date: "2027-01-02",
 		text: "A loose ball in a 3D game always falls and bounces as fast as a real one. When it was about to go out of bounds it could drop to the floor up to three times too fast.",
