@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2604,
+		date: "2027-01-02",
+		text: "Dunkers in 3D games get their hands on the rim again. They throw it down, grab the iron and let go as quickly as NBA players do, and now and then one hangs on it for a moment. Before, most of them came down hardly touching it.",
+	},
+	{
 		n: 2603,
 		date: "2027-01-02",
 		text: "Overtime tip-offs in 3D games look right. The referee holding the ball during the break walks out to center court with it, waits there and tosses it up. The ball used to jump across the floor to another referee, who was often still walking in when he threw it. Referees also step round players standing in their way instead of getting stuck behind them.",
