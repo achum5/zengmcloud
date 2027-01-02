@@ -1,6 +1,7 @@
 import { realGauss, truncGauss, uniform } from "../../../common/random.ts";
 import { sigmoid } from "../../util/simHelpers.ts";
 import type { Miss, MissedFrom } from "./boards.ts";
+import { noSooner } from "./shotChoice.ts";
 
 // AFTER AN OWN BOARD. The man who got it goes straight back up - a tip, or
 // caught and put back - or he hasn't got that and it is played on: thrown out to
@@ -117,7 +118,14 @@ export const secondChance = (
 // part of any other shot ...
 export const keptIt = (seconds: number) => 0.62 * Math.exp(-seconds / 2);
 
-// ... or threw the pass himself ...
+// ... or somebody else does: thrown out to him, and he has to get it up, no
+// sooner than this [seconds]. (29 of their threes in 21 tracked games: one in
+// fifty by 1.95, one in ten by 2.1.)
+const ANOTHER_SOONEST = 2;
+export const byAnother = (seconds: number) =>
+	noSooner(seconds, ANOTHER_SOONEST);
+
+// ... and threw the pass himself ...
 export const threwItHimself = (seconds: number) =>
 	Math.exp(-((seconds / 4.4) ** 1.6));
 // ... or it took another one or two, and somebody still found the shooter.

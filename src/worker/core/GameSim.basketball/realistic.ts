@@ -37,6 +37,7 @@ import { touchesOf, type Ended, type WonBy } from "./passes.ts";
 import type { TeamNum } from "../../../common/types.ts";
 import type { FgaType, FgMissType } from "./PlayByPlayLogger.ts";
 import {
+	byAnother,
 	foundInTime,
 	keptIt,
 	secondChance,
@@ -47,11 +48,12 @@ import {
 import {
 	assistedOn,
 	easier,
-	LIVE_SOONEST,
+	liveSoonest,
 	liveSeconds,
 	liveUsual,
 	lookAt,
 	ranDown,
+	STOLEN_LATER,
 	threeOdds,
 	twoFrom,
 	type Live,
@@ -1583,11 +1585,15 @@ class RealisticGameSim extends GameSim {
 	}
 
 	// An own board played on: who shoots, and off whose pass.
-	playedOn({ dt }: SecondChance): Quick {
+	playedOn({ dt: soon }: SecondChance): Quick {
 		const rebounder = this.lastOrbPlayer!;
-		if (this.numPlayersOnCourt === 1 || Math.random() < keptIt(dt)) {
-			return { shooter: rebounder, dt, alone: true };
+		if (this.numPlayersOnCourt === 1 || Math.random() < keptIt(soon)) {
+			return { shooter: rebounder, dt: soon, alone: true };
 		}
+		const dt = Math.min(
+			byAnother(soon),
+			Math.max(soon, Math.min(this.shotClock, this.t - 0.1)),
+		);
 		if (Math.random() < threwItHimself(dt)) {
 			return {
 				shooter: this.pickShooter(0, rebounder),
@@ -1650,7 +1656,7 @@ class RealisticGameSim extends GameSim {
 					lead: read.lead,
 					last: read.last,
 					soonest: live
-						? LIVE_SOONEST + 0.5
+						? liveSoonest(otherWay(this.startsAt)) + 0.5
 						: possessionStartsInFrontcourt
 							? 1
 							: 3,
@@ -1722,7 +1728,12 @@ class RealisticGameSim extends GameSim {
 		return lookAt({
 			sinceWon:
 				live || (won === "fg" && this.possessionInbound > 0)
-					? this.possessionInbound + this.possessionLength
+					? Math.max(
+							0,
+							this.possessionInbound +
+								this.possessionLength -
+								(won === "stl" ? STOLEN_LATER : 0),
+						)
 					: undefined,
 			sinceOwnBoard: won === "orb" ? this.possessionLength : undefined,
 			shotClock: this.shotClock - this.possessionLength,
@@ -2268,14 +2279,14 @@ class RealisticGameSim extends GameSim {
 		const miss = { from: MISSED_FROM[type], blocked };
 		const probOwn = this.probOwnBoard(miss);
 		this.missed = miss;
-		this.advanceClockSeconds(boardSeconds(miss));
+		const out = goesOut(miss);
+		this.advanceClockSeconds(boardSeconds(miss, out));
 		if (this.t === 0) {
 			return "endOfPeriod";
 		}
 
 		// (Blocked, it never got to the rim: the shot clock may be out by now.)
 		const late = blocked && this.possessionLength >= this.shotClock;
-		const out = goesOut(miss);
 		if (out) {
 			return this.doOutOfBounds(out === "kept" && !late ? 1 : 0);
 		}

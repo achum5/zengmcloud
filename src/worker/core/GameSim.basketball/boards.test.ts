@@ -81,6 +81,19 @@ describe("off one miss", () => {
 		assert.isAtLeast(Math.min(...all), 0.35);
 		assert.isAtMost(Math.max(...all), 2.6);
 	});
+
+	test("one that goes out takes longer, a long one the most", () => {
+		const mean = (from: "rim" | "three", blocked = false) => {
+			let sum = 0;
+			for (let i = 0; i < 20_000; i++) {
+				sum += boardSeconds(miss(from, blocked), "kept");
+			}
+			return sum / 20_000;
+		};
+		assert.closeTo(mean("rim"), 1.95, 0.1);
+		assert.closeTo(mean("three"), 2.5, 0.1);
+		assert.closeTo(mean("three", true), 1.95, 0.1);
+	});
 });
 
 describe("over whole games", () => {
@@ -138,9 +151,9 @@ describe("over whole games", () => {
 		assert.closeTo(own(counts.blocked), 0.41, 0.05);
 	});
 
-	test("out of bounds: one blocked shot in four, one other miss in seventeen", () => {
+	test("out of bounds: one blocked shot in four, one three in thirteen", () => {
 		assert.closeTo(counts.blocked.out / counts.blocked.all, 0.25, 0.05);
-		assert.closeTo(counts.three.out / counts.three.all, 0.064, 0.02);
+		assert.closeTo(counts.three.out / counts.three.all, 0.076, 0.02);
 	});
 
 	test("an own board puts 14 on the shot clock", () => {
