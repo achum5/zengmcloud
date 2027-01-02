@@ -33,7 +33,7 @@ const isFound = ({ dribbling, passing, shootingAtRim }: Ratings) =>
 	3.6 * shootingAtRim - 3.2 * dribbling - 5.1 * passing;
 
 const MOST = 0.98;
-const withOdds = (prob: number, times: number) => {
+export const withOdds = (prob: number, times: number) => {
 	const p = Math.min(MOST, Math.max(0, prob));
 	const odds = (p / (1 - p)) * times;
 	return odds / (1 + odds);
