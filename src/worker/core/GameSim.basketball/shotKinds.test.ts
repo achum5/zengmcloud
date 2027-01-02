@@ -4,9 +4,10 @@ import { simRealGame } from "./realGameForTests.ts";
 
 // What the game's twos are (see common/shotKinds.ts) against the NBA's,
 // 2023-24, all 1,230 games by the league's play-by-play: attempts a game,
-// both teams.
+// both teams. (Hooks from 4 ft out: .9 more a game are let go at the rim, where
+// ours are layups and dunks.)
 const NBA = {
-	hook: 5.3,
+	hook: 4.5,
 	floater: 14.8,
 	fade: 9,
 	stepBack: 3.2,
