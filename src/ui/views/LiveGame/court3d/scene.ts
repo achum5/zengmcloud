@@ -834,12 +834,7 @@ const momentOf = (
 	}
 	if (!quick) {
 		for (const p of players) {
-			p.weight = weightAt(
-				tl,
-				p.pid,
-				t,
-				ball.holder === undefined ? ball : undefined,
-			);
+			p.weight = weightAt(tl, p.pid, t, ball, ball.holder !== undefined);
 		}
 	}
 	// (Last, with his arms where all that has them: no hand inside anybody. Run

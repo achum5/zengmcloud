@@ -536,15 +536,13 @@ export const keyedSmooth = (keys: [number, Pose][], u: number): Pose => {
 			}
 			const h = u1 - u0;
 			const t = (u - u0) / h;
-			const { slopes: m, moves } = curveOf(keys);
-			const m0 = m[i - 1]!;
-			const m1 = m[i]!;
+			const { m0, m1, moves } = curveOf(keys, i - 1);
 			const a = (2 * t - 3) * t * t + 1;
 			const b = ((t - 2) * t + 1) * t * h;
 			const c = (3 - 2 * t) * t * t;
 			const d = (t - 1) * t * t * h;
 			const out = { ...p0 };
-			for (const k of moves[i - 1]!) {
+			for (const k of moves) {
 				out[k] = a * p0[k] + b * m0[k] + c * p1[k] + d * m1[k];
 			}
 			return out;
@@ -559,63 +557,64 @@ export const keyedSmooth = (keys: [number, Pose][], u: number): Pose => {
 // one).
 // (And which of his angles move at all from each to the next: a move has most of
 // a body's eighty where they were, and those are as they are.)
-type Curve = { slopes: Pose[]; moves: (keyof Pose)[][] };
+// (Each stretch worked out as he gets to it: a fall off film has seventy keys, and all
+// of them at once were a frame late on a phone.)
+type Curve = { m0: Pose; m1: Pose; moves: (keyof Pose)[] };
 const movesOver = (p0: Pose, p1: Pose, m0: Pose, m1: Pose): (keyof Pose)[] =>
 	(Object.keys(p0) as (keyof Pose)[]).filter(
 		(k) => p0[k] !== p1[k] || m0[k] !== 0 || m1[k] !== 0,
 	);
-const curves = new WeakMap<[number, Pose][], Curve>();
-const curveOf = (keys: [number, Pose][]): Curve => {
+const curves = new WeakMap<
+	[number, Pose][],
+	{ slopes: Pose[]; over: Curve[] }
+>();
+const curveOf = (keys: [number, Pose][], i: number): Curve => {
 	let c = curves.get(keys);
 	if (!c) {
-		const slopes = slopesOf(keys);
-		c = {
-			slopes,
-			moves: slopes
-				.slice(1)
-				.map((m1, i) =>
-					movesOver(keys[i]![1], keys[i + 1]![1], slopes[i]!, m1),
-				),
-		};
+		c = { slopes: [], over: [] };
 		curves.set(keys, c);
 	}
-	return c;
+	let o = c.over[i];
+	if (!o) {
+		const m0 = (c.slopes[i] ??= slopeOf(keys, i));
+		const m1 = (c.slopes[i + 1] ??= slopeOf(keys, i + 1));
+		o = { m0, m1, moves: movesOver(keys[i]![1], keys[i + 1]![1], m0, m1) };
+		c.over[i] = o;
+	}
+	return o;
 };
-const slopesOf = (keys: [number, Pose][]): Pose[] => {
+const slopeOf = (keys: [number, Pose][], i: number): Pose => {
 	const n = keys.length;
-	const first = keys[0]![1];
-	const out = keys.map(() => ({ ...first }));
-	for (const k of Object.keys(first) as (keyof Pose)[]) {
-		const h: number[] = [];
-		const d: number[] = [];
-		for (let i = 0; i + 1 < n; i++) {
-			h.push(keys[i + 1]![0] - keys[i]![0]);
-			d.push(h[i]! > 0 ? (keys[i + 1]![1][k] - keys[i]![1][k]) / h[i]! : 0);
+	const out = { ...keys[0]![1] };
+	const angles = Object.keys(out) as (keyof Pose)[];
+	// (The two ways it is worked out from: into it and out of it, or, at an end, the
+	// one next to it and the next one in.)
+	const at = i === 0 ? 0 : i + 1 < n ? i - 1 : n - 2;
+	const next = i === 0 ? 1 : i + 1 < n ? i : n - 3;
+	const [u0, p0] = keys[at]!;
+	const [u1, p1] = keys[at + 1]!;
+	const [u2, p2] = keys[next] ?? keys[0]!;
+	const [u3, p3] = keys[next + 1] ?? keys[0]!;
+	const h0 = u1 - u0;
+	const h1 = n < 3 ? 0 : u3 - u2;
+	const w0 = 2 * h1 + h0;
+	const w1 = h1 + 2 * h0;
+	for (const k of angles) {
+		const d0 = h0 > 0 ? (p1[k] - p0[k]) / h0 : 0;
+		const d1 = h1 > 0 ? (p3[k] - p2[k]) / h1 : 0;
+		if (i > 0 && i + 1 < n) {
+			out[k] = d0 * d1 <= 0 ? 0 : (w0 + w1) / (w0 / d0 + w1 / d1);
+			continue;
 		}
-		for (let i = 1; i + 1 < n; i++) {
-			const d0 = d[i - 1]!;
-			const d1 = d[i]!;
-			const w0 = 2 * h[i]! + h[i - 1]!;
-			const w1 = h[i]! + 2 * h[i - 1]!;
-			out[i]![k] =
-				d0 * d1 <= 0 || h[i - 1]! <= 0 || h[i]! <= 0
+		const m = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+		out[k] =
+			n < 3 || h0 + h1 <= 0
+				? d0
+				: m * d0 <= 0
 					? 0
-					: (w0 + w1) / (w0 / d0 + w1 / d1);
-		}
-		const end = (h0: number, h1: number, d0: number, d1: number) => {
-			if (n < 3 || h0 + h1 <= 0) {
-				return d0;
-			}
-			const m = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
-			return m * d0 <= 0
-				? 0
-				: d0 * d1 < 0 && Math.abs(m) > 3 * Math.abs(d0)
-					? 3 * d0
-					: m;
-		};
-		out[0]![k] = end(h[0]!, h[1] ?? 0, d[0] ?? 0, d[1] ?? 0);
-		out[n - 1]![k] =
-			n < 2 ? 0 : end(h[n - 2]!, h[n - 3] ?? 0, d[n - 2]!, d[n - 3] ?? 0);
+					: d0 * d1 < 0 && Math.abs(m) > 3 * Math.abs(d0)
+						? 3 * d0
+						: m;
 	}
 	return out;
 };
@@ -16413,7 +16412,14 @@ export const poseNow = (anim: AnimName, phase: number): Pose => {
 // angle at each frame going the way the frames either side have it (or
 // still, at the far end of a swing - never on past a frame), so a sway or
 // a bounce flows rather than ticking from one frame to the next.
-const loopCurves = new WeakMap<object, Curve & { frames: Pose[] }>();
+const loopCurves = new WeakMap<
+	object,
+	{
+		slopes: Pose[];
+		moves: (keyof Pose)[][];
+		frames: Pose[];
+	}
+>();
 const loopSmooth = (
 	a: { n: number; pose: (i: number) => Pose },
 	phase: number,
@@ -17777,6 +17783,9 @@ export type Posed = Pose & {
 	// none, how much higher it is than his feet would be, sat down in a chair
 	// lower than his legs are long.)
 	up?: number;
+	// (His hips this high off the floor, a typical man's, feet - off film, going down
+	// and getting up: all of him up or down with them, whatever of him is lowest.)
+	hipsAt?: number;
 	// A pass taken where it came to him, out to a side of him or not (0 to 1):
 	// not pulled in to the middle of him as he holds one of his own (see
 	// moves/catch.ts).
@@ -19128,6 +19137,10 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	keepMade(b, q0, sk);
 	return sk;
 };
+// How high his hips are in it, by itself: what of him is off the floor or on it, and
+// none of his skeleton kept.
+export const hipsOf = (b: Body, q: Posed): number =>
+	skeletonOf(b, waistWithin(q)).pelvis.u;
 // Him with his hands on a man as well, nothing else of him any other way: what is
 // made of him already is not made over, only his arms.
 export const holdingToo = (b: Body, q0: Posed, on: HoldOn): Posed => {
@@ -20112,7 +20125,7 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	}
 	const { lines } = q;
 	if (!isTurned(q)) {
-		return overFeet(b, q, {
+		return hipsSet(b, q, {
 			pelvis,
 			chest,
 			head,
@@ -20126,7 +20139,7 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	}
 	// His shoulders, arms and head turned on his hips.
 	const turns = turnSums(q, b.torso, 1, false, SKELETON_TURN);
-	return overFeet(b, q, {
+	return hipsSet(b, q, {
 		pelvis,
 		chest: upperTurned(pelvis, turns, chest),
 		head: upperTurned(pelvis, turns, head),
@@ -20137,6 +20150,31 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		lines,
 		risen,
 	});
+};
+const hipsSet = (b: Body, q: Posed, sk0: Skeleton): Skeleton => {
+	const sk = overFeet(b, q, sk0);
+	if (q.hipsAt === undefined) {
+		return sk;
+	}
+	const by = (q.hipsAt * b.hipH) / TYPICAL.hipH - sk.pelvis.u;
+	const on = (p: V3): V3 => ({ f: p.f, s: p.s, u: p.u + by });
+	const limb = (l: Limb): Limb => {
+		const out: Limb = { root: on(l.root), mid: on(l.mid), end: on(l.end) };
+		if (l.tip) {
+			out.tip = on(l.tip);
+		}
+		return out;
+	};
+	return {
+		...sk,
+		pelvis: on(sk.pelvis),
+		chest: on(sk.chest),
+		head: on(sk.head),
+		legR: limb(sk.legR),
+		legL: limb(sk.legL),
+		armR: limb(sk.armR),
+		armL: limb(sk.armL),
+	};
 };
 // (skeleton's turn of his upper body - see turnUpper - its sums worked out
 // once into SKELETON_TURN, and a point carried round by it: or, `turns`

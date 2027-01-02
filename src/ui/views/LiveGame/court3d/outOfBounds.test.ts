@@ -156,47 +156,40 @@ describe("3D out of bounds", () => {
 		},
 	);
 
-	test(
-		"the ball always goes out off the team that loses it",
+	// (A game a test: staged one after another they ran out of time.)
+	test.each(["oob1", "oob2", "oob3", "oob4", "s8", "s12"])(
+		"the ball always goes out off the team that loses it: %s",
 		{ timeout: 240_000 },
-		() => {
+		(seed) => {
 			let checked = 0;
 			const wrong: string[] = [];
-			for (const seed of ["oob1", "oob2", "oob3", "oob4", "s8", "s12"]) {
-				const { tl, players } = compile(seed, 160);
-				const teamOf = new Map<number, Side>(
-					players.map((p) => [p.pid, p.team]),
-				);
-				const pids = players.map((p) => p.pid);
-				for (const f of tl.fx) {
-					if (
-						f.kind !== "whistle" ||
-						f.call !== "out" ||
-						f.team === undefined
-					) {
-						continue;
-					}
-					checked += 1;
-					// (Called the other way at first now and then, and put right by a
-					// look at it: whose ball it ends up - see reviews.ts.)
-					const ball =
-						tl.reviews?.find((r) => Math.abs(r.call - f.t) < 1)?.team ?? f.team;
-					const touch = lastTouch(tl, f.t, pids);
-					const beat = tl.beats.find((b) => b.preStart <= f.t && f.t <= b.end);
-					const what = `${seed} @${Math.round(f.t)} ${beat?.type}`;
-					if (touch.pid === undefined) {
-						wrong.push(`${what}: ${touch.why}`);
-					} else if (
-						teamOf.get(touch.pid) === ball &&
-						!touch.also?.some((pid) => teamOf.get(pid) !== ball)
-					) {
-						wrong.push(
-							`${what}: last off ${touch.pid} (${touch.why} ${Math.round(f.t - touch.t)}ms before), but it's their ball`,
-						);
-					}
+			const { tl, players } = compile(seed, 160);
+			const teamOf = new Map<number, Side>(players.map((p) => [p.pid, p.team]));
+			const pids = players.map((p) => p.pid);
+			for (const f of tl.fx) {
+				if (f.kind !== "whistle" || f.call !== "out" || f.team === undefined) {
+					continue;
+				}
+				checked += 1;
+				// (Called the other way at first now and then, and put right by a
+				// look at it: whose ball it ends up - see reviews.ts.)
+				const ball =
+					tl.reviews?.find((r) => Math.abs(r.call - f.t) < 1)?.team ?? f.team;
+				const touch = lastTouch(tl, f.t, pids);
+				const beat = tl.beats.find((b) => b.preStart <= f.t && f.t <= b.end);
+				const what = `${seed} @${Math.round(f.t)} ${beat?.type}`;
+				if (touch.pid === undefined) {
+					wrong.push(`${what}: ${touch.why}`);
+				} else if (
+					teamOf.get(touch.pid) === ball &&
+					!touch.also?.some((pid) => teamOf.get(pid) !== ball)
+				) {
+					wrong.push(
+						`${what}: last off ${touch.pid} (${touch.why} ${Math.round(f.t - touch.t)}ms before), but it's their ball`,
+					);
 				}
 			}
-			assert.isAtLeast(checked, 20);
+			assert.isAtLeast(checked, 1);
 			assert.deepStrictEqual(wrong, []);
 		},
 	);

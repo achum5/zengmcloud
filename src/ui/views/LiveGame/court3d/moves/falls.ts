@@ -12,24 +12,24 @@
 // onto his back and sat up. And, off film again, one up off a run and down
 // into the front row's laps; pulled up out of them by a teammate, and one who
 // pulls up over them, his hands down onto them (recorded, both). Each frame the pose, how far
-// round he is turned, how far he has gone over the floor and how far up off
-// his feet he is - his hands, his seat and his feet on the floor where the
-// filmed man's were, and staying there.
+// round he is turned, how far he has gone over the floor and how high his hips
+// are - his hands, his seat and his feet on the floor where the filmed man's
+// were, and staying there.
 //
 // What happens to one of our men is a stretch of that film (a Take), from
 // where he loses it to where he is on his feet again: which, and when, is
 // what beat him's to say (see balance.ts). Either way round: over his right
 // hand, or his left.
 
-import { type Pose, skeleton } from "../poses.ts";
+import { hipsOf, type Pose, skeleton } from "../poses.ts";
 import { FALLS } from "./falls.data.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 
 // A filmed man's: its frames a second, which frames there is a pose for,
 // and what is in each - the pose's angles (fit.ts FIT), then how far round
 // he is (radians, round to his right), how far out in front of where he
-// began he is and how far to his left of it, how far up off his feet (feet,
-// a typical man's), and how he is turned over onto the floor (poses.ts
+// began he is and how far to his left of it, how high off the floor his hips
+// are (feet, a typical man's), and how he is turned over onto the floor (poses.ts
 // Pose.layF, layS, layU).
 export type Fall = {
 	name: string;
@@ -38,6 +38,7 @@ export type Fall = {
 	rows: Float32Array;
 };
 const LAY = ["layF", "layS", "layU"] as const;
+const HIPS = FIT.length + 3;
 export const FALL_PER = FIT.length + 4 + LAY.length;
 const FINE = new Set<string>(["wideN", "wideF", "toeN", "toeF"]);
 const SCALES = [
@@ -57,10 +58,17 @@ export const poseOfRow = (row: Float32Array): Pose => {
 	return q;
 };
 // (Kept in the game's code: each pose's numbers as whole ones - angles to a
-// tenth of a degree, the rest to a thousandth - two bytes each.)
+// tenth of a degree, the rest to a thousandth - two bytes each. Fitted - see
+// fallBake.ts - he is so far up off his feet: kept, his hips so high, so that
+// nobody works it out again in the middle of a game.)
 export const packFall = (f: Fall) => {
 	let s = "";
-	f.rows.forEach((v, i) => {
+	f.rows.forEach((up, i) => {
+		const at = i % FALL_PER;
+		const v =
+			at === HIPS
+				? up + pelvisOf(poseOfRow(f.rows.subarray(i - at, i - at + FALL_PER)))
+				: up;
 		const q = Math.round(v * SCALES[i % FALL_PER]!) & 0xffff;
 		s += String.fromCharCode(q & 255, q >> 8);
 	});
@@ -417,35 +425,13 @@ export const spreadAt = (
 // And how high off the floor his hips are then (feet, a typical man's):
 // straight from one frame of the film to the next. (Worked out of a pose
 // between two it is not: turning over, what of him is lowest changes.)
-const hipsKept = new Map<string, Float32Array>();
-const hipsOf = (film: Fall): Float32Array => {
-	let hips = hipsKept.get(film.name);
-	if (!hips) {
-		hips = Float32Array.from(film.at, (_, i) => {
-			const row = film.rows.subarray(i * FALL_PER, (i + 1) * FALL_PER);
-			return row[FIT.length + 3]! + pelvisOf(poseOfRow(row));
-		});
-		hipsKept.set(film.name, hips);
-	}
-	return hips;
-};
-const pelvisOf = (q: Pose) => skeleton(TYPICAL, q).pelvis.u;
-export const hipsAt = (fell: Fell, ms: number): number => {
-	const film = fallNamed(TAKES[fell.take].film);
-	const hips = hipsOf(film);
-	const { at } = film;
-	const frame = frameAt(fell, ms);
-	let k = 1;
-	while (k < at.length - 1 && at[k]! < frame) {
-		k++;
-	}
-	const w = (frame - at[k - 1]!) / (at[k]! - at[k - 1]!);
-	return hips[k - 1]! + (hips[k]! - hips[k - 1]!) * Math.min(1, Math.max(0, w));
-};
-// How far up off his feet he is then, held as he is (`q`), for his hips to be
-// there.
-export const liftAt = (fell: Fell, ms: number, q: Pose): number =>
-	hipsAt(fell, ms) - pelvisOf(q);
+export const hipsAt = (fell: Fell, ms: number): number =>
+	rowAt(fallNamed(TAKES[fell.take].film), frameAt(fell, ms))[HIPS]!;
+const pelvisOf = (q: Pose) => hipsOf(TYPICAL, q);
+// How far up off his feet a man built so is then, held as he is (`q`), for his hips
+// to be there.
+export const liftAt = (fell: Fell, ms: number, q: Pose, b = TYPICAL): number =>
+	(hipsAt(fell, ms) * b.hipH) / TYPICAL.hipH - hipsOf(b, q);
 // HIS POSES THROUGH IT, as an act's own keys are: each at its fraction of
 // it.
 const KEY_MS = 34;
