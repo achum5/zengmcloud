@@ -14437,8 +14437,10 @@ const nearNow = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
 	}
 	// (With the ball, or saying something with an arm, he moves by himself too, all but
 	// his hands - not as the game's own man would stand there, which is what the men
-	// round him would have him as.)
-	if (selfShare(tl, pid, h) >= 1) {
+	// round him would have him as. Partly himself yet, coming out of a move or into one,
+	// he is part of the way there, as he is drawn: as the game's own man till he was all
+	// himself, he was the better part of a foot from where they kept off him.)
+	if (selfShare(tl, pid, h) > 0) {
 		const hands = handsHeld(tl, pid, h);
 		const mv = himselfOn(
 			tl,
@@ -14452,6 +14454,9 @@ const nearNow = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
 			st.y += mv.off.y;
 			st.yaw += mv.off.yaw;
 			st.moved = mv;
+			// (Up off the floor as he is himself: counted twice, everybody under him
+			// had him a foot and a half over where he was.)
+			st.z *= 1 - mv.w;
 		}
 	}
 	return st;

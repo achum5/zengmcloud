@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2642,
+		date: "2027-01-02",
+		text: "Players' legs in 3D games give way to each other when men get tangled up, where they often went straight through. Two players also no longer end up with their heads in the same spot at a handoff.",
+	},
+	{
 		n: 2641,
 		date: "2027-01-02",
 		text: "When the ball goes out of bounds in 3D games, the whistle comes as it crosses the line. Before, it blew about a third of a second too early, and players who dived for the ball could slide right through it.",

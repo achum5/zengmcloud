@@ -56,7 +56,8 @@ const aside = (
 	if (v <= 0) {
 		return far;
 	}
-	const most = (GIVES_WAY / 2) * (R / v) * (R / v);
+	const in1 = R / v + SOON;
+	const most = (GIVES_WAY / 2) * in1 * in1;
 	return far / Math.sqrt(1 + (far / most) * (far / most));
 };
 // (His hip gives nothing: a touch near it moves his knee as one this far down
@@ -74,10 +75,13 @@ export type LegHere = {
 	was: LegAt;
 	at: LegAt;
 	size: number;
-	// How much of it is in the air (0 to 1), and how quick its foot goes over the
-	// floor (feet a second).
+	// How much of it is in the air (0 to 1), how much so if it swings through low (see
+	// handsOff.ts legsFree), and how quick its foot goes over the floor (feet a second).
 	free: number;
+	low: number;
 	v?: readonly [number, number];
+	// (Each of the four, the same: from how it was drawn last.)
+	goes?: Float64Array;
 	// How far his knee and his ankle go across the floor, worked out here
 	// (x, y, x, y).
 	by: [number, number, number, number];
@@ -99,17 +103,96 @@ const gives = (i: number, k: number, free: number) => {
 			: free;
 };
 
-// (How quick the one's foot goes by the other's.)
-const NONE = [0, 0] as const;
-const speedBy = (a: LegHere, b: LegHere) => {
-	const [ax, ay] = a.v ?? NONE;
-	const [bx, by] = b.v ?? NONE;
-	return Math.hypot(ax - bx, ay - by);
+// (How quick the one goes by the other over the floor, where the two are nearest.)
+const goesBy = (l: LegHere, i: number, k: number, c: 0 | 1): number => {
+	const { goes } = l;
+	return goes
+		? goes[i * 2 + c]! + (goes[i * 2 + 2 + c]! - goes[i * 2 + c]!) * k
+		: (l.v?.[c] ?? 0);
 };
 
-// (How far each leg of the two men goes, knee and ankle, for what of it is
-// deepest in the other's.)
-const far = new Float64Array(8);
+// WHICH WAY OFF EACH OTHER: the way they are, where the one is deepest in the other. A
+// leg of his between another man's two is off each of them its own way, and off the far
+// one that is back toward him: everything of his was once pushed the one way, from man to
+// man, and a leg that stood clear beside another went right into it. Going by each other,
+// it is round, not back the way it came and then on: only across the way the one goes by
+// the other, the quicker it does the more of it only that.
+const BY = [0.5, 3] as const;
+// (Dead on, his own side of it. So much of a foot is nothing either way.)
+const DEAD_ON = 0.03;
+// (Through it all the same, it is off it on its new side from nothing up, over so long:
+// not thrown over in a frame. Ms.)
+const ROUND_MS = 90;
+const TURNS_MS = 50;
+const WAY = { x: 0, y: 0, w: 1 };
+const wayOff = (
+	x: number,
+	y: number,
+	vx: number,
+	vy: number,
+	dx: number,
+	dy: number,
+	// (The way it was the last frame, if they were in each other: on from there, till it
+	// is through.)
+	hx: number,
+	hy: number,
+	hw: number,
+	most: number,
+	ms: number,
+): void => {
+	let gx = x + dx * DEAD_ON;
+	let gy = y + dy * DEAD_ON;
+	const v = Math.sqrt(vx * vx + vy * vy);
+	const w = smooth01((v - BY[0]) / (BY[1] - BY[0]));
+	if (w > 0) {
+		const ux = vx / v;
+		const uy = vy / v;
+		const on = (gx * ux + gy * uy) * w;
+		gx -= ux * on;
+		gy -= uy * on;
+	}
+	let long = Math.sqrt(gx * gx + gy * gy);
+	if (long < 1e-4) {
+		gx = dx;
+		gy = dy;
+		long = 1;
+	}
+	gx /= long;
+	gy /= long;
+	WAY.w = hw > 0 ? Math.min(1, hw + ms / ROUND_MS) : 1;
+	if (gx * hx + gy * hy < 0) {
+		if (x * gx + y * gy < most) {
+			// (Over to the other side of it, by less than is through.)
+			gx = -gx;
+			gy = -gy;
+		} else {
+			WAY.w = ms / ROUND_MS;
+			hw = 0;
+		}
+	}
+	if (hw > 0) {
+		// (Over to it from the way it was, as quick as that, and the quicker they go.)
+		const w = Math.min(1, (ms / TURNS_MS) * (1 + v / BY[1]));
+		gx = hx + (gx - hx) * w;
+		gy = hy + (gy - hy) * w;
+		long = Math.max(1e-4, Math.sqrt(gx * gx + gy * gy));
+		gx /= long;
+		gy /= long;
+	}
+	WAY.x = gx;
+	WAY.y = gy;
+};
+
+// (How far each leg of the two men goes: its knee and its ankle, x and y.)
+const gone = new Float64Array(16);
+const goes = (o: number, x: number, y: number, far: number): void => {
+	// (As far that way as it is asked to, and no further for going there already.)
+	const on = gone[o]! * x + gone[o + 1]! * y;
+	if (on < far) {
+		gone[o] = gone[o]! + x * (far - on);
+		gone[o + 1] = gone[o + 1]! + y * (far - on);
+	}
+};
 // (`by`, so far along piece `i` of a leg: how far its knee goes for it, and its
 // ankle.)
 const kneeFor = (i: number, k: number, by: number, free: number) =>
@@ -125,21 +208,45 @@ const ankleFor = (i: number, k: number, by: number, free: number) =>
 	(i === 2
 		? Math.min(MOST[0] + (MOST[1] - MOST[0]) * free, by)
 		: kneeFor(i, k, by, free)) * free;
-const asked = (leg: number, i: number, k: number, by: number, free: number) => {
-	far[leg * 2] = Math.max(far[leg * 2]!, kneeFor(i, k, by, free));
-	far[leg * 2 + 1] = Math.max(far[leg * 2 + 1]!, ankleFor(i, k, by, free));
+const asked = (
+	leg: number,
+	i: number,
+	k: number,
+	by: number,
+	free: number,
+	x: number,
+	y: number,
+) => {
+	goes(leg * 4, x, y, kneeFor(i, k, by, free));
+	goes(leg * 4 + 2, x, y, ankleFor(i, k, by, free));
 };
 
+// HE SEES IT COMING: a leg is on its way round the other from as long as this before it
+// would be in it, going as they do, and still a little after (seconds).
+const SOON = 0.08;
+const LATE = 0.03;
+// (Each piece of the one by each of the other's: how far along each, and the way between,
+// and how thick the two are there.)
+const PIECES = new Float64Array(9 * 6);
+
 // One man's legs (right and left) and another's: how far each goes, added to
-// each. (dx, dy): from the second to the first, a foot long. Said back: whether
-// they were in each other.
+// each. (dx, dy): from the second to the first, a foot long. `was`, `now`: the way each two
+// of them are off each other, x and y, and how much of it counts, as it was `ms` ago and
+// as it is, twelve numbers of each `from` there. Said back: whether they were in each other
+// (2), or near enough that they could be as the two are drawn (1: see AS_DRAWN), or not (0).
+const AS_DRAWN = -2;
 export const legsApart = (
 	a: readonly [LegHere, LegHere],
 	b: readonly [LegHere, LegHere],
 	dx: number,
 	dy: number,
-): boolean => {
-	far.fill(0);
+	was?: Float64Array,
+	now?: Float64Array,
+	ms = 0,
+	from = 0,
+): 0 | 1 | 2 => {
+	gone.fill(0);
+	let close = false;
 	let any = false;
 	for (let m = 0; m < 2; m++) {
 		const A = a[m]!;
@@ -151,46 +258,127 @@ export const legsApart = (
 			if (kx * kx + ky * ky > 9) {
 				continue;
 			}
-			const v = speedBy(A, B);
+			// (How they go by each other and which way they are off each other: of all that
+			// is in each other, the deeper the more of it.)
+			let all = 0;
+			let [mx, my, mR, mvx, mvy] = [0, 0, 0, 0, 0];
 			for (let i = 0; i < 3; i++) {
 				for (let j = 0; j < 3; j++) {
 					nearest(A.at[i]!, A.at[i + 1]!, B.at[j]!, B.at[j + 1]!);
-					const { s, t, x, y, z } = NEAR;
+					const { s, t, z } = NEAR;
+					const vx = goesBy(A, i, s, 0) - goesBy(B, j, t, 0);
+					const vy = goesBy(A, i, s, 1) - goesBy(B, j, t, 1);
+					const v = Math.sqrt(vx * vx + vy * vy);
+					let { x, y } = NEAR;
+					if (v > 0.1) {
+						// (As they will be by then: see SOON.)
+						const on = -(x * vx + y * vy) / (v * v);
+						const k = Math.max(-LATE, Math.min(SOON, on));
+						x += vx * k;
+						y += vy * k;
+					}
+					const d = Math.sqrt(x * x + y * y + z * z);
+					const o = (i * 3 + j) * 6;
 					const R =
 						(ROUND[i]! + (ROUND[i + 1]! - ROUND[i]!) * s) * A.size +
 						(ROUND[j]! + (ROUND[j + 1]! - ROUND[j]!) * t) * B.size -
 						GIVE;
-					const on = x * dx + y * dy;
-					const off = Math.hypot((y * dx - x * dy) * BEFORE, z);
-					const by = aside(R, on, off, THROUGH, v);
+					PIECES[o] = s;
+					PIECES[o + 1] = t;
+					PIECES[o + 2] = x;
+					PIECES[o + 3] = y;
+					PIECES[o + 4] = z;
+					PIECES[o + 5] = R;
+					const deep = 1 - d / R + EASED;
+					close ||= deep > AS_DRAWN;
+					if (deep > 0) {
+						const w = deep * deep;
+						all += w;
+						mx += x * w;
+						my += y * w;
+						mR += R * w;
+						mvx += vx * w;
+						mvy += vy * w;
+					}
+				}
+			}
+			if (all < 1e-6) {
+				continue;
+			}
+			const pair = from + (m * 2 + n) * 3;
+			wayOff(
+				mx / all,
+				my / all,
+				mvx / all,
+				mvy / all,
+				dx,
+				dy,
+				was?.[pair] ?? 0,
+				was?.[pair + 1] ?? 0,
+				was?.[pair + 2] ?? 0,
+				(mR / all) * THROUGH,
+				ms,
+			);
+			const gx = WAY.x;
+			const gy = WAY.y;
+			// (None of it, as far past the middle of the other as is through.)
+			const past = (mx * gx + my * gy) / (mR * THROUGH);
+			const w = WAY.w * smooth01(1 + past);
+			if (now) {
+				now[pair] = gx;
+				now[pair + 1] = gy;
+				now[pair + 2] = WAY.w;
+			}
+			for (let i = 0; i < 3; i++) {
+				for (let j = 0; j < 3; j++) {
+					const o = (i * 3 + j) * 6;
+					const [s, t] = [PIECES[o]!, PIECES[o + 1]!];
+					const [x, y, z] = [PIECES[o + 2]!, PIECES[o + 3]!, PIECES[o + 4]!];
+					const on = x * gx + y * gy;
+					const across = (y * gx - x * gy) * BEFORE;
+					const off = Math.sqrt(across * across + z * z);
+					const vx = goesBy(A, i, s, 0) - goesBy(B, j, t, 0);
+					const vy = goesBy(A, i, s, 1) - goesBy(B, j, t, 1);
+					const by =
+						w *
+						aside(
+							PIECES[o + 5]!,
+							on,
+							off,
+							2 * THROUGH,
+							Math.sqrt(vx * vx + vy * vy),
+						);
 					if (by <= 0) {
 						continue;
 					}
 					const ga = gives(i, s, A.free);
 					const gb = gives(j, t, B.free);
-					const all = ga + gb;
-					if (all < 1e-6) {
+					const both = ga + gb;
+					if (both < 1e-6) {
 						continue;
 					}
 					any = true;
-					asked(m, i, s, (by * ga) / all, A.free);
-					asked(2 + n, j, t, (by * gb) / all, B.free);
+					asked(m, i, s, (by * ga) / both, A.free, gx, gy);
+					asked(2 + n, j, t, (by * gb) / both, B.free, -gx, -gy);
 				}
 			}
 		}
 	}
 	if (!any) {
-		return false;
+		return close ? 1 : 0;
 	}
 	for (let k = 0; k < 4; k++) {
 		const leg = k < 2 ? a[k]! : b[k - 2]!;
-		const w = k < 2 ? 1 : -1;
-		leg.by[0] += dx * w * far[k * 2]!;
-		leg.by[1] += dy * w * far[k * 2]!;
-		leg.by[2] += dx * w * far[k * 2 + 1]!;
-		leg.by[3] += dy * w * far[k * 2 + 1]!;
+		const most = MOST[0] + (MOST[1] - MOST[0]) * leg.free;
+		for (let c = 0; c < 4; c += 2) {
+			const x = leg.by[c]! + gone[k * 4 + c]!;
+			const y = leg.by[c + 1]! + gone[k * 4 + c + 1]!;
+			const less = Math.min(1, most / Math.max(1e-6, Math.sqrt(x * x + y * y)));
+			leg.by[c] = x * less;
+			leg.by[c + 1] = y * less;
+		}
 	}
-	return true;
+	return 2;
 };
 
 // HIS OWN TWO LEGS, the same: one swung by the other, or crossed over it, goes
@@ -201,24 +389,42 @@ export const legsApart = (
 const OWN = [0.2, 0.2, 0.13, 0.125] as const;
 const OWN_THROUGH = 0.5;
 const own = new Float64Array(8);
+// (How far over on his right side each end of a piece of his right leg is, and of his left
+// one: further off than this by more than any two pieces touch, there is nothing to do.)
+const sides = new Float64Array(8);
+const OWN_CLEAR = 2 * OWN[0] * (1 + EASED);
 export const legsOwn = (two: readonly [LegHere, LegHere]): boolean => {
 	const [A, B] = two;
 	own.fill(0);
 	let all = 0;
 	const hx = A.at[0].x - B.at[0].x;
 	const hy = A.at[0].y - B.at[0].y;
-	const hips = Math.hypot(hx, hy) || 1e-6;
+	const hips = Math.sqrt(hx * hx + hy * hy) || 1e-6;
 	const dx = hx / hips;
 	const dy = hy / hips;
-	const v = speedBy(A, B);
+	for (let i = 0; i < 4; i++) {
+		const a = A.at[i]!;
+		const b = B.at[i]!;
+		sides[i] = a.x * dx + a.y * dy;
+		sides[4 + i] = b.x * dx + b.y * dy;
+	}
+	const clear = OWN_CLEAR * A.size;
+	const vx = (A.v?.[0] ?? 0) - (B.v?.[0] ?? 0);
+	const vy = (A.v?.[1] ?? 0) - (B.v?.[1] ?? 0);
+	const v = Math.sqrt(vx * vx + vy * vy);
 	for (let i = 0; i < 3; i++) {
+		const near = Math.min(sides[i]!, sides[i + 1]!) - clear;
 		for (let j = i === 0 ? 1 : 0; j < 3; j++) {
+			if (near >= Math.max(sides[4 + j]!, sides[5 + j]!)) {
+				continue;
+			}
 			nearest(A.at[i]!, A.at[i + 1]!, B.at[j]!, B.at[j + 1]!);
 			const { s, t, x, y, z } = NEAR;
 			const R =
 				(OWN[i]! + (OWN[i + 1]! - OWN[i]!) * s) * A.size +
 				(OWN[j]! + (OWN[j + 1]! - OWN[j]!) * t) * B.size;
-			const off = Math.hypot((y * dx - x * dy) * BEFORE, z);
+			const across = (y * dx - x * dy) * BEFORE;
+			const off = Math.sqrt(across * across + z * z);
 			const by = aside(R, x * dx + y * dy, off, OWN_THROUGH, v);
 			if (by <= 0) {
 				continue;
