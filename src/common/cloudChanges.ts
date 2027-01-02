@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2593,
+		n: 2594,
 		date: "2027-01-02",
 		text: "Substitutes in 3D games check in like real ones. They walk over to the scorer's table, turn round, take a knee with their arms resting on it, get back up, pull off the warm-up top and step onto the floor. Each step used to happen in an instant. Players coming off settle in at their chair the same way.",
+	},
+	{
+		n: 2593,
+		date: "2027-01-02",
+		text: "Players in 3D games step round each other instead of running through each other. Two men about to meet each give way by half a step, as much as NBA players do on real tracking data, so there are far fewer bodies, arms and legs through one another.",
 	},
 	{
 		n: 2592,

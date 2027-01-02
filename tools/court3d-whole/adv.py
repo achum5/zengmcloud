@@ -16,7 +16,7 @@ class Judge(nn.Module):
     def take(s,o):
         w=o['h1.weight']
         if w.shape[1]<s.b.d+NX: o['h1.weight']=torch.cat([w,torch.randn(len(w),s.b.d+NX-w.shape[1])*.02],1)
-        s.load_state_dict(o)
+        [o.setdefault(k,v) for k,v in s.state_dict().items() if '.asd.' in k]; s.load_state_dict(o)
 def seen(z,h,b,un,base,t,ez,eh,ball):          # what the judge sees of a play: a little noise on all of it, so it judges the play, not the last decimal; who has it only as clearly as HN lets it
     tt=t[:,None,None,None]; zt=((1-tt)*z+tt*ez)*un; th=tt.clamp(min=HN); ht=torch.where(un>0,(1-th)*h+th*eh,ball); return zt,base+integ(zt),ht
 def roll(net,b,un,base,ts,s,grad,z0=None):             # play it from noise to pass s of the K; the last pass with its gradient
@@ -28,6 +28,8 @@ def roll(net,b,un,base,ts,s,grad,z0=None):             # play it from noise to p
         with torch.set_grad_enabled(grad and k==s): p,ph,y=net(zn,base+integ(zn),torch.where(un>0,h0 if last else hn,b['ball']),b,torch.full((B,),float(a))); p,off=pin(fuse(p,y,base,un,b),b,base,un); ph=h0+0*ph if last else ph
         if k<s: p,ph=p.detach(),hard(ph,base+integ(p),b).detach()
     return p,ph,off
+def fixed(b): return (ends(b)[0]+b['hason']*(b['G'][:,11:14].sum(1)==0)[:,None]).clamp(max=1)
+def step(net,x,ph,un,b): u=un[:,:,0,0]>0; return x+net.asd(x,(ph[...,0]>0).float()*u[...,None],u,fixed(b))[0]      # (two about to meet step round each other: aside.py)
 @torch.no_grad()
 def play(net,b,K,gen=None):                    # K passes, fresh noise each (whole.c's mode 1)
     ts=sched(K); x0=b['x']; B,M,A,_=x0.shape; un=(~b['known']&~b['pad'])[:,:,None,None].float(); base=free(x0,un,b); R=lambda:torch.randn(B,M,A,2,generator=gen); NZ=E('NZ',1); zn=R()*un*NZ; hn=R(); ph=None
@@ -35,7 +37,7 @@ def play(net,b,K,gen=None):                    # K passes, fresh noise each (who
         a=ts[k]
         if k: zn=((1-a)*p+a*NZ*R())*un; hn=(1-a)*ph+a*R()
         last=KB and k>=2; h0=ph; p,ph,y=net(zn,base+integ(zn),torch.where(un>0,h0 if last else hn,b['ball']),b,torch.full((B,),float(a))); p,_=pin(fuse(p,y,base,un,b),b,base,un); ph=hard(h0 if last else ph,base+integ(p),b)
-    return base+integ(p),torch.where(un>0,ph,b['ball'])
+    return step(net,base+integ(p),ph,un,b),torch.where(un>0,ph,b['ball'])
 if __name__=='__main__':
     S0=int(E('S0',0))      # (S0: how many steps the mean already goes back)
     torch.manual_seed(int(time.time())); D=Data(); C=torch.load(gen_); net=WM(**{k:C[k] for k in('d','h','L','mlp')}); net.load_state_dict(grow(C['ema'],net)); J=Judge(net)
@@ -43,7 +45,7 @@ if __name__=='__main__':
     ema=copy.deepcopy(net); 
     if 'J' in C: ema.load_state_dict(grow(C['ema'],net))
     EM=E('EM',.999); og=torch.optim.AdamW(net.parameters(),lr=LG,betas=(0.,.99),weight_decay=.001); oj=torch.optim.AdamW(J.parameters(),lr=LD,betas=(0.,.99),weight_decay=.001); ts=sched(KS); print('passes',KS,ts,'BS',BS,flush=True)
-    z=D.Z; i=D.trip; sx=np.where(z['h'][i]>0,94-z['spot'][i,0],z['spot'][i,0]); sy=z['spot'][i,1]; w=1+(E('DEEP',4)-1)*((z['kind'][i]==3)&(np.hypot(sx-5.25,sy-25)>25.25)&(sx<47)); pt=w/w.sum(); print('threes from well behind the line',float(pt[w>1].sum()),'of the trips, were',float((w>1).mean()),flush=True)      # (each asked about more often, the NBA's and ours alike: our leagues' shots come from there)
+    z=D.Z; i=D.trip; sx=np.where(z['h'][i]>0,94-z['spot'][i,0],z['spot'][i,0]); sy=z['spot'][i,1]; w=1+(E('DEEP',4)-1)*((z['kind'][i]==3)&(np.hypot(sx-5.25,sy-25)>25.25)&(sx<47)); hw=z['how'][i]; w=w*np.where(hw==4,E('STL',1.),1.); pt=w/w.sum(); print('threes from well behind the line',float(pt[w>1].sum()),'of the trips, were',float((w>1).mean()),flush=True)      # (each asked about more often, the NBA's and ours alike: our leagues' shots come from there)
     gTe={}          # (how hard the man-and-guard sums pull as a rule: a batch that has little for them to say, all of it after a shot, is pulled that much less, not as hard by the little there is)
     q=queue.Queue(6)
     def feed(seed):
