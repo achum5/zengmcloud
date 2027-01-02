@@ -89,8 +89,14 @@ const ROOT_W = 0.35;
 const THROWN_W = 2.2;
 const THROWN = 10;
 const NEAR_W = 6e-3;
+// (Where his hips are, each frame between those next to it: they are too heavy
+// to jump as a foot or a hand comes down.)
+const ROOT_NEAR_W = 5;
 // (How high he is off it, going down flat.)
 const LOW_W = 2;
+// (A man who ends up on the floor: his hips come down and up as the filmed
+// man's all through it.)
+const HIPS_W = 4;
 const DOWN_W = 12;
 
 const LEG = TYPICAL.thigh + TYPICAL.shin;
@@ -232,7 +238,7 @@ export const fallOf = (
 			1,
 			Math.max(0, (Math.hypot(...lay[k]!) - LEANS) / (LIES - LEANS)),
 		);
-		r.push((sk.pelvis.u + lift - hip) * (0.8 + LOW_W * laid));
+		r.push((sk.pelvis.u + lift - hip) * (lies ? HIPS_W : 0.8 + LOW_W * laid));
 		if (lies) {
 			// (Turned over, he is already resting on whatever of him is lowest
 			// - poses.ts laidOver: up off that in the air, never down into it.
@@ -254,7 +260,8 @@ export const fallOf = (
 		if (near) {
 			v.forEach((a, i) => {
 				r.push(
-					(a - near[i]!) * (i < n ? NEAR_W * (FINE.has(i) ? 60 : 1) : 1.2),
+					(a - near[i]!) *
+						(i < n ? NEAR_W * (FINE.has(i) ? 60 : 1) : ROOT_NEAR_W),
 				);
 			});
 		}
@@ -316,16 +323,35 @@ export const fallOf = (
 		return [...x, roots[k]![0]!, roots[k]![1]!, hip - sk.pelvis.u];
 	});
 	all = all.map((v, k) => step(v, k, undefined));
+	const off2 = (v: number[], k: number, near: number[]) =>
+		resid(v, k, near).reduce((s, a) => s + a * a, 0);
+	const hips = (v: number[], k: number) =>
+		skeleton(TYPICAL, posed(v.slice(0, n), k)).pelvis.u + v[n + 2]!;
+	const films2 = (k: number) =>
+		((P(at[k]!, "lhipjoint").u + P(at[k]!, "rhipjoint").u) / 2) * LEG;
+	const jumps = (v: number[], k: number, w: number[], j: number) =>
+		at[j] === undefined
+			? 0
+			: Math.abs(hips(v, k) - hips(w, j) - films2(k) + films2(j));
 	for (let sweep = 0; sweep < 6; sweep++) {
 		for (const odd of [0, 1]) {
 			for (let k = odd; k < all.length; k += 2) {
 				const a = all[k - 1] ?? all[k + 1]!;
 				const b = all[k + 1] ?? all[k - 1]!;
-				all[k] = step(
-					all[k]!,
-					k,
-					all[k]!.map((_, i) => (a[i]! + b[i]!) / 2),
-				);
+				const near = all[k]!.map((_, i) => (a[i]! + b[i]!) / 2);
+				let v = step(all[k]!, k, near);
+				// (Settled on another way to hold himself than the frames next to
+				// it, his hips jumping where the film's do not: theirs, if it does
+				// as well.)
+				if (Math.max(jumps(v, k, a, k - 1), jumps(v, k, b, k + 1)) > JUMPS) {
+					for (const from of [a, b, near]) {
+						const w = step(from, k, near);
+						if (off2(w, k, near) < off2(v, k, near)) {
+							v = w;
+						}
+					}
+				}
+				all[k] = v;
 			}
 		}
 	}
@@ -374,6 +400,8 @@ export const fallOf = (
 // How far his ankle is open, his foot down from square to his shin (radians).
 const OPENS = 55 / 57.2958;
 const OPENS_W = 8;
+// (Feet, one frame to the next.)
+const JUMPS = 0.1;
 const opened = ({ mid, end, tip, toes = 0 }: Limb): number => {
 	const shin = [end.f - mid.f, end.s - mid.s, end.u - mid.u] as const;
 	const foot = [tip!.f - end.f, tip!.s - end.s, tip!.u - end.u] as const;

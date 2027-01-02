@@ -189,6 +189,7 @@ import {
 	ANIMS,
 	blockContact,
 	LAYUPS,
+	keyedPose,
 	lobbedShown,
 	baseOf,
 	armReaching,
@@ -456,7 +457,7 @@ import {
 	overAt,
 	finishesVersion,
 } from "./moves/finish.ts";
-import { fellKeys, freeMs, goneAt, type Gone } from "./moves/falls.ts";
+import { fellKeys, freeMs, goneAt, type Gone, liftAt } from "./moves/falls.ts";
 import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
@@ -3653,13 +3654,18 @@ const fallKeys = (act: Act): ActKeys | undefined => {
 	}
 	return keys;
 };
-const fallGone: Gone = { f: 0, s: 0, turn: 0, up: 0 };
+const fallGone: Gone = { f: 0, s: 0, turn: 0 };
 const goneNow = (act: Act, t: number): Gone =>
 	goneAt(act.fell!, t - act.t0, act.mirror === true, fallGone);
 // (Up off his feet - his seat on the floor and them up off it - as far as
 // his legs are long.)
 const fallUp = (act: Act, t: number, inches: number | undefined): number => {
-	const up = goneNow(act, t).up;
+	const ms = t - act.t0;
+	const up = liftAt(
+		act.fell!,
+		ms,
+		keyedPose(fallKeys(act)!, clamp01(ms / (act.t1 - act.t0))),
+	);
 	return (
 		up *
 		(inches === undefined ? 1 : ownBody(inches).hipH / TYPICAL.hipH) *
@@ -27955,7 +27961,12 @@ const heavyAt = (tr: Track, t: number): number => {
 	let w = 1;
 	for (let i = k; i >= 0 && i >= k - 4; i--) {
 		const a = tr.acts[i]!;
-		if (!BALL_ACTS.test(a.anim) || HEAVY.test(a.anim) || a.flash || a.quiet) {
+		if (
+			!(BALL_ACTS.test(a.anim) || WEIGHT_FILMED.test(a.anim)) ||
+			HEAVY.test(a.anim) ||
+			a.flash ||
+			a.quiet
+		) {
 			continue;
 		}
 		const off = t < a.t0 ? a.t0 - t : t > a.t1 ? t - a.t1 : 0;

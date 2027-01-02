@@ -2,8 +2,11 @@
 // down and gets back up, lifted off broadcast film a frame at a time (see
 // fallBake.ts, falls.data.ts): rocked back on his heels, his arms thrown up,
 // his hands going down behind him, onto his seat; sat there on one hand;
-// over that hand onto his feet, low, and away. And a man pitched forward
-// onto his hands, up out of it into his stance. And, from recorded movement
+// over that hand onto his feet, low, and away. And nine more men off the film of
+// one NBA Cup final: shoved off his feet, sat down out of the air, over on his
+// side, onto his back, pitched forward onto his hands or his chest - each from
+// on his feet to on his feet again, so that he goes down no faster than a man
+// falls. And, from recorded movement
 // (Carnegie Mellon University's motion capture library, mocap.cs.cmu.edu), a
 // man flat out through the air, sliding on his chest, and up off it, or over
 // onto his back and sat up. And, off film again, one up off a run and down
@@ -95,26 +98,58 @@ export const TAKES = {
 		rest: 760,
 		free: 1400,
 	},
-	// His feet gone out to the side of him: down onto the one hand, off it
-	// and away.
+	// Sat down off a jump, more or less where he stood, one hand down beside
+	// him: round over it and up.
 	hand: {
-		film: "down",
+		film: "hand",
 		clock: [
-			[0, 40.5],
-			[230, 43],
-			[800, 60],
+			[0, 0],
+			[1668, 50],
 		],
-		free: 470,
+		free: 1300,
 	},
-	// Pitched forward onto his hands, and up.
+	// Pitched forward: bent over after it, both hands down onto the floor, and
+	// up off them at a run.
 	hands: {
-		film: "touch",
+		film: "caught",
 		clock: [
-			[0, 7],
-			[220, 10],
-			[1080, 38],
+			[0, 0],
+			[901, 27],
 		],
-		free: 650,
+		free: 720,
+	},
+	// The same, and no stopping it: his hands down, his chest, along the floor;
+	// pushed up onto his knees, a foot under him, and up.
+	belly: {
+		film: "belly",
+		clock: [
+			[0, 0],
+			[2569, 77],
+		],
+		rest: 1000,
+		free: 2250,
+	},
+	// Down out of the air and over, all along one side of him; over onto a hand,
+	// and up.
+	side: {
+		film: "side",
+		clock: [
+			[0, 0],
+			[2436, 73],
+		],
+		rest: 900,
+		free: 2150,
+	},
+	// Down out of the air with nothing under him: sat down hard and back, his
+	// legs up; sat up, a hand down, and up over it.
+	sat: {
+		film: "sat",
+		clock: [
+			[0, 0],
+			[2903, 87],
+		],
+		rest: 1400,
+		free: 2650,
 	},
 	// Back on his heels, his arms thrown up, and caught.
 	rock: {
@@ -140,16 +175,17 @@ export const TAKES = {
 		free: 0,
 	},
 	// Off his feet on purpose, for a ball on the floor he can't get to on
-	// them: low off a stride and out flat, his hands out for it, down onto
+	// them: down into it over two strides at a run, off the last and out flat, his hands out for it, down onto
 	// his chest and along the floor; his hands under him, a knee, and up.
 	dive: {
 		film: "dive",
 		clock: [
-			[0, 0],
-			[2240, 67],
+			[0, 3],
+			[420, 18],
+			[2355, 76],
 		],
-		rest: 900,
-		free: 1700,
+		rest: 1046,
+		free: 1846,
 	},
 	// And out over the line after one: down onto his chest, over his
 	// shoulder as he slides, and sat there on the floor, facing back the way
@@ -157,11 +193,12 @@ export const TAKES = {
 	over: {
 		film: "over",
 		clock: [
-			[0, 0],
-			[4003, 120],
+			[0, 3],
+			[420, 18],
+			[4124, 129],
 		],
-		rest: 2300,
-		free: 3000,
+		rest: 2416,
+		free: 3116,
 	},
 	// Hit in the chest: his arms thrown up, his feet gone from under him, onto
 	// his seat and right over onto his back, his legs up in the air after him,
@@ -176,8 +213,58 @@ export const TAKES = {
 			[2000, 66],
 			[3200, 114],
 		],
+		slid: 1400,
 		rest: 2000,
 		free: 2500,
+	},
+	// Thrown off his feet by a man he has run into: over his side
+	// onto his back, a leg up in the air, round onto one hand, and up off it at a
+	// run.
+	shoved: {
+		film: "shoved",
+		clock: [
+			[0, 0],
+			[2336, 70],
+		],
+		slid: 800,
+		rest: 1000,
+		free: 2050,
+	},
+	// Down out of the air off balance: his feet run out from under him, onto his
+	// seat and back along the floor, and up over one hand.
+	seat: {
+		film: "seat",
+		clock: [
+			[0, 0],
+			[2369, 71],
+		],
+		slid: 1000,
+		rest: 1000,
+		free: 2150,
+	},
+	// Sat down backwards under a man running through him, right onto his back;
+	// up on an elbow, a hand, and up.
+	back: {
+		film: "back",
+		clock: [
+			[0, 0],
+			[3170, 95],
+		],
+		slid: 900,
+		rest: 1750,
+		free: 2950,
+	},
+	// Hit in the chest at a walk: back onto his seat, his legs up in the air
+	// after him; round onto a hand, and up.
+	legsUp: {
+		film: "legsUp",
+		clock: [
+			[0, 0],
+			[3137, 94],
+		],
+		slid: 1000,
+		rest: 1700,
+		free: 2900,
 	},
 	// Up off one foot after a ball on its way into the seats, down among the
 	// people sat there, round on that foot as they give, and back into their
@@ -216,6 +303,8 @@ export const TAKES = {
 	{
 		film: string;
 		clock: readonly (readonly [number, number])[];
+		// (Still sliding along the floor till then, ms: see balance.ts.)
+		slid?: number;
 		rest?: number;
 		free: number;
 	}
@@ -286,13 +375,13 @@ const rowAt = (f: Fall, frame: number): Float32Array => {
 };
 // WHERE HE IS `ms` into it, from where he was as it began and the way he
 // faced then: out in front, to his left (feet, a typical man's), how far
-// round to his right (radians), and how far up off his feet.
-export type Gone = { f: number; s: number; turn: number; up: number };
+// round to his right (radians).
+export type Gone = { f: number; s: number; turn: number };
 export const goneAt = (
 	fell: Fell,
 	ms: number,
 	left: boolean,
-	out: Gone = { f: 0, s: 0, turn: 0, up: 0 },
+	out: Gone = { f: 0, s: 0, turn: 0 },
 ): Gone => {
 	const film = fallNamed(TAKES[fell.take].film);
 	const n = FIT.length;
@@ -308,7 +397,6 @@ export const goneAt = (
 	out.f = df * c - ds * s;
 	out.s = (df * s + ds * c) * (left ? -1 : 1);
 	out.turn = (r[n]! - t0) * (left ? -1 : 1);
-	out.up = r[n + 3]!;
 	return out;
 };
 // HOW MUCH FLOOR HE TAKES UP `ms` into it: from his hips, each hand and
@@ -326,13 +414,38 @@ export const spreadAt = (
 		(p) => ({ f: p.f, r: left ? p.s : -p.s }),
 	);
 };
-// And how high off the floor his hips are then (feet, a typical man's).
+// And how high off the floor his hips are then (feet, a typical man's):
+// straight from one frame of the film to the next. (Worked out of a pose
+// between two it is not: turning over, what of him is lowest changes.)
+const hipsKept = new Map<string, Float32Array>();
+const hipsOf = (film: Fall): Float32Array => {
+	let hips = hipsKept.get(film.name);
+	if (!hips) {
+		hips = Float32Array.from(film.at, (_, i) => {
+			const row = film.rows.subarray(i * FALL_PER, (i + 1) * FALL_PER);
+			return row[FIT.length + 3]! + pelvisOf(poseOfRow(row));
+		});
+		hipsKept.set(film.name, hips);
+	}
+	return hips;
+};
+const pelvisOf = (q: Pose) => skeleton(TYPICAL, q).pelvis.u;
 export const hipsAt = (fell: Fell, ms: number): number => {
 	const film = fallNamed(TAKES[fell.take].film);
-	const row = rowAt(film, frameAt(fell, ms));
-	const up = row[FIT.length + 3]!;
-	return up + skeleton(TYPICAL, poseOfRow(row)).pelvis.u;
+	const hips = hipsOf(film);
+	const { at } = film;
+	const frame = frameAt(fell, ms);
+	let k = 1;
+	while (k < at.length - 1 && at[k]! < frame) {
+		k++;
+	}
+	const w = (frame - at[k - 1]!) / (at[k]! - at[k - 1]!);
+	return hips[k - 1]! + (hips[k]! - hips[k - 1]!) * Math.min(1, Math.max(0, w));
 };
+// How far up off his feet he is then, held as he is (`q`), for his hips to be
+// there.
+export const liftAt = (fell: Fell, ms: number, q: Pose): number =>
+	hipsAt(fell, ms) - pelvisOf(q);
 // HIS POSES THROUGH IT, as an act's own keys are: each at its fraction of
 // it.
 const KEY_MS = 34;

@@ -89,6 +89,9 @@ note, how bad this one is)`. Then **look at what it flags** (`draw.py --every
 - the referee holds the ball at free throws; nobody's hands are on it
 - a runner's foot is down at .11 ft, on the ball of his foot, not at 0
 - `referee.ts` looks at the planned feet; a learned man's steps are his own
+- a man over on his side has one hip above the other: which way they face turns
+  round in a frame, he does not
+- a man going down onto his hands is bent double, as he should be
 - a blocked shot never gets to a rim: he did jump at something
 - the first frames after a cut are the recorder's own start, not the game's
 - the sides change ends at half time: whatever is asked of the engine outside

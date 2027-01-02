@@ -26,6 +26,7 @@ import {
 	type TakeName,
 	TAKES,
 } from "./moves/falls.ts";
+import { hash01 } from "./hash01.ts";
 import { bodyOf } from "./poses.ts";
 import { type Sample, STEP_MS, toMoves } from "./stepper.ts";
 import { clipTill, PUT_MS, shotSince } from "./withinShot.ts";
@@ -43,6 +44,8 @@ export type Falling = {
 	// The way his body goes over (any length; court feet), and how badly.
 	toward: Pt;
 	bad: HowBad;
+	// Out of the air: hit as he came down.
+	air?: boolean;
 	// Knocked back: no further than this (feet), and this much sooner on his
 	// feet again (1: as it takes him).
 	room?: number;
@@ -57,12 +60,19 @@ const DEG = Math.PI / 180;
 const WAY: Record<TakeName, number> = {
 	down: -157 * DEG,
 	rock: -146 * DEG,
-	hand: 90 * DEG,
-	hands: 0,
+	hand: -50 * DEG,
+	hands: 10 * DEG,
+	belly: 9 * DEG,
+	side: 17 * DEG,
+	sat: -173 * DEG,
 	reel: Math.PI,
 	dive: 0,
 	over: 0,
 	flat: Math.PI,
+	shoved: 98 * DEG,
+	seat: -164 * DEG,
+	back: 20 * DEG,
+	legsUp: 176 * DEG,
 	laps: 0,
 	pulls: 0,
 	row: 0,
@@ -110,24 +120,28 @@ export const reeling = (
 // under him, in the air and then on his seat, or on over onto his back (till
 // SLID_MS). Undefined: not enough of it. (Over onto his back, he goes as far
 // as he was hit hard enough to: FLAT_PACE, all the way, ft/s.)
-const SLID_MS = { down: 700, flat: 1400 } as const;
+const SLID_MS = 700;
+const slidMs = (take: TakeName): number => {
+	const t = TAKES[take];
+	return "slid" in t ? t.slid : SLID_MS;
+};
 const SHORTEST = 0.45;
 const FLAT_PACE = 10;
 export const thrownDown = (
 	v: number,
 	rest = 0,
 	room = Infinity,
-	take: "down" | "flat" = "down",
+	take: TakeName = "down",
 ): { ms: number; short: number; far: (ms: number) => number } | undefined => {
 	const fell: Fell = { take, yaw: 0, rest };
-	const slid = SLID_MS[take];
+	const slid = slidMs(take);
 	const filmed = (t: number) => {
 		const g = goneAt(fell, t, false);
 		return Math.hypot(g.f, g.s);
 	};
 	const skids = SKID_S * (v - (filmed(2 * STEP_MS) * 1000) / (2 * STEP_MS));
 	const short = Math.min(
-		take === "flat" ? Math.max(SHORTEST, Math.min(1, v / FLAT_PACE)) : 1,
+		slid > SLID_MS ? Math.max(SHORTEST, Math.min(1, v / FLAT_PACE)) : 1,
 		1 + (room - skids - filmed(fellMs(fell))) / filmed(slid),
 	);
 	if (short < SHORTEST) {
@@ -164,39 +178,67 @@ const wrap = (a: number) => {
 const clamp = (v: number, lo: number, hi: number) =>
 	Math.min(hi, Math.max(lo, v));
 
-// WHICH WAY HE GOES DOWN: the takes that go near enough the way it took him,
-// as he was facing, one way round or the other.
+// WHICH WAY HE GOES DOWN: of the men filmed going as badly as that, the one
+// who went the way it takes him, from the way he was facing and at the pace he
+// has - one way round or the other - and who comes up nearest the way he goes
+// next. No two men go down alike: among those as near it, his own.
+const GOING: Record<Exclude<HowBad, "reel">, readonly TakeName[]> = {
+	step: ["rock", "hands"],
+	hand: ["hand", "hands", "down"],
+	down: ["down", "shoved", "back", "belly", "hands", "seat"],
+	flat: ["flat", "legsUp"],
+};
+// (And out of the air, off men who were.)
+const LANDING: Partial<typeof GOING> = {
+	down: ["side", "sat", "seat", "shoved", "belly", "down"],
+	flat: ["sat", "legsUp", "side"],
+};
+// (What each counts, to a radian further round than the filmed man he is
+// thrown: a radian left to turn once he is up, a ft/s faster or slower than the
+// filmed man, and what he is like.)
+const TURN_COUNTS = 0.4;
+const PACE_COUNTS = 0.03;
+const OWN_COUNTS = 0.5;
+const FAR_OFF = 3;
+const NEXT_MS = 600;
+// (Each filmed man's pace as he lost it, ft/s.)
+const paces = new Map<TakeName, number>();
+const paceOf = (take: TakeName): number => {
+	let v = paces.get(take);
+	if (v === undefined) {
+		const g = goneAt({ take, yaw: 0 }, 2 * STEP_MS, false);
+		v = (Math.hypot(g.f, g.s) * 1000) / (2 * STEP_MS);
+		paces.set(take, v);
+	}
+	return v;
+};
+type Goes = { take: TakeName; left: boolean; round: number; cost: number };
 const goes = (
 	rel: number,
-	bad: HowBad,
-): { take: TakeName; left: boolean; round: number }[] => {
-	const off = Math.abs(rel);
-	const take: TakeName =
-		bad === "flat"
-			? "flat"
-			: off < 50 * DEG
-				? "hands"
-				: bad === "hand" && off < 125 * DEG
-					? "hand"
-					: bad === "step"
-						? "rock"
-						: "down";
-	const ways = [false, true].map((left) => ({
-		take,
-		left,
-		round: wrap(rel - WAY[take] * (left ? -1 : 1)),
-	}));
+	bad: Exclude<HowBad, "reel">,
+	v: number,
+	own: (k: number) => number,
+	air: boolean,
+	only?: TakeName,
+): Goes[] => {
+	const going = (air ? LANDING[bad] : undefined) ?? GOING[bad];
+	const ways = (only ? [only] : going).flatMap((take, k) =>
+		[false, true].map((left): Goes => {
+			const round = wrap(rel - WAY[take] * (left ? -1 : 1));
+			return {
+				take,
+				left,
+				round,
+				cost:
+					PACE_COUNTS * Math.abs(v - paceOf(take)) + OWN_COUNTS * own(k + 1),
+			};
+		}),
+	);
 	ways.sort((a, b) => Math.abs(a.round) - Math.abs(b.round));
 	return ways
 		.filter((w, i) => i === 0 || Math.abs(w.round) <= ROUND_MOST)
 		.map((w) => ({ ...w, round: clamp(w.round, -ROUND_MOST, ROUND_MOST) }));
 };
-// (Of two ways round, the one that has him coming up nearer the way he goes
-// next: this much of what he would have left to turn counts, to how far
-// round he is thrown.)
-const TURN_COUNTS = 0.4;
-const FAR_OFF = 3;
-const NEXT_MS = 600;
 
 // His legs, of a typical man's: how far the filmed man's going takes him.
 const TYPICAL_HIPS = bodyOf().hipH;
@@ -369,7 +411,7 @@ export const howHeFalls = (
 	tl: CourtTimeline,
 	tr: Track,
 	at: number,
-	{ toward, bad, rest, aside = 0, room, brake }: Falling,
+	{ toward, bad, rest, aside = 0, room, brake, air = false }: Falling,
 ): Lost | undefined => {
 	const P = floorSpotOf(tr, at);
 	const B = floorSpotOf(tr, at - STEP_MS);
@@ -382,18 +424,24 @@ export const howHeFalls = (
 	}
 	const rel = wrap(Math.atan2(toward.y, toward.x) + aside - yaw);
 	const k = legsOf(tl, tr.pid);
-	// (Short of what the filmed man went, if there is not the room.)
-	const short =
-		(bad === "down" && room !== undefined) || bad === "flat"
-			? (thrownDown(
-					Math.hypot(P.x - B.x, P.y - B.y) / (STEP_MS / 1000),
-					rest,
-					room,
-					bad,
-				)?.short ?? SHORTEST)
-			: 1;
-	const slid = SLID_MS[bad === "flat" ? "flat" : "down"];
-	const tries = goes(rel, bad).map(({ take, left, round }) => {
+	const v = Math.hypot(P.x - B.x, P.y - B.y) / (STEP_MS / 1000);
+	// (Only so much room: as whoever laid him out worked it out, see
+	// thrownDown.)
+	const only = bad === "down" && room !== undefined ? "down" : undefined;
+	const tries = goes(
+		rel,
+		bad,
+		v,
+		(i) => hash01(tr.pid * 31 + i, Math.round(at / 37)),
+		air,
+		only,
+	).map(({ take, left, round, cost }) => {
+		// (Short of what the filmed man went, if there is not the room.)
+		const short =
+			only || bad === "flat"
+				? (thrownDown(v, rest, room, take)?.short ?? SHORTEST)
+				: 1;
+		const slid = slidMs(take);
 		const fell: Fell = {
 			take,
 			yaw,
@@ -430,7 +478,7 @@ export const howHeFalls = (
 			left,
 			film,
 			ms,
-			cost: Math.abs(round) + TURN_COUNTS * Math.abs(turn),
+			cost: cost + Math.abs(round) + TURN_COUNTS * Math.abs(turn),
 		};
 	});
 	const { fell, left, film, ms } = tries.reduce((a, b) =>
@@ -493,8 +541,8 @@ export type Dive = {
 };
 // (How long after he leaves his feet - or starts to stop - he is there: ms.)
 export const REACHED_MS: Record<Dive["take"], number> = {
-	dive: 470,
-	over: 470,
+	dive: 755,
+	over: 755,
 	laps: 1100,
 	row: 880,
 };
@@ -1179,6 +1227,34 @@ export const nothingElse = (
 						("pid" in s.from && s.from.pid === tr.pid)))
 		);
 	}) &&
+	!tr.shown.some(([t]) => t > t0 && t < t1) &&
+	!tl.cuts.some((t) => t > t0 && t < t1) &&
+	!tl.clips?.some((t) => t > t0 && t < t1);
+
+// (The same of a man going down out of something: what he is at as it takes him
+// is done with - the ball gone from his hands, his jump come down - and nothing
+// starts for him after it till he is back.)
+export const onHisOwn = (
+	tl: CourtTimeline,
+	tr: Track,
+	t0: number,
+	t1: number,
+): boolean =>
+	!tr.acts.some(
+		(a) => a.t0 > t0 - 40 && a.t0 < t1 && !a.quiet && !NO_MATTER.has(a.anim),
+	) &&
+	!tl.ball.some(
+		(s, i) =>
+			(s.kind === "hold" &&
+				s.pid === tr.pid &&
+				s.t0 < t1 &&
+				(tl.ball[i + 1]?.t0 ?? tl.end) > t0) ||
+			(s.kind === "fly" &&
+				"pid" in s.to &&
+				s.to.pid === tr.pid &&
+				s.t1 > t0 &&
+				s.t0 < t1),
+	) &&
 	!tr.shown.some(([t]) => t > t0 && t < t1) &&
 	!tl.cuts.some((t) => t > t0 && t < t1) &&
 	!tl.clips?.some((t) => t > t0 && t < t1);
