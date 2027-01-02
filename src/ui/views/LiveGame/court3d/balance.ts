@@ -8,7 +8,7 @@
 // goes, where that takes him, and his way back. What it takes to put him
 // there is for whatever does it to say (a crossover: see beaten.ts).
 
-import type { Act, CourtTimeline, Move, Track } from "./director.ts";
+import type { Act, BallSeg, CourtTimeline, Move, Track } from "./director.ts";
 import {
 	floorSpotOf,
 	forgetRuns,
