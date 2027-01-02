@@ -733,6 +733,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	hideRatingsOnesDigitLevel: "both", // with the college level: coarse for pro players, college players, or both
 	hideRatingsOnesDigitExceptUserTeam: false, // display-only: each device's own team keeps its exact ratings
 	hideRatingsOnesDigitUserTeamCloudOnly: false, // display-only: ...only while the league is connected to its cloud room
+	hideRatingsOnesDigitAllUserTeams: false, // display-only: ...and while connected, every team a person runs, on every device
 	hideRatingsOnesDigitUserTeamToo: false, // device-local: this device shows its own team on the tens digit too (screenshots)
 	hideTeamRatings: false, // display-only: hide team overall ratings (trades show the change instead)
 	teamRatingsDelaySeasons: 0, // display-only: when team ratings are hidden, show each team's rating from N seasons ago instead (0 = keep them hidden)
