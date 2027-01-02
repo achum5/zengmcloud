@@ -1,53 +1,36 @@
 import { assert, test } from "vitest";
-import { goesUp, heldOff } from "./upForIt.ts";
+import { GRAVITY } from "./bounce.ts";
+import { beatOf, goesUp, handUp, heldOff, howHigh } from "./upForIt.ts";
 
-// Three men round a ball coming down, as they are on most misses.
-const MEN = [
-	{ d: 3.2, held: false },
-	{ d: 3.4, held: true },
-	{ d: 4.2, held: true },
-];
-const boards = Array.from({ length: 2000 }, (_, i) =>
-	MEN.flatMap((m, k) => {
-		const up = goesUp({ ...m, pid: 7 * k + (i % 13) }, 1000 + i * 977);
-		return up ? [{ ...up, key: 1000 + i * 977 }] : [];
-	}),
-);
-
-test("mostly nobody or one more man goes up for it, seldom two", () => {
-	const share = (n: number) =>
-		boards.filter((b) => b.length === n).length / boards.length;
-	assert(share(0) > 0.25 && share(0) < 0.6, `none: ${share(0)}`);
-	assert(share(1) > 0.3, `one: ${share(1)}`);
-	assert(share(2) < 0.2, `two: ${share(2)}`);
-	assert(share(3) < 0.05, `three: ${share(3)}`);
-});
-
-test("each in his own time, as high as he gets, on gravity alone", () => {
-	const ups = boards.flat();
-	const tops = ups.map((u) => (u.off + u.down) / 2 - u.key);
-	tops.sort((a, b) => a - b);
-	const at = (p: number) => tops[Math.floor(p * tops.length)]!;
-	assert(at(0.9) - at(0.1) > 200, "all at once");
-	for (const { off, down, peak } of ups) {
-		const s = (down - off) / 2000;
-		assert(Math.abs(16.1 * s * s - peak) < 0.01);
-		assert(peak >= 0.2 && peak <= 1.6);
+const often = (him: {
+	cost: number;
+	reb: number;
+	held: boolean;
+	others?: number;
+}) => {
+	let n = 0;
+	for (let i = 0; i < 2000; i++) {
+		n += goesUp({ ...him, pid: i % 17 }, i * 977, him.others ?? 0) ? 1 : 0;
 	}
+	return n / 2000;
+};
+
+test("a good rebounder more often, one behind a man of theirs less, and less the more it asks", () => {
+	const him = { cost: 0, reb: 0.5, held: false };
+	const his = often(him);
+	assert(often({ ...him, reb: 0.95 }) > often({ ...him, reb: 0.1 }) + 0.1);
+	assert(often({ ...him, held: true }) < his * 0.7);
+	assert(often({ ...him, cost: 0.6 }) < his * 0.7);
+	// (As hard as a man can run for it and more, never.)
+	assert.strictEqual(often({ ...him, cost: 2 }), 0);
+	// (Somebody up at it beside him already: seldom.)
+	assert(often({ ...him, others: 1 }) < his / 2);
 });
 
-test("a good rebounder more often, one behind a man of theirs less", () => {
-	const often = (him: { d: number; reb: number; held: boolean }) => {
-		let n = 0;
-		for (let i = 0; i < 2000; i++) {
-			n += goesUp({ ...him, pid: i % 17 }, i * 977) ? 1 : 0;
-		}
-		return n / 2000;
-	};
-	const him = { d: 3, reb: 0.5, held: false };
-	assert(often({ ...him, reb: 0.95 }) > often({ ...him, reb: 0.1 }) + 0.15);
-	assert(often({ ...him, held: true }) < often(him) / 2);
-	assert.strictEqual(often({ ...him, d: 7 }), 0);
+test("each in his own time", () => {
+	const at = Array.from({ length: 500 }, (_, i) => beatOf(i % 17, i * 977));
+	at.sort((a, b) => a - b);
+	assert(at[450]! - at[50]! > 0.6);
 });
 
 test("held off by a man between him and the ball, not one beside him", () => {
@@ -60,15 +43,21 @@ test("held off by a man between him and the ball, not one beside him", () => {
 });
 
 test("a leaper gets up higher than a man who can't jump, the same ball", () => {
-	const him = { pid: 5, d: 2, reb: 0.5, held: false };
-	let n = 0;
 	for (let i = 0; i < 200; i++) {
-		const [poor, good] = [0, 1].map((jmp) => goesUp({ ...him, jmp }, i * 977));
-		assert.strictEqual(poor === undefined, good === undefined);
-		if (poor && good) {
-			assert(good.peak > 1.5 * poor.peak);
-			n++;
-		}
+		const [poor, good] = [0, 1].map((jmp) => howHigh(5, i * 977, 0.5, jmp));
+		assert(good! > 1.5 * poor!);
+		assert(poor! > 0.1 && good! < 2.2);
 	}
-	assert(n > 50);
+});
+
+test("one hand at the ball, off the floor between the two beats it was given", () => {
+	const act = handUp(1000, 1400, 0.64, true, {
+		at: { x: 84, y: 25, z: 9 },
+		t: 1200,
+	});
+	const long = act.t1 - act.t0;
+	assert.approximately(act.t0 + act.jump![0] * long, 1000, 1e-6);
+	assert.approximately(act.t0 + act.jump![1] * long, 1400, 1e-6);
+	assert.strictEqual(act.oneHand, "L");
+	assert(Math.abs((GRAVITY / 8) * 0.4 * 0.4 - act.jump![2]) < 0.02);
 });

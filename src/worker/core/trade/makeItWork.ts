@@ -1,8 +1,14 @@
 import { player } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import type { DraftPick, Player, TradeTeams } from "../../../common/types.ts";
+import {
+	destinationOf,
+	isMultiTeam,
+	tradeSides,
+	withPiece,
+} from "../../../common/tradeSides.ts";
 import isUntradable from "./isUntradable.ts";
-import { g, helpers } from "../../util/index.ts";
+import { g } from "../../util/index.ts";
 import { COMPOSITE_WEIGHTS, POSITIONS } from "../../../common/constants.ts";
 import { last } from "../../../common/utils.ts";
 import type { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
@@ -37,9 +43,42 @@ export type LookingFor = {
 	player?: PlayerWanted;
 };
 
+// A piece that is in a trade.
+export type PieceInTrade = { tid: number; piece: "pids" | "dpids"; id: number };
+
+// What the AI team at `side` is asked about a trade: all it gets and gives, as
+// if it made all of it with the user (the first team). Of three teams or more,
+// what the others get and give too, which says where their picks will be.
+export const askOf = (teams: TradeTeams, side: number) => {
+	const sides = tradeSides(teams);
+	const { tid, gives, gets } = sides[side]!;
+	return {
+		tid,
+		pidsAdd: gets.pids,
+		pidsRemove: gives.pids,
+		dpidsAdd: gets.dpids,
+		dpidsRemove: gives.dpids,
+		tradingPartnerTid: teams[0].tid,
+		...(isMultiTeam(teams)
+			? {
+					others: sides
+						.filter((other) => other.tid !== tid)
+						.map((other) => ({
+							tid: other.tid,
+							pidsAdd: other.gets.pids,
+							pidsRemove: other.gives.pids,
+						})),
+				}
+			: undefined),
+	};
+};
+
 type AssetBase = {
 	tid: number;
 	dv: number;
+
+	// It is in the trade already, on its way to the user from another team, and would go to the AI team instead
+	passedOn?: true;
 
 	// score is only used when applying some sort override that is not dv, with some lookingFor settings
 	score: number;
@@ -57,25 +96,48 @@ type Asset = AssetPlayer | AssetPick;
 // Add either the highest value asset or the lowest value one that makes the trade good for the AI team.
 const tryAddAsset = async (
 	teams: TradeTeams,
+	// The AI team's place in teams
+	side: number,
 	holdUserConstant: boolean,
 	valueChangeCalculator: TradeValuer,
 	prevDv: number,
 	firstTry: boolean,
 	lookingFor?: LookingFor,
+	passOn: readonly PieceInTrade[] = [],
 ): Promise<TradeTeams | undefined> => {
+	const user = teams[0];
+	const other = teams[side]!;
 	let assets: Asset[] = [];
+
+	// What another team gives the user in this trade can go to a team that still wants something.
+	if (prevDv <= 0) {
+		for (const { tid, piece, id } of passOn) {
+			const base = { dv: 0, tid, passedOn: true as const };
+			if (piece === "pids") {
+				const p = await idb.cache.players.get(id);
+				if (p) {
+					assets.push({ ...base, type: "player", score: 1, p });
+				}
+			} else {
+				const dp = await idb.cache.draftPicks.get(id);
+				if (dp) {
+					assets.push({ ...base, type: "draftPick", score: 0, dp });
+				}
+			}
+		}
+	}
 
 	if (!holdUserConstant) {
 		// Get all players not in userPids
 		const players = await idb.cache.players.indexGetAll(
 			"playersByTid",
-			teams[0].tid,
+			user.tid,
 		);
 
 		for (const p of players) {
 			if (
-				teams[0].pids.includes(p.pid) ||
-				teams[0].pidsExcluded.includes(p.pid) ||
+				user.pids.includes(p.pid) ||
+				user.pidsExcluded.includes(p.pid) ||
 				isUntradable(p).untradable
 			) {
 				continue;
@@ -85,7 +147,7 @@ const tryAddAsset = async (
 				type: "player",
 				dv: 0,
 				score: 1,
-				tid: teams[0].tid,
+				tid: user.tid,
 				p,
 			});
 		}
@@ -94,7 +156,7 @@ const tryAddAsset = async (
 	// Get all players not in otherPids
 	const players = await idb.cache.players.indexGetAll(
 		"playersByTid",
-		teams[1].tid,
+		other.tid,
 	);
 
 	// If lookingFor is set, make sure first asset added is from one of the requested positions only
@@ -123,8 +185,8 @@ const tryAddAsset = async (
 	const firstPlayer = firstTry && wantsPlayer(want);
 	for (const p of players) {
 		if (
-			teams[1].pids.includes(p.pid) ||
-			teams[1].pidsExcluded.includes(p.pid) ||
+			other.pids.includes(p.pid) ||
+			other.pidsExcluded.includes(p.pid) ||
 			isUntradable(p).untradable
 		) {
 			continue;
@@ -145,7 +207,7 @@ const tryAddAsset = async (
 			type: "player",
 			dv: 0,
 			score: 1,
-			tid: teams[1].tid,
+			tid: other.tid,
 			p,
 		});
 	}
@@ -155,13 +217,13 @@ const tryAddAsset = async (
 			// Get all draft picks not in userDpids
 			const draftPicks = await idb.cache.draftPicks.indexGetAll(
 				"draftPicksByTid",
-				teams[0].tid,
+				user.tid,
 			);
 
 			for (const dp of draftPicks) {
 				if (
-					teams[0].dpids.includes(dp.dpid) ||
-					teams[0].dpidsExcluded.includes(dp.dpid)
+					user.dpids.includes(dp.dpid) ||
+					user.dpidsExcluded.includes(dp.dpid)
 				) {
 					continue;
 				}
@@ -170,7 +232,7 @@ const tryAddAsset = async (
 					type: "draftPick",
 					dv: 0,
 					score: 0,
-					tid: teams[0].tid,
+					tid: user.tid,
 					dp,
 				});
 			}
@@ -179,13 +241,13 @@ const tryAddAsset = async (
 		// Get all draft picks not in otherDpids
 		const draftPicks = await idb.cache.draftPicks.indexGetAll(
 			"draftPicksByTid",
-			teams[1].tid,
+			other.tid,
 		);
 
 		for (const dp of draftPicks) {
 			if (
-				teams[1].dpids.includes(dp.dpid) ||
-				teams[1].dpidsExcluded.includes(dp.dpid)
+				other.dpids.includes(dp.dpid) ||
+				other.dpidsExcluded.includes(dp.dpid)
 			) {
 				continue;
 			}
@@ -194,7 +256,7 @@ const tryAddAsset = async (
 				type: "draftPick",
 				dv: 0,
 				score: 0,
-				tid: teams[1].tid,
+				tid: other.tid,
 				dp,
 			});
 		}
@@ -205,36 +267,17 @@ const tryAddAsset = async (
 		return;
 	}
 
-	// The deal with an asset added, as the valuer takes it.
-	const dealWith = (asset: Asset) => {
-		const userPids = teams[0].pids.slice();
-		const otherPids = teams[1].pids.slice();
-		const userDpids = teams[0].dpids.slice();
-		const otherDpids = teams[1].dpids.slice();
-
-		if (asset.type === "player") {
-			if (asset.tid === teams[0].tid) {
-				userPids.push(asset.p.pid);
-			} else {
-				otherPids.push(asset.p.pid);
-			}
-		} else {
-			if (asset.tid === teams[0].tid) {
-				userDpids.push(asset.dp.dpid);
-			} else {
-				otherDpids.push(asset.dp.dpid);
-			}
-		}
-
-		return {
-			tid: teams[1].tid,
-			pidsAdd: userPids,
-			pidsRemove: otherPids,
-			dpidsAdd: userDpids,
-			dpidsRemove: otherDpids,
-			tradingPartnerTid: teams[0].tid,
-		};
-	};
+	// The trade with an asset added.
+	const withAsset = (asset: Asset) =>
+		withPiece(
+			teams,
+			asset.tid,
+			asset.tid === other.tid ? user.tid : other.tid,
+			asset.type === "player" ? "pids" : "dpids",
+			asset.type === "player" ? asset.p.pid : asset.dp.dpid,
+		);
+	// As the valuer takes it.
+	const dealWith = (asset: Asset) => askOf(withAsset(asset), side);
 	// The valuer's cheaper read of each piece, where the pick goes by value
 	// alone (no lookingFor order of its own).
 	const lazy =
@@ -329,7 +372,12 @@ const tryAddAsset = async (
 					negativeDv.push(asset);
 				}
 			}
-			positiveDv.sort((a, b) => a.dv - b.dv);
+			// What another team put in comes before anything more of the user's.
+			positiveDv.sort(
+				(a, b) =>
+					Number(b.passedOn ?? false) - Number(a.passedOn ?? false) ||
+					a.dv - b.dv,
+			);
 			negativeDv.sort((a, b) => b.dv - a.dv);
 			assets = [...positiveDv, ...negativeDv];
 		}
@@ -396,22 +444,7 @@ const tryAddAsset = async (
 		asset = assets[0]!;
 	}
 
-	const newTeams = helpers.deepCopy(teams);
-	if (asset.type === "player") {
-		if (asset.tid === newTeams[0].tid) {
-			newTeams[0].pids.push(asset.p.pid);
-		} else {
-			newTeams[1].pids.push(asset.p.pid);
-		}
-	} else {
-		if (asset.tid === newTeams[0].tid) {
-			newTeams[0].dpids.push(asset.dp.dpid);
-		} else {
-			newTeams[1].dpids.push(asset.dp.dpid);
-		}
-	}
-
-	return newTeams;
+	return withAsset(asset);
 };
 
 /**
@@ -420,7 +453,9 @@ const tryAddAsset = async (
  * Have the AI add players/picks until they like the deal. Uses forward selection to try to find the first deal the AI likes.
  *
  * @memberOf core.trade
- * @param {Array.<Object>} teams Array of objects containing the assets for the two teams in the trade. The first object is for the user's team and the second is for the other team. Values in the objects are tid (team ID), pids (player IDs) and dpids (draft pick IDs).
+ * @param {Array.<Object>} teams Array of objects containing the assets for the teams in the trade. The first object is for the user's team and the rest are for the others. Values in the objects are tid (team ID), pids (player IDs) and dpids (draft pick IDs).
+ * @param {number} side Which of the others to satisfy, when there are more than one (see workForAll.ts): what it wants comes from the user, and what it can give goes to the user.
+ * @param {Array.<Object>} passOn Pieces other teams give the user in this trade that could go to this team instead.
  * @param {boolean} holdUserConstant If true, then players/picks will only be added from the other team. This is useful for the trading block feature.
  * @param {?Object} estValuesCached Estimated draft pick values from trade.getPickValues, or null. Only pass if you're going to call this repeatedly, then it'll be faster if you cache the values up front.
  * @return {Promise.<?Object>} If it works, resolves to a teams object (similar to first input) with the "made it work" trade info. Otherwise, resolves to undefined
@@ -431,28 +466,25 @@ const makeItWork = async (
 		holdUserConstant,
 		lookingFor,
 		maxAssetsToAdd = Infinity,
+		passOn,
+		side = 1,
 		valueChangeCalculator,
 	}: {
 		holdUserConstant: boolean;
 		lookingFor?: LookingFor;
 		maxAssetsToAdd?: number;
+		passOn?: readonly PieceInTrade[];
+		side?: number;
 		valueChangeCalculator: TradeValuer;
 	},
 ): Promise<TradeTeams | undefined> => {
-	if (makesNoTrades(teams[1].tid)) {
+	if (makesNoTrades(teams[side]!.tid)) {
 		return undefined;
 	}
 	let initialSign: -1 | 1;
 	let added = 0;
 
-	let prevDv = await valueChangeCalculator.evaluate({
-		tid: teams[1].tid,
-		pidsAdd: teams[0].pids,
-		pidsRemove: teams[1].pids,
-		dpidsAdd: teams[0].dpids,
-		dpidsRemove: teams[1].dpids,
-		tradingPartnerTid: teams[0].tid,
-	});
+	let prevDv = await valueChangeCalculator.evaluate(askOf(teams, side));
 
 	if (prevDv > 0) {
 		// Try to make trade better for user's team
@@ -467,24 +499,28 @@ const makeItWork = async (
 		// Add assets until this trade is just barely good enough for the AI
 		const newTeams = await tryAddAsset(
 			prevTeams,
+			side,
 			holdUserConstant,
 			valueChangeCalculator,
 			prevDv,
 			added === 0,
 			lookingFor,
+			// (Not what it has been sent by now.)
+			passOn?.filter(
+				({ tid, piece, id }) =>
+					destinationOf(
+						prevTeams,
+						prevTeams.find((t) => t.tid === tid)!,
+						piece,
+						id,
+					) === prevTeams[0].tid,
+			),
 		);
 
 		if (!newTeams) {
 			// No improvement to offer found
 
-			const dv = await valueChangeCalculator.evaluate({
-				tid: prevTeams[1].tid,
-				pidsAdd: prevTeams[0].pids,
-				pidsRemove: prevTeams[1].pids,
-				dpidsAdd: prevTeams[0].dpids,
-				dpidsRemove: prevTeams[1].dpids,
-				tradingPartnerTid: prevTeams[0].tid,
-			});
+			const dv = await valueChangeCalculator.evaluate(askOf(prevTeams, side));
 
 			if (dv > 0) {
 				return prevTeams;
@@ -495,14 +531,7 @@ const makeItWork = async (
 
 		added += 1;
 
-		const dv = await valueChangeCalculator.evaluate({
-			tid: newTeams[1].tid,
-			pidsAdd: newTeams[0].pids,
-			pidsRemove: newTeams[1].pids,
-			dpidsAdd: newTeams[0].dpids,
-			dpidsRemove: newTeams[1].dpids,
-			tradingPartnerTid: newTeams[0].tid,
-		});
+		const dv = await valueChangeCalculator.evaluate(askOf(newTeams, side));
 
 		// If adding assets moves the trade in the wrong direction, stop
 		const dvDiffSign = Math.sign(prevDv - dv);
@@ -524,6 +553,8 @@ const makeItWork = async (
 					return makeItWork(newTeams, {
 						holdUserConstant,
 						maxAssetsToAdd: newMaxAssetsToAdd,
+						passOn,
+						side,
 						valueChangeCalculator,
 					});
 				}
