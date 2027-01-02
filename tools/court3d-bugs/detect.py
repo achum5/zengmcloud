@@ -250,6 +250,25 @@ def _(G):
         yield q, [], f"{k[q]:.2f} ft off its way in a frame, {G.pieces[G.piece[q]]['k']}", k[q]
 
 
+@bug("ball_pulled_in", "Ball is pulled into the hands of the man who gets it",
+     "Loose off the rim, the floor or a hand, the ball speeds up by more than 8 ft/s in the air on its last way into a man's hands.", 3,
+     "the last piece of its way to him: how soon he is to have it (director.ts, ballTrue.ts)", "ball")
+def _(G):
+    v = np.zeros(G.n)
+    v[1:] = np.linalg.norm(G.ball[1:] - G.ball[:-1], axis=1) / DT
+    for was, p in zip(G.pieces, G.pieces[1:]):
+        if p["k"] != "fly" or p["t1"] - p["t0"] > 0.7 or not isinstance(p["to"], int) or isinstance(p["from"], int) or was["k"] not in ("path", "bounce", "fly"):
+            continue
+        a, e = np.searchsorted(G.t, [p["t0"], p["t1"]])
+        # (Not the tip.)
+        if a < 5 or e - a < 2 or e >= G.n or not G.cont[a - 4 : e + 1].all():
+            continue
+        # (The frame he gets it in is half his hands': not counted.)
+        x, y = v[a - 4 : a].mean(), v[a + 1 : e].mean()
+        if y - x > 8 and p["to"] in G.col:
+            yield a, [G.col[p["to"]]], f"{x:.0f} to {y:.0f} ft/s in the last {p['t1'] - p['t0']:.2f} s, {G.ball[a, 2]:.1f} ft up", y - x
+
+
 @bug("ball_floats", "Ball does not fall like a ball",
      "In the air off everything for .15 s or more with its fall off gravity by half or more.", 3, "ballTrue.ts; the flight's own arc", "ball")
 def _(G):
