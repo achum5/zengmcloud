@@ -251,7 +251,15 @@ const Team = ({
 };
 
 // The champion's banner: in its own style, if Team Info gives it one.
-const WinnerBanner = ({ season, t }: { season: number; t: SeriesTeam }) => {
+export const WinnerBanner = ({
+	season,
+	t,
+	inline,
+}: {
+	season: number;
+	t: SeriesTeam;
+	inline?: boolean;
+}) => {
 	const banners = useTeamBanners(t.tid, String(season));
 	const face = honorBanner(banners, "title", season);
 	// (It comes in after the bracket is measured: measure again.)
@@ -266,7 +274,11 @@ const WinnerBanner = ({ season, t }: { season: number; t: SeriesTeam }) => {
 	return banners && face ? (
 		<div
 			className="d-flex justify-content-center w-100"
-			style={{ position: "absolute", top: "100%", left: 0, paddingTop: 12 }}
+			style={
+				inline
+					? undefined
+					: { position: "absolute", top: "100%", left: 0, paddingTop: 12 }
+			}
 		>
 			<BannerPicture
 				b={banners}
@@ -278,13 +290,17 @@ const WinnerBanner = ({ season, t }: { season: number; t: SeriesTeam }) => {
 		</div>
 	) : (
 		<ChampionshipBanner
-			className="w-100"
+			className={inline ? undefined : "w-100"}
 			season={season}
-			style={{
-				position: "absolute",
-				top: "100%",
-				left: 0,
-			}}
+			style={
+				inline
+					? undefined
+					: {
+							position: "absolute",
+							top: "100%",
+							left: 0,
+						}
+			}
 			t={t}
 		/>
 	);

@@ -9,7 +9,8 @@ import { toWorker } from "../util/toWorker.ts";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import clsx from "clsx";
 import { range } from "../../common/utils.ts";
-import { PlayoffMatchup } from "../components/PlayoffMatchup.tsx";
+import { PhoneBracket, protoKind } from "./PlayoffsPhone.tsx";
+import { PlayoffMatchup, WinnerBanner } from "../components/PlayoffMatchup.tsx";
 import { useLocal } from "../util/local.ts";
 import { useCollegeTeamTid } from "../components/Controller/LevelSwitch.tsx";
 import { sidOfTid } from "../../common/college.ts";
@@ -164,6 +165,17 @@ const ProPlayoffs = ({
 			}
 		: undefined;
 
+	const kind = numRounds > 1 ? protoKind() : null;
+	const fin = series[numGamesPlayoffSeries.length - 1]?.[0];
+	const toWinFinal = numGamesToWinSeries.at(-1);
+	const champ = !fin
+		? undefined
+		: !fin.away || fin.home.won === toWinFinal
+			? fin.home
+			: fin.away.won === toWinFinal
+				? fin.away
+				: undefined;
+
 	// Hide "Best of X" footer if it's the same number of games every series
 	const showFooter = numGamesPlayoffSeries.some(
 		(numGames) => numGames !== numGamesPlayoffSeries[0],
@@ -206,7 +218,7 @@ const ProPlayoffs = ({
 			) : null}
 
 			{(playoffsByConf === 2 || playoffsByConf === 4) && numRounds > 1 ? (
-				<h2 className="d-none d-sm-block mb-2">
+				<h2 className={kind ? "d-none" : "d-none d-sm-block mb-2"}>
 					<ConfLogoAndName
 						conf={confIdentities[playoffsByConf === 2 ? 1 : 2]}
 						size={28}
@@ -217,66 +229,106 @@ const ProPlayoffs = ({
 				</h2>
 			) : null}
 
-			<ResponsiveTableWrapper
-				className={showFooter ? "mb-1" : "mb-3"}
-				style={{ minHeight: minTableHeight, overflowY: "clip" }}
-			>
-				<table className="table-sm w-100" ref={tableRef}>
-					<tbody>
-						{matchups.map((row, i) => (
-							<tr key={i}>
-								{row.map((m, j) => {
-									if (j + 1 > maxNumCols) {
-										// eslint-disable-next-line react-hooks/immutability -- https://github.com/react/react/issues/31569
-										maxNumCols = j + 1;
-									}
-									const finals =
-										m.matchup[0] === numGamesPlayoffSeries.length - 1;
+			{kind && !actuallyEditing ? (
+				<PhoneBracket
+					kind={kind}
+					numRounds={numRounds}
+					game={(r, i) => (
+						<PlayoffMatchup
+							numGamesToWinSeries={numGamesToWinSeries[r]}
+							season={season}
+							series={series[r]?.[i]}
+							seriesLinks={finalMatchups}
+							userTid={userTid}
+						/>
+					)}
+					banner={
+						champ ? <WinnerBanner inline season={season} t={champ} /> : null
+					}
+					headings={
+						playoffsByConf === 2
+							? [
+									<ConfLogoAndName
+										conf={confIdentities[1]}
+										size={22}
+										key={1}
+									/>,
+									<ConfLogoAndName
+										conf={confIdentities[0]}
+										size={22}
+										key={0}
+									/>,
+								]
+							: undefined
+					}
+					bestOf={(r) =>
+						showFooter ? `Best of ${numGamesPlayoffSeries[r]}` : undefined
+					}
+				/>
+			) : (
+				<ResponsiveTableWrapper
+					className={showFooter ? "mb-1" : "mb-3"}
+					style={{ minHeight: minTableHeight, overflowY: "clip" }}
+				>
+					<table className="table-sm w-100" ref={tableRef}>
+						<tbody>
+							{matchups.map((row, i) => (
+								<tr key={i}>
+									{row.map((m, j) => {
+										if (j + 1 > maxNumCols) {
+											// eslint-disable-next-line react-hooks/immutability -- https://github.com/react/react/issues/31569
+											maxNumCols = j + 1;
+										}
+										const finals =
+											m.matchup[0] === numGamesPlayoffSeries.length - 1;
 
-									return (
-										<td key={j} rowSpan={m.rowspan} style={tdStyle}>
-											<PlayoffMatchup
-												bannerForWinner={finals}
-												numGamesToWinSeries={numGamesToWinSeries[m.matchup[0]]}
-												season={season}
-												series={series[m.matchup[0]]![m.matchup[1]]}
-												seriesLinks={finalMatchups}
-												userTid={userTid}
-												editing={editingInfo}
-											/>
-										</td>
-									);
-								})}
-							</tr>
-						))}
-					</tbody>
-					{showFooter ? (
-						<tfoot>
-							<tr className="text-center text-body-secondary">
-								{numGamesPlayoffSeriesReflected.map((numGames, i) => {
-									let text = null;
-									if (numGames !== undefined) {
-										text = `Best of ${numGames}`;
-									}
+										return (
+											<td key={j} rowSpan={m.rowspan} style={tdStyle}>
+												<PlayoffMatchup
+													bannerForWinner={finals}
+													numGamesToWinSeries={
+														numGamesToWinSeries[m.matchup[0]]
+													}
+													season={season}
+													series={series[m.matchup[0]]![m.matchup[1]]}
+													seriesLinks={finalMatchups}
+													userTid={userTid}
+													editing={editingInfo}
+												/>
+											</td>
+										);
+									})}
+								</tr>
+							))}
+						</tbody>
+						{showFooter ? (
+							<tfoot>
+								<tr className="text-center text-body-secondary">
+									{numGamesPlayoffSeriesReflected.map((numGames, i) => {
+										let text = null;
+										if (numGames !== undefined) {
+											text = `Best of ${numGames}`;
+										}
 
-									// Div wrapper is needed if you have a play-in tournament and one playoff round
-									return (
-										<td key={i}>
-											<div
-												style={
-													numRoundsWithPlayIn === 1.5 ? tdStyle : undefined
-												}
-											>
-												{text}
-											</div>
-										</td>
-									);
-								})}
-							</tr>
-						</tfoot>
-					) : null}
-				</table>
-			</ResponsiveTableWrapper>
+										// Div wrapper is needed if you have a play-in tournament and one playoff round
+										return (
+											<td key={i}>
+												<div
+													style={
+														numRoundsWithPlayIn === 1.5 ? tdStyle : undefined
+													}
+												>
+													{text}
+												</div>
+											</td>
+										);
+									})}
+								</tr>
+							</tfoot>
+						) : null}
+					</table>
+				</ResponsiveTableWrapper>
+			)}
 
 			{playoffsByConf === 4 ? (
 				<h2 className="d-none d-sm-block mb-3">
@@ -367,6 +419,14 @@ type CollegeProps = Extract<View<"playoffs">, { college: true }>;
 type Tournament = CollegeProps["tournaments"][number];
 type Series = Tournament["series"][number][number];
 
+// (Too wide for a phone's box.)
+const noConfRecords = (s: Series | undefined): Series | undefined =>
+	s && {
+		...s,
+		home: { ...s.home, confRecord: undefined },
+		away: s.away ? { ...s.away, confRecord: undefined } : undefined,
+	};
+
 export const Bracket = ({
 	rounds,
 	season,
@@ -398,6 +458,26 @@ export const Bracket = ({
 			: games;
 	});
 	const tdStyle = { width: `${100 / (numRounds * 2 - 1)}%` };
+	const kind = numRounds > 1 ? protoKind() : null;
+	if (kind) {
+		return (
+			<PhoneBracket
+				kind={kind}
+				numRounds={numRounds}
+				game={(r, i) => (
+					<PlayoffMatchup
+						numGamesToWinSeries={1}
+						season={season}
+						series={noConfRecords(series[r]?.[i])}
+						userTid={userTid}
+					/>
+				)}
+				banner={null}
+				headings={undefined}
+				bestOf={() => undefined}
+			/>
+		);
+	}
 	return (
 		<div style={{ maxWidth: 210 * (2 * numRounds - 1) }}>
 			<ResponsiveTableWrapper className="mb-3">
