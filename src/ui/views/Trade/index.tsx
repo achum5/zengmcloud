@@ -446,8 +446,8 @@ const Trade = (props: View<"trade">) => {
 	const [user, ...others] = inTrade;
 	const multiTeam = isMultiTeam(inTrade);
 
-	// Another human GM's team: no AI to ask, the deal is made fair for both
-	// teams (trade.makeItWorkTrade) and their GM accepts it.
+	// Other human GMs' teams: no AI to ask, the deal is made fair for them
+	// (trade.makeItWorkTrade) and their GMs accept it.
 	const people = others.filter((t) => userTids.includes(t.tid));
 
 	// Who could come into it
@@ -640,10 +640,10 @@ const Trade = (props: View<"trade">) => {
 											handleClickClear={handleClickClear}
 											handleClickForceTrade={handleClickForceTrade}
 											handleClickPropose={handleClickPropose}
-											humanPartner={people.length > 0}
+											multiTeam={multiTeam}
 											numAssets={numAssets}
+											onlyPeople={people.length === others.length}
 											otherName={multiTeam ? "Other teams" : others[0]!.name}
-											showAsk={!multiTeam}
 											userName={user!.name}
 										/>
 									</div>
