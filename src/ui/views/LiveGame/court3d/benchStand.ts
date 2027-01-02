@@ -76,5 +76,5 @@ export const gettingUp = (pose: BenchPose, left: number): BenchPose => {
 
 // What the bench needs of a frame.
 export type BenchFrame = Pick<Frame, "tl" | "roster" | "now"> & {
-	moment: { t: number };
+	moment: { t: number; lapse?: boolean };
 };

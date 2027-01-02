@@ -131,6 +131,9 @@ export const playSentence = ({
 			return `${on.join(", ")} ${on.length === 1 ? "enters" : "enter"}${off.length > 0 ? ` for ${off.join(", ")}` : ""}`;
 		}
 		case "timeout": {
+			if (result.official) {
+				return "TV timeout";
+			}
 			const team =
 				typeof result.t === "number" ? teamName(result.t) : undefined;
 			if (!team) {

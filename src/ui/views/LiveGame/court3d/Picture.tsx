@@ -120,6 +120,7 @@ export const bugTeamOf = (
 		| {
 				tid?: number;
 				timeouts?: number;
+				startingTimeouts?: number;
 				won?: number;
 				lost?: number;
 				tied?: number;
@@ -142,6 +143,7 @@ export const bugTeamOf = (
 		imgURLSmall: t.imgURLSmall,
 		pts,
 		timeouts: bt?.timeouts,
+		startingTimeouts: bt?.startingTimeouts,
 		record:
 			typeof bt?.won === "number" && typeof bt?.lost === "number"
 				? helpers.formatRecord({ ...bt, won: bt.won, lost: bt.lost })
@@ -198,7 +200,8 @@ export const GameBug = ({
 		away,
 		home,
 		quarter,
-		totalTimeouts: STARTING_NUM_TIMEOUTS,
+		totalTimeouts:
+			home?.startingTimeouts ?? away?.startingTimeouts ?? STARTING_NUM_TIMEOUTS,
 		refs,
 	};
 	return (
