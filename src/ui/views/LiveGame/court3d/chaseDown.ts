@@ -2,7 +2,7 @@ import { GRAVITY } from "./bounce.ts";
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
 import { floorSpotOf, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
-import { along, ballTo, goingAt, layRuns, TICK } from "./poster.ts";
+import { along, asHeIs, ballTo, goingAt, layRuns, TICK } from "./poster.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
 import { hash01 } from "./hash01.ts";
@@ -584,7 +584,14 @@ const goesAfter = (
 	const block = tr.acts.find(
 		(a) => a.anim === "block" && a.t0 < at && a.t1 > at,
 	)!;
-	layRuns(tr, t0, on.till, way, (v) => (v < 6 ? "walk" : "run"), tl.cuts);
+	layRuns(
+		tr,
+		t0,
+		on.till,
+		asHeIs(tr, t0, on.till, way),
+		(v) => (v < 6 ? "walk" : "run"),
+		tl.cuts,
+	);
 	const a0 = up - BEFORE;
 	const a1 = down + AFTER;
 	tr.acts = tr.acts.flatMap((x) =>

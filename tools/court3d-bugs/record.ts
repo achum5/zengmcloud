@@ -610,7 +610,7 @@ writeFileSync(
 			tr.acts.map((a: any) => [a.anim, a.form, a.t0, a.t1, a.jump?.[2]]),
 		]),
 		fx: tl.fx.map((x: any) =>
-			kept(x, ["kind", "t", "pid", "team", "call", "what", "how", "rim"]),
+			kept(x, ["kind", "t", "pid", "on", "team", "call", "what", "how", "rim"]),
 		),
 		screens: (tl.screens ?? []).map((s: any) =>
 			kept(s, ["t", "screeners", "user", "ball", "handoff"]),

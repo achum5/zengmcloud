@@ -462,7 +462,7 @@ import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarBumps, noFarContests, noSwipesAtNothing } from "./farContests.ts";
-import { takesTheHit } from "./fouled.ts";
+import { handsOnFouled, takesTheHit } from "./fouled.ts";
 import { goesAfterIt } from "./hustle.ts";
 import { losesBalance } from "./topples.ts";
 import { backToTheBasket } from "./postGame.ts";
@@ -737,6 +737,9 @@ export type Act = {
 	// Up at a ball that is nobody's, that hand to it: where the ball is, and
 	// when his hand is there.
 	handTo?: { at: Pt3; t: number };
+	// A foul: a hand of his is on this man, from then (ms - see feelNow in
+	// evaluate.ts).
+	onto?: { pid: number; t: number };
 	// Only for show, and in a stretch the picture runs through too fast to
 	// see more than a frame or two of it: left out of the picture (see
 	// flashes).
@@ -1112,7 +1115,7 @@ export type Fx = {
 	// touchHeard). Unsaid: the iron, as hard as a shot comes.
 	glass?: true;
 	hard?: number;
-	// A foul on a shot: whom it was on (`pid`: who fouled him).
+	// A foul: whom it was on (`pid`: who fouled him).
 	// A dunk's: the man he went up into and through (see poster.ts), and how
 	// long there is to see of it after it goes down (ms) - him on the floor,
 	// the man who did it stood over him - before it is shown again.
@@ -27032,8 +27035,16 @@ class Director {
 						hit,
 						at: vp,
 						how,
+						on,
 					} = this.stageFoul(fouler, team, t, victim, deliberate);
-					this.effect("whistle", hit, { call: "foul", at: vp, team, how });
+					this.effect("whistle", hit, {
+						call: "foul",
+						at: vp,
+						team,
+						how,
+						pid: fouler,
+						on,
+					});
 					this.beat(i, type, hit, hit + 900);
 					if (type === "pfBonus" && !deliberate) {
 						this.wordWith(this.goingInto(i, e), fouler, hit);
@@ -29025,7 +29036,7 @@ class Director {
 		t: number,
 		victim: number | undefined,
 		deliberate: boolean,
-	): { hit: number; at: Pt; how: FoulHow } {
+	): { hit: number; at: Pt; how: FoulHow; on: number } {
 		const dir = attackDir(team);
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const manOf = this.slots(team).find((p) => this.defenderOf(p) === fouler);
@@ -29071,15 +29082,18 @@ class Director {
 			const V = this.posOf(v);
 			const F = this.posOf(fouler);
 			const face = (V.x >= F.x ? 1 : -1) as 1 | -1;
+			const onto = { pid: v, t: hit };
 			if (how === "hit" && free(fouler, hit - 180, hit + HACK_MS)) {
 				this.act(fouler, "hack", hit - 180, hit - 180 + HACK_MS, {
 					face,
 					look: { ...V },
+					onto,
 				});
 			} else {
 				this.act(fouler, "reach", hit - 140, hit + 320, {
 					face,
 					look: { ...V },
+					onto,
 				});
 			}
 			if (this.holder !== undefined) {
@@ -29098,7 +29112,7 @@ class Director {
 					look: { ...F },
 				});
 			}
-			return { hit, at: V, how };
+			return { hit, at: V, how, on: v };
 		};
 		const start = (pid: number) => Math.max(t, this.free.get(pid) ?? 0);
 
@@ -45383,6 +45397,7 @@ const playedOut = (
 		dunkedOn(tl, level, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever is fouled as he goes up, hit: he and the man who did it.)
 		takesTheHit(tl, level, from, laid.goesOn ? tl.end : undefined);
+		handsOnFouled(tl, from, laid.goesOn ? tl.end : undefined);
 		// (And whoever leaves his feet for a ball he can't get to on them.)
 		goesAfterIt(tl, level, from);
 		// (And whoever is run into harder than his feet can take.)
