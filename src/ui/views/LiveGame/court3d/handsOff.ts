@@ -2027,7 +2027,9 @@ const outOfThem = (
 			const last = him?.arms[i];
 			const by = armOff(
 				p,
-				arm,
+				// (His hand as it is drawn, no further round than his wrist gives:
+				// told from it as it was before that, his fingertips were in them.)
+				wristGives(arm),
 				them,
 				own,
 				keptShare(p, i === 0 ? "R" : "L", bodyPoint(p, arm.end), body, ball) *
