@@ -4330,10 +4330,7 @@ const tippedBy = ({ pid, at, t, spot, peak }: BoardTip, rim: Pt): Act => {
 		(rim.x - spot.x) * (at.y - spot.y) - (rim.y - spot.y) * (at.x - spot.x);
 	const left =
 		Math.abs(across) > 0.3 ? across < 0 : hash01(pid, Math.round(t)) < 0.4;
-	return {
-		...handUp(t - half, t + half, peak, left, { at, t }),
-		reach: true,
-	};
+	return handUp(t - half, t + half, peak, left, { at, t });
 };
 // The same, up there with it out of his hands again: they stay up to it till
 // he has it at `till` (ms), and he rips it down then, or is off up for it

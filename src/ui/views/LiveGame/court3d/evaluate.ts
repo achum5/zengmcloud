@@ -10306,14 +10306,19 @@ const doingNow = (
 			}
 			aim = act.aim;
 			if (act.tap) {
-				const { at, w, inches } = act.tap;
+				const { at, w, inches, own } = act.tap;
 				tap = {
 					at,
 					w: keyAt(w, clamp01(u)),
-					up: {
-						reach: inches === undefined ? TYPICAL_REACH : standsTo(inches),
-						leap: act.jump![2],
-					},
+					...(own
+						? {}
+						: {
+								up: {
+									reach:
+										inches === undefined ? TYPICAL_REACH : standsTo(inches),
+									leap: act.jump![2],
+								},
+							}),
 					...(inches === undefined ? {} : { wrist: true as const }),
 				};
 			}
@@ -19202,7 +19207,9 @@ const filmShotsOf = (tl: CourtTimeline, tr: Track): FilmShot[] => {
 			!act.lean;
 		// (Up for the ball, he takes it - no more than a hand to it is not one.)
 		const leap =
-			lib.leaps && !act.tap && (act.anim === "board" ? lib.boards : !act.reach)
+			lib.leaps &&
+			!act.tap &&
+			(act.anim === "board" ? lib.boards : !act.reach && !act.handTo)
 				? LEAPS[act.anim]
 				: undefined;
 		const go =
