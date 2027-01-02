@@ -122,6 +122,7 @@ import {
 	type Mingler,
 	nextPair,
 	PACES,
+	acrossFrom,
 	stoodTo,
 	standsFor,
 } from "./mingle.ts";
@@ -2801,12 +2802,6 @@ const TIP_MOST = 1.6;
 const TIP_AT = sameEverywhere(() =>
 	releaseAt("rebound", BOARD_TOP / REBOUND_MS),
 );
-// Two men slapping a low five stand this far apart (feet, middle to
-// middle): each one's hand out in front of him at the hip, meeting.
-const LOW_FIVE_APART = sameEverywhere(() => {
-	const sk = skeleton(bodyOf(), poseAt("lowFive", 0.5));
-	return 2 * sk.armR.end.f + 0.3;
-});
 // The interview after the game (see interviewStar): of a man with this many
 // points at least; this far in from the near sideline, the reporter this
 // far over from him (feet); and how long (ms). Its camera stands on the
@@ -29163,20 +29158,27 @@ class Director {
 			mates.forEach((mate, j) => {
 				const home = this.posOf(mate);
 				const u = unitVec(S2, home);
-				// (Each a long arm's length out in front of himself: hands
-				// meeting halfway.)
-				const meet = {
-					x: S2.x + u.x * LOW_FIVE_APART,
-					y: S2.y + u.y * LOW_FIVE_APART,
-				};
+				// (Each an arm's length out in front of himself, his own: hands
+				// meeting between them.)
+				const meet = acrossFrom(
+					S2,
+					u,
+					standsFor("lowFive", this.builtOf(shooter), this.builtOf(mate)),
+				);
 				const met = Math.max(
 					this.go(mate, meet, t + j * 120, WALK * 1.5, "walk"),
 					stepped,
 					t + j * 520,
 				);
 				// (Once he is there: a planted pose ends as a run starts.)
-				this.act(mate, "lowFive", met + 20, met + 520, { look: S2 });
-				this.act(shooter, "lowFive", met + 20, met + 520, { look: meet });
+				// (Facing the way they stand to each other - not at him: he is a
+				// little over to his right.)
+				this.act(mate, "lowFive", met + 20, met + 520, {
+					look: { x: meet.x - u.x * 8, y: meet.y - u.y * 8 },
+				});
+				this.act(shooter, "lowFive", met + 20, met + 520, {
+					look: { x: S2.x + u.x * 8, y: S2.y + u.y * 8 },
+				});
 				this.go(mate, home, met + 560, WALK * 1.5, "walk");
 				this.lookAt(mate, met + 561, laneFacing(team, home));
 				t = met + 140;
@@ -31563,11 +31565,19 @@ class Director {
 		// Hands slapped on the way past the man before him, then on into
 		// his own place.
 		const P = rowSpot(team, k - 1);
-		const meet = { x: P.x + inward * LOW_FIVE_APART, y: spot.y };
-		const met = this.go(pid, meet, t + 120, INTRO_RUN, "run") + 30;
 		const five = hash01(pid, t) < 0.5 ? "highFive" : "lowFive";
-		this.act(prev, five, met, met + 520, { look: meet });
-		this.act(pid, five, met, met + 520, { look: P });
+		const meet = acrossFrom(
+			P,
+			{ x: inward, y: 0 },
+			standsFor(five, this.builtOf(prev), this.builtOf(pid)),
+		);
+		const met = this.go(pid, meet, t + 120, INTRO_RUN, "run") + 30;
+		this.act(prev, five, met, met + 520, {
+			look: { x: P.x + inward * 8, y: P.y },
+		});
+		this.act(pid, five, met, met + 520, {
+			look: { x: meet.x - inward * 8, y: meet.y },
+		});
 		this.lookAt(prev, met + 520, { x: P.x, y: COURT_H + 40 });
 		const there = this.go(pid, spot, met + 540, WALK, "walk");
 		// The last man called - the star, as often as not - plays to the crowd.
@@ -33113,7 +33123,11 @@ class Director {
 			const [a, b] = pair;
 			const mates = a.team === b.team;
 			const { style, word } = greetingOf(a, b, seed, a.team === winner);
-			const { apart, aside, ms } = standsFor(style);
+			const { apart, aside, ms } = standsFor(
+				style,
+				this.builtOf(a.pid),
+				this.builtOf(b.pid),
+			);
 			// Where they meet: the spot free by then nearest where they would come
 			// across each other (not where the ball lies, till it is picked up) - free by the time the first of
 			// them sets off for it, or, none of them is, the first one to be,
