@@ -38580,11 +38580,14 @@ class Director {
 	private clearTheLooseBall(view: CourtTimeline, fast: [number, number][]) {
 		// How near his middle it may come (ft: as near as his arms and legs
 		// reach - see knocksTo in evaluate.ts), how far past that he steps,
-		// how long he is over (ms, either side of it going by), and the step.
+		// how long he is over (ms, either side of it going by, and his step there and
+		// back: that long at the least, and no quicker than a step is, ms a foot),
+		// and how often that is looked at.
 		const NEAR = 3.2;
 		const ROOM = 0.4;
-		const SPAN = 700;
+		const OVER = 400;
 		const RAMP = 300;
+		const RAMP_FT = 220;
 		const STEP_MS = 30;
 		// (Over his head, it goes over him.)
 		const BODY = 6.9;
@@ -38592,10 +38595,13 @@ class Director {
 		const bodyFor = () => body;
 		const live = (t: number) => !fast.some(([a, b]) => t >= a && t < b);
 		const men = [...this.tracks.values()].filter((tr) => tr.pid >= 0);
-		for (const s of this.ball) {
+		for (const [i, s] of this.ball.entries()) {
 			if (s.kind !== "bounce" || !s.free || !live(s.t0)) {
 				continue;
 			}
+			// (Not the man who goes and gets it: he is on his way to it.)
+			const got = this.ball.slice(i + 1, i + 4).find((b) => b.kind === "hold");
+			const taker = got?.kind === "hold" ? got.pid : undefined;
 			const { ux, uy } = s.free;
 			// (The way it has of its own: not as the men in it would knock it about.)
 			const way: Pt3[] = [];
@@ -38603,6 +38609,9 @@ class Director {
 				way.push(ballSpotAt(view, t, bodyFor));
 			}
 			for (const tr of men) {
+				if (tr.pid === taker) {
+					continue;
+				}
 				let hit: { t: number; d: number; side: number } | undefined;
 				for (const [k, B] of way.entries()) {
 					const t = s.t0 + STEP_MS * (k + 1);
@@ -38628,8 +38637,9 @@ class Director {
 				if (dist(inPlay(Q), Q) > 0.01) {
 					continue;
 				}
+				const ramp = Math.max(RAMP, k * RAMP_FT);
 				const list = (tr.nudges ??= []);
-				list.push({ t0: t - SPAN, t1: t + SPAN, dx, dy, ramp: RAMP });
+				list.push({ t0: t - OVER - ramp, t1: t + OVER + ramp, dx, dy, ramp });
 				list.sort((x, y) => x.t0 - y.t0);
 			}
 		}
