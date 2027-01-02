@@ -7119,27 +7119,32 @@ const spinYawAt = (
 	if (round !== 0) {
 		return wrapAngle(yawAt(tl, tr, t) + round);
 	}
-	const spin = a ? (a.anim === "spinMove" ? a : undefined) : spunLately(tr, t);
-	if (!spin) {
+	const spin = a ?? tr.acts[lastT0(tr.acts, t)];
+	if (spin?.anim !== "spinMove" || t >= spin.t1 + SPIN_ON) {
 		return undefined;
 	}
-	const till = spinTill(tr, spin);
 	const y0 = yawAt(tl, tr, spin.t0);
-	const turn = (spin.mirror ? -TAU : TAU) + wrapAngle(yawAt(tl, tr, till) - y0);
+	const turnBy = (at: number) =>
+		(spin.mirror ? -TAU : TAU) + wrapAngle(yawAt(tl, tr, at) - y0);
+	// (A bounce is over sooner than he is round: he comes the rest of the way on his
+	// next step - unless the next thing he does is on him. As much longer at it as he
+	// has further to go than right round.)
+	const next = tr.acts[tr.acts.indexOf(spin) + 1]?.t0 ?? Infinity;
+	const long = (SPIN_ROUND * Math.abs(turnBy(spin.t0 + SPIN_ROUND))) / TAU;
+	const till = Math.max(
+		spin.t1,
+		Math.min(spin.t0 + long, spin.t1 + SPIN_ON, next),
+	);
+	if (t >= till) {
+		return undefined;
+	}
+	const turn = turnBy(till);
 	return wrapAngle(
 		y0 + turn * spinTurned(clamp01((t - spin.t0) / (till - spin.t0))),
 	);
 };
-// (A bounce is over sooner than he is round: he comes the rest of the way on his next
-// step - unless the next thing he does is on him.)
-const spinTill = (tr: Track, a: Act): number => {
-	const next = tr.acts[tr.acts.indexOf(a) + 1]?.t0 ?? Infinity;
-	return Math.max(a.t1, Math.min(a.t0 + SPIN_ROUND, next));
-};
-const spunLately = (tr: Track, t: number): Act | undefined => {
-	const a = tr.acts[lastT0(tr.acts, t)];
-	return a?.anim === "spinMove" && t < spinTill(tr, a) ? a : undefined;
-};
+// (No further on past the bounce than that, ms.)
+const SPIN_ON = 400;
 
 // OFF THE BALL.
 //
