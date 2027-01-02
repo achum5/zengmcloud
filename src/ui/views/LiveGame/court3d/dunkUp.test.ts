@@ -60,10 +60,11 @@ describe("how he goes up for a dunk", () => {
 		each((at, name, anim) => {
 			const slam = at(0.445).ball;
 			assert.isAbove(slam.u, 6.4, name);
-			assert.isBelow(slam.u, 7.2, name);
-			// (Out in front of him, in line with the shoulder it goes up from -
-			// not off out to his side.)
-			assert.isAbove(slam.f, 0.8, name);
+			// (At the end of an arm straight up.)
+			assert.isBelow(slam.u, 7.4, name);
+			// (Over him and a little in front, in line with the shoulder it goes up
+			// from: the NBA's, off film, 0.3 to 0.8 ft out from his hips.)
+			assert.isAbove(slam.f, 0.4, name);
 			assert.isBelow(Math.abs(slam.s), 1.1, name);
 			const off = at(0.16);
 			if (anim !== "windmill") {
