@@ -1,3 +1,4 @@
+import { COLLEGE_MARKS, PRO_MARKS } from "../../../../common/courtMarks.ts";
 import { apart } from "./apart.ts";
 import { fastAt, shownFast, showsWhole } from "./pictureSpeed.ts";
 import { KEPT_ROUND, KEPT_SPAN, KEPT_STEP, keptStepsOf } from "./keptSteps.ts";
@@ -440,6 +441,7 @@ import {
 	shareOf,
 	shootsAt,
 } from "./mover/men.ts";
+import { shortOfLine } from "./mover/behindLine.ts";
 import { hitSelf } from "./mover/hitSelf.ts";
 import type { Weight } from "./limbWeight.ts";
 import { isFreeThrow, lineOf, shoots, swayAt } from "./mover/plays.ts";
@@ -15068,6 +15070,22 @@ const GAME: Game = {
 	},
 	beside: (tl, tr, t) => nearestTo(tl, tr, t),
 	nearest: nearestMan,
+	line: (tl, tr, a) => {
+		const up = offFloorAt(a);
+		const rim = rimXAt(tl, tr.team, up);
+		const marks = a.behind === "college" ? COLLEGE_MARKS : PRO_MARKS;
+		return {
+			up,
+			short: (x, y, clear) =>
+				shortOfLine(
+					marks,
+					x - rim,
+					y - COURT_H / 2,
+					rim < COURT_W / 2 ? 1 : -1,
+					clear,
+				),
+		};
+	},
 	crowd: (tl, t) =>
 		standingAt(tl, t).map((m) => ({
 			...m,
