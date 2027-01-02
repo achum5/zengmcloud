@@ -835,7 +835,7 @@ export type PlayerState = {
 	handPace?: readonly [number, number];
 	// (What his arms and legs are on their way out of, and when this is: see
 	// limbWeight.ts.)
-	weight?: { of: Weight; t: number; ball?: Pt3 };
+	weight?: { of: Weight; t: number; ball?: Pt3; held?: boolean };
 	// The ball his, how far it and his hands on it go to be off the men of
 	// theirs up on him (in his own frame, in steps of KEEP_STEP feet - see
 	// keepBall.ts, keepAt).
