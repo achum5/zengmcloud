@@ -64,6 +64,27 @@ export const assistedOdds = (
 	);
 };
 
+// THE PASS MAKES THE SHOT: open for it, he makes more of those than of the ones he
+// has to get for himself - of his usual part of them (`prob`, either way the same
+// on the whole), this much more. So of the shots that miss fewer were set up than
+// of the baskets (assistedOdds: of those). Fit to who had it how long before 28,000
+// shots the NBA's cameras tracked in 2015-16.
+const OFF_A_PASS: Record<Kind, number> = {
+	atRim: 0.33,
+	lowPost: 0.11,
+	midRange: 0.22,
+	threePointer: 0.29,
+};
+export const setUp = (ofBaskets: number, type: Kind) => {
+	const more = OFF_A_PASS[type];
+	const b = 1 + more;
+	const ofShots = (b - Math.sqrt(b * b - 4 * more * ofBaskets)) / (2 * more);
+	return {
+		ofShots,
+		times: { passed: 1 + (1 - ofShots) * more, alone: 1 - ofShots * more },
+	};
+};
+
 // A block is one of the ways to miss. A shot blocked more (or less) often than
 // the usual one goes in, and draws a foul, as often as it would have: what is
 // left to happen to it once it gets by the shot blocker is made up for.

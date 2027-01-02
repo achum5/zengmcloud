@@ -110,9 +110,12 @@ describe("a trip", () => {
 				matchups.begin(five(), five(), "dead");
 				const was = [...matchups.now];
 				const said = matchups.trades(1, early, seconds, 0);
-				assert.equal(said, was[1] !== matchups.now[1]);
+				assert.equal(said !== undefined, was[1] !== matchups.now[1]);
+				if (said !== undefined) {
+					assert.equal(matchups.now[said], was[1]);
+				}
 				assert.sameMembers(matchups.now, was);
-				return said;
+				return said !== undefined;
 			}, 1500);
 		assert.equal(traded(0, 0), 0);
 		assert.closeTo(traded(0, 10), 0.16, 0.04);

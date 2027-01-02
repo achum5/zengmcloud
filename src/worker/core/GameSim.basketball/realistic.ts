@@ -29,9 +29,11 @@ import {
 	FOULS,
 	Matchups,
 	STEALS,
+	tradedAgo,
 	type Kind,
 	type Won,
 } from "./matchups.ts";
+import { touchesOf, type Ended, type WonBy } from "./passes.ts";
 import type { TeamNum } from "../../../common/types.ts";
 import type { FgaType, FgMissType } from "./PlayByPlayLogger.ts";
 import {
@@ -60,12 +62,14 @@ import {
 	assistedOdds,
 	blockedOdds,
 	pastTheBlock,
+	setUp,
 	withOdds,
 } from "./shotOdds.ts";
 import {
 	catcher,
 	COURT,
 	howLost,
+	mayCatch,
 	LOST_ON_THROW_IN,
 	meantFor,
 	otherWay,
@@ -163,7 +167,7 @@ const THREES = 0.765;
 const scaleHighThree = (rating: number) =>
 	rating > 0.55 ? 0.55 + (rating - 0.55) * (0.3 / 0.45) : rating;
 
-const MISSED_FROM: Record<ShotType, MissedFrom> = {
+const MISSED_FROM = {
 	atRim: "rim",
 	lowPost: "post",
 	midRange: "mid",
@@ -171,7 +175,13 @@ const MISSED_FROM: Record<ShotType, MissedFrom> = {
 	putBack: "tip",
 	tipIn: "tip",
 	ft: "ft",
-};
+} as const satisfies Record<ShotType, MissedFrom>;
+
+const tenths = (clock: number) => Math.round(clock * 10) / 10;
+
+// (Play was stopped, whoever had it)
+const STOPPED: Ended = { how: "stopped" };
+const anybody = () => true;
 
 // The shot clock after a miss of theirs that got to the rim, or a foul with less
 // than that on it [seconds]: the NBA's and the colleges'.
@@ -503,14 +513,86 @@ class RealisticGameSim extends GameSim {
 	comesTo(p: PlayerGameSim, look: Look, passer?: PlayerGameSim) {
 		const theirs = this.playersOnCourt[this.o];
 		const set = upFront(this.startsAt) ? 0 : SET_IN * (1 - look.early);
+		const seconds = Math.max(0, this.possessionLength - set);
 		const traded = this.matchups[this.d].trades(
 			theirs.indexOf(p),
 			look.early,
-			Math.max(0, this.possessionLength - set),
+			seconds,
 			passer ? theirs.indexOf(passer) : -1,
 		);
-		if (traded) {
+		if (traded !== undefined && this.playByPlay.active) {
 			this.sayGuards();
+			const ago = tradedAgo(look.early, seconds, this.toldRandom);
+			if (ago !== undefined) {
+				this.playByPlay.switched = [
+					p.id,
+					theirs[traded]!.id,
+					tenths(this.t + ago),
+				];
+			}
+		}
+	}
+
+	// Who had the ball from when this trip began till now, it having come to
+	// something (see passes.ts). (The next line of the play-by-play says so, for
+	// who watches it.)
+	sayTouches(
+		ended: Ended,
+		endsWith: (p: PlayerGameSim) => boolean,
+		passer?: PlayerGameSim,
+	) {
+		if (!this.playByPlay.active) {
+			return;
+		}
+
+		const five = this.playersOnCourt[this.o];
+		const last = this.prevPossessionOutcome;
+		const won: WonBy =
+			this.throwInFrom === "basket"
+				? "basket"
+				: last === "drb"
+					? "board"
+					: last === "orb"
+						? "ownBoard"
+						: last === "stl"
+							? "steal"
+							: "dead";
+		const seconds = this.possessionLength;
+
+		// Who began with it
+		const { thrownIn } = this.playByPlay;
+		const thrower = thrownIn && five.find((p) => p.id === thrownIn[0]);
+		const first =
+			thrownIn && seconds < OFF_THE_THROW_IN
+				? thrownIn[1]
+				: last === "orb"
+					? this.lastOrbPlayer?.id
+					: last === "drb" || last === "stl"
+						? this.wonBy?.id
+						: undefined;
+		const begins = five.some((p) => p.id === first)
+			? five.map((p) => (p.id === first ? 1 : 0))
+			: this.throwInFrom && thrownIn
+				? mayCatch(this.throwInFrom, five, thrower)
+				: undefined;
+
+		const touches = touchesOf({
+			won,
+			ended,
+			five,
+			begins,
+			thrower: thrower && five.indexOf(thrower),
+			passer: passer && five.indexOf(passer),
+			endsWith: (i) => endsWith(five[i]!),
+			seconds,
+			random: this.toldRandom,
+		});
+		this.playByPlay.touches = touches.map(({ man, at }) => [
+			five[man]!.id,
+			tenths(this.t + seconds - at),
+		]);
+		if (thrownIn) {
+			thrownIn[1] = five[touches[0]!.man]!.id;
 		}
 	}
 
@@ -957,6 +1039,7 @@ class RealisticGameSim extends GameSim {
 		// If winning at end of game, just run out the clock
 		if (clockFactor === "runOutClock") {
 			this.advanceClockSeconds(Infinity);
+			this.sayTouches(STOPPED, anybody);
 			this.playByPlay.logEvent({
 				type: "endOfPeriod",
 				t: this.o,
@@ -987,6 +1070,7 @@ class RealisticGameSim extends GameSim {
 				const pointDifferential =
 					this.team[this.o].stat.pts - this.team[this.d].stat.pts;
 				this.advanceClockSeconds(Infinity);
+				this.sayTouches(STOPPED, anybody);
 				this.playByPlay.logEvent({
 					type: "endOfPeriod",
 					t: this.o,
@@ -1160,6 +1244,7 @@ class RealisticGameSim extends GameSim {
 					if (this.t <= 0.2 || (this.t < 1 && Math.random() > this.t)) {
 						// Time ran out while trying to foul
 						this.advanceClockSeconds(Infinity);
+						this.sayTouches(STOPPED, anybody);
 						this.playByPlay.logEvent({
 							type: "endOfPeriod",
 							t: this.o,
@@ -1195,6 +1280,12 @@ class RealisticGameSim extends GameSim {
 			if (this.t <= 0) {
 				throw new Error("Clock at 0 for non-shooting foul");
 			}
+
+			// (On purpose, it is the man with the ball they foul)
+			if (onPurpose) {
+				this.rightOffTheThrowIn(shooter);
+			}
+			this.sayTouches(STOPPED, onPurpose ? (p) => p === shooter : anybody);
 
 			if (inBonus) {
 				const fouler = this.pickOnHim("fouling", FOULS.other, shooter);
@@ -1295,6 +1386,7 @@ class RealisticGameSim extends GameSim {
 		p: PlayerGameSim;
 		stolen: boolean;
 		seconds?: number;
+		throwsIn?: true;
 	} {
 		const from = this.throwInFrom;
 		const five = this.playersOnCourt[this.o];
@@ -1308,6 +1400,7 @@ class RealisticGameSim extends GameSim {
 				p,
 				stolen,
 				seconds: stolen ? Math.min(this.t / 2, uniform(0.1, 1)) : 0,
+				throwsIn: true,
 			};
 		}
 
@@ -1331,7 +1424,13 @@ class RealisticGameSim extends GameSim {
 	}
 
 	lose(
-		{ p, kind: how, out, stolen }: ReturnType<RealisticGameSim["losesIt"]>,
+		{
+			p,
+			kind: how,
+			out,
+			stolen,
+			throwsIn,
+		}: ReturnType<RealisticGameSim["losesIt"]>,
 		seconds: number,
 	) {
 		if (how === "shotClock") {
@@ -1346,6 +1445,14 @@ class RealisticGameSim extends GameSim {
 		const five = this.playersOnCourt[this.o];
 		this.recordStat(this.o, p, "tov");
 		const kind = soonKind(how, this.possessionLength);
+		if (!throwsIn) {
+			// (Called for a screen, or in the lane too long, he is without it)
+			const without = kind === "screen" || kind === "threeSeconds";
+			if (!without) {
+				this.rightOffTheThrowIn(p);
+			}
+			this.sayTouches({ how: "lost" }, (p2) => (p2 === p) !== without);
+		}
 		const spot = whereLost(kind, this.possessionLength, this.startsAt);
 		this.lostAt = spot[0];
 		const to =
@@ -1395,8 +1502,10 @@ class RealisticGameSim extends GameSim {
 		this.advanceClockSeconds(seconds);
 		this.overHalf ||= this.possessionLength > BROUGHT_UP;
 		if (stop === "heldBall" && this.numPlayersOnCourt > 1) {
+			this.sayTouches({ how: "lost" }, (p2) => p2 === p);
 			return this.heldBall(p);
 		}
+		this.sayTouches(STOPPED, anybody);
 		if (stop === "kicked" && this.overHalf) {
 			this.isClockRunning = false;
 			this.playByPlay.logEvent({
@@ -1719,7 +1828,9 @@ class RealisticGameSim extends GameSim {
 		const picked = forceThreePointer
 			? "threePointer"
 			: this.pickShotType(p, look);
-		if (canBePassedIt && this.probAssisted(p, picked, look) > Math.random()) {
+		const ofBaskets = canBePassedIt ? this.probAssisted(p, picked, look) : 0;
+		const pass = setUp(ofBaskets, picked);
+		if (canBePassedIt && pass.ofShots > Math.random()) {
 			passer = this.pickPlayer("passing", this.o, PASSER_POWER, p);
 		}
 		this.comesTo(p, look, passer);
@@ -1829,8 +1940,11 @@ class RealisticGameSim extends GameSim {
 					probMake *= lateShot(this.t, picked === "threePointer");
 				}
 
-				// Assisted shots are easier
-				if (passer !== undefined) {
+				// Shots off a pass are easier, and a five that passes gets more of them
+				if (canBePassedIt) {
+					probMake += 0.025 * ofBaskets;
+					probMake *= passer ? pass.times.passed : pass.times.alone;
+				} else if (passer) {
 					probMake += 0.025;
 				}
 			}
@@ -1964,6 +2078,14 @@ class RealisticGameSim extends GameSim {
 			canBePassedIt,
 		});
 		this.rightOffTheThrowIn(p, passer);
+		const shot = MISSED_FROM[type];
+		if (shot !== "tip" && shot !== "ft") {
+			this.sayTouches(
+				{ how: passer ? "assisted" : "alone", shot },
+				(p2) => p2 === p,
+				passer,
+			);
+		}
 
 		const baseLogInformation = {
 			t: this.o,
@@ -2105,7 +2227,7 @@ class RealisticGameSim extends GameSim {
 	probAssisted(p: PlayerGameSim, type: PickedShot, look: Look) {
 		const won = this.prevPossessionOutcome;
 		return assistedOdds(
-			((0.632 * (2 + this.team[this.o].compositeRating.passing)) /
+			((0.637 * (2 + this.team[this.o].compositeRating.passing)) /
 				(2 + this.team[this.d].compositeRating.defense)) *
 				g.get("assistFactor"),
 			type,

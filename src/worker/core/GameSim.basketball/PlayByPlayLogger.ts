@@ -256,6 +256,12 @@ type PlayByPlayEventScore = PlayByPlayEventInputScore & { period: number };
 // on a trip that began with a throw-in.
 // guards: who has whom on a trip, on the first thing that happens on it: the
 // defenders, in the order of the men they have by then (common/whoGuards.ts).
+// switched: two of them traded men on the way there: whose, and the clock as they
+// did.
+// touches: who had the ball on the way there, and the clock as it got to him
+// (GameSim.basketball/passes.ts).
+export type Touch = [pid: number, clock: number];
+export type Switched = [man: number, other: number, clock: number];
 export type PlayByPlayEventOutput = (
 	| PlayByPlayEventScore
 	| PlayByPlayEventInputNoScore
@@ -263,6 +269,8 @@ export type PlayByPlayEventOutput = (
 	shotClock?: number;
 	thrownIn?: [thrower: number, catcher: number];
 	guards?: number[];
+	switched?: Switched;
+	touches?: Touch[];
 };
 
 const scoringTypes: Set<PlayByPlayEventInput["type"]> = new Set([
@@ -291,6 +299,9 @@ class BasketballPlayByPlayLogger extends PlayByPlayLoggerBase<PlayByPlayEventOut
 	thrownIn: [number, number] | undefined;
 	// ... and who has whom
 	guards: number[] | undefined;
+	switched: Switched | undefined;
+	// ... and who had the ball
+	touches: Touch[] | undefined;
 	constructor(active: boolean) {
 		super(active);
 	}
@@ -299,6 +310,8 @@ class BasketballPlayByPlayLogger extends PlayByPlayLoggerBase<PlayByPlayEventOut
 	tripBegins() {
 		this.thrownIn = undefined;
 		this.guards = undefined;
+		this.switched = undefined;
+		this.touches = undefined;
 	}
 
 	logEvent(event: PlayByPlayEventInput) {
@@ -316,13 +329,19 @@ class BasketballPlayByPlayLogger extends PlayByPlayLoggerBase<PlayByPlayEventOut
 				: undefined;
 		const added: Pick<
 			PlayByPlayEventOutput,
-			"shotClock" | "thrownIn" | "guards"
+			"shotClock" | "thrownIn" | "guards" | "switched" | "touches"
 		> = shotClock === undefined ? {} : { shotClock };
 		if (this.thrownIn) {
 			added.thrownIn = this.thrownIn;
 		}
 		if (this.guards) {
 			added.guards = this.guards;
+		}
+		if (this.switched) {
+			added.switched = this.switched;
+		}
+		if (this.touches) {
+			added.touches = this.touches;
 		}
 		this.tripBegins();
 
