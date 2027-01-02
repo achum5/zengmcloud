@@ -20,7 +20,7 @@
 // For the picture only: when it is caught, thrown and bounced, by whom and where are
 // the director's, the same as ever, and nothing here is asked where a game is staged.
 import type { BallSeg, CourtTimeline } from "./director.ts";
-import { BALL_R, RIM_Z } from "./geometry.ts";
+import { BALL_R, RIM_R, RIM_Z } from "./geometry.ts";
 import {
 	ballClear,
 	ballIndexAt,
@@ -53,7 +53,7 @@ import { FOREARMS } from "./film/throw.ts";
 import { floorRollAt } from "./floorRoll.ts";
 import { isJumperAnim } from "./jumpers.ts";
 import type { Pt3 } from "./geometry.ts";
-import { intoRim, playAt, SAMPLE_MS } from "./physics.ts";
+import { intoRim, NET_DEPTH, playAt, SAMPLE_MS } from "./physics.ts";
 import type { Body } from "./poses.ts";
 import { shotSince } from "./withinShot.ts";
 
@@ -214,6 +214,8 @@ type Stop = {
 	kept?: (t: number) => Pt3;
 	// Lying there from here on.
 	lies?: true;
+	// Out of the bottom of the net.
+	net?: true;
 	// Off somebody who was there: so far over.
 	by?: { x: number; y: number };
 	// An official's from here on: so far off where he has it, at t, as he takes it
@@ -531,7 +533,15 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 			if (f0 !== undefined && f1 !== undefined && seg.t0 + f0 < end) {
 				stop({ t: seg.t0 + f0, p: own(seg.t0 + f0), kept: own });
 				const till = Math.min(end, seg.t0 + f1);
-				stop({ t: till, p: own(till) });
+				const p = own(till);
+				stop({
+					t: till,
+					p,
+					...(p.z < RIM_Z - NET_DEPTH + BALL_R &&
+					Math.hypot(p.x - seg.pts[0]!, p.y - seg.pts[1]!) < RIM_R * 2
+						? { net: true as const }
+						: {}),
+				});
 			}
 			for (const ms of floor) {
 				if (seg.t0 + ms < end - 20) {
@@ -730,7 +740,12 @@ const spanOf = (way: Way, n: number): Span => {
 	// that much nearer where it really would, and goes on from there.
 	let first = a;
 	let gone = 0;
-	if (at.length > 0 && a.z > RIM_UNDER) {
+	if (at.length > 0 && from.net) {
+		// (And out of the net, the way it came out of it: down on the floor where
+		// it would be, and on to where it is going from there.)
+		first = pointOf(downs[0]!);
+		gone = far[0]!;
+	} else if (at.length > 0 && a.z > RIM_UNDER) {
 		const u = all > 0 ? far[0]! / all : 1;
 		const straight = { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
 		const real = pointOf(downs[0]!);

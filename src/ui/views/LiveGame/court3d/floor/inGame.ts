@@ -72,7 +72,7 @@ import {
 	BACKSPIN,
 } from "../evaluate.ts";
 import { dunkSideFrom, SLAM_OWN_SIDE, sideOf } from "../dunkSide.ts";
-import { kindOf, missStyleOf } from "../physics.ts";
+import { ballInPlay, kindOf, missStyleOf } from "../physics.ts";
 import {
 	type Finish,
 	finishOf,
@@ -84,6 +84,7 @@ import {
 	OVERHEAD_LET,
 	OVERHEAD_UP,
 	overheadHeights,
+	ownWay,
 } from "../poses.ts";
 import {
 	hisRunTo,
@@ -110,6 +111,7 @@ import {
 	toMoves,
 } from "../stepper.ts";
 import type { BackUp } from "../carom.ts";
+import { dunkThrough, dunkWayAt, outOfNet, slamDown } from "../dunkThrough.ts";
 import { goesOffOne, letGoBy, meetsLob } from "../dunkUp.ts";
 import {
 	BOX_FROM,
@@ -3215,29 +3217,23 @@ const ontoHisSide = (
 // take-off (the act's jump) to the moment it leaves his hands, on the spot
 // the director has it go up from, he goes in a straight line at one pace -
 // not on along the floor's run as if still on his feet, sped up and pulled
-// up in mid-air. That pace is what his last strides leave him: NBA dunkers
-// (92, 21 SportVU games) are in the air at about 0.7 of their pace a fifth
-// of a second before going up (fit 0.6 v + 1.5 ft/s) - a man coming hard
-// still coming hard, one walking in hardly moving - his plant taking off
-// the rest. So he goes up where his run carries him to it: further out
-// coming fast, in close off a walk. He keeps what carries him there from
-// his last strides, as near as NBA men kept theirs (their middle half kept
-// FLY_LEAST to FLY_MOST of it, and what a standing man still drifts in,
-// FLY_STILL); his run in is eased onto that take-off, its spot and its
-// pace, over the last of it (INTO_SPOT): the floor's own run, only that
-// much out - slowed sooner, not stopped dead in his last stride, where
-// the floor had him come in too hot for the spot.
-const FLY_LEAST = 0.6;
-const FLY_MOST = 0.9;
-const FLY_STILL = 1.5;
-// (Coming in at a sprint, no more than this over what they kept at the middle
-// of them, ft/s: not through the rim at the pace of a man running by under it,
-// no hand that could stay on it; and up for a floater, pulled up short of the
-// big man, no more than that middle. To hang on it, no faster than it holds
-// him - see the director's dunkTravel: up to it off a harder plant, or he
-// swings on by under it with his hand still up there.)
-const FLY_OVER = 1.8;
-const FLY_HANGS = 9;
+// up in mid-air. That pace is what his last strides leave him, his plant
+// taking off the rest: NBA men going up at the rim (85 dunks, 292 layups, 21
+// SportVU games) were in the air at FLY_KEEPS of the pace they had a fifth of
+// a second before going up, and FLY_ON over - a man coming hard still coming
+// hard, one walking in hardly moving - the middle half of them within FLY_OFF
+// of it. So he goes up where his run carries him to it: further out coming
+// fast, in close off a walk. Too near it as he goes up, or too far, he makes
+// up half of that off the floor, in a harder plant or a softer one, no more
+// than they did; the rest his run in is eased onto that take-off for, its spot
+// and its pace, over the last of it (INTO_SPOT): the floor's own run, only that
+// much out - slowed sooner, not stopped dead in his last stride, where the
+// floor had him come in too hot for the spot. (All of it made up in the plant,
+// the floor bringing men in near more often than not, most went up at as
+// little of their pace as any NBA man: 4.5 ft/s under the rim, NBA 6.6.)
+const FLY_KEEPS = 0.65;
+const FLY_ON = 0.9;
+const FLY_OFF = 1.5;
 // (His pace read this long before he goes up, over this long - ms.)
 const RUN_IN = 200;
 const RUN_IN_OVER = 200;
@@ -3253,7 +3249,6 @@ export const flightOf = (
 	spot: Pt,
 	air: number,
 	way?: Pt,
-	hangs = false,
 	pullsUp = false,
 ): { at: Pt; v: Pt } => {
 	const dx = spot.x - run.x;
@@ -3262,13 +3257,12 @@ export const flightOf = (
 	const plant = RUN_IN / 1000;
 	// (Just what carries him onto it: covered in the plant and the air.)
 	const fits = (D - (pace * plant) / 2) / (plant / 2 + air);
-	const most = hangs
-		? FLY_HANGS
-		: FLY_LEAST * pace + FLY_STILL + (pullsUp ? 0 : FLY_OVER);
-	const keep = Math.min(
-		most,
-		Math.max(FLY_LEAST * pace, Math.min(fits, FLY_MOST * pace + FLY_STILL)),
-	);
+	// (Up for a floater, pulled up short of the big man: no more than most
+	// keep.)
+	const keeps = FLY_KEEPS * pace + FLY_ON;
+	const keep =
+		keeps +
+		Math.max(-FLY_OFF, Math.min(pullsUp ? 0 : FLY_OFF, (fits - keeps) / 2));
 	const v = way
 		? { x: way.x * keep, y: way.y * keep }
 		: D > 1e-3
@@ -3297,6 +3291,130 @@ const airOf = (a: Act): [number, number] | undefined => {
 		? [a.t0 + a.jump[0] * span, a.t0 + a.jump[1] * span]
 		: undefined;
 };
+// ON THROUGH HIS DUNK AS HE FLEW IN TO IT. The director laid it out for the pace
+// and the spot its own run in had him take off with; the floor has him come in
+// its own way. How long the rim holds him, how he comes down off it and where is
+// worked out again from that (see dunkThrough.ts): what carried him up carries
+// him on, under the rim and down. (Till this it was the director's all the same,
+// and he was after it from the slam on as a man on his feet is: braked in the
+// air under the rim, 6.5 ft/s to 2.8 in a tenth of a second, and the ball came
+// down through the net onto him. 105 NBA dunks: 6.7 to 6.5.)
+type Flight = { down: number; at: (t: number) => Pt };
+// (And thrown down the way he is going then, not the way the director had him:
+// out of the net on along it, off the side of him he is not on.)
+const throwAgain = (
+	tl: CourtTimeline,
+	team: Side,
+	pid: number,
+	R: number,
+	S: Pt,
+	way: Pt,
+	pace: number,
+	rim: Pt,
+): void => {
+	const i = tl.ball.findIndex(
+		(s) =>
+			s.kind === "fly" &&
+			"pid" in s.from &&
+			s.from.pid === pid &&
+			Math.abs(s.t0 - R) < 2,
+	);
+	const fly = tl.ball[i];
+	const path = tl.ball[i + 1];
+	if (fly?.kind !== "fly" || "pid" in fly.to || path?.kind !== "path") {
+		return;
+	}
+	const slam = slamDown(team, pid, fly.t0, fly.to, rim, S, way, pace);
+	if (!slam.play.made) {
+		return;
+	}
+	const pts = outOfNet(slam.play.pts, slam.swing);
+	tl.ball[i + 1] = {
+		...path,
+		...ballInPlay(slam.play, path.t0),
+		pts,
+		t1: path.t1,
+		v0: slam.v,
+	};
+	// (Off the floor from where it comes down.)
+	const next = tl.ball[i + 2];
+	if (next?.kind === "bounce" && Math.abs(next.t0 - path.t1) < 1) {
+		const [x, y, z] = pts.slice(-3) as [number, number, number];
+		tl.ball[i + 2] = { ...next, from: { x, y, z } };
+	}
+};
+const onThrough = (
+	tl: CourtTimeline,
+	team: Side,
+	pid: number,
+	act: Act,
+	R: number,
+	S: Pt,
+	v: Pt,
+	rim: Pt,
+): Flight | undefined => {
+	const how = act.rim?.how;
+	const pace = Math.hypot(v.x, v.y);
+	if (!act.rim || !how) {
+		return undefined;
+	}
+	const hands = act.rim.at;
+	const reach = Math.hypot(hands.x - rim.x, hands.y - rim.y) || 1;
+	const way =
+		pace > 1e-3
+			? { x: v.x / pace, y: v.y / pace }
+			: { x: (rim.x - hands.x) / reach, y: (rim.y - hands.y) / reach };
+	throwAgain(tl, team, pid, R, S, way, pace, rim);
+	const top = (act.t0 + how.top - R) / 1000;
+	const go = dunkThrough(
+		how,
+		{
+			anim: ownWay(act.anim, pid, act.t0),
+			left: act.mirror === true,
+			oneFoot: act.oneFoot === true,
+			lob: act.thrownUp === true,
+		},
+		act.t0,
+		{ x: S.x + v.x * top, y: S.y + v.y * top },
+		way,
+		pace,
+		rim,
+		hands,
+	);
+	act.t1 = act.t0 + go.ms;
+	act.zKeys = go.zKeys;
+	act.clock = go.clock;
+	act.rim = {
+		at: hands,
+		grip: go.grip,
+		...(go.one ? { one: true as const } : {}),
+		how,
+	};
+	const from = go.path[0]!.t;
+	return {
+		down: airOf(act)?.[1] ?? act.t1,
+		at: (t) =>
+			t <= from
+				? { x: S.x + (v.x * (t - R)) / 1000, y: S.y + (v.y * (t - R)) / 1000 }
+				: dunkWayAt(go.path, t),
+	};
+};
+// (The shot he goes up for off his run, if it is one: a finish at the rim, a
+// floater.)
+export const offHisRun = (
+	tl: CourtTimeline,
+	win: ShotWindow,
+): Act | undefined =>
+	tl.tracks
+		.get(win.shooter)
+		?.acts.find(
+			(a) =>
+				a.t0 < win.release &&
+				a.t1 > win.release &&
+				!a.flash &&
+				!a.quiet &&
+				(a.rim !== undefined || LAYUPS.has(a.anim) || a.anim === "floater"),
+		);
 // (When his feet leave the floor.)
 const leavesAt = (a: Act): number => airOf(a)?.[0] ?? a.t0;
 const intoHisFlight = (
@@ -3304,21 +3422,12 @@ const intoHisFlight = (
 	win: ShotWindow,
 	inWin: TapeFrame[],
 	at: (f: TapeFrame) => number,
-): void => {
+): Flight | undefined => {
 	if (win.lose || inWin.length < 2) {
 		return;
 	}
 	const R = win.release;
-	const act = tl.tracks
-		.get(win.shooter)
-		?.acts.find(
-			(a) =>
-				a.t0 < R &&
-				a.t1 > R &&
-				!a.flash &&
-				!a.quiet &&
-				(a.rim !== undefined || LAYUPS.has(a.anim) || a.anim === "floater"),
-		);
+	const act = offHisRun(tl, win);
 	const air = act ? airOf(act) : undefined;
 	const first = at(inWin[0]!);
 	if (
@@ -3352,7 +3461,6 @@ const intoHisFlight = (
 		hands && reach > 1e-3
 			? { x: (rim.x - hands.x) / reach, y: (rim.y - hands.y) / reach }
 			: undefined,
-		(act?.rim?.grip.length ?? 0) > 0,
 		act?.anim === "floater",
 	);
 	// (The floor's own take-off: where, how fast - and what is off.)
@@ -3406,6 +3514,7 @@ const intoHisFlight = (
 				: onto({ x: q[1], y: q[2] }, t, W);
 		f.p = f.p.map((p, j) => (j === k ? [p[0], x, y, p[3], p[4], p[5]] : p));
 	}
+	return act && onThrough(tl, win.team, win.shooter, act, R, S, fly.v, rim);
 };
 
 // UP FOR A LOB HE LAYS IN (see LAID in learned/lobs.ts). A layup off a mate's
@@ -4638,7 +4747,7 @@ export const spliceFloor = (
 	ontoHisSide(tl, win, inWin, at);
 	intoHisSpot(win, inWin, at);
 	const laid = upForALob(tl, win, inWin, at);
-	intoHisFlight(tl, win, inWin, at);
+	const flight = intoHisFlight(tl, win, inWin, at);
 	const planted = intoHisJump(tl, win, inWin, at);
 	const pids = inWin[0]!.p.map((q) => q[0]);
 	const times = inWin.map(at);
@@ -5408,15 +5517,40 @@ export const spliceFloor = (
 	};
 	// THE SHOOTER, down from it and off as NBA ones went (see afterShot.ts):
 	// on through the air as he went up, then a way of his own from where he
-	// comes down. (Hung on the rim, or up in one that has no jump to it: the
-	// director's.)
+	// comes down. (A dunk: on through it as he flew in, see onThrough. One that
+	// has no jump to it: the director's.)
 	const upOf = (tr: Track | undefined) =>
 		tr?.acts.find(
 			(a) =>
-				a.jump !== undefined && !a.rim && !a.zKeys && a.t0 <= R && a.t1 >= R,
+				(a.rim || a.zKeys ? flight !== undefined : a.jump !== undefined) &&
+				a.t0 <= R &&
+				a.t1 >= R,
 		);
 	const downOf = (up: Act | undefined) =>
-		up?.jump ? Math.max(R, up.t0 + up.jump[1] * (up.t1 - up.t0)) : R;
+		up === undefined
+			? R
+			: up.rim
+				? Math.max(R, flight!.down)
+				: up.jump
+					? Math.max(R, up.t0 + up.jump[1] * (up.t1 - up.t0))
+					: R;
+	// (Off where he is moved aside to, as `startOf` has him.)
+	const flies = ((): Flight | undefined => {
+		const k = pids.indexOf(win.shooter);
+		const tr = tl.tracks.get(win.shooter);
+		if (!flight || !tr || k < 0) {
+			return undefined;
+		}
+		const { p } = startOf(k, tr);
+		const was = flight.at(R);
+		return {
+			down: flight.down,
+			at: (t) => {
+				const q = flight.at(t);
+				return { x: p.x + q.x - was.x, y: p.y + q.y - was.y };
+			},
+		};
+	})();
 	// (Till so long after he is down - or, a miss of theirs now, till it is had:
 	// from then on he gets back with the rest.)
 	const afterIt = (():
@@ -5426,18 +5560,30 @@ export const spliceFloor = (
 		const tr = tl.tracks.get(win.shooter);
 		const up = upOf(tr);
 		const got = shotA === undefined ? undefined : gotBy(tl, R);
-		if (!tr || !up || k < 0 || shotFar < AFTER_SHOT_FROM) {
+		if (!tr || !up || k < 0) {
 			return undefined;
 		}
 		if (shotA === undefined || got === win.shooter) {
 			return undefined;
 		}
 		const down = downOf(up);
-		const { p, v } = startOf(k, tr);
-		const on = (t: number): Pt => ({
-			x: p.x + (v.x * (t - R)) / 1000,
-			y: p.y + (v.y * (t - R)) / 1000,
-		});
+		const start = startOf(k, tr);
+		const on =
+			flies?.at ??
+			((t: number): Pt => ({
+				x: start.p.x + (start.v.x * (t - R)) / 1000,
+				y: start.p.y + (start.v.y * (t - R)) / 1000,
+			}));
+		// (As fast as he comes down.)
+		let { v } = start;
+		if (flies) {
+			const a = on(down - STEP);
+			const b = on(down);
+			v = {
+				x: ((b.x - a.x) * 1000) / STEP,
+				y: ((b.y - a.y) * 1000) / STEP,
+			};
+		}
 		const own =
 			got !== undefined && tl.tracks.get(got)?.team === win.team ? 1 : 2;
 		const others = order.flatMap(([j, pid]) => {
@@ -5461,6 +5607,7 @@ export const spliceFloor = (
 			down,
 			drawOf(win.shooter),
 			others,
+			shotFar < AFTER_SHOT_FROM,
 		);
 		return {
 			down,
@@ -6924,8 +7071,7 @@ export const spliceFloor = (
 				// has him come down and stood there till his next run. NBA, half-court
 				// shots, the tenths after the release: of the shooters inside 8 ft
 				// 5-15% stood, 8 to 20 ft 3-8%, threes 46% falling to 18% by 0.7 s;
-				// ours 21-53%, 44-61% and 51-57% till 0.6 s. A dunk he hangs on the
-				// rim for, the director's: he is on the rim.)
+				// ours 21-53%, 44-61% and 51-57% till 0.6 s.)
 				let react = R;
 				const up = pid === win.shooter ? upOf(tr) : undefined;
 				const air = downOf(up);
@@ -7676,15 +7822,20 @@ export const spliceFloor = (
 				// with his way to it: cutting across after a spot that keeps
 				// moving, a man of theirs trailed his by 2 to 3 ft, and the one
 				// he was boxing out was gone.)
+				const flying =
+					c.tr.pid === win.shooter && flies && t <= flies.down
+						? flies.at
+						: undefined;
 				const own =
-					j >= c.hold
+					flying ??
+					(j >= c.hold
 						? undefined
 						: c.tr.pid === win.shooter && t > c.air
 							? afterIt?.at
 							: ((c.tr.pid !== board?.r && t <= R + FLY_BY_TILL
 									? flyWays.get(c.tr.pid)
 									: undefined) ??
-								(glassed.has(c.tr.pid) ? c.spotAt : undefined));
+								(glassed.has(c.tr.pid) ? c.spotAt : undefined)));
 				const glassy =
 					own !== undefined && own === c.spotAt && glassed.has(c.tr.pid);
 				const eased =
@@ -7731,11 +7882,19 @@ export const spliceFloor = (
 						y: ((q1.y - q.y) / dt + (q.y - c.p.y) * OWN_BACK - c.v.y) / dt,
 					};
 					const al = Math.hypot(a.x, a.y);
-					const top = own === flyWays.get(c.tr.pid) ? FLY_ACC : CHASE_ACC;
+					const top = flying
+						? Infinity
+						: own === flyWays.get(c.tr.pid)
+							? FLY_ACC
+							: CHASE_ACC;
 					if (al > top) {
 						a = { x: (a.x * top) / al, y: (a.y * top) / al };
 					}
-					if (glassed.has(c.tr.pid) && own !== flyWays.get(c.tr.pid)) {
+					if (
+						!flying &&
+						glassed.has(c.tr.pid) &&
+						own !== flyWays.get(c.tr.pid)
+					) {
 						a = shortOfLine(c.path, j, c.p, c.v, a);
 					}
 				}

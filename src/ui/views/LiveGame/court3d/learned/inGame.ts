@@ -11,7 +11,7 @@ import type { BallSeg, CourtPlayer, CourtTimeline } from "../director.ts";
 import { floorSpotOf } from "../evaluate.ts";
 import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
 import type { TapeFrame } from "../floor/floor.ts";
-import type { ShotWindow } from "../floor/inGame.ts";
+import { offHisRun, type ShotWindow } from "../floor/inGame.ts";
 import type { LearnedFrame, LearnedResult, LearnedStart } from "./engine.ts";
 import { rngOf } from "./rng.ts";
 import { hash01 } from "../hash01.ts";
@@ -566,6 +566,8 @@ const plantHolds = (
 	words: string[][],
 	shooter: number,
 	shoots: boolean,
+	// (Up for it off his run: in the air from there to his spot.)
+	runsUp: boolean,
 	had: number,
 	inchesFor: (m: number) => number | undefined,
 ): void => {
@@ -628,6 +630,9 @@ const plantHolds = (
 			e++;
 		}
 		const shot = shoots && m === shooter && e === n - 1;
+		if (shot && runsUp) {
+			break;
+		}
 		// (Thrown, it leaves his hands when the floor throws it, at tenth r: no
 		// sooner than an NBA pass that far, thrown hard, is in the air before the
 		// catch - see passAir.ts - however long the engine had it in the air.)
@@ -1202,7 +1207,15 @@ export const learnedFrames = (
 		// (The whole possession's screens are what its men did, not a plan.)
 		W ? gotSets : undefined,
 	);
-	plantHolds(got, words, shooter, !win.lose, held ?? 0, inchesFor);
+	plantHolds(
+		got,
+		words,
+		shooter,
+		!win.lose,
+		!win.lose && offHisRun(tl, win) !== undefined,
+		held ?? 0,
+		inchesFor,
+	);
 	const at = (f: number, m: number, c: 0 | 1) =>
 		got[Math.max(0, Math.min(n, f))]!.xy[2 * m + c]!;
 	const mid = (f: number, m: number, c: 0 | 1) =>

@@ -15,6 +15,7 @@
 // nothing but the director had after a shot: stood 0.6 s, then off to his
 // next spot, a middle of 0.6 at 0.9 s and 2.1 at 1.6.
 
+import { FINISH_WAY_WORTH, FINISH_WORTH, FINISHES } from "./afterFinishWays.ts";
 import {
 	DIGITS,
 	FROM_WORTH,
@@ -25,13 +26,19 @@ import {
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { smoothWay } from "./glass.ts";
 
-// (From this far out, as fitted: hooks and floaters from there too.)
+// UP AT THE RIM, a dunk, a layup, a tip: the same, of those who came down from
+// one of those (see afterFinishWays.ts) - on under the rim and round to get
+// back, or a stride and stood after a rebound. In as close as this their places
+// are told by feet out and to the side, not by how far round the rim. (Till
+// this he was pulled up where he landed and sent after his next spot: .7 s
+// after a dunk at 2.6 ft/s, NBA 4.)
 export const AFTER_SHOT_FROM = 8;
 // What came of it: in, off the rim to his own team, or to theirs.
 export type CameOf = 0 | 1 | 2;
 // (How far apart two landings are: this many feet out, degrees round, and
 // ft/s, out and round, count the same.)
 const LIKE = [3, 14, 2, 2] as const;
+const FINISH_LIKE = [1.5, 1.5, 2.5, 2.5] as const;
 // (One of this many nearest is his.)
 const NEAREST = 6;
 // (He comes down going a little otherwise than the man whose way it was: on
@@ -46,22 +53,23 @@ const IN = 1;
 // (Over a sideline he may step: 1 shooter in 5 from the corner did, this far
 // at the 90th of a hundred, ft.)
 const OVER_SIDE = 1;
+// (Come down from a finish, over the baseline too.)
+const OVER_BASE = 1;
 export const AFTER_SHOT_TILL = WAY_AT.at(-1)!;
 
 const HEAD = FROM_WORTH.length;
 const LONG = HEAD + WAY_AT.length * 2;
 const MID = (DIGITS.length - 1) / 2;
 // (Read once, as it is first asked for: a man a row, whole numbers.)
-const read: (Int8Array | undefined)[] = [];
-const waysOf = (o: CameOf): Int8Array => {
-	let w = read[o];
+const read = new Map<string, Int8Array>();
+const waysIn = (s: string): Int8Array => {
+	let w = read.get(s);
 	if (!w) {
-		const s = WAYS[o];
 		w = new Int8Array(s.length);
 		for (let i = 0; i < s.length; i++) {
 			w[i] = DIGITS.indexOf(s[i]!) - MID;
 		}
-		read[o] = w;
+		read.set(s, w);
 	}
 	return w;
 };
@@ -77,27 +85,38 @@ export const afterShotWay = (
 	down: number,
 	u: number,
 	others: readonly ((t: number) => Pt)[] = [],
+	// (From a finish at the rim.)
+	finish = false,
 ): ((t: number) => Pt) => {
 	// (Out from the rim to half court is the middle: out from it, and round it
 	// away from the middle.)
 	const s = H.x > COURT_W / 2 ? -1 : 1;
 	const d = Math.max(1e-6, Math.hypot(P.x - H.x, P.y - H.y));
-	const out = { x: (P.x - H.x) / d, y: (P.y - H.y) / d };
+	const out = finish
+		? { x: s, y: 0 }
+		: { x: (P.x - H.x) / d, y: (P.y - H.y) / d };
 	const side = P.y >= H.y ? 1 : -1;
 	const round = { x: -out.y * side * s, y: out.x * side * s };
 	const from = [
-		d,
-		(Math.atan2(Math.abs(P.y - H.y), (P.x - H.x) * s) * 180) / Math.PI,
+		...(finish
+			? [(P.x - H.x) * s, Math.abs(P.y - H.y)]
+			: [
+					d,
+					(Math.atan2(Math.abs(P.y - H.y), (P.x - H.x) * s) * 180) / Math.PI,
+				]),
 		V.x * out.x + V.y * out.y,
 		V.x * round.x + V.y * round.y,
 	];
-	const W = waysOf(o);
+	const W = waysIn((finish ? FINISHES : WAYS)[o]);
+	const fromWorth = finish ? FINISH_WORTH : FROM_WORTH;
+	const wayWorth = finish ? FINISH_WAY_WORTH : WAY_WORTH;
+	const like = finish ? FINISH_LIKE : LIKE;
 	const near: { i: number; off: number }[] = [];
 	for (let i = 0; i < W.length; i += LONG) {
 		let off = 0;
 		for (let k = 0; k < HEAD; k++) {
-			const v = (W[i + k]! + (k < 2 ? MID : 0)) * FROM_WORTH[k]!;
-			off += ((v - from[k]!) / LIKE[k]!) ** 2;
+			const v = (W[i + k]! + (k < 2 && !finish ? MID : 0)) * fromWorth[k]!;
+			off += ((v - from[k]!) / like[k]!) ** 2;
 		}
 		if (near.length < NEAREST || off < near.at(-1)!.off) {
 			let j = near.length;
@@ -109,16 +128,16 @@ export const afterShotWay = (
 		}
 	}
 	const ts = [down, ...WAY_AT.map((t) => down + t)];
-	const inX = Math.min(IN, P.x, COURT_W - P.x);
+	const inX = finish ? -OVER_BASE : Math.min(IN, P.x, COURT_W - P.x);
 	const inY = -OVER_SIDE;
 	const wayOf = (i: number) => {
-		const v0 = (W[i + 2]! * FROM_WORTH[2] - from[2]!) * -1;
-		const w0 = (W[i + 3]! * FROM_WORTH[3] - from[3]!) * -1;
+		const v0 = (W[i + 2]! * fromWorth[2] - from[2]!) * -1;
+		const w0 = (W[i + 3]! * fromWorth[3] - from[3]!) * -1;
 		const at = [P];
 		for (let j = 0; j < WAY_AT.length; j++) {
 			const on = COAST * (1 - Math.exp(-WAY_AT[j]! / 1000 / COAST));
-			const a = W[i + HEAD + j * 2]! * WAY_WORTH[j]! + v0 * on;
-			const b = W[i + HEAD + j * 2 + 1]! * WAY_WORTH[j]! + w0 * on;
+			const a = W[i + HEAD + j * 2]! * wayWorth[j]! + v0 * on;
+			const b = W[i + HEAD + j * 2 + 1]! * wayWorth[j]! + w0 * on;
 			at.push({
 				x: Math.min(
 					COURT_W - inX,
