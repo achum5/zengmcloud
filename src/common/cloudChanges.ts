@@ -11,6 +11,11 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2603,
+		date: "2027-01-02",
+		text: "When a miss goes out of bounds in a 3D game, it now always goes out off a player of the team that loses the ball. About one in four used to go off the wrong team, or change direction in the air with nobody near it.",
+	},
+	{
 		n: 2602,
 		date: "2027-01-02",
 		text: "Players in 3D games finish around the rim more like NBA players. Layups, finger rolls and reverses are learned from 28 more real finishes: longer last steps, the knee driving up, the whole body stretched out toward the rim, and less time between the last dribble and the shot. Most are everyday finishes. The wild ones, like a double clutch or a turn in the air, show up about once every two games.",
