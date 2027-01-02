@@ -1,5 +1,6 @@
-# Which update brought each failing 3D test in (this branch only, never on master).
-name: 3D tests (older versions, more)
+# The 3D tests on GitHub's machines, for this branch only: never red (no
+# emails), each part's results in its log. Never on master.
+name: 3D tests (all as played)
 on:
   push:
     branches: [claude/project-thread-n90k3b]
@@ -10,27 +11,28 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 120
+    timeout-minutes: 330
     strategy:
       fail-fast: false
-      max-parallel: 5
+      # (Leaves room for the deploys.)
+      max-parallel: 9
       matrix:
         include:
-          - { name: c-d3a5d29627, sha: d3a5d2962774f96e77ce31e5a7f39d1e4f8e688b }
-          - { name: c-a0a76021dc, sha: a0a76021dc7a870fd217bed44cfc97e8cce35326 }
-          - { name: c-34c644b7ba, sha: 34c644b7ba7c37cfdd14869451878c04fd15257a }
-          - { name: c-bab1159928, sha: bab11599284bc746c0a42f9bba7e6e9ee1018e06 }
-          - { name: c-d285a56fdb, sha: d285a56fdb8bd0babdea739f61759a4cb6ead605 }
-          - { name: c-5192279d03, sha: 5192279d0304005539007673dd57b024b2e93b4a }
-          - { name: c-59cde7d36a, sha: 59cde7d36a2af395229e756e2609f0280611ebf8 }
-          - { name: c-32cd81adf0, sha: 32cd81adf078f1ae4ac2a1411f40029cf8441ff5 }
-    env:
-      FILES: "src/ui/views/LiveGame/court3d/director.test.ts src/ui/views/LiveGame/court3d/director3.test.ts src/ui/views/LiveGame/court3d/footwork.test.ts src/ui/views/LiveGame/court3d/holdGround.test.ts src/ui/views/LiveGame/court3d/keepBall.test.ts src/ui/views/LiveGame/court3d/playback.test.ts"
-      PAT: "a handoff is taken on the move|a left-hander.s follow-through is held up with his left|a man contesting a shot in close is beside him - not stood i|on the break the ball goes one way - nobody takes it back up|players turn smoothly - no snap in which way anybody faces|the tip-off gives nothing away before the ball is tipped|up to the rim, off it and into the hands of the man who gets|a foot down on his strides stays pointed where it came down|pulling up, his foot comes down over the last of it - never |stepped into a pass, his feet come back a foot at a time - n|turned out of a backpedal, his feet come round, not flung|hardly ever in him, hands where the ball is, never thrown ro|on another build. stepped line by line, never round the same|a defender up on a jump shooter holds his ground as it goes |a dunker gets it over the rim and his hands on it|a man passing off his dribble does not stand holding it firs|a man reacting where he stands is not slid across the floor |a player.s moves never overlap and stay near the floor|a three goes up with his feet behind the line|nobody runs straight through a man set in a screen|the man who meets the shot is on his man till it comes - not"
+          - { name: director, args: "court3d/director.test.ts" }
+          - { name: director2, args: "court3d/director2.test.ts" }
+          - { name: director3, args: "court3d/director3.test.ts" }
+          - { name: director4, args: "court3d/director4.test.ts" }
+          - { name: big, args: "court3d/mover/mover.test.ts court3d/noSkips.test.ts court3d/stageCourt.test.ts" }
+          - { name: rest-1, rest: "1/8" }
+          - { name: rest-2, rest: "2/8" }
+          - { name: rest-3, rest: "3/8" }
+          - { name: rest-4, rest: "4/8" }
+          - { name: rest-5, rest: "5/8" }
+          - { name: rest-6, rest: "6/8" }
+          - { name: rest-7, rest: "7/8" }
+          - { name: rest-8, rest: "8/8" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ matrix.sha }}
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           cache: true
@@ -39,7 +41,14 @@ jobs:
           node-version: "22.x"
       - run: VERCEL=1 pnpm install --frozen-lockfile
       - run: node --run pre-test
+      # (No test's own time limit: these machines are slower than some want.)
       - run: >-
           sed -i -E 's/^(\t*)\}, [0-9_]{4,}\);$/\1}, 3_600_000);/; s/\{ timeout: [0-9_]+ \}/{ timeout: 3_600_000 }/' $(find src -name '*.test.ts')
-      - run: npx vitest --run --project basketball $FILES -t "$PAT" --maxWorkers=3 --testTimeout=3600000 --reporter=verbose || true
-        timeout-minutes: 110
+      - if: ${{ matrix.args }}
+        run: npx vitest --run --project basketball ${{ matrix.args }} --maxWorkers=3 --testTimeout=3600000 --reporter=verbose || true
+        timeout-minutes: 320
+      - if: ${{ matrix.rest }}
+        run: >-
+          npx vitest --run --project basketball court3d GameSim.basketball --shard=${{ matrix.rest }} --maxWorkers=3 --testTimeout=3600000 --reporter=verbose
+          --exclude '**/node_modules/**' --exclude '**/director.test.ts' --exclude '**/director[234].test.ts' --exclude '**/footwork.test.ts' --exclude '**/mover/mover.test.ts' --exclude '**/noSkips.test.ts' --exclude '**/stageCourt.test.ts' || true
+        timeout-minutes: 320
