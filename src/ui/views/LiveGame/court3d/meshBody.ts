@@ -18,6 +18,7 @@ import {
 	type Body,
 	bodyOf,
 	footUnder,
+	handBy,
 	type Limb,
 	MESH_BUILD,
 	mirrorSkeleton,
@@ -1731,6 +1732,53 @@ for (const s of ["R", "L"]) {
 	REST[`foreTurn${s}`] = REST[`fore${s}`]!;
 	REST[`collar${s}`] = collarFrame(s);
 }
+// HIS ANKLE. He was baked with a cartoon's, an inch over the inside of his
+// shoe (BODY_META's `ankle`: the frames his shin and his foot are held in
+// still). A man's ankle bends 4 inches up, where his leg goes into his foot -
+// and where his skin does here, his shin handed over to his foot round
+// ANKLE_UP of his height (weights.py). So his joint is there: on the line down
+// his shin, his foot one piece under it as it was made - turned about it, and
+// its own frame, lower down in it, carried round with it (see footUnderIt).
+export const ANKLE_UP = 0.0549;
+// (His foot, from there: along it to his toes' joint, as poses.ts has it.)
+const ANKLE: Record<string, F3> = {};
+// (Where the frame he was baked in is in that: along, up and across.)
+const FOOT_FROM: Record<string, V3> = {};
+for (const s of ["R", "L"]) {
+	const knee = jt(`knee${s}`);
+	const baked = jt(`ankle${s}`);
+	const down = (knee.u - ANKLE_UP) / (knee.u - baked.u);
+	const h = addV(knee, scale(sub(baked, knee), down));
+	const toe = jt(`toe${s}`);
+	const a = unit(sub(v3(toe.f, h.s, toe.u), h), v3(1, 0, 0));
+	const f = unit(ortho(v3(0, 0, 1), a), v3(0, 0, 1));
+	ANKLE[s] = { h, a, f, s: crossV(a, f) };
+	const d = sub(baked, h);
+	FOOT_FROM[s] = v3(dot(d, a), dot(d, f), dot(d, ANKLE[s]!.s));
+}
+// His foot's own frame, `k` feet for each foot of him at rest, on its ankle's
+// posed so.
+const footUnderIt = (out: F3, on: F3, s: "R" | "L", k: number): F3 => {
+	const d = FOOT_FROM[s]!;
+	setV(
+		out.h,
+		on.h.f + (on.a.f * d.f + on.f.f * d.s + on.s.f * d.u) * k,
+		on.h.s + (on.a.s * d.f + on.f.s * d.s + on.s.s * d.u) * k,
+		on.h.u + (on.a.u * d.f + on.f.u * d.s + on.s.u * d.u) * k,
+	);
+	const rest = REST[`foot${s}`]!;
+	const was = ANKLE[s]!;
+	const a = carryOn(rest.a, was, on);
+	setV(out.a, a[0]!, a[1]!, a[2]!);
+	const f = carryOn(rest.f, was, on);
+	setV(out.f, f[0]!, f[1]!, f[2]!);
+	const across = carryOn(rest.s, was, on);
+	setV(out.s, across[0]!, across[1]!, across[2]!);
+	return out;
+};
+// (How long a foot he was made with, a share of his height: his own is as much
+// bigger or smaller all over as his body says. So is his hand: see handBy.)
+const FOOT_MADE = 0.15;
 const COLLAR_LONG = apart(jt("shoulderR"), REST.collarR!.h);
 // (Up from the top of his back to it: it is under that.)
 const COLLAR_DOWN = REST.collarR!.h.u - jt("chest").u;
@@ -2082,6 +2130,8 @@ export type BonesKept = {
 	carry: F3;
 	hung: F3;
 	swung: F3;
+	// (His ankle as it bends: see ANKLE.)
+	ankle: F3;
 	half1: F3;
 	half2: F3;
 	n: V3;
@@ -2118,9 +2168,10 @@ const legBones = (bone: Record<string, Posed>, s: "R" | "L"): LimbBones => ({
 	p4: bone[`toes${s}`]!,
 	r1: REST[`thigh${s}`]!,
 	r2: REST[`shin${s}`]!,
-	r3: REST[`foot${s}`]!,
+	r3: ANKLE[s]!,
 	long1: BONE_REST[`thigh${s}`]!,
-	long2: BONE_REST[`shin${s}`]!,
+	// (Down to his ankle: see ANKLE.)
+	long2: len(sub(ANKLE[s]!.h, jt(`knee${s}`))),
 	long3: BONE_REST[`foot${s}`]!,
 	hand: undefined,
 	upperTurn: undefined,
@@ -2171,6 +2222,7 @@ export const bonesKept = (): BonesKept => {
 		carry: newF3(),
 		hung: newF3(),
 		swung: newF3(),
+		ankle: newF3(),
 		half1: newF3(),
 		half2: newF3(),
 		n: v3(0, 0, 0),
@@ -2250,6 +2302,9 @@ export const poseBones = (
 	const H = body.H;
 	const girth = body.shoulderW / (typical.shoulderW * (body.H / typical.H));
 	const limbG = (r: number, rT: number) => r / (rT * (body.H / typical.H));
+	const footG = body.foot / (FOOT_MADE * H);
+	const hand = handBy(body);
+	const handG = hand / H;
 	// His back bent, turned and over to a side as a man's is, from his pelvis
 	// up (see trunk.ts).
 	const long = TORSO_REST * H;
@@ -2342,22 +2397,23 @@ export const poseBones = (
 		p1.rad = upperRad;
 		p2.rad = rad2;
 		if (p3) {
-			// (His foot as long as a man's: only pointed the way the
+			// (His foot as long as his is: only pointed the way the
 			// skeleton's is - its sole level, side to side, on the floor.)
-			const foot = swungFrom(p3.fr, r2, f2, r3, l.end, l.tip ?? l.end);
-			p3.ax = 1;
-			p3.rad = 1;
-			p2.rad *= swell(SWELLS.calf, dot(f2.a, foot.a) / 0.8);
+			const ankle = swungFrom(kept.ankle, r2, f2, r3, l.end, l.tip ?? l.end);
+			p3.ax = footG;
+			p3.rad = footG;
+			p2.rad *= swell(SWELLS.calf, dot(f2.a, ankle.a) / 0.8);
 			const toesUp = l.toes ?? 0;
 			if (toesUp) {
 				// (The skeleton's to the end of his toes: his foot goes under it.)
-				rolledInto(foot, foot, -footUnder(toesUp));
+				rolledInto(ankle, ankle, -footUnder(toesUp));
 			}
-			levelled(foot, s === "L" ? 1 : -1, l.sole ?? 0);
+			levelled(ankle, s === "L" ? 1 : -1, l.sole ?? 0);
+			const foot = footUnderIt(p3.fr, ankle, s, footG * H);
 			// (And his toes, up off the way his foot goes as they lie.)
 			const p4 = its.p4!;
 			const toes = p4.fr;
-			const far = BALL * its.long3 * H;
+			const far = BALL * its.long3 * footG * H;
 			setV(
 				toes.h,
 				foot.h.f + foot.a.f * far,
@@ -2365,8 +2421,8 @@ export const poseBones = (
 				foot.h.u + foot.a.u * far,
 			);
 			rolledInto(toes, foot, toesUp);
-			p4.ax = 1;
-			p4.rad = 1;
+			p4.ax = footG;
+			p4.rad = footG;
 		} else {
 			// His hand, the way the court's hand would be: pointed and turned
 			// as it is.
@@ -2389,8 +2445,8 @@ export const poseBones = (
 				copyV(hf.h, l.end);
 				crossInto(hf.s, a, hf.f);
 			}
-			ph.ax = 1;
-			ph.rad = 1;
+			ph.ax = handG;
+			ph.rad = handG;
 			// His upper arm turned in his shoulder as his elbow folds, his
 			// forearm on it, and that turned with his palm (see ARM_VIA).
 			const x = dot(f2.a, on.f);
@@ -2496,11 +2552,11 @@ export const poseBones = (
 	const posed = kept.posed;
 	// His fingers and thumb, on his hands.
 	for (const side of [0, 1] as const) {
-		const hand = fr[side ? "handL" : "handR"]!.fr;
+		const palm = fr[side ? "handL" : "handR"]!.fr;
 		poseFingers(
-			hand,
+			palm,
 			side === 1,
-			H,
+			hand,
 			hands?.fingers?.[side],
 			posed,
 			FINGERS_AT[side],

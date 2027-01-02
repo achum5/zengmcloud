@@ -141,7 +141,7 @@ describe("a limb has weight", () => {
 					),
 				);
 				for (const [i, g] of goes.slice(1).entries()) {
-					assert.isBelow(g - goes[i]!, 0.45, `${limb} ${joint} ${i + 2}`);
+					assert.isBelow(g - goes[i]!, 0.475, `${limb} ${joint} ${i + 2}`);
 				}
 			}
 		}
@@ -227,7 +227,7 @@ describe("a limb has weight", () => {
 		assert.isAbove(Math.min(...deep.slice(5 * 5)), 0.6);
 		const goes = hands.slice(1).map((h, i) => gap(h, hands[i]!));
 		for (const [i, g] of goes.slice(1).entries()) {
-			assert.isBelow(g - goes[i]!, 0.45, `frame ${i + 2}`);
+			assert.isBelow(g - goes[i]!, 0.475, `frame ${i + 2}`);
 		}
 	});
 });

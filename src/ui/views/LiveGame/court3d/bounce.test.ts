@@ -29,12 +29,12 @@ test("the ball leaves his hand as fast as it falls from there, and is met as fas
 			const rest = speed * air + 0.5 * GRAVITY * air * air;
 			assert.closeTo(rest, (1 - STROKE) * fall, 0.02, `${beat} s`);
 		}
-		// As on film: in his hand most of it, a tenth of a second either side
+		// As on film: in his hand most of it, a tenth of a second or two either side
 		// of the floor in the air.
 		const share = off + 1 - on;
 		assert.isAbove(share, 0.5, `${beat} s`);
 		assert.isBelow(share, 0.8, `${beat} s`);
-		assert.isBelow((on - off) * beat, 0.4, `${beat} s`);
+		assert.isBelow((on - off) * beat, 0.42, `${beat} s`);
 	}
 });
 

@@ -25,6 +25,7 @@ import {
 	armsDrawn,
 	handDribbles,
 	holdOf,
+	ironOn,
 	type PlayerState,
 	poseOf,
 	toBody,
@@ -282,6 +283,8 @@ const OFF_BALL = 0.5;
 const COMES_IN = 1.5;
 // (And how long it takes to be all on it, ms.)
 const COMES_ON = 90;
+// (Thrown down, as much on the iron as this it is the ring he has, not the ball.)
+const IRON_HOLDS = 0.5;
 const freeOf = (
 	st: PlayerState,
 	hand: "R" | "L",
@@ -289,7 +292,7 @@ const freeOf = (
 	ball: V3 | undefined,
 	off: number,
 ): number => {
-	let free = (1 - handDribbles(st, hand)) * (1 - (st.dunk?.grip ?? 0));
+	let free = (1 - handDribbles(st, hand)) * (1 - ironOn(st, hand));
 	if (ball && free > 0) {
 		const tip = arm.tip ?? arm.end;
 		const f = (arm.end.f + tip.f) / 2 - ball.f;
@@ -636,7 +639,10 @@ const weighted = (sk: Skeleton, st: PlayerState, ball?: V3): Skeleton => {
 			next > 0 ? of.free[i]! - next / COMES_ON : 0,
 		);
 		of.free[i] = free;
-		const on = (st.dunk?.grip ?? 0) > 0 ? still : (ball ?? near);
+		const on =
+			(st.dunk?.grip ?? 0) > 0 || ironOn(st, hand) > IRON_HOLDS
+				? still
+				: (ball ?? near);
 		restWent(of, i, a.root, on, c, s, free < 1 ? next : Number.NaN);
 		// (Where he holds it, his shoulders going with his back.)
 		const by = { f: f + rf * side, s: l + rl * side, u: u + ru * side };

@@ -11,9 +11,29 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2607,
+		n: 2611,
 		date: "2027-01-02",
 		text: "Turnovers now say what happened, about as often as in the NBA: a pass picked off or thrown away, the ball poked loose, a travel, a charge, an illegal screen, a step out of bounds, over and back, three seconds or the shot clock. 3D games show that same play, near the spot where it happened, and throw-ins go to the players an NBA team would use. Charges and illegal screens also count as fouls on the player. How often each player turns it over hasn't changed.",
+	},
+	{
+		n: 2610,
+		date: "2027-01-02",
+		text: "Dunkers in 3D games get their hands on the rim again. They throw it down, grab the iron and let go as quickly as NBA players do, and now and then one hangs on it for a moment. Before, most of them came down hardly touching it.",
+	},
+	{
+		n: 2609,
+		date: "2027-01-02",
+		text: "A loose ball in a 3D game always falls and bounces as fast as a real one. When it was about to go out of bounds it could drop to the floor up to three times too fast.",
+	},
+	{
+		n: 2608,
+		date: "2027-01-02",
+		text: "A defender in a 3D game no longer disappears for a second or two after a shooter bumps him back. He rocks back on his heels and stays in the play.",
+	},
+	{
+		n: 2607,
+		date: "2027-01-02",
+		text: "Players in 3D games have real NBA bodies now. Shoulders sit higher, trunks and forearms are longer, and necks, hips and feet are slimmer, all measured off real players. Heads are a quarter bigger than real ones so faces still read from the TV camera. Shots, dribbles, catches, dunks, falls and sitting on the bench were fitted to the new bodies.",
 	},
 	{
 		n: 2606,

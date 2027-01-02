@@ -15,8 +15,8 @@ import { nearestRoom } from "./legRoom.ts";
 
 // (A shoe: half as wide as it is, and how long from his ankle to the toes of it
 // but for that, against how tall he is.)
-const HALF_WIDE = 0.02;
-const TO_TOES = 0.108;
+const HALF_WIDE = 0.0184;
+const TO_TOES = 0.0945;
 // (With this much air between the two, feet.)
 const AIR = 0.03;
 // (No further off than this, feet; so far off weighs as much as that much in.)

@@ -42,7 +42,7 @@ describe("3D game: misses fought for", () => {
 	test("one coming down past the top of a jump is caught standing, at a height those hands are at", () => {
 		assert.isUndefined(standing(STAND_LOW - 0.1));
 		assert.isUndefined(standing(9));
-		for (let z = STAND_LOW; z < 7.2; z += 0.1) {
+		for (let z = STAND_LOW; z < handsFor("board").u + 0.2; z += 0.1) {
 			const how = standing(z);
 			assert(how, `${z} ft up`);
 			assert.isAtMost(Math.abs(handsFor(how).u - z), 1, `${how} at ${z} ft`);

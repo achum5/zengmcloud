@@ -56,15 +56,16 @@ const EASE_OFF = 3.7;
 // A dunk, for a typical player (taller ones jump less to get there, shorter
 // ones more - see withBody): how high he gets (feet) - his hands up over the
 // rim far enough to have the ball down through it, and no further.
-export const DUNK_LEAP = RIM_Z + 1.4 - standingReach(bodyOf());
+export const DUNK_LEAP = RIM_Z + 1.25 - standingReach(bodyOf());
 // (And one of this height, inches.)
 export const dunkLeapOf = (inches: number): number =>
 	DUNK_LEAP + standingReach(bodyOf()) - standingReach(bodyOf(inches));
 // (How high the ball is over the rim as he throws it down: over the iron on
 // its way, however he has his arms - both of them up with it reach less high
 // than the one, his shoulder up under it - so he gets up that much more or
-// less for it: see slamLeap.)
-const SLAM_OVER = 0.7;
+// less for it: see slamLeap. Over the iron by a couple of inches: NBA men get up
+// about 30 inches for one, no more than they need to.)
+const SLAM_OVER = 0.55;
 // (What takes him longer up there: something done with it before it goes down.)
 export const SHOW_DUNKS = new Set<AnimName>([
 	"dunkPump",
@@ -215,6 +216,10 @@ const HANG_WEIGHT = 0.35;
 // his body (see evaluate's shortOfRim), and its last pull on him gives
 // back into his swing as he lets go - no snap.
 const HANG_PULL = 0.25;
+// Meaning to hang on it, he goes on under it at no less than this of his pace: too
+// fast for that, he is through and off it. (61 NBA dunks come in to on the run: a
+// quarter of a second on, the slowest in twenty still had that much of it.)
+const HANG_GIVES = 0.45;
 // HOW LONG HE HAS HOLD OF IT, from as the ball leaves his hand (ms): so many of
 // a hundred no longer than that. NBA men off film, 22 dunks: seven in ten are
 // off it again in under a fifth of a second, their hand only on the iron on the
@@ -227,10 +232,11 @@ const HOLDS: readonly (readonly [number, number])[] = [
 	[0.8, 200],
 	[1, 420],
 ];
-// (His grip coming off the last of it: half of that.)
+// (Hung there: his hands getting to it, and his grip coming off the last of it, half
+// of that.)
 const HOLDS_LESS = GRAB_MS + 55;
 export const dunkHolds = (pid: number, t: number): number =>
-	alongClock(HOLDS, hash01(pid * 71 + 13, Math.round(t / 11)), 0) - HOLDS_LESS;
+	alongClock(HOLDS, hash01(pid * 71 + 13, Math.round(t / 11)), 0);
 // A dunk he does not hang on: as much of his pace as he keeps through the hit
 // on the rim, or the hand that blocks it - over the first GRAB_MS after - (the
 // missed dunks of 21 SportVU games: 7.3 ft/s as it left his hand, 5.8 a third
@@ -746,6 +752,8 @@ const through = (
 	};
 	const slamT = Math.max(top, gather + dur * shareOf(DUNK_SLAM));
 	const grabT = Math.max(slamT + 1, gather + dur * shareOf(HANG_GRAB));
+	// (As much of his pace as his own hands on the rim leave him: see slowed.)
+	let gives = 1;
 	// His hang with the share `cut` of it left out, taken `off` his way in
 	// (see caught) - kept out of the glass (`glass`), his hands on the rim
 	// as his move has them or as `held` says, and as high as the rim
@@ -779,7 +787,7 @@ const through = (
 		// the room there is.
 		let ramp = grabT - top;
 		const space = room(from(grabT));
-		let pace = Math.min(v * past, paceIn(ramp, lands, space));
+		let pace = Math.min(v * past * gives, paceIn(ramp, lands, space));
 		if (v * (ramp / 2000) >= space && v > 0) {
 			ramp = (2000 * space) / v;
 		}
@@ -825,7 +833,7 @@ const through = (
 	// to it from off to the side or still short of it - but never back
 	// against the way he is going. That is the hang (see holdsHim).
 	const grabZ = keyAt(heightsHung, HANG_GRAB);
-	const caught = [false, true].map((one) => {
+	const caughtBy = (one: boolean): Pt => {
 		const P = planWith(0, one, { x: 0, y: 0 }).spot(grabT);
 		const D = flat(
 			shortOfRim(
@@ -843,7 +851,8 @@ const through = (
 		const most = room(under);
 		const L = Math.hypot(C.x, C.y);
 		return L > most ? { x: (C.x * most) / L, y: (C.y * most) / L } : C;
-	});
+	};
+	let caught = [false, true].map(caughtBy);
 	const planOf = (cut: number, one: boolean, how?: How) =>
 		planWith(cut, one, caught[one ? 1 : 0]!, how);
 	// How far his arms are short of the rim at t, through his hang (from
@@ -906,14 +915,50 @@ const through = (
 		}
 		return hi;
 	};
+	// (As long as he means to, and no longer: see HOLDS. To hang there he has to hold
+	// himself back by his hands, as much as it takes - see HANG_GIVES. In the one hand
+	// if both would take more.)
+	const means = Math.max(0, held - (holds - HOLDS_LESS) / dur);
+	const going = (k: number): void => {
+		gives = k;
+		caught = [false, true].map(caughtBy);
+	};
+	const slowed = (by: boolean): number => {
+		const at = (k: number): boolean => {
+			going(k);
+			return holdsHim(means, by);
+		};
+		if (at(1)) {
+			return 1;
+		}
+		let lo = HANG_GIVES;
+		if (!at(lo)) {
+			return 0;
+		}
+		let hi = 1;
+		for (let i = 0; i < DUNK_SEARCH; i++) {
+			const mid = (lo + hi) / 2;
+			if (at(mid)) {
+				lo = mid;
+			} else {
+				hi = mid;
+			}
+		}
+		return lo;
+	};
 	let one = ownOne;
+	if (weightOf(means) >= HANG_WEIGHT) {
+		const both = ownOne ? 0 : slowed(false);
+		const his = both === 1 ? 0 : slowed(true);
+		one ||= his > both;
+		going(Math.max(both, his) || 1);
+	}
 	let cut = longest(one);
 	if (cut > 0 && !one) {
 		one = true;
 		cut = longest(true);
 	}
-	// (And no longer than he means to: see HOLDS.)
-	cut = Math.max(cut, held - holds / dur);
+	cut = Math.max(cut, means);
 	// His hands on it, as much as his swing leaves them: pulled further
 	// off it than HANG_PULL, they give - the pull on him no more than that
 	// (see evaluate's withBody) - and slip off it as he swings on, not to

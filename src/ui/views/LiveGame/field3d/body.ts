@@ -19,8 +19,8 @@ import {
 // way up him; his arms hanging to the middle of his thighs.
 const MAN: Proportions = {
 	...CARTOON,
-	ankle: 0.03,
-	shin: 0.23,
+	ankle: 0.0549,
+	shin: 0.2051,
 	thigh: 0.24,
 	torso: 0.3,
 	neck: 0.042,
