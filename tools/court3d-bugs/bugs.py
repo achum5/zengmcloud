@@ -95,7 +95,8 @@ def one(job):
                     sev=round(sev, 3),
                     eyes=eyes(G, f, men),
                     near=near(G, f, men),
-                    learned=round(float(np.nanmax(G.learned[f, men])), 2) if men else None,
+                    # (None: nobody, or a man not on the floor at that frame.)
+                    learned=round(float(np.nanmax(G.learned[f, men])), 2) if men and not np.isnan(G.learned[f, men]).all() else None,
                 )
             )
         spent[name] = time.time() - t

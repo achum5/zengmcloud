@@ -45705,7 +45705,7 @@ const playsHere = (
 		last,
 	);
 const bodiesOf = (
-	{ tl, from, upTo, goneOn, handOn }: Laid,
+	{ tl, from, upTo, goneOn, handOn, learned }: Laid,
 	players: CourtInput["players"],
 ): Staged =>
 	withEndsOf(tl, () =>
@@ -45718,7 +45718,18 @@ const bodiesOf = (
 			knockedOff(tl, from);
 			meetAtJoins(tl);
 			tl.joins = undefined;
-			noCarry(tl, from);
+			const laid = noCarry(tl, from);
+			if (learned && netsNow() && laid.size > 0) {
+				// (Those in the hand away from his man, as the rest of them are.)
+				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
+				handsThroughout(
+					tl,
+					(pid) => levelOf(rated.get(pid), ["drb"]),
+					isLefty,
+					from,
+					laid,
+				);
+			}
 			firstBounce(tl, from);
 			// (Staged: each spot where one of a man's runs meets the next held
 			// once.)

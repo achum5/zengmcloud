@@ -11,6 +11,21 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2618,
+		date: "2027-01-02",
+		text: "Players in 3D games land on their legs now. Coming down from a contest, a rebound or a shot, they bend into the landing and come back up out of it. Before, they stopped dead at the floor or popped back up off it.",
+	},
+	{
+		n: 2617,
+		date: "2027-01-02",
+		text: "Players in 3D games run, cut and slide without a hitch now. Before, every player checked in his stride for a split second about every 2.7 seconds.",
+	},
+	{
+		n: 2616,
+		date: "2027-01-02",
+		text: "Ball handlers in 3D games protect the ball from their defender like NBA players do. With a man on them they dribble it back beside their hip, on the side away from him, and turn their body between him and the ball. They used to hold it out in front of them whoever was there, and a last crossover before a shot often got lost, so the ball ended up on the defender's side.",
+	},
+	{
 		n: 2615,
 		date: "2027-01-02",
 		text: "Blocked shots in 3D games have the blocker's hand on the ball now, and fouls are a hand or a body on the player who was fouled. Before, about half the blocks missed the ball by half a foot or more, and two or three times a game a foul was called on somebody who hadn't touched anyone, once from the other end of the floor.",
