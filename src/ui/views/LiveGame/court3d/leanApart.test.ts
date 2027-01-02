@@ -15,7 +15,9 @@ import {
 	BALLS,
 	ballsOf,
 	leanApart,
+	leansOf,
 	startApart,
+	type Two,
 } from "./leanApart.ts";
 import {
 	bodyOf,
@@ -100,6 +102,39 @@ describe("two men who would be in each other", () => {
 		assert.isAbove(met, 50);
 	});
 
+	test("between two others, he is not put off the one into the other", () => {
+		let met = 0;
+		for (let i = 0; i < 100; i++) {
+			const men = [-1, 0, 1].map((k) =>
+				stood("ready", k * 1.25, 0.2 * Math.sin(i * 1.7 + k), i * 1.3 + k * 2),
+			);
+			const pair = (a: number, b: number) => ({
+				a,
+				b,
+				sa: 0.5,
+				sb: 0.5,
+				all: 1,
+				each: (add: Parameters<Two["each"]>[0]) => {
+					add(men[a]!, men[b]!, 0, 0);
+				},
+			});
+			const before = Math.max(deep(men[0]!, men[1]!), deep(men[1]!, men[2]!));
+			const leans = leansOf([pair(0, 1), pair(1, 2), pair(0, 2)]);
+			if (before <= 0.04) {
+				continue;
+			}
+			met += 1;
+			assert(leans);
+			const now = men.map((m, k) => leant(m, ...(leans.get(k) ?? [0, 0])));
+			for (const [a, b] of [
+				[0, 1],
+				[1, 2],
+			] as const) {
+				assert.isBelow(deep(now[a]!, now[b]!), 0.08, `${i}: ${a} in ${b}`);
+			}
+		}
+		assert.isAbove(met, 20);
+	});
 	test("going by each other, they lean aside, not back the way they came", () => {
 		startApart();
 		for (let k = -2; k <= 2; k++) {
