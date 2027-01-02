@@ -322,3 +322,79 @@ test("a handler all but stood sizes his man up, and one flat out does not", () =
 	assert.equal(acts(0, 0.2), 0);
 	assert.equal(acts(6, 0.9), 0);
 });
+
+// Out of a catch his man is there already: the first bounce goes down on the
+// far side of him, the catch just done with or not - not in his strong hand
+// whoever is there. And told which dribbles to go by, he leaves the rest.
+test("the first bounce out of a catch is away from his man too", () => {
+	const dir = Math.sign(rimX(0) - 47);
+	const stood = (
+		pid: number,
+		team: number,
+		ahead: number,
+		side: number,
+	): Track => ({
+		pid,
+		team: team as 0 | 1,
+		start: { x: 47 + dir * ahead, y: 25 - dir * side },
+		shown: [[0, true]],
+		moves: [],
+		acts: [],
+		arms: [],
+		faces: [],
+		looks: [],
+	});
+	let away = 0;
+	for (let pid = 100; pid < 200; pid++) {
+		// (A right-hander, his man over on his right.)
+		const han = stood(pid, 0, 0, 0);
+		han.moves.push({
+			t0: 0,
+			t1: 3000,
+			from: { ...han.start },
+			to: { x: han.start.x + dir * 24, y: 25 },
+		} as Track["moves"][number]);
+		const man = stood(2, 1, 1, -3);
+		man.moves.push({
+			t0: 0,
+			t1: 3000,
+			from: { ...man.start },
+			to: { x: man.start.x + dir * 24, y: man.start.y },
+		} as Track["moves"][number]);
+		han.acts.push({ t0: 360, t1: 560, anim: "catch" });
+		const first: BallSeg = { kind: "hold", pid, t0: 500, style: "dribble" };
+		const ball: BallSeg[] = [
+			{ kind: "hold", pid, t0: 400, style: "hold" },
+			first,
+			{ kind: "hold", pid, t0: 1700, style: "hold" },
+		];
+		const tl = {
+			tracks: new Map([
+				[pid, han],
+				[2, man],
+			]),
+			ball,
+			beats: [],
+			poss: [],
+			cuts: [],
+			end: 2000,
+		};
+		handsThroughout(
+			tl,
+			() => 0.6,
+			() => false,
+			undefined,
+			new Set<BallSeg>(),
+		);
+		assert.isUndefined(first.hand);
+		handsThroughout(
+			tl,
+			() => 0.6,
+			() => false,
+			undefined,
+			new Set<BallSeg>([first]),
+		);
+		away += (ball[1] as { hand?: string }).hand === "L" ? 1 : 0;
+	}
+	assert.isAbove(away, 85);
+});

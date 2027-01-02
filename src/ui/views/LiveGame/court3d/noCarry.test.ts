@@ -273,6 +273,68 @@ describe("no walking with it", () => {
 		}
 	});
 
+	// Taking it across in the last bounce before he goes up, he does: the ball
+	// comes up in the other hand - not that move undone, and it on the side it
+	// was leaving.
+	test("across in his last bounce, he goes up with it in the other hand", () => {
+		for (const into of [3100, 3250, 3450]) {
+			const han = track(1, 0, [
+				[1000, 4000, { x: 55, y: 25 }, { x: 86, y: 25 }],
+			]);
+			han.acts.push({ t0: into, t1: into + 900, anim: "layup" });
+			const tl = timeline(
+				[han],
+				[
+					{
+						kind: "hold",
+						t0: 1000,
+						pid: 1,
+						style: "dribble",
+						hand: "R",
+						rate: 2,
+					},
+					{
+						kind: "hold",
+						t0: 2500,
+						pid: 1,
+						style: "cross",
+						hand: "R",
+						move: "legs",
+						rate: 2,
+					},
+					{ kind: "hold", t0: 3000, pid: 1, style: "hold" },
+					{
+						kind: "fly",
+						t0: into + 600,
+						t1: into + 1200,
+						from: { pid: 1 },
+						to: { x: 88.75, y: 25, z: 10 },
+					} as BallSeg,
+				],
+			);
+			noCarry(tl);
+			const [h] = holds(tl, 1);
+			assert.isAtMost(Math.abs(h![0] - into), 70, `${into}`);
+			let hand = "R";
+			let crossed = 0;
+			tl.ball.forEach((s, i) => {
+				if (s.kind !== "hold" || s.style === "hold") {
+					return;
+				}
+				const ms = tl.ball[i + 1]!.t0 - s.t0;
+				assert.isAbove(ms, 200, "none of no length");
+				assert.strictEqual(s.hand, hand);
+				if (s.style === "cross") {
+					assert.strictEqual(s.move, "legs");
+					assert.approximately((ms * s.rate!) / 1000, 1, 0.01);
+					crossed += 1;
+					hand = "L";
+				}
+			});
+			assert.strictEqual(crossed, 1);
+		}
+	});
+
 	// Caught on the move a long way out and away in for the layup: down on
 	// the floor and up again as he goes up into it, not carried in.
 	test("caught on the run, gathered as he goes up for the layup", () => {
