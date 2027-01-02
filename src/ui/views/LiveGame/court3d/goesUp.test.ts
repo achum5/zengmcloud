@@ -73,12 +73,14 @@ describe("how a man goes up at the rim", () => {
 		assert.isBelow(at(0.98), 760);
 	});
 
-	test("a floater: up about as long as a layup, gone soon after he leaves the floor", () => {
+	test("a floater: hardly a jump, gone soon after he leaves the floor", () => {
 		const f = goesUp(
 			man({ kind: "floater", pace: 9, met: 0.5, draw: [0.5, 0.5, 0.5] }),
 		);
-		assert.closeTo(f.air, 590, 50);
-		assert.isBelow(f.gone * f.air, 300);
+		// (Off film, off the one foot: 0.25 to 0.6 s, 0.42 the middle one - ours in
+		// games, shorter men and quicker in to it than this one.)
+		assert.closeTo(f.air, 400, 50);
+		assert.isBelow(f.gone * f.air, 250);
 		assert.isAbove(f.loads, 300);
 	});
 
