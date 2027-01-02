@@ -653,8 +653,19 @@ spot by the least more push all along his way (`pin` in `whole.c`).
 **A dunk.** It was never told which shots at the rim are dunks, and a man who dunks it
 comes in farther out, harder, and with nobody by him. Nothing is taught for that: of the
 ways it still has open at each pass, those are made the likelier, by so much a foot, and
-the more the less is settled yet (`dunks` in `whole.c`, `DUNKS` in `whole.ts`). The rest
+the more the less is settled yet (`comes` in `whole.c`, `DUNKS` in `whole.ts`). The rest
 is laid to it: his mates, the pass, the help.
+
+**A floater, a hook, a fadeaway, a layup.** Nor was it told which of those a shot is, so
+each came as the average of all of them: one floater in four off a standstill (NBA one in
+thirty), men who fall away still coming at the rim. The same again for each (`COMES` in
+`whole.ts`): how much farther from the rim he was 1 s and .6 s before, and that squared,
+so that they come as many ways as the NBA's do, neither all one way nor any way at all.
+Fitted as the least tilt of our own shots from there that gives the NBA's middle and
+spread (81 SportVU games, 2,600 shots), then by staging eight games. In the last second,
+feet nearer the rim, middle (half of them between): floaters 9.4 (7-11), NBA 9.4 (7-11),
+were 7.2 (3-10); hooks 2 (0-4), NBA 1.6 (0-4), were 4; fadeaways -0.5 (-2-2), NBA -0.3
+(-2-2), were 3.6; layups from 4-9 ft 11 (9-14), NBA 11 (8-13), were 6.6.
 
 **Two men about to meet step round each other.** The passes lay a man only about as
 near as the noise of the last lets them see, so as many men went past each other as in
