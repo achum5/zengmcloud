@@ -899,10 +899,44 @@ const offHit = (fin: Finish, hit: Struck): number => {
 	const round = Math.atan2(f * l0 - l * f0, f * f0 + l * l0);
 	return ((hit.ms - ms) / HIT_WHEN) ** 2 + (round / HIT_ROUND) ** 2;
 };
+
+// WHERE THE RIM IS FROM HIM. A man has the ball out towards the rim as he lets it go:
+// up in front of him going straight at it, out to his side going by it, back over his
+// shoulder past it. So how far out a filmed man had it, and which way, says where his
+// rim was - and he is the likelier, the nearer that is to where this man would have to
+// reach (all feet, flat on the floor: ahead the way he goes in, and to his left).
+export type Flat = readonly [number, number];
+// (So far apart is as unlike it as the other things it is weighed against; a man who was
+// hit, none further off it than this many of those: there are other ways to go up.)
+const REACH_OFF = 1.5;
+const REACH_LIKE = 1.5;
+const ballsOut = new WeakMap<Finish, Flat>();
+const ballOut = (fin: Finish): Flat => {
+	let r = ballsOut.get(fin);
+	if (!r) {
+		const k = nearest(fin, fin.marks.release);
+		const s = skeleton(TYPICAL, poseAt(fin, k));
+		const f = s.armR.end.f - s.chest.f;
+		const l = s.armR.end.s - s.chest.s;
+		const turn = turnedAt(fin, k);
+		const c = Math.cos(turn);
+		const n = Math.sin(turn);
+		// (Round to his right, a turn is.)
+		r = [f * c + l * n, l * c - f * n];
+		ballsOut.set(fin, r);
+	}
+	return r;
+};
+const offRim = (fin: Finish, rim: Flat): number => {
+	const [f, l] = ballOut(fin);
+	const far = Math.hypot(...rim);
+	const by = far > 0 ? Math.min(1, Math.hypot(f, l) / far) : 0;
+	return Math.hypot(f - rim[0] * by, l - rim[1] * by) / REACH_OFF;
+};
 // A finish of his (its anim, as it is drawn - his own way of it) over
 // `span`, come in at `pace`; `draw` (0-1) his luck of the draw, the same
-// every time this one of his is drawn. Undefined: none, its own keys. (A dunk:
-// see dunkFor.)
+// every time this one of his is drawn; `rim` where it is from him as he lets it go.
+// Undefined: none, its own keys. (A dunk: see dunkFor.)
 export const finishFor = (
 	anim: AnimName,
 	span: Span,
@@ -910,6 +944,7 @@ export const finishFor = (
 	draw: number,
 	kind?: typeof BLOCK,
 	hit?: Struck,
+	rim?: Flat,
 ): Film | undefined => {
 	const own = ownKeysOf(anim);
 	if (!own || ready.length === 0) {
@@ -928,10 +963,12 @@ export const finishFor = (
 	const struck: [Finish, number][] = [];
 	for (const fin of ready) {
 		const met = fin.hit && hit ? offHit(fin, hit) : 0;
+		const wide = fin.whole && rim ? offRim(fin, rim) : 0;
 		if (
 			fin.kind === BLOCK ||
 			fin.kind === DUNK ||
-			(fin.hit && (!hit || met > HIT_LIKE || sort === "reverse")) ||
+			(fin.hit &&
+				(!hit || met > HIT_LIKE || wide > REACH_LIKE || sort === "reverse")) ||
 			(fin.sort !== sort && (fin.sort !== undefined || NOT_LAID.has(sort))) ||
 			(fin.whole === true && Math.abs(pace - fin.pace) > WHOLE_PACE_OFF)
 		) {
@@ -959,6 +996,7 @@ export const finishFor = (
 			Math.exp(
 				-((off / most) ** 2) -
 					met -
+					wide ** 2 -
 					((pace - fin.pace) / (fin.whole ? WHOLE_PACE_FOR : PACE_FOR)) ** 2 -
 					(fin.whole ? offTime(fin, span) : 0) -
 					(s.two !== want.two

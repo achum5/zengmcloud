@@ -30,6 +30,7 @@ import {
 	setFinishes,
 	turnedAt,
 	unpackFinishes,
+	type Flat,
 	type Struck,
 } from "./finish.ts";
 import { FIT } from "./fit.ts";
@@ -349,6 +350,26 @@ describe("finishes at the rim from film", () => {
 		] as const) {
 			expect(struck({ ms: 0, way })).toBe(40);
 		}
+		// (None who had it out the other side from where this one has the rim.)
+		const draws = (rim: Flat) =>
+			new Set(
+				Array.from({ length: 40 }, (_, k) =>
+					JSON.stringify(
+						finishFor(
+							"layup",
+							SPAN,
+							12,
+							(k + 0.5) / 40,
+							undefined,
+							{ ms: 0, way: [-1, 0] },
+							rim,
+						)!.keys[3],
+					),
+				),
+			);
+		const right = draws([1, -4]);
+		const ahead = draws([5, 1]);
+		expect([...right].some((q) => !ahead.has(q))).toBe(true);
 		// (Not till the ball has gone: what that does to him comes after.)
 		expect(struck({ ms: SPAN.up + 200, way: [-1, 0] })).toBe(0);
 	});

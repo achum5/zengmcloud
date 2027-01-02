@@ -3510,8 +3510,9 @@ const filmedKeys = (
 			const draw = hash01(tr.pid + 0.25, act.t0 / 1000);
 			const who = hash01(tr.pid, 23.7);
 			const hit = dunk ? undefined : hitAs(tl, tr, act);
+			const goes = act.t0 + release * ms;
 			if (dunk) {
-				upTo = [act.t0 + release * ms - BACK_FROM, air[1]];
+				upTo = [goes - BACK_FROM, air[1]];
 			}
 			film = dunk
 				? dunkFor(
@@ -3534,6 +3535,7 @@ const filmedKeys = (
 									way: [hit.going[0], hit.right ? -hit.going[1] : hit.going[1]],
 								}
 							: undefined,
+						rimFrom(tl, tr, act, goes),
 					) ??
 					// (A floater, a hook: none of a man's own on film he could do it as.)
 					(MADE.has(act.anim)
@@ -3553,6 +3555,26 @@ const filmedKeys = (
 // (How he comes in to it: his pace over this long before he leaves the
 // floor, ms.)
 const FINISH_PACE_MS = 250;
+// (The rim from him at t, in an act of his: ahead the way he faces, and to his left -
+// his right hand the one he lays it in with. See moves/finish.ts offRim.)
+const rimFrom = (
+	tl: CourtTimeline,
+	tr: Track,
+	act: Act,
+	t: number,
+): [number, number] => {
+	const at = spotAt(tr, t, false);
+	const x = rimXAt(tl, tr.team, t) - at.x;
+	const y = COURT_H / 2 - at.y;
+	const yaw = yawAt(tl, tr, t);
+	const c = Math.cos(yaw);
+	const s = Math.sin(yaw);
+	const left = x * s - y * c;
+	return [
+		x * c + y * s,
+		act.mirror === true || act.oneHand === "L" ? -left : left,
+	];
+};
 // HIS BODY OUT OF THE GLASS. The way he flies keeps him in front of it as his
 // own move has him (see the director's glassRoom). A filmed man gets the ball
 // there another way: his elbows out in front of his face, a shoulder turned in
