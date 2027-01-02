@@ -5,13 +5,7 @@ import { KEPT_ROUND, KEPT_SPAN, KEPT_STEP, keptStepsOf } from "./keptSteps.ts";
 import { lastFirst, lastIndex, lastT0 } from "./lastOf.ts";
 import { ballFrom, facingOf } from "./learned/dribbleMoves.ts";
 import type { Acting } from "./acting.ts";
-import {
-	addApart,
-	BALLS,
-	ballsOf,
-	leanApart,
-	startApart,
-} from "./leanApart.ts";
+import { BALLS, ballsOf, leansOf, type Two } from "./leanApart.ts";
 import { breathOf } from "./loopTime.ts";
 import {
 	type Ease,
@@ -15102,6 +15096,9 @@ const nearestTo = (
 	return near && spotAt(near, t);
 };
 const GAME: Game = {
+	made: (tl, tr, from, to) => {
+		asHeIs(tl, tr, from, to);
+	},
 	// (At the line, his weight back over his feet and then up onto his toes with it.)
 	spot: (tl, tr, t) => {
 		const at = spotAt(tr, t);
@@ -27661,9 +27658,7 @@ const APART_NEAR = 4.2;
 // way none of them had, upright as their heads went through each other.)
 const APART_OVER = 2;
 // (Up off the floor or with his hands on the ball, he is where the ball needs
-// him - see ballFree: the other man gives, this many times as much as he does,
-// and he does none of it.)
-const APART_BUSY = 0.1;
+// him - see ballFree: the other man gives, all of it.)
 const APART_FREE = [0.05, 0.35] as const;
 // (Nobody further over than this, degrees.)
 const APART_MOST = 11;
@@ -27674,17 +27669,16 @@ const apartSteps = new WeakMap<
 	CourtTimeline,
 	Together<ReadonlyMap<number, Apart>>
 >();
-// (Him at a step, as so many balls.)
-const ballSteps = new WeakMap<Track, Map<number, Float64Array>>();
+// (Him at a step, as so many balls: kept with him as he was found there, for as long.)
+const ballSteps = new WeakMap<PlayerState, Float64Array>();
 export const ballsAtStep = (
 	tl: CourtTimeline,
 	tr: Track,
 	h: number,
 ): Float64Array => {
-	const kept = perTrack(ballSteps, tr);
-	let balls = kept.get(h);
+	const st = nearStep(tl, tr, h);
+	let balls = ballSteps.get(st);
 	if (!balls) {
-		const st = nearStep(tl, tr, h);
 		const body = pressBody(tl, tr.pid);
 		balls = ballsOf(
 			new Float64Array(BALLS * 4),
@@ -27693,7 +27687,7 @@ export const ballsAtStep = (
 			body.H / TYPICAL.H,
 			(p) => bodyPoint(st, p),
 		);
-		keepIn(kept, h, balls, STEPS_KEPT);
+		ballSteps.set(st, balls);
 	}
 	return balls;
 };
@@ -27786,19 +27780,43 @@ const offLine = (
 // (Meant to be up against another man, or down on the floor.)
 const leansOff = (st: PlayerState): boolean =>
 	st.shown && !EMBRACES.has(st.anim) && !PRESS_DOWN.test(st.anim);
+// (The two of them at each step round it, and half way between those.)
+const bothOver = (
+	tl: CourtTimeline,
+	a: Track,
+	b: Track,
+	h: number,
+	add: (A: Float64Array, B: Float64Array, za: number, zb: number) => void,
+): void => {
+	let wasA: Float64Array | undefined;
+	let wasB: Float64Array | undefined;
+	for (let k = -APART_OVER; k <= APART_OVER; k++) {
+		const at = h + k * ROOM_STEP;
+		const A = nearStep(tl, a, at);
+		const B = nearStep(tl, b, at);
+		if (!A.shown || !B.shown) {
+			wasA = undefined;
+			wasB = undefined;
+			continue;
+		}
+		const nowA = ballsAtStep(tl, a, at);
+		const nowB = ballsAtStep(tl, b, at);
+		if (wasA && wasB) {
+			add(
+				between(BETWEEN_A, wasA, nowA),
+				between(BETWEEN_B, wasB, nowB),
+				A.z,
+				B.z,
+			);
+		}
+		add(nowA, nowB, A.z, B.z);
+		wasA = nowA;
+		wasB = nowB;
+	}
+};
 const apartNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Apart> => {
 	const men = stoodAtStep(tl, h);
-	let out: Map<number, [number, number]> | undefined;
-	const add = (pid: number, x: number, y: number) => {
-		out ??= new Map();
-		const p = out.get(pid);
-		if (p) {
-			p[0] += x;
-			p[1] += y;
-		} else {
-			out.set(pid, [x, y]);
-		}
-	};
+	const pairs: Two[] = [];
 	for (let i = 0; i < men.length; i++) {
 		const a = men[i]!;
 		if (a.tr.pid < 0) {
@@ -27814,12 +27832,6 @@ const apartNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Apart> => {
 			) {
 				continue;
 			}
-			const fa = leanFree(tl, a.tr, nearStep(tl, a.tr, h), h);
-			const fb = leanFree(tl, b.tr, nearStep(tl, b.tr, h), h);
-			const ka = Math.max(APART_BUSY, fa);
-			const kb = Math.max(APART_BUSY, fb);
-			const sa = ka / (ka + kb);
-			const sb = kb / (ka + kb);
 			// (Nowhere near each other through any of it, from where each of them
 			// stands to where he has his head: not looked at.)
 			if (
@@ -27829,49 +27841,31 @@ const apartNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Apart> => {
 			) {
 				continue;
 			}
-			startApart();
-			let wasA: Float64Array | undefined;
-			let wasB: Float64Array | undefined;
-			for (let k = -APART_OVER; k <= APART_OVER; k++) {
-				const at = h + k * ROOM_STEP;
-				const A = nearStep(tl, a.tr, at);
-				const B = nearStep(tl, b.tr, at);
-				if (!A.shown || !B.shown) {
-					wasA = undefined;
-					wasB = undefined;
-					continue;
-				}
-				const nowA = ballsAtStep(tl, a.tr, at);
-				const nowB = ballsAtStep(tl, b.tr, at);
-				if (wasA && wasB) {
-					addApart(
-						between(BETWEEN_A, wasA, nowA),
-						between(BETWEEN_B, wasB, nowB),
-						sa,
-						sb,
-						A.z,
-						B.z,
-					);
-				}
-				addApart(nowA, nowB, sa, sb, A.z, B.z);
-				wasA = nowA;
-				wasB = nowB;
-			}
-			const lean = leanApart();
-			if (!lean) {
-				continue;
-			}
-			const na = (180 / Math.PI) * sa * smoothUp(fa, APART_FREE);
-			const nb = (180 / Math.PI) * sb * smoothUp(fb, APART_FREE);
-			if (na > 0) {
-				add(a.tr.pid, -lean.x * na, -lean.y * na);
-			}
-			if (nb > 0) {
-				add(b.tr.pid, lean.x * nb, lean.y * nb);
+			// (What the one can't give is the other's to.)
+			const ga = smoothUp(
+				leanFree(tl, a.tr, nearStep(tl, a.tr, h), h),
+				APART_FREE,
+			);
+			const gb = smoothUp(
+				leanFree(tl, b.tr, nearStep(tl, b.tr, h), h),
+				APART_FREE,
+			);
+			if (ga > 0 || gb > 0) {
+				const all = Math.max(ga, gb);
+				pairs.push({
+					a: a.tr.pid,
+					b: b.tr.pid,
+					sa: (ga / (ga + gb)) * all,
+					sb: (gb / (ga + gb)) * all,
+					all,
+					each: (add) => {
+						bothOver(tl, a.tr, b.tr, h, add);
+					},
+				});
 			}
 		}
 	}
-	return out ?? NOBODY_APART;
+	return leansOf(pairs) ?? NOBODY_APART;
 };
 const smoothUp = (x: number, [from, to]: readonly [number, number]): number =>
 	smooth01((x - from) / (to - from));
@@ -27892,10 +27886,9 @@ const apartMost = (tl: CourtTimeline, pid: number, h: number): Apart => {
 	if (!p) {
 		return NO_APART;
 	}
-	const far = Math.hypot(p[0], p[1]);
-	return far > APART_MOST
-		? [(p[0] * APART_MOST) / far, (p[1] * APART_MOST) / far]
-		: p;
+	const far = (180 / Math.PI) * Math.hypot(p[0], p[1]);
+	const by = ((180 / Math.PI) * Math.min(far, APART_MOST)) / far;
+	return far > 0 ? [p[0] * by, p[1] * by] : NO_APART;
 };
 const apartMean = (
 	tl: CourtTimeline,
@@ -27936,6 +27929,44 @@ const apartAt = (
 		curveThrough(m[0]!, m[1]!, m[2]!, m[3]!, u),
 		curveThrough(m[4]!, m[5]!, m[6]!, m[7]!, u),
 	];
+};
+// LOOKED UP BEFORE HE WAS MADE. Who moves by himself is made a second or two ahead
+// (see mover/men.ts), but some things ask further on than that - where a dunk a few
+// seconds off takes him, and who is round him there. What they found was the game's own
+// man, and it was kept: the rest leant off him there as they got to it, and had their
+// heads in the one who was. So as more of him is made, him at those steps is forgotten,
+// and how any two lean there with it.
+const asHeIs = (
+	tl: CourtTimeline,
+	tr: Track,
+	from: number,
+	to: number,
+): void => {
+	const near = nearSteps.get(tr);
+	const open = openSteps.get(tr);
+	for (let h = stepOf(from) + ROOM_STEP; h <= to; h += ROOM_STEP) {
+		const n = near?.get(h);
+		const o = open?.get(h)?.st;
+		if (
+			!((n?.shown && !n.moved) || (o?.shown && !o.moved)) ||
+			selfShare(tl, tr.pid, h) <= 0
+		) {
+			continue;
+		}
+		near?.delete(h);
+		open?.delete(h);
+		bareSteps.get(tr)?.delete(h);
+		const apart = apartSteps.get(tl);
+		for (let k = -APART_OVER; k <= APART_OVER; k++) {
+			apart?.delete(h + k * ROOM_STEP);
+		}
+		for (const { pid } of standingAt(tl, h)) {
+			const curves = apartCurves.get(tl.tracks.get(pid)!);
+			for (let k = -APART_OVER - 3; k <= APART_OVER + 2; k++) {
+				curves?.delete(h + k * ROOM_STEP);
+			}
+		}
+	}
 };
 const leantOff = (st: PlayerState, [x, y]: Apart): PlayerState => {
 	const c = Math.cos(st.yaw);
