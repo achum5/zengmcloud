@@ -3,6 +3,7 @@ import { apart } from "./apart.ts";
 import { fastAt, shownFast, showsWhole } from "./pictureSpeed.ts";
 import { KEPT_ROUND, KEPT_SPAN, KEPT_STEP, keptStepsOf } from "./keptSteps.ts";
 import { lastFirst, lastIndex, lastT0 } from "./lastOf.ts";
+import { ballFrom, facingOf } from "./learned/dribbleMoves.ts";
 import type { Acting } from "./acting.ts";
 import { BALLS, ballsOf, leansOf, type Two } from "./leanApart.ts";
 import { breathOf } from "./loopTime.ts";
@@ -9412,12 +9413,12 @@ const NO_FRONT: Readonly<{
 }> = { tight: 0, ready: 0, open: 0, near: Infinity };
 // SIDE ON TO HIS MAN. Up on a man in front of him, stood or walking it, a
 // man with the ball turns side on to him: all of him round away from the
-// man by up to SIDE_MOST (radians) - his hips, his shoulders and his feet
-// with them, so the one on his other hand's side is out in front - the
-// ball on his far side, his head still on his man (see sideLook). From
-// SIDE_FAR in (feet), more so, and all of it by SIDE_NEAR; all of it up to
-// SIDE_SLOW (feet a second), none from SIDE_QUICK - on his way by him he
-// goes the way he goes (see plannedYaw). Not in a move of his own, nor about
+// man, as far as it takes to have the ball where NBA handlers had it off one
+// that near (see ballFrom): SIDE_MOST (radians) or so - his hips, his
+// shoulders and his feet with them, so the one on his other hand's side is out
+// in front - the ball on his far side, his head still on his man (see
+// sideLook). All of it up to SIDE_SLOW (feet a second), none from SIDE_QUICK -
+// on his way by him he goes the way he goes (see plannedYaw). Not in a move of his own, nor about
 // to pass it, reach with it or pull up into his shot: squared up to that.
 // Over to his other hand, he comes round the other way with it. Each
 // moment's the mean of the SIDE_EASE either side (ms, more of the nearer):
@@ -9446,10 +9447,11 @@ const sideLook = (side: number): number => {
 		(a <= back ? 1 : Math.max(0, (Math.PI - a) / (Math.PI - back)))
 	);
 };
-const SIDE_FAR = 8;
-const SIDE_NEAR = 4;
-const SIDE_SLOW = 3;
-const SIDE_QUICK = 8;
+// (How far round the ball is off in front of him - see ballFrom - is in his
+// body up to the slower, his hand out where it always is; from the quicker,
+// ft/s, in his hand.)
+const SIDE_SLOW = 6;
+const SIDE_QUICK = 11;
 const SIDE_EASE = 240;
 const SIDE_GRID = 40;
 // (How quick he goes, read over this long either side, ms.)
@@ -9487,6 +9489,30 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 	) {
 		return 0;
 	}
+	const hand = bouncingHand(tl, i, seg, t);
+	const off = offHisMan(tl, tr, t, hand);
+	const slow = clamp01((SIDE_QUICK - off.pace) / (SIDE_QUICK - SIDE_SLOW));
+	return (
+		((hand === "L" ? -1 : 1) * slow * Math.max(0, off.round - BALL_ALONE)) /
+		SIDE_MOST
+	);
+};
+// WHERE HE HAS HIS DRIBBLE, FOR THE MAN ON HIM: see ballFrom. From his hips over
+// the floor (ft), how far round from the way he goes that is (radians), and
+// how quick he goes.
+// (His middle ahead of his hips, ft, leaning as he does.)
+const HIPS_BACK = 0.27;
+// (And his hand further out than the network has it: his arms are a pro's, two
+// inches longer than those of the men it learned from.)
+const HAND_OUT = 0.35;
+// (And with nobody near him, that far round: 63 degrees.)
+const BALL_ALONE = 1.1;
+const offHisMan = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	hand: Hand,
+): { x: number; y: number; round: number; pace: number } => {
 	const a = spotAt(tr, t - SIDE_PACE_DT, false);
 	const b = spotAt(tr, t + SIDE_PACE_DT, false);
 	// (His weight thrown over and back with the ball takes him nowhere: stood
@@ -9501,29 +9527,18 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 		gx -= offX;
 		gy -= offY;
 	}
-	const pace = Math.hypot(gx, gy) / ((2 * SIDE_PACE_DT) / 1000);
-	const slow = clamp01((SIDE_QUICK - pace) / (SIDE_QUICK - SIDE_SLOW));
-	if (slow <= 0) {
-		return 0;
-	}
-	// His man: in front of him, the way he goes or toward the rim (as
-	// frontAt has it).
-	const here = spotAt(tr, t);
-	const rx0 = rimXAt(tl, tr.team, t) - here.x;
-	const ry0 = COURT_H / 2 - here.y;
-	const rn = Math.hypot(rx0, ry0) || 1;
-	const rx = rx0 / rn;
-	const ry = ry0 / rn;
-	let fx = rx;
-	let fy = ry;
-	if (here.moving && Math.hypot(here.hx, here.hy) > 1e-6) {
-		const n = Math.hypot(here.hx, here.hy);
-		fx = here.hx / n;
-		fy = here.hy / n;
-	}
-	let on = 0;
+	const s = (2 * SIDE_PACE_DT) / 1000;
+	const v = { x: gx / s, y: gy / s };
+	const pace = Math.hypot(v.x, v.y);
+	const here = spotAt(tr, t, false);
+	const rx = rimXAt(tl, tr.team, t) - here.x;
+	const ry = COURT_H / 2 - here.y;
+	const rn = Math.hypot(rx, ry) || 1;
+	const f = facingOf({ x: rx / rn, y: ry / rn }, v);
+	let far = Infinity;
+	let front = 0;
 	for (const o of tl.tracks.values()) {
-		if (o.team === tr.team) {
+		if (o.team === tr.team || o.pid < 0) {
 			continue;
 		}
 		const si = lastFirst(o.shown, t);
@@ -9534,22 +9549,20 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 		const dx = p.x - here.x;
 		const dy = p.y - here.y;
 		const d = Math.hypot(dx, dy);
-		if (d >= SIDE_FAR || d < 0.01) {
-			continue;
+		if (d < far) {
+			far = d;
+			front = (dx * f.x + dy * f.y) / Math.max(d, 1.5);
 		}
-		const front = Math.max(
-			clamp01(((dx * fx + dy * fy) / d - 0.1) / 0.5),
-			clamp01(((dx * rx + dy * ry) / d - 0.1) / 0.5),
-		);
-		on = Math.max(
-			on,
-			smooth01((SIDE_FAR - d) / (SIDE_FAR - SIDE_NEAR)) * front,
-		);
 	}
-	if (on <= 0) {
-		return 0;
-	}
-	return (bouncingHand(tl, i, seg, t) === "L" ? -1 : 1) * on * slow;
+	const { ahead, side } = ballFrom(far, front, pace);
+	const out = ahead + HIPS_BACK - HAND_OUT;
+	const wide = hand === "L" ? side : -side;
+	return {
+		x: f.x * out + f.y * wide,
+		y: f.y * out - f.x * wide,
+		round: Math.atan2(side, ahead),
+		pace,
+	};
 };
 // POSTED UP. Down by the basket with his man right up on him between him
 // and it, the ball his and going nowhere much, a man has his back to him:
@@ -15257,6 +15270,7 @@ const GAME: Game = {
 			behind: cross?.move === "back" && from !== to,
 			gap,
 			high: high ?? topOf(gap),
+			off: offHisMan(tl, tr, t, from),
 		};
 	},
 	inHand: (tl, pid, t) => {

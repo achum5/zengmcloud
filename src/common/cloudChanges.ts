@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2616,
+		n: 2618,
 		date: "2027-01-02",
 		text: "Referees, coaches, dancers and bench players in 3D games move smoothly now. A referee catches the ball, holds it and passes it on without his arms jumping to another spot, and coaches turn and walk back to their spot instead of sliding or spinning round.",
+	},
+	{
+		n: 2617,
+		date: "2027-01-02",
+		text: "Players in 3D games run, cut and slide without a hitch now. Before, every player checked in his stride for a split second about every 2.7 seconds.",
+	},
+	{
+		n: 2616,
+		date: "2027-01-02",
+		text: "Ball handlers in 3D games protect the ball from their defender like NBA players do. With a man on them they dribble it back beside their hip, on the side away from him, and turn their body between him and the ball. They used to hold it out in front of them whoever was there, and a last crossover before a shot often got lost, so the ball ended up on the defender's side.",
 	},
 	{
 		n: 2615,
