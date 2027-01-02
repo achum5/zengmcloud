@@ -623,6 +623,23 @@ export const clearsHim = (
 				}
 				const r = rods[j]!;
 				const off = (r.leg ? OFF_LEG[i]! : OFF_TRUNK[i]!) * scale + room;
+				// (Nowhere near it, as most are: seen here already. Every number handed on is
+				// put away in the memory first.)
+				const nf = f + gf - r.mf;
+				const ns = s + gs - r.ms;
+				const nu = u + gu - r.mu;
+				const far = r.far + off + soft;
+				if (nf * nf + ns * ns + nu * nu >= far * far) {
+					continue;
+				}
+				const df = f + gf - r.of;
+				const ds = s + gs - r.os;
+				const du = u + gu - r.ou;
+				const along = df * r.af + ds * r.as + du * r.au;
+				const line = r.most + off + soft;
+				if (df * df + ds * ds + du * du - along * along >= line * line) {
+					continue;
+				}
 				if (outOfRod(r, f + gf, s + gs, u + gu, off, toSide, toFront, soft)) {
 					gf += OUT.f;
 					gs += OUT.s;

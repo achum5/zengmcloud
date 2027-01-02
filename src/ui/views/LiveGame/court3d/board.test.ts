@@ -67,7 +67,8 @@ describe("3D game: THE BOARD, a miss off the rim to where the rebounder is", () 
 				);
 			}
 			for (const [R, { r, top }] of boards) {
-				if (!played.some(([, r2]) => r2 === R)) {
+				// (Played till the shot, or on past it till he has it.)
+				if (!played.some(([a, b]) => a < R && b >= R)) {
 					continue;
 				}
 				const tr = tl.tracks.get(r)!;

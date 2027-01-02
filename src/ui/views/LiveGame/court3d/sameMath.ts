@@ -1284,3 +1284,19 @@ export const sameEverywhere = <T>(f: () => T): T => {
 		}
 	}
 };
+
+// WHILE THE PICTURE IS WORKED OUT, hypot is the plain one too, and nothing else of them:
+// the browser's own is the slow one of its sums - it writes down a list of what it is
+// given each time it is asked, and it is asked a few thousand times a frame.
+export const plainHypot = <T>(f: () => T): T => {
+	const its = Math.hypot;
+	if (its === sameHypot) {
+		return f();
+	}
+	(Math as any).hypot = sameHypot;
+	try {
+		return f();
+	} finally {
+		(Math as any).hypot = its;
+	}
+};

@@ -72,3 +72,32 @@ export const FAKED: readonly number[] = [
 	10, 2, 52, 19, 4, 54, 20, 6, 54, 18, 8, 55, 9, 1, 56, 19, 8, 56, 12, 1, 57,
 	13, 7, 63, 8, 5, 66, 8, 4, 68,
 ];
+// At the line, the ball down in both their hands before they go up with it (SET_BEFORE in
+// plays.ts): how far out ahead of his hips and how high (tenths of a foot), of each of the
+// NBA men whose free throws ours are, as they come there (see shotForm.data.ts lineMen).
+export const LINE_SET: readonly number[] = [
+	16, 32, 6, 48, 6, 37, 14, 49, 10, 29, 10, 33, 9, 37, 14, 30, 14, 30, 6, 31, 7,
+	37, 9, 24, 9, 31, 10, 34,
+];
+// And his weight up onto his toes as he lets it go: how far toward the hoop his hips are
+// of where they are then, hundredths of a foot, so long from it (ms), each of the same men.
+export const LINE_TIMES = [
+	-1600, -1200, -900, -700, -550, -400, -250, -100, 0, 200, 500, 900,
+] as const;
+// prettier-ignore
+export const LINE_SWAYS: readonly number[] = [
+	-39, -61, -62, -59, -52, -35, -15, -3, 0, 3, 6, 7,
+	-45, -41, -40, -42, -37, -22, -14, -11, 0, 10, -2, -31,
+	-41, -43, -40, -40, -31, -19, -12, -6, 0, 1, 2, 9,
+	-59, -45, -38, -26, -16, -8, -2, 1, 0, -10, -32, -37,
+	-73, -59, -63, -53, -39, -29, -22, -10, 0, -3, -9, -24,
+	-54, -53, -46, -41, -34, -22, -9, -2, 0, -3, -16, -10,
+	-55, -50, -30, -12, 1, 15, 27, 16, 0, 12, 6, 10,
+	-15, -35, -42, -38, -24, -7, 0, 2, 0, -9, -22, -34,
+	-64, -69, -57, -50, -32, -11, -2, -1, 0, 4, 5, -2,
+	-52, -34, -48, -33, -23, -14, -1, 0, 0, -1, 2, -4,
+	-14, -13, -29, -36, -28, -18, -7, -2, 0, 3, 2, 1,
+	-46, -51, -47, -39, -29, -16, -2, 2, 0, -7, -12, -33,
+	-49, -51, -47, -42, -33, -17, -7, -4, 0, -8, -31, -46,
+	-50, -46, -34, -25, -20, -13, -7, 1, 0, -8, -12, -23,
+];
