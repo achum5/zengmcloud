@@ -11,9 +11,14 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2601,
+		n: 2602,
 		date: "2027-01-02",
 		text: "Players in 3D games finish around the rim more like NBA players. Layups, finger rolls and reverses are learned from 28 more real finishes: longer last steps, the knee driving up, the whole body stretched out toward the rim, and less time between the last dribble and the shot. Most are everyday finishes. The wild ones, like a double clutch or a turn in the air, show up about once every two games.",
+	},
+	{
+		n: 2601,
+		date: "2027-01-02",
+		text: "After a game-winner at the horn in a 3D game, the TV now cuts from the winners to a beaten player taking it in, then back to the whole team all over the man who hit it. Before, it often stayed on the winners and never showed the other side.",
 	},
 	{
 		n: 2600,
