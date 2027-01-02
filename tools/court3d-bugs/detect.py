@@ -450,9 +450,21 @@ def each_run(G, least=40):
             yield c, a, b
 
 
+def hips_level(X, G):
+    """Whether his hips are side by side: on his side one is over the other, and
+    they say nothing of his facing."""
+    h = X[:, G.j["hipL"]] - X[:, G.j["hipR"]]
+    return np.hypot(h[:, 0], h[:, 1]) > 0.75 * np.linalg.norm(h, axis=1)
+
+
 def hips_yaw(X, G):
     h = X[:, G.j["hipL"], :2] - X[:, G.j["hipR"], :2]
-    return np.unwrap(np.arctan2(h[:, 1], h[:, 0]))
+    y = np.unwrap(np.arctan2(h[:, 1], h[:, 0]))
+    ok = hips_level(X, G)
+    if ok.any() and not ok.all():
+        i = np.arange(len(y))
+        y = np.interp(i, i[ok], np.unwrap(y[ok]))
+    return y
 
 
 def vel(xy, w=1):
@@ -540,6 +552,8 @@ def _snaps(G, names, bar):
         ref[2:-2] = np.maximum(z[:-4], z[4:])
         ex = z - ref
         ex[:3] = ex[-3:] = 0
+        over = ~hips_level(X, G)
+        ex[np.convolve(over, np.ones(9), "same") > 0] = 0
         for p, e, q in spells(ex > bar, ex, 1):
             yield a + q, [c], f"{names[int(d[q].argmax())]} {z[q]:.1f} ft in a frame, {G.act(c, a + max(q - 1, 0))} > {G.act(c, a + min(q + 1, b - a - 1))}", ex[q]
 
@@ -616,7 +630,9 @@ def _(G):
     for c, a, b in each_run(G):
         sp = np.linalg.norm(vel(G.J[a:b, c, 0, :2].astype(float), 3), axis=1)
         # (A runner is up on the ball of his foot at .11, in the film too.)
-        m = (G.low[a:b, c] > 0.16) & (sp > 4) & ~air[a:b, c]
+        # (A man diving or slid along the floor is no glide.)
+        down = np.array([G.act(c, f) == "offFeet" for f in range(a, b)])
+        m = (G.low[a:b, c] > 0.16) & (sp > 4) & ~air[a:b, c] & ~down
         for p, e, q in spells(m, G.low[a:b, c], 18, 1):
             yield a + q, [c], f"{(e - p) * DT:.2f} s at {sp[q]:.0f} ft/s, {G.act(c, a + q)}", e - p
 
@@ -750,7 +766,8 @@ def _(G):
             ka = _ang(h, k, f)
             d = k - (h + f) / 2
             cs = (d * fw).sum(1) / (np.linalg.norm(d, axis=1) + 1e-9)
-            for p, e, q in spells((ka < 145) & (cs < -0.35), -cs, 5):
+            # (Lying down, one leg over the other, "in front" is not along the floor.)
+            for p, e, q in spells((ka < 145) & (cs < -0.35) & (X[:, 0, 2] > 1.5), -cs, 5):
                 yield a + q, [c], f"knee bent {180 - ka[q]:.0f} degrees back, {G.act(c, a + q)}", 180 - ka[q]
         up = X[:, 1] - X[:, 0]
         lean = np.degrees(np.arctan2(np.hypot(up[:, 0], up[:, 1]), up[:, 2]))
@@ -760,7 +777,11 @@ def _(G):
         for p, e, q in spells((tw > 70) & (lean < 45), tw, 6):
             yield a + q, [c], f"twisted {tw[q]:.0f} degrees, {G.act(c, a + q)}", tw[q]
         # (Hands on his knees in a stop is a real man's.)
+        # (So is going down onto his hands, or coming up off them.)
         ok = (G.J[a:b, c, 0, 2] > 2.0) & (G.low[a:b, c] < 0.3) & G.live[a:b]
+        for p, e, q in spells(G.J[a:b, c, 0, 2] < 1.5, np.ones(b - a), 1):
+            ok[max(0, p - 60) : e + 60] = False
+        ok &= np.array([G.act(c, f) != "offFeet" for f in range(a, b)])
         for p, e, q in spells((lean > 62) & ok, lean, 8):
             yield a + q, [c], f"bent over {lean[q]:.0f} degrees, {G.act(c, a + q)}", lean[q]
 
