@@ -253,7 +253,8 @@ const sayDunk = (result: any, dunk: boolean): void => {
 		/^(fg|miss|blk)(AtRim|PutBack)/.test(result.type) &&
 		result.dunk === undefined
 	) {
-		result.dunk = dunk;
+		// (Goaltended, it was let go short of the rim.)
+		result.dunk = dunk && result.goaltend === undefined;
 	}
 };
 

@@ -121,3 +121,16 @@ the 116 side as students. This conservatively leaves out the small red
 area behind the band whose row boundary is unclear. Total student
 mask is now 1,879 model positions, independent of tickets sold.
 The bowl bake, seat coordinates and capacity are unchanged.
+
+## Shared rafters
+
+[UW February 2026 notes](https://uwbadgers.com/documents/download/2026/2/12/WK16_OhioState.pdf#page=2)
+confirm the six men's hockey titles. [UW's unveiling account](https://uwbadgers.com/news/2006/10/13/Hockey_Unveils_2006_NCAA_Banner_Tonight)
+places the 2006 banner beside the five earlier titles.
+[Stadium Journey interior](https://www.stadiumjourney.com/stadiums/kohl-center-s1423)
+shows a run of red, white-edged horizontal banners with centered W and year.
+Reuse the existing Blender wide cloth at the basketball row's estimated
+height and spacing, mirrored across midcourt. The side, order, typography
+and exact offsets are reconstruction choices. The reference is a hockey
+view and does not establish visibility at every 2025–26 basketball game.
+These displays do not add to team records. No new mesh bake required.

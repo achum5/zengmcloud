@@ -104,7 +104,7 @@ import { type Tight, tightAt } from "./coverage.ts";
 import { asksAt } from "./crew.ts";
 import { atTable } from "./crewWho.ts";
 import { sideWith } from "./crewSide.ts";
-import { ballSpot } from "./crewSense.ts";
+import { ballSpot, nextFx, smooth01 } from "./crewSense.ts";
 import { slapsAlong } from "./slaps.ts";
 import {
 	chairsOf,
@@ -113,6 +113,7 @@ import {
 	ringDone,
 	ringHuddle,
 	ringState,
+	SIT_TURN,
 } from "./benchRing.ts";
 import {
 	atChair,
@@ -1930,7 +1931,7 @@ const checkInState = (
 			((t - ci.t0) / (ci.kneel - ci.t0)) * way.ms,
 		);
 		// (Set off from in front of his chair, stood there.)
-		const into = 1 - (t - ci.t0) / GREET_EASE;
+		const into = 1 - smooth01((t - ci.t0) / GREET_EASE);
 		return {
 			...base,
 			x,
@@ -2449,6 +2450,8 @@ const greetState = (
 	t: number,
 	// (How he is at his chair otherwise: sat his own way, or on his feet.)
 	rest: () => BenchPose,
+	// (And which way his head is turned there, watching.)
+	look: () => number,
 ): PlayerState | undefined => {
 	for (const g of greets.near(t, t)) {
 		if (!inGreet(g, pid, team, t, t)) {
@@ -2476,6 +2479,7 @@ const greetState = (
 				...atChair(at, pose),
 				yaw: turnTo(yaw, Math.PI / 2, 1 - w),
 				...pose,
+				look: look() * (1 - Math.max(0, w)),
 				moving: false,
 			};
 		};
@@ -2505,7 +2509,7 @@ const greetState = (
 			const done = how.greeters.at(-1)!.slap + GREET_SLAP;
 			if (t >= done) {
 				const last = how.greeters.at(-1)!.face;
-				return sit(how.seat, last, 1 - (t - done) / BENCH_EASE);
+				return sit(how.seat, last, 1 - smooth01((t - done) / BENCH_EASE));
 			}
 			const k = Math.min(
 				how.greeters.length - 1,
@@ -2569,7 +2573,7 @@ const greetState = (
 			way: 1 | -1,
 		): PlayerState => {
 			const v = gr.walk > 0 ? Math.min(1, Math.max(0, (t - a) / gr.walk)) : 1;
-			const w = 1 - (t - a) / GREET_EASE;
+			const w = 1 - smooth01((t - a) / GREET_EASE);
 			return {
 				...base,
 				x: A.x + (B.x - A.x) * v,
@@ -2582,8 +2586,11 @@ const greetState = (
 			};
 		};
 		if (t < out) {
-			const from = { ...rest(), w: 1 - (t - up) / BENCH_EASE };
-			return stood(atChair(gr.seat, { anim: "easy", from }), front, from);
+			const from = { ...rest(), w: 1 - smooth01((t - up) / BENCH_EASE) };
+			return {
+				...stood(atChair(gr.seat, { anim: "easy", from }), front, from),
+				look: look() * from.w,
+			};
 		}
 		if (t < arrive) {
 			return walking(feet, gr.spot, out, front, 1);
@@ -2592,7 +2599,7 @@ const greetState = (
 			return stood(
 				gr.spot,
 				turnTo(front, toHim, (t - arrive) / GREET_TURN),
-				stepped(1, 1 - (t - arrive) / GREET_EASE),
+				stepped(1, 1 - smooth01((t - arrive) / GREET_EASE)),
 				{ t0: gr.slap, mirror: true },
 			);
 		}
@@ -2607,7 +2614,7 @@ const greetState = (
 				-1,
 			);
 		}
-		const w = 1 - (t - home) / BENCH_EASE;
+		const w = 1 - smooth01((t - home) / BENCH_EASE);
 		const got = turnTo(toHim, front, gr.walk / turning);
 		return sit(gr.seat, got, w, stepped(-1, w));
 	}
@@ -2616,7 +2623,6 @@ const greetState = (
 
 // Back at his chair with nobody up to greet him: round from the way he
 // came in to face the floor (SIT_TURN, ms), and sat down.
-const SIT_TURN = 420;
 const sitDownState = (
 	tl: CourtTimeline,
 	chairs: Chairs,
@@ -2626,6 +2632,8 @@ const sitDownState = (
 	t: number,
 	// (How he is at his chair otherwise: sat his own way, or on his feet.)
 	rest: () => BenchPose,
+	// (And which way his head is turned there, watching.)
+	look: () => number,
 ): PlayerState | undefined => {
 	const sd = (tl.sitDowns ?? []).findLast((x) => x.pid === pid && x.t <= t);
 	if (
@@ -2652,13 +2660,14 @@ const sitDownState = (
 			moving: false,
 		});
 	}
-	const w = 1 - (t - sd.t - SIT_TURN) / BENCH_EASE;
+	const w = 1 - smooth01((t - sd.t - SIT_TURN) / BENCH_EASE);
 	const pose = underEase(rest(), { anim: "easy", phase: 0, w });
 	return {
 		...base,
 		...atChair(seat, pose),
 		yaw: Math.PI / 2,
 		...pose,
+		look: look() * (1 - w),
 		moving: false,
 	};
 };
@@ -2802,36 +2811,51 @@ export const benchStates = (
 			mood.from
 				? underEase(poseOf(mood.now), easeOf(mood.from))
 				: poseOf(mood.now);
-		const ring = ringState(f, chairs, p.pid, p.team, t, there);
+		// (Following the play, sat or stood watching it - not up cheering -
+		// or turned to the man next to him, talking or slapping hands.)
+		const look = (): number => {
+			const watching = benchShare(mood, (m) => (m === "up" ? 0 : 1));
+			const sat = benchShare(mood, (m) => (m === "sat" ? 1 : 0));
+			const standW = benchShare(mood, (m) => (m === "stood" ? 1 : 0));
+			const talk = sat > 0 ? rest().lookW * sat : 0;
+			const turned = standW > 0 ? onFeet().lookW * standW : 0;
+			return (
+				(watching > 0 ? benchLook(tl, t, at, Math.PI / 2) * watching : 0) *
+					(1 - talk - turned) +
+				(talk > 0 ? rest().look * talk : 0) +
+				(turned > 0 ? onFeet().look * turned : 0)
+			);
+		};
+		const ring = ringState(f, chairs, p.pid, p.team, t, there, look);
 		if (ring) {
 			out.push({ st: worn(ring), warm });
 			continue;
 		}
-		const greet = greetState(tl, greets, p.pid, p.team, t, there);
+		const greet = greetState(tl, greets, p.pid, p.team, t, there, look);
 		if (greet) {
 			out.push({ st: greet, warm });
 			continue;
 		}
-		const back = sitDownState(tl, chairs, greets, p.pid, p.team, t, there);
+		const back = sitDownState(
+			tl,
+			chairs,
+			greets,
+			p.pid,
+			p.team,
+			t,
+			there,
+			look,
+		);
 		if (back) {
 			out.push({ st: back, warm });
 			continue;
 		}
-		// (Following the play, sat or stood watching it - not up cheering -
-		// or turned to the man next to him, talking or slapping hands.)
-		const watching = benchShare(mood, (m) => (m === "up" ? 0 : 1));
-		const sat = benchShare(mood, (m) => (m === "sat" ? 1 : 0));
-		const standW = benchShare(mood, (m) => (m === "stood" ? 1 : 0));
-		const talk = sat > 0 ? rest().lookW * sat : 0;
-		const turned = standW > 0 ? onFeet().lookW * standW : 0;
-		const look =
-			(watching > 0 ? benchLook(tl, t, at, Math.PI / 2) * watching : 0) *
-				(1 - talk - turned) +
-			(talk > 0 ? rest().look * talk : 0) +
-			(turned > 0 ? onFeet().look * turned : 0);
 		// (About to walk off from it: up on his feet first.)
 		const off = offChairAt(tl, p.pid, t);
 		const pose = off === undefined ? there() : gettingUp(there(), off - t);
+		const turned =
+			look() *
+			(off === undefined ? 1 : smooth01(Math.max(0, off - t) / BENCH_EASE));
 		out.push({
 			st: {
 				pid: p.pid,
@@ -2842,7 +2866,7 @@ export const benchStates = (
 				yaw: Math.PI / 2,
 				...pose,
 				moving: false,
-				...(look !== 0 ? { look } : {}),
+				...(turned !== 0 ? { look: turned } : {}),
 				...(benchWorn(tl, p.pid, t) ? { towel: true } : {}),
 			},
 			warm,
@@ -4526,7 +4550,11 @@ export const aimFor = (
 			: narrow
 				? TIP_WIDTH_NARROW
 				: TIP_WIDTH;
-		return { x: COURT_W / 2, width, y: fit ? fit.y(width) : 24 };
+		return {
+			x: nextFx(tl, beat!.preStart, "toss")?.at?.x ?? COURT_W / 2,
+			width,
+			y: fit ? fit.y(width) : 24,
+		};
 	}
 	// On the ball - but once the game is over, on the players: the
 	// handshakes, the bench out onto the floor, not the ball thrown up and

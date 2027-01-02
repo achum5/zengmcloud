@@ -130,3 +130,35 @@ export const kohlFlags = (): BannerFace[] => [
 		},
 	},
 ];
+
+// Shared building honors, independent of the basketball league's titles.
+// Opposite the basketball row, facing inward. See kohl.md for estimates.
+export const kohlHockeyYears = [1973, 1977, 1981, 1983, 1990, 2006] as const;
+
+export const kohlHockey = (): BannerFace[] =>
+	kohlHockeyYears.map((year, i) => ({
+		shape: "wide",
+		scale: 1.36,
+		back: "#bf0712",
+		mount: { x: 47 - (i - 2.5) * 17, y: 86, z: 76, yaw: Math.PI },
+		paint(ctx, px) {
+			ctx.scale(px, px);
+			ctx.fillStyle = "#fff";
+			ctx.fillRect(0, 0, 100, 62);
+			ctx.fillStyle = "#bf0712";
+			ctx.fillRect(2, 2, 96, 58);
+			ctx.fillStyle = "#fff";
+			ctx.textAlign = "center";
+			ctx.textBaseline = "middle";
+			ctx.font = "bold 8px serif";
+			ctx.fillText("MEN’S HOCKEY", 50, 10, 86);
+			ctx.font = "bold 9px serif";
+			ctx.fillText("NATIONAL CHAMPIONS", 50, 21, 88);
+			ctx.save();
+			ctx.translate(50, 35);
+			ctx.fill(new Path2D(motionW));
+			ctx.restore();
+			ctx.font = "bold 13px serif";
+			ctx.fillText(String(year), 50, 51);
+		},
+	}));

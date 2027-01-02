@@ -1,6 +1,6 @@
 import { kohlDedications, kohlLines } from "./kohl.ts";
 import { courtInkOf } from "../../../../common/courtInks.ts";
-import { kohlBanners, kohlFlags } from "./kohlBanners.ts";
+import { kohlBanners, kohlFlags, kohlHockey, kohlHockeyYears } from "./kohlBanners.ts";
 import { expect, test } from "vitest";
 import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { gameBowlKey, gameVenueName } from "./neutralSite.ts";
@@ -114,5 +114,19 @@ test("Kohl uses white lines and opposing court dedications clear of center art",
 		expect(Math.abs(x - 47) - 9).toBeGreaterThan(10);
 		expect(Math.abs(y - 25)).toBeGreaterThan(19);
 		expect(Math.abs(y - 25)).toBeLessThan(24);
+	}
+});
+
+test("Kohl hockey honors face center from the opposite rail", () => {
+	expect(kohlHockeyYears).toEqual([1973, 1977, 1981, 1983, 1990, 2006]);
+	const hockey = kohlHockey();
+	expect(hockey).toHaveLength(6);
+	for (const [i, face] of hockey.entries()) {
+		const mount = face.mount!;
+		expect(mount.y - 25).toBe(25 - kohlBanners([], [])[0]!.mount!.y);
+		expect(mount.yaw).toBe(Math.PI);
+		if (i > 0) {
+			expect(hockey[i - 1]!.mount!.x - mount.x).toBeGreaterThan(11 * face.scale);
+		}
 	}
 });

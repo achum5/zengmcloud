@@ -99,7 +99,7 @@ export const lookAt = ({
 });
 
 // Nobody back at all: the first seconds of it
-const nobodyBack = (early: number) => early ** 3;
+export const nobodyBack = (early: number) => early ** 3;
 
 // WHERE IT IS FROM. Each on the odds (logs): what the play is worth to a shot
 // from there, next to a set defense. Running at nobody it is a layup, a little

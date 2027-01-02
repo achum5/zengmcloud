@@ -522,10 +522,11 @@ const SQUEAK_STRETCH = 2000;
 // hard that changes, over four times it.)
 const STEP_MS = 25;
 // Planted this hard (feet a second, a second) or harder, going at least so
-// fast (feet a second) one side of it or the other. The new sim's runs ease
-// in and out the way legs take them; today's turns its corners sharper, so
-// it takes a harder one to sound.
-const PLANT = 22;
+// fast (feet a second) one side of it or the other. Men moving by themselves
+// turn and pull up over a step or two: 82 a minute sound at this, over eight
+// stretches of four games (at 22, as it was before they did, 37). Runs laid out
+// for a man turn their corners sharper, so it takes a harder one to sound.
+const PLANT = 15;
 const PLANT_SHARP = 32;
 const PLANT_PACE = 4;
 // One a plant: the same man no sooner again than this (ms).

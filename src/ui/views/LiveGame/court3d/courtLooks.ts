@@ -1,4 +1,4 @@
-import { kohlBanners, kohlFlags } from "./kohlBanners.ts";
+import { kohlBanners, kohlFlags, kohlHockey } from "./kohlBanners.ts";
 import { kohlCrest } from "./kohlMark.ts";
 import { kohlStudents, seatKohl } from "./kohlStudents.ts";
 import { atKohl, kohlLines } from "./kohl.ts";
@@ -1142,7 +1142,7 @@ export const makeCourtLooks = ({
 			if (bowlKey === "college2" && atKohl(home, schoolSid, season) &&
 				home?.region === "Wisconsin" && !host && !site && !practiceGym &&
 				!building?.own && !building?.bannerStyle) {
-				return paintBanners([...kohlFlags(), ...kohlBanners(building?.titles ?? [], building?.retired ?? []), ...faces]);
+				return paintBanners([...kohlFlags(), ...kohlHockey(), ...kohlBanners(building?.titles ?? [], building?.retired ?? []), ...faces]);
 			}
 			if (bowlKey === "college3" && atMackey(home, schoolSid, season) &&
 				home?.region === "Purdue" && !host && !site && !practiceGym &&
