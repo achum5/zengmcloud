@@ -1148,7 +1148,7 @@ const TRAVELS = 1;
 const SOLE = 0.08;
 // (His knee so far ahead of the line from his hip to his ankle, at the least.)
 const KNEE_AHEAD = 0.12;
-const SIDES = [
+export const SIDES = [
 	[7, 9, 11, 13, 15],
 	[6, 8, 10, 12, 14],
 ] as const;

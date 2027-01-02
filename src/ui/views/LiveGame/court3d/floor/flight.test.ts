@@ -51,19 +51,19 @@ test("a man already on the spot does not drift off it", () => {
 test("a shooter in at a run brakes over his 1-2 and dip and goes up drifting", () => {
 	// (The ground a man going on at 11 ft/s would cover: more than he can
 	// brake into.)
-	const fly = jumpFlightOf(11, 11 * 0.77, 0.6, 0.17);
+	const fly = jumpFlightOf(11, 11 * 0.6, 0.6);
 	assert.isAtMost(fly.keep, 4.1 + 1e-9);
 	assert.isAtLeast(fly.keep, 1.7 - 1e-9);
 	// (Braking no harder than NBA men do.)
 	assert.isAtMost((fly.from - fly.keep) / 0.6, 21 + 1e-9);
 	// (Just what he came in at, and down to what he keeps.)
-	const near = jumpFlightOf(11, ((11 + 3) / 2) * 0.6 + 3 * 0.17, 0.6, 0.17);
+	const near = jumpFlightOf(11, ((11 + 3) / 2) * 0.6, 0.6);
 	assert.closeTo(near.keep, 3, 1e-9);
 	assert.closeTo(near.from, 11, 1e-9);
 });
 
 test("a shooter stood on his spot drifts up a little, as NBA shooters do", () => {
-	const fly = jumpFlightOf(0, 0.2, 0.6, 0.17);
+	const fly = jumpFlightOf(0, 0.2, 0.6);
 	assert.isAtLeast(fly.keep, 0.9 - 1e-9);
 	assert.isAtMost(fly.keep, 2.1 + 1e-9);
 	assert.isAtLeast(fly.from, 0);
@@ -89,10 +89,10 @@ test("a shooter comes on from where he is, up through his spot, one way in the a
 			0.8,
 			8,
 		)!.way;
-		// (From where he is, on to his spot as he lets it go.)
+		// (From where he is, on to his spot as his feet leave the floor.)
 		const a = way(R - 1199);
 		assert.isBelow(Math.hypot(a.x - p0.x, a.y - p0.y), 0.1);
-		const s = way(R);
+		const s = way(R - 150);
 		assert.isBelow(Math.hypot(s.x - S.x, s.y - S.y), 1e-6);
 		// (No jump on the way, and one pace, one way, off the floor.)
 		let was = a;
