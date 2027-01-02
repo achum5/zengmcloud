@@ -3370,10 +3370,13 @@ export const legMasses = (
 		shoeGroup,
 		side,
 	);
-	const collar = lerpV(limb.end, tip, 0.25);
+	// (Round his ankle from a little under the joint of it: a shoe's collar
+	// comes up to the bones of it, not over them.)
+	const ankle = addV(limb.end, shinDir, body.ankleR);
+	const collar = lerpV(ankle, tip, 0.25);
 	add(
-		lerpV(limb.end, tip, -0.12),
-		v3(collar.f, collar.s, limb.end.u - body.ankleR * 0.2),
+		lerpV(ankle, tip, -0.12),
+		v3(collar.f, collar.s, ankle.u - body.ankleR * 0.2),
 		[
 			[0, body.ankleR * b.collar[0]],
 			[1, body.ankleR * b.collar[1]],
@@ -3384,10 +3387,10 @@ export const legMasses = (
 	);
 	if (b.instep) {
 		const [from, to, over, r0, r1] = b.instep;
-		const A = lerpV(limb.end, tip, from);
-		const B = lerpV(limb.end, tip, to);
+		const A = lerpV(ankle, tip, from);
+		const B = lerpV(ankle, tip, to);
 		add(
-			v3(A.f, A.s, limb.end.u + body.ankleR * 0.1),
+			v3(A.f, A.s, ankle.u + body.ankleR * 0.1),
 			v3(
 				B.f,
 				B.s,
@@ -3407,8 +3410,8 @@ export const legMasses = (
 		const [up, r0, r1] = b.high;
 		const shinLen = lenV(subV(limb.mid, limb.end)) || 1;
 		add(
-			limb.end,
-			lerpV(limb.end, limb.mid, Math.min(0.45, (body.ankleR * up) / shinLen)),
+			ankle,
+			addV(ankle, shinDir, -Math.min(shinLen * 0.45, body.ankleR * up)),
 			[
 				[0, body.ankleR * r0],
 				[1, body.ankleR * r1],
@@ -4475,7 +4478,7 @@ export const build = (
 		braceUp: sockUpOf(BRACE_TOP, body),
 		hem: MESH_UNDER_HEM + hemOf(look) - HEM_TODAY,
 		sole: body.ankleR * 0.6,
-		shoeTop: body.ankleH + body.ankleR * 1.4,
+		shoeTop: H * 0.06,
 		hipStripe: body.hipW + body.thighR * 0.8,
 		open: T * 0.46,
 	};

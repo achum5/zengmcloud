@@ -14,6 +14,7 @@ import {
 import {
 	type AnimName,
 	bodyOf,
+	handBy,
 	holdBall,
 	mirror,
 	poseNow,
@@ -263,7 +264,7 @@ test("blocks meet the ball on the palm, for either hand and every reach", () => 
 				assert.isBelow(u, 0.7);
 				assert.closeTo(
 					Math.hypot(dx - u * x, dy - u * y, dz - u * z),
-					BALL_R + b.H * 0.016,
+					BALL_R + handBy(b) * 0.016,
 					1e-8,
 				);
 			}

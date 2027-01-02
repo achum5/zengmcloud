@@ -260,6 +260,7 @@ import {
 	shotFlightMs,
 	touchHeard,
 	ballInPlay,
+	BOARD_BACK,
 	type FoundShot,
 	type MissStyle,
 	type ShotKind,
@@ -495,7 +496,7 @@ import {
 } from "./bringLane.ts";
 import { aheadCatch, type AheadCatch } from "./aheadCatch.ts";
 import { atBends, BRING_FROM, bringWay } from "./bringWay.ts";
-import { takeOutTimes, takesOutAt } from "./takeOut.ts";
+import { byTheGlass, takeOutTimes, takesOutAt } from "./takeOut.ts";
 import {
 	OUTLET_CATCH_PACE,
 	outletDribbled,
@@ -9963,10 +9964,6 @@ class Director {
 		// NBA men are about it (see takeOut.ts).
 		const from = this.posOf(inb);
 		const spot = takesOutAt(from.y - COURT_H / 2, this.rng(), this.rng());
-		const out = {
-			x: dir === 1 ? -spot.deep : COURT_W + spot.deep,
-			y: COURT_H / 2 + spot.wide,
-		};
 		// The point guard comes back for it on the side of the floor he is on,
 		// where NBA men take it (see bringLane.ts).
 		const own = this.posOf(pg).y < COURT_H / 2 ? -1 : 1;
@@ -9975,6 +9972,14 @@ class Director {
 			x: (dir === 1 ? 0 : COURT_W) + dir * takes.up,
 			y: COURT_H / 2 + own * takes.wide,
 		});
+		const out = byTheGlass(
+			{
+				x: dir === 1 ? -spot.deep : COURT_W + spot.deep,
+				y: COURT_H / 2 + spot.wide,
+			},
+			gets,
+			dir === 1 ? RIM_INSET - BOARD_BACK : COURT_W - RIM_INSET + BOARD_BACK,
+		);
 		// (Held until the sim's moment for it, if he is out there early.)
 		const due =
 			catchBy === undefined

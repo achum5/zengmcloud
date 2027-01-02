@@ -11,7 +11,14 @@ import {
 	MESH_KINDS,
 	skinned,
 } from "./meshBody.ts";
-import { ANIMS, bodyOf, gripOf, JUMPER, type AnimName } from "./poses.ts";
+import {
+	ANIMS,
+	bodyOf,
+	gripOf,
+	handBy,
+	JUMPER,
+	type AnimName,
+} from "./poses.ts";
 import { build, meshRig } from "./sculpt.ts";
 
 // HANDS ON THE BALL MEET IT AT ITS SURFACE (see contact.ts): his hands as
@@ -121,7 +128,7 @@ describe("hands on the ball", () => {
 			];
 			own.push(
 				[fr.a, fr.f, fr.s].map(
-					(v) => (d[0]! * v.f + d[1]! * v.s + d[2]! * v.u) / body.H,
+					(v) => (d[0]! * v.f + d[1]! * v.s + d[2]! * v.u) / handBy(body),
 				),
 			);
 		}

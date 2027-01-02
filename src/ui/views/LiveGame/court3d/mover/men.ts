@@ -387,7 +387,8 @@ const offFloor = (a: Act, t: number): number => {
 // down, as high as it takes his hand to be there by then, off the floor when he is
 // staged to be, on gravity from there.)
 const SLAM_MOST = 3.2;
-// (So the ball leaves a shooter's hand as high as it leaves real ones': 8.7 ft at a two.)
+// (So the ball leaves a shooter's hand about as high as it leaves real ones': 9.1 ft at
+// a two, off a typical man.)
 const LEAP_SHOT = 1.12;
 const finishLeap = (
 	game: Game,

@@ -177,7 +177,7 @@ export const seatSpot = (t: Side, i: number): Pt => ({
 // ON HIS FEET AT HIS CHAIR, he is out in front of it: a man gets up over his
 // feet, and they are on the floor ahead of the seat - this far from where his
 // hips are sat (feet), the backs of his legs clear of its front edge.
-export const CHAIR_STEP = 1.3;
+export const CHAIR_STEP = 1.38;
 export const standSpot = (seat: Pt): Pt => ({
 	x: seat.x,
 	y: seat.y + CHAIR_STEP,

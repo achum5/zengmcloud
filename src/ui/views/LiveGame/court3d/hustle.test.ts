@@ -69,7 +69,7 @@ const goesOut = (chaser: Pt, free = FREE): CourtTimeline => ({
 	clips: undefined,
 	end: END,
 });
-const FAR_OFF = { x: 58, y: 35 };
+const FAR_OFF = { x: 58, y: 36 };
 const keen = () => 1;
 const gone = (tl: CourtTimeline) => goesAfterIt(tl, keen, -Infinity, 99);
 const body = bodyOf();
