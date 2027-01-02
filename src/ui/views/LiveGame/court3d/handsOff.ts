@@ -2010,13 +2010,13 @@ const outOfThem = (
 		if (!w || armsNow(w)) {
 			continue;
 		}
-		const body = bodyFor(p.pid);
-		const to = handsKeptOff(bonesOwn(p, body), p);
-		const sk = armsKept(to, p);
 		const them = nearOf(p, players, torsoAt);
 		if (!them) {
 			continue;
 		}
+		const body = bodyFor(p.pid);
+		const to = handsKeptOff(bonesOwn(p, body), p);
+		const sk = armsKept(to, p);
 		const own = torsoAt(p);
 		const size = body.H / TALL;
 		const { of } = w;

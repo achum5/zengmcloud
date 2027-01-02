@@ -936,15 +936,17 @@ const armKept = (
 			had ||
 			(K[o + 12] === 0 && K[o + KEPT + 12] === 0 && K[o + 2 * KEPT + 12] === 0))
 	) {
-		of.idle[i] = {
-			arm,
-			c,
-			s,
-			ms,
-			arm0: ms > 0 ? had?.arm : undefined,
-			c0: had?.c ?? c,
-			s0: had?.s ?? s,
-		};
+		if (had) {
+			had.arm0 = ms > 0 ? had.arm : undefined;
+			had.c0 = had.c;
+			had.s0 = had.s;
+			had.arm = arm;
+			had.c = c;
+			had.s = s;
+			had.ms = ms;
+		} else {
+			of.idle[i] = { arm, c, s, ms, arm0: undefined, c0: c, s0: s };
+		}
 		return arm;
 	}
 	goesOn(of, i);
@@ -1053,7 +1055,7 @@ export const armStopped = (
 // frame - none, if it was not the one before this.)
 export type Stood = {
 	t: number;
-	st: PlayerState;
+	st: Pick<PlayerState, "x" | "y" | "z" | "yaw">;
 	arms: [Limb, Limb];
 	torso: Torso;
 	// (How quick each elbow and hand went, feet a ms.)
@@ -1066,11 +1068,30 @@ export const stoodAt = (
 	st: PlayerState,
 	torso: Torso,
 ): Stood | undefined => {
-	of.stood = {
-		now: { t, st, arms: of.arms!, torso, goes: [0, 0, 0, 0] },
-		was: of.stood?.now,
+	const on = of.stood;
+	// (The one before the last is this one's: nothing made anew a frame.)
+	const now = on?.was ?? {
+		t,
+		st: { x: 0, y: 0, z: 0, yaw: 0 },
+		arms: of.arms!,
+		torso,
+		goes: [0, 0, 0, 0],
 	};
-	return before(of.stood, of.ms);
+	now.t = t;
+	now.st.x = st.x;
+	now.st.y = st.y;
+	now.st.z = st.z;
+	now.st.yaw = st.yaw;
+	now.arms = of.arms!;
+	now.torso = torso;
+	now.goes.fill(0);
+	if (!on) {
+		of.stood = { now, was: undefined };
+		return undefined;
+	}
+	on.was = on.now;
+	on.now = now;
+	return before(on, of.ms);
 };
 // (Of another of them, looked at yet this moment or not.)
 export const stoodBefore = ({
