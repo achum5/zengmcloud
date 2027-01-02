@@ -4271,3 +4271,14 @@ his team wants.
 - **What a trade says.** Each of the three explains its own side on the Trade
   Summary (`tradeReasons` takes the sides), naming the team it dealt with for what
   it is talking about.
+
+How often, on copies of the owner's league: 3 of 24 trades from the 2028 draft to
+the 2029 deadline, one in the summer and two in the season's first month. The same
+year without third teams had 31 trades, but two plays of one year drift apart
+by themselves: two trade days of the season played from the same moment made the
+same two-team trades with and without it, and the day re-signing opens made 10
+trades both ways, 2 of them three-team ones. Of the
+NBA's trades about one in six has three teams or more. A round of trades takes
+about 2 s longer, 7% of a trade day. On draft night (`smartCpuDraftTrades`) no
+third team is looked for: over a whole draft it found nothing, and the draft took 280
+to 330 s instead of 220.
