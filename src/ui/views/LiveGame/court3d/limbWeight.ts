@@ -108,6 +108,47 @@ export type Weight = {
 	// (And how far that has gone since: NaN, it is not on it.)
 	went: Float64Array;
 	stood?: { now: Stood; was: Stood | undefined };
+	// (His legs as he is posed, out on the floor - see legsGo - and which way each was off
+	// whose, by whom: now, and the last frame.)
+	step?: Twice;
+	// (How quick they go, then: his right one and his left, as posed and as drawn.)
+	paces?: readonly [Float64Array, Float64Array, Float64Array, Float64Array];
+	offs?: Map<number, Twice>;
+	// (How far his knees and his ankles are kept off the others' legs: see legsEased.)
+	by?: Twice;
+};
+// (Numbers of him now, `t`, and as they were the frame before: `had` - none there.)
+type Twice = {
+	t: number;
+	// (How long between the two, ms.)
+	ms: number;
+	now: Float64Array;
+	was: Float64Array;
+	had: boolean;
+};
+const twice = (on: Twice | undefined, t: number, n: number): Twice => {
+	if (!on) {
+		return {
+			t,
+			ms: 0,
+			now: new Float64Array(n),
+			was: new Float64Array(n),
+			had: false,
+		};
+	}
+	if (on.t !== t) {
+		const { now, was } = on;
+		on.ms = t - on.t;
+		on.had = on.ms > 0 && on.ms < GAP;
+		on.was = now;
+		on.now = was;
+		on.now.fill(0);
+		if (!on.had) {
+			on.was.fill(0);
+		}
+		on.t = t;
+	}
+	return on;
 };
 const weights = new WeakMap<CourtTimeline, Map<number, Weight>>();
 // (Told a man as he is worked out for the picture: at `t`.)
@@ -745,7 +786,7 @@ const lineOf = ({ root, mid, end }: Limb, c: number, s: number): void => {
 };
 const armPut = (
 	of: Weight,
-	i: 0 | 1,
+	i: number,
 	to: Limb,
 	arm: Limb,
 	c: number,
@@ -938,6 +979,74 @@ export const legsKept = (sk: Skeleton, st: PlayerState): Skeleton => {
 	return legR === sk.legR && legL === sk.legL ? sk : { ...sk, legR, legL };
 };
 
+// HOW QUICK HIS LEGS GO over the floor, his right one's and then his left one's hip, knee,
+// ankle and toes (feet a second, x and y each): from where they are (`at`) and were the
+// last frame. None, and it was not the one before this. (Written over each time.)
+export const legsGo = (
+	{ of, t }: { of: Weight; t: number },
+	at: readonly [readonly Pt3[], readonly Pt3[]],
+): NonNullable<Weight["paces"]> => {
+	const step = (of.step = twice(of.step, t, 16));
+	const out = (of.paces ??= [
+		new Float64Array(8),
+		new Float64Array(8),
+		new Float64Array(8),
+		new Float64Array(8),
+	]);
+	const { now, was, ms, had } = step;
+	for (let leg: 0 | 1 = 0; leg < 2; leg++) {
+		for (let i = 0; i < 4; i++) {
+			const p = at[leg]![i]!;
+			const o = leg * 8 + i * 2;
+			now[o] = p.x;
+			now[o + 1] = p.y;
+			out[leg]![i * 2] = had ? ((p.x - was[o]!) * 1000) / ms : 0;
+			out[leg]![i * 2 + 1] = had ? ((p.y - was[o + 1]!) * 1000) / ms : 0;
+		}
+	}
+	return out;
+};
+// (Which way each leg of his is off each of that man's, as the two are posed and then as
+// they are drawn: see legsApart.ts.)
+export const legsWere = (
+	{ of, t }: { of: Weight; t: number },
+	pid: number,
+): Twice => {
+	of.offs ??= new Map();
+	const on = twice(of.offs.get(pid), t, 24);
+	of.offs.set(pid, on);
+	return on;
+};
+
+// (A LEG IS LED OFF ANOTHER, AND LET BACK, A LITTLE AT A TIME: no more at once than this,
+// feet a frame of a 60th. All of it on in one and gone the next, as the two touch and
+// don't, threw the leg there and back.)
+const EASED = 0.12;
+export const legsEased = (
+	{ of, t }: { of: Weight; t: number },
+	right: [number, number, number, number],
+	left: [number, number, number, number],
+	size: number,
+): void => {
+	const { now, was, ms, had } = (of.by = twice(of.by, t, 8));
+	const most = (EASED * size * ms * 60) / 1000;
+	for (let o = 0; o < 8; o += 2) {
+		const by = o < 4 ? right : left;
+		const k = o % 4;
+		if (had) {
+			const x = by[k]! - was[o]!;
+			const y = by[k + 1]! - was[o + 1]!;
+			const far = Math.sqrt(x * x + y * y);
+			if (far > most) {
+				by[k] = was[o]! + (x * most) / far;
+				by[k + 1] = was[o + 1]! + (y * most) / far;
+			}
+		}
+		now[o] = by[k]!;
+		now[o + 1] = by[k + 1]!;
+	}
+};
+
 // AND OUT OF WHOEVER HE IS IN THERE (see handsOff.ts outOfThem). Its weight takes an arm
 // of his through a man as through nothing: it is stopped by him. So, last, the arm as it
 // is now (`arm`) is where the man leaves it, `by` that (feet) further - and
@@ -959,6 +1068,18 @@ export const armStopped = (
 	goesOn(of, i);
 	of.arms![i] = arm;
 	armPut(of, i, to, arm, Math.cos(st.yaw), Math.sin(st.yaw));
+};
+// (And a leg of his, as armStopped.)
+export const legStopped = (
+	of: Weight,
+	i: 0 | 1,
+	to: Limb,
+	leg: Limb,
+	st: { yaw: number },
+): void => {
+	goesOn(of, 2 + i);
+	of.legs![i] = leg;
+	armPut(of, 2 + i, to, leg, Math.cos(st.yaw), Math.sin(st.yaw));
 };
 // (Where he stood, his arms and his body, near somebody: as he is now, and the last
 // frame - none, if it was not the one before this.)

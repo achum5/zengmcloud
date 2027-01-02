@@ -11,9 +11,19 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2645,
+		n: 2647,
 		date: "2027-01-02",
 		text: "Every pass in a 3D game is now decided by the game itself: who brings the ball up, who it swings to, and who sets up a shot, hit or miss. You also see defenders switch men when the game has them switch.",
+	},
+	{
+		n: 2646,
+		date: "2027-01-02",
+		text: "CPU teams no longer hand out second-round picks like candy. A second that could land early costs more than a late one, one from a future draft counts as if it could land early, and the fewer a team has left, the more it wants for the next one. A late first is never worth less than an early second.",
+	},
+	{
+		n: 2645,
+		date: "2027-01-02",
+		text: "Players' legs in 3D games give way to each other when men get tangled up, where they often went straight through. Two players also no longer end up with their heads in the same spot at a handoff.",
 	},
 	{
 		n: 2644,
