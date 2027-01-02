@@ -140,11 +140,11 @@ describe("one footing", () => {
 				[(await dpidsOf(B))[1]!],
 			);
 			const dvs = await evaluateDeal(teams);
-			assert.closeTo(dvs[0] + dvs[1], 0, 1e-9);
+			assert.closeTo(dvs[0]! + dvs[1]!, 0, 1e-9);
 
 			// Each team's own strategy would read it as two different deals.
 			const own = await evaluateDeal(teams, new ValueChangeCalculator());
-			assert.isAbove(Math.abs(own[0] + own[1]), 1e-3);
+			assert.isAbove(Math.abs(own[0]! + own[1]!), 1e-3);
 		} finally {
 			tA!.strategy = strategies[0]!;
 			tB!.strategy = strategies[1]!;

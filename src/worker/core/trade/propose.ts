@@ -63,12 +63,33 @@ const accept = async (
 
 const REJECTED = "Trade rejected! ";
 
+// A GM by the team's region, as BBGM has it - and its name, where another team
+// the user is asking in the same trade is of the same region.
+export const gmOf = (tid: number, teams: TradeTeams) => {
+	const { region, name } = g.get("teamInfoCache")[tid]!;
+	const alike = teams
+		.slice(1)
+		.some(
+			(t) => t.tid !== tid && g.get("teamInfoCache")[t.tid]?.region === region,
+		);
+	return alike ? `${region} ${name}` : region;
+};
+
 // What a CPU team makes of its side of a trade with the user, whoever else is
 // in it: it answers as if it made all of it with the user. So a third team
 // never gets anybody a deal this one wouldn't take from them straight.
 export const askCpu = async (
 	side: TradeSide,
 	others: readonly TradeSide[],
+	{
+		valuer = new ValueChangeCalculator(),
+		sayWhy = true,
+	}: {
+		// The same as it always asks, if it's at hand already.
+		valuer?: Pick<ValueChangeCalculator, "evaluate">;
+		// With its reasons for taking it
+		sayWhy?: boolean;
+	} = {},
 ): Promise<
 	{ ok: true; reasons?: TradeReasons } | { ok: false; answer: string }
 > => {
@@ -79,7 +100,7 @@ export const askCpu = async (
 		return { ok: false, answer: `"${NO_MOVES}"` };
 	}
 
-	const dv = await new ValueChangeCalculator().evaluate({
+	const dv = await valuer.evaluate({
 		tid,
 		pidsAdd: gets.pids,
 		pidsRemove: gives.pids,
@@ -102,7 +123,12 @@ export const askCpu = async (
 		}
 		const guard = await smartGuardOffer(tid, userTid, gives, gets, others);
 		return guard.ok
-			? { ok: true, reasons: await whyTookOffer(tid, userTid, gives, gets) }
+			? {
+					ok: true,
+					reasons: sayWhy
+						? await whyTookOffer(tid, userTid, gives, gets)
+						: undefined,
+				}
 			: { ok: false, answer: guard.message.replace(REJECTED, "") };
 	}
 
@@ -193,7 +219,7 @@ const propose = async (
 			} else {
 				no.push(
 					isMultiTeam(teams)
-						? `${g.get("teamInfoCache")[side.tid]?.region} GM: ${said.answer}`
+						? `${gmOf(side.tid, teams)} GM: ${said.answer}`
 						: said.answer,
 				);
 			}

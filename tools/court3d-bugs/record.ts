@@ -119,6 +119,9 @@ const MAN = [
 	"u",
 	"v",
 	"tall",
+	// (How far learned movement has him off where the game sends him.)
+	"offX",
+	"offY",
 ] as const;
 const JOINTS = [
 	"pelvis",
@@ -324,6 +327,8 @@ const draw = (t: number) => {
 			st.feet ? (st.feet[1].down ? 1 : 0) : -1,
 			...on({ x: st.x, y: st.y, z: 3.2 }),
 			on({ x: st.x, y: st.y, z: 0 })[1] - on({ x: st.x, y: st.y, z: 6.5 })[1],
+			st.moved?.off.x ?? 0,
+			st.moved?.off.y ?? 0,
 		);
 		for (const v of [
 			sk.pelvis,

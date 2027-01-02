@@ -13,11 +13,11 @@ const Buttons = ({
 	handleClickClear,
 	handleClickForceTrade,
 	handleClickPropose,
-	humanPartner,
+	multiTeam,
 	numAssets,
 	// The other team, or teams
+	onlyPeople,
 	otherName,
-	showAsk,
 	userName,
 }: {
 	asking: boolean;
@@ -29,10 +29,11 @@ const Buttons = ({
 	) => Promise<void>;
 	handleClickForceTrade: () => void;
 	handleClickPropose: () => void;
-	humanPartner: boolean;
+	multiTeam: boolean;
 	numAssets: number;
+	// Every other team in it is another human GM's
+	onlyPeople: boolean;
 	otherName: string;
-	showAsk: boolean;
 	userName: string;
 }) => {
 	const { godMode } = useLocal(["godMode"]);
@@ -64,21 +65,19 @@ const Buttons = ({
 					</label>
 				</div>
 			) : null}
-			{showAsk ? (
-				<div className="mb-2">
-					<ActionButton
-						type="submit"
-						variant="secondary"
-						disabled={numAssets === 0}
-						processing={asking}
-						onClick={handleClickAsk}
-					>
-						{humanPartner
-							? "Make it fair for both teams"
-							: "What would make this deal work?"}
-					</ActionButton>
-				</div>
-			) : null}
+			<div className="mb-2">
+				<ActionButton
+					type="submit"
+					variant="secondary"
+					disabled={numAssets === 0}
+					processing={asking}
+					onClick={handleClickAsk}
+				>
+					{onlyPeople
+						? `Make it fair for ${multiTeam ? "every team" : "both teams"}`
+						: "What would make this deal work?"}
+				</ActionButton>
+			</div>
 			<div className="d-flex justify-content-center gap-2">
 				<button
 					type="submit"

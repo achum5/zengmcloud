@@ -96,6 +96,8 @@ const REACH = 4.7;
 const REACH_SHARE = 0.4;
 export const passReach = (apart: number): number =>
 	Math.min(REACH, apart * REACH_SHARE);
+// (Thrown hard, of all those that far: see passRoll.)
+export const QUICK_PASS = 0.85;
 // No pass is in the air less than this (ms).
 export const PASS_AIR_LEAST = 200;
 // How long it is in the air (ms).

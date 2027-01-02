@@ -22,6 +22,8 @@ game runs it, `learned/whole.ts`. Here is what its file is made from:
 - `sums.py`: what the NBA's plays come to, which ours are held to: two seconds by two
   seconds, and each man and his guard apart for a catch, a dribble, a cut, far from the
   ball. `fisher.py`: the one line that tells the two apart best, worked out, not taught.
+  Both hold each beginning to its own: off a board, a steal, a basket, a dead ball, by
+  how long ago it was; the shooter once it has left his hand; the man who throws it in.
 - `whom.py`: whom each guards as it begins, by where they are and what they play,
   beside whom he comes to have.
 - `export.py`, `bin.py`: the weights as `whole.c` wants them, and the file. `mean.py`:
@@ -34,6 +36,11 @@ Tests (50 in 100: nobody can tell; the same starts and the same shots as the NBA
 - `rocket.py`: the same by one that nobody told what to look at.
 - `fair.py`: the NBA's own plays put through the very same steps first.
 - `tellraw.py`: possessions begun as our own games begin them.
+- `phases.py`: all of the time the clock runs, part by part: the first seconds off a
+  board, a steal, a basket, a dead ball, the last two of a shot and of a loose ball.
+- `tellfull.py`: the same of our whole games, as the picture has them.
+- `aftnet.py`, `throwin.py`, `atboard.py`: how the shooter goes on, from where it is
+  thrown in, who is how near whoever gets the rebound.
 - `tellmix.py`: our whole games, as the picture has them, by the same kinds of shots.
 
 What teaching it taught us: judges' word is late, so small steps and a long average, or

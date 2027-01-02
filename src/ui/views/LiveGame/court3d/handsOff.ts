@@ -66,7 +66,14 @@ import {
 } from "./evaluate.ts";
 import { BALL_R } from "./geometry.ts";
 import { DAPS, dapsOn } from "./embrace.ts";
-import { type Feel, handBetween, handOnHim, overHim, rodsOf } from "./feel.ts";
+import {
+	type Feel,
+	handBetween,
+	handOnHim,
+	overHim,
+	rodsOf,
+	wayOpen,
+} from "./feel.ts";
 import type { Pt3 } from "./geometry.ts";
 import {
 	armClear,
@@ -1469,12 +1476,22 @@ const byAtStep = (
 					body.H / TALL,
 				),
 			);
+			const on = handOnHim(root, yaw, me.p, side, T, mine, f.up, f.round, 1);
 			by = {
 				over: Math.min(OVER_MOST, over),
 				x: root.x - him.p.x,
 				y: root.y - him.p.y,
 				z: root.z - him.p.z,
-				w: handOnHim(root, yaw, me.p, side, T, mine, f.up, f.round, 1)?.w ?? 0,
+				w: on
+					? on.w *
+						wayOpen(
+							root,
+							bodyPoint(me.p, on.at),
+							[...all].flatMap(([q, { own }]) =>
+								q === pid || q === f.pid || !own ? [] : [own],
+							),
+						)
+					: 0,
 				yaw,
 			};
 		}
