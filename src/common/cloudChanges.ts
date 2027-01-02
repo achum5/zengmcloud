@@ -11,6 +11,16 @@ import type { CloudChange } from "./unseenChanges.ts";
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2577,
+		date: "2027-01-02",
+		text: "Rebounders in 3D games now jump about as high as real ones. They reach up and go only as high as it takes to get the ball, about half a foot most times, instead of hanging a foot or two in the air. Defenders also no longer jump at a shot that is already gone or that they are too far away from.",
+	},
+	{
+		n: 2576,
+		date: "2027-01-02",
+		text: "Players' arms, legs and heads in 3D games no longer snap from one place to another in an instant. They now have weight, so they swing over as fast as a real player's can. In the stretches we checked, arms now snap about a third as often as before.",
+	},
+	{
 		n: 2575,
 		date: "2027-01-02",
 		text: "Players in 3D games now play the whole floor the way they learned to from real NBA games, not just the half court: the rebound, the fast break and the run back, steals, blocked shots and throw-ins all run on from one another. Players also no longer jolt as a play begins.",

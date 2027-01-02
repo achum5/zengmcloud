@@ -1589,6 +1589,9 @@ const paceOf = (
 // middle - and the rest goes to the others. (Onto the floor it has less of a frame: STAYS.
 // Up in a leap, both his soles higher than this, his feet go where he goes: left be.)
 const EVENLY = 1.7;
+// (As it comes down it goes half as quick again in the middle of that bit as all of it
+// does: see selfAt.)
+const ONTO = 2 / 3;
 const LEAPS = 0.6;
 const STEP_OF = 0.5;
 const evenly = (
@@ -1619,7 +1622,8 @@ const evenly = (
 			far += goes.at(-1)!;
 		}
 		const share = (EVENLY * far) / (c - b - STAYS);
-		const most = (i: number) => (i === c - b - 1 ? 1 - STAYS : 1) * share;
+		const most = (i: number) =>
+			(i === c - b - 1 ? (1 - STAYS) * ONTO : 1) * share;
 		if (
 			b < 0 ||
 			far < STEP_OF ||
