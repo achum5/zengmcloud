@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { hashSavedTrade } from "../../../common/hashSavedTrade.ts";
 import { isMultiTeam } from "../../../common/tradeSides.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { useLocal } from "../../util/local.ts";
@@ -6,6 +7,7 @@ import { SummaryTeam } from "../../views/Trade/Summary.tsx";
 import { Offer, type OfferType } from "./Offer.tsx";
 import { OfferTable } from "./OfferTable.tsx";
 import { pickScore, playerScore } from "./scores.ts";
+import { WillingText } from "./WillingText.tsx";
 
 const handleNegotiate = async ({ teams }: Pick<OfferType, "teams">) => {
 	await toWorker("actions", "tradeFor", { teams });
@@ -31,10 +33,13 @@ export const TradeSummaryOffers = <
 	// hash is for saved trades and GMs' offers, where there can be multiple trades with the same team
 	SummaryOffer extends OfferType & { hash?: string },
 >({
+	hideTradeMood,
 	layout,
 	offers,
 	onRemove,
 }: {
+	// When every offer trades away the same players (Trading Block)
+	hideTradeMood?: boolean;
 	layout: "table" | "list";
 	offers: SummaryOffer[];
 	onRemove?: (offer: SummaryOffer) => void;
@@ -77,7 +82,12 @@ export const TradeSummaryOffers = <
 					);
 					return [
 						{
-							value: side(user),
+							value: (
+								<>
+									{side(user)}
+									<WillingText className="mt-3" willing={offer.willing} />
+								</>
+							),
 							...getSearchSortValues(
 								otherSides.flatMap(({ players }) => players),
 								otherSides.flatMap(({ picks }) => picks),
@@ -96,6 +106,7 @@ export const TradeSummaryOffers = <
 				challengeNoRatings={challengeNoRatings}
 				handleNegotiate={handleNegotiate}
 				handleRemove={onRemove}
+				hideTradeMood={hideTradeMood}
 				offers={offers}
 				salaryCap={salaryCap}
 				salaryCapType={salaryCapType}
@@ -106,7 +117,7 @@ export const TradeSummaryOffers = <
 	return offers.map((offer, i) => {
 		return (
 			<Offer
-				key={offer.hash ?? offer.tid}
+				key={offer.hash ?? hashSavedTrade(offer.teams)}
 				challengeNoRatings={challengeNoRatings}
 				onNegotiate={() => {
 					handleNegotiate(offer);
@@ -121,6 +132,7 @@ export const TradeSummaryOffers = <
 				salaryCap={salaryCap}
 				salaryCapType={salaryCapType}
 				hideTopTeamOvrs
+				hideTradeMood={hideTradeMood}
 				first={i === 0}
 				{...offer}
 			>
@@ -144,6 +156,7 @@ export const TradeSummaryOffers = <
 						);
 					})}
 				</div>
+				<WillingText className="mt-3" willing={offer.willing} />
 			</Offer>
 		);
 	});

@@ -271,6 +271,21 @@ difference shows: a player bid on by the very team sending him was worth more
 to the next one than straight from the person (`worth.ts`, `notBidding`), so
 that team doesn't bid (2027-01-02).
 
+On the trading block and in Trade Proposals a CPU team brings a third one in
+where the salary cap won't let it pay what it would (`core/trade/thirdTeam.ts`):
+what the person can't or needn't take goes to the third team, which pays the
+person for it. All of them keep to the cap, and a deal is only shown if it is
+worth more to the person (5% and a second-round pick) than the best the page's
+two-team offers come to under the cap and than what either CPU team would do
+alone. The search goes by each piece's worth alone (`ownReadNear`, 0.1-0.6 ms
+a piece against 5-20 ms for a whole side), best deal first; what it shows was
+asked of `askCpu`. On the same league: for a star on the block up to five deals,
+for anybody else mostly none, as one team can do as well; one load in three of
+Trade Proposals has one. 30 sides asked straight too, 29 taken (the other helped
+a rival, which got less of it with three). The two-team offers are the same as
+without it. 0.3-2 s on top of 4-6 s for the block, about 1.5 s on top of 3 for
+the proposals (2027-01-02).
+
 **The market.** At each market moment every CPU team's tradable players are
 priced by their owner's use and the keenest teams' bids. A player is a
 candidate sale when a keen team bids above both the owner's use and what
